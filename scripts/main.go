@@ -1,0 +1,70 @@
+// Command probe is a Mac-side BLE probe for the Juno van devices.
+// It reads only: no command here changes any device setting.
+//
+//	go run . scan     [-t 15s]            list nearby BLE devices
+//	go run . victron  [-t 30s] [-key HEX] decode Victron Instant Readout
+//	go run . battery  [-name R-12]        poll the Redodo BMS
+//	go run . heater   [-name VELIT]       query the Velit heater status
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	"tinygo.org/x/bluetooth"
+)
+
+var adapter = bluetooth.DefaultAdapter
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	timeout := fs.Duration("t", 30*time.Second, "how long to scan/listen")
+	key := fs.String("key", "", "Victron advertisement key (hex); default: $JUNO_VICTRON_KEY or victron.local.key")
+	name := fs.String("name", "", "advertised-name prefix to connect to")
+	fs.Parse(args)
+
+	must(adapter.Enable(), "enable Bluetooth")
+
+	var err error
+	switch cmd {
+	case "scan":
+		err = runScan(*timeout)
+	case "victron":
+		err = runVictron(*timeout, *key)
+	case "battery":
+		err = runBattery(*timeout, or(*name, "R-12"))
+	case "heater":
+		err = runHeater(*timeout, or(*name, "VELIT"))
+	default:
+		usage()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater [-t 30s] [-key HEX] [-name PREFIX]")
+	os.Exit(2)
+}
+
+func or(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func must(err error, what string) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", what, err)
+		os.Exit(1)
+	}
+}

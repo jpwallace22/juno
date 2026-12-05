@@ -1,0 +1,71 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"testing"
+)
+
+func TestVelitFrame(t *testing.T) {
+	cases := map[string][]byte{
+		"550C00000001000000 2D0A000099": velitFrame(0x0A, 0x00),
+		"550C00000001000000 2D0B00009A": velitFrame(0x0B, 0x00),
+		"550C00000001000000 2D6A0100FA": velitFrame(0x6A, 0x01),
+	}
+	for want, got := range cases {
+		w := ""
+		for _, c := range want {
+			if c != ' ' {
+				w += string(c)
+			}
+		}
+		if hexs(got) != w {
+			t.Errorf("got %s want %s", hexs(got), w)
+		}
+	}
+}
+
+func TestVelitParseRoundTrip(t *testing.T) {
+	// Synthetic response: AA LEN addr(8) 53 46 0A + 7 status bytes + chk
+	b := []byte{0xAA, 0x13, 0, 0, 0, 1, 0, 0, 0, 0x2D, 0x53, 0x46, 0x0A, 0, 2, 3, 22, 1, 100, 25}
+	var s uint16
+	for _, x := range b {
+		s += uint16(x)
+	}
+	b = append(b, byte(s>>8), byte(s))
+	fn, p, err := parseVelit(b)
+	if err != nil || fn != 0x0A || len(p) != 7 || p[3] != 22 {
+		t.Fatalf("fn=%x p=%x err=%v", fn, p, err)
+	}
+}
+
+func TestRedodoPollChecksum(t *testing.T) {
+	if sum8(redodoPoll[:7]) != redodoPoll[7] {
+		t.Fatal("poll checksum mismatch")
+	}
+}
+
+func TestVictronDecryptAndParse(t *testing.T) {
+	key := []byte{0x7b, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+	// Plain solar record: Bulk, no error, 13.25V, +4.2A, yield 120 (=1200Wh), PV 57W, load n/a(0x1FF)
+	plain := []byte{3, 0, 0x2D, 0x05, 42, 0, 120, 0, 57, 0, 0xFF, 0x01}
+	iv := uint16(0x1234)
+	block, _ := aes.NewCipher(key)
+	ctr := make([]byte, 16)
+	ctr[0], ctr[1] = byte(iv), byte(iv>>8)
+	ct := make([]byte, len(plain))
+	cipher.NewCTR(block, ctr).XORKeyStream(ct, plain) // single block: identical to LE counter
+	adv := append([]byte{0x10, 0x02, 0x56, 0xA0, 0x01, byte(iv), byte(iv >> 8), key[0]}, ct...)
+
+	model, rt, got, err := decryptVictron(adv, key)
+	if err != nil || model != 0xA056 || rt != 1 {
+		t.Fatalf("model=%x rt=%x err=%v", model, rt, err)
+	}
+	s := parseSolar(got)
+	if s.ChargeState != 3 || s.BatteryV != 13.25 || s.BatteryA != 4.2 || s.YieldTodayWh != 1200 || s.PVWatts != 57 || s.HasLoad {
+		t.Fatalf("bad parse: %+v", s)
+	}
+	if _, _, _, err := decryptVictron(adv, append([]byte{0}, key[1:]...)); err == nil {
+		t.Fatal("expected key mismatch")
+	}
+}
