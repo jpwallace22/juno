@@ -1,0 +1,28 @@
+# ---- Secrets (never commit). Each has a committed *.example next to it.
+Secrets.swift
+Juno/Secrets.swift
+*.local.*
+docs/DEVICES.local.md
+firmware/include/secrets.h
+firmware/ota.ini
+server/.dev.vars
+.env
+
+# ---- Generated
+Juno.xcodeproj/
+*.xcodeproj/xcuserdata/
+server/worker-configuration.d.ts
+firmware/compile_commands.json
+
+# ---- Build output, caches, installed packages
+build/
+.build/
+JunoKit/.swiftpm/
+firmware/.pio/
+firmware/.cache/
+server/node_modules/
+server/.wrangler/
+scripts/probe
+
+# ---- macOS
+.DS_Store
