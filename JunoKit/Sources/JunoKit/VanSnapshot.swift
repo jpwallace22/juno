@@ -1,0 +1,297 @@
+import Foundation
+
+/// What the hub sends through the Juno server (docs/HUB.md §8): one object per card, each with its
+/// age in seconds. Built by the hub's firmware (`firmware/src/uplink.cpp`); the field names are short
+/// because they travel over Starlink. `reading` turns each into the same type the local
+/// Bluetooth path produces, so the cards don't care where a reading came from.
+public struct VanSnapshot: Codable, Equatable, Sendable {
+    public var battery: Battery?
+    public var solar: Solar?
+    public var heater: Heater?
+    public var propane: Propane?
+    public var fridge: Fridge?
+    public var starlink: Dish?
+
+    public struct Battery: Codable, Equatable, Sendable {
+        public var soc: Int
+        public var v: Double
+        public var a: Double
+        public var ah: Double
+        public var cap: Int
+        public var tC: Int
+        public var cells: [Int]?
+        public var fault: UInt32?
+        public var cycles: Int?
+        public var health: Int?
+        public var age: Double?
+
+        public var reading: Redodo.Reading {
+            Redodo.Reading(volts: v, amps: a, socPercent: soc, remainingAh: ah, capacityAh: cap,
+                           cellMillivolts: cells ?? [], cellTempC: tC, mosfetTempC: tC, cycles: cycles ?? 0,
+                           healthPercent: health ?? 0, faultFlags: fault ?? 0)
+        }
+    }
+
+    public struct Solar: Codable, Equatable, Sendable {
+        public var w: Int?
+        public var state: Int?
+        public var yieldWh: Int?
+        public var v: Double?
+        public var a: Double?
+        public var err: Int?
+        public var loadA: Double?
+        public var age: Double?
+
+        public var reading: Victron.SolarReading {
+            var r = Victron.SolarReading()
+            r.pvWatts = w
+            r.chargeState = state
+            r.yieldTodayWh = yieldWh
+            r.batteryVolts = v
+            r.batteryAmps = a
+            r.error = err
+            r.loadAmps = loadA
+            return r
+        }
+    }
+
+    public struct Heater: Codable, Equatable, Sendable {
+        public var state: Int
+        public var on: Bool
+        public var thermo: Bool
+        public var set: Int
+        public var f: Bool
+        public var gear: Int
+        public var fault: Int
+        public var room: Int?
+        public var v: Double?
+        public var alt: Int?
+        public var age: Double?
+
+        public var status: Velit.Status {
+            Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
+                         unit: f ? .fahrenheit : .celsius, machineState: state)
+        }
+        public var sensors: Velit.Sensors {
+            Velit.Sensors(fault: fault, supplyVolts: v, roomTemp: room, altitude: alt)
+        }
+    }
+
+    public struct Propane: Codable, Equatable, Sendable {
+        /// Latest trusted (≥ 2 stars) level, and how old it is.
+        public var mm: Double?
+        public var mmAge: Double?
+        public var q: Int
+        public var tC: Int
+        public var batV: Double
+        public var tx: Double?
+        public var ty: Double?
+        public var id: String?
+        public var age: Double?
+
+        public var reading: Mopeka.Reading {
+            Mopeka.Reading(sensorType: 0x0C, batteryVolts: batV, temperatureC: tC, levelMM: mm ?? 0,
+                           quality: Mopeka.Quality(rawValue: q) ?? .zero, syncPressed: false,
+                           sensorID: id ?? "", tiltX: tx ?? 0, tiltY: ty ?? 0)
+        }
+    }
+
+    public struct Fridge: Codable, Equatable, Sendable {
+        public var f: Double
+        public var rh: Double?
+        public var bat: Int?
+        public var age: Double?
+
+        public var reading: BTHome.Reading {
+            var r = BTHome.Reading()
+            r.temperatureC = (f - 32) * 5 / 9
+            r.humidityPercent = rh
+            r.batteryPercent = bat
+            return r
+        }
+    }
+
+    /// The dish summary the hub computes (same shape as `Starlink.Summary`), plus its age.
+    public struct Dish: Codable, Equatable, Sendable {
+        public var summary: Starlink.Summary
+        public var age: Double?
+
+        private enum Key: String, CodingKey { case age }
+
+        public init(from decoder: Decoder) throws {
+            summary = try Starlink.Summary(from: decoder)
+            age = try decoder.container(keyedBy: Key.self).decodeIfPresent(Double.self, forKey: .age)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            try summary.encode(to: encoder)
+            var c = encoder.container(keyedBy: Key.self)
+            try c.encodeIfPresent(age, forKey: .age)
+        }
+    }
+}
+
+extension VanSnapshot {
+    /// When a reading was taken: the snapshot's time minus the reading's age.
+    public static func readingDate(at: Date, age: Double?) -> Date? {
+        age.map { at.addingTimeInterval(-$0) }
+    }
+}
+
+/// The hub's own health, sent with every snapshot (docs/HUB.md §5.8).
+public struct HubHealth: Codable, Equatable, Sendable {
+    public var fw: String?
+    /// Seconds since the hub started.
+    public var up: Double?
+    /// Why it last restarted ("power on", "software", "task watchdog", "brownout", "crash", …).
+    public var reset: String?
+    public var heapKB: Int?
+    /// The lowest free memory since it started: the number to watch for a slow leak.
+    public var heapLowKB: Int?
+    public var psramKB: Int?
+    public var chipC: Double?
+    /// Minutes of history and alerts it's holding.
+    public var history: Int?
+    public var events: Int?
+    /// Wi-Fi signal (dBm).
+    public var wifi: Int?
+    /// False while a new firmware hasn't yet proven itself (it rolls back if it can't).
+    public var confirmed: Bool?
+    /// Bluetooth signal at the hub per device ("battery", "solar", "heater", "propane", "fridge"), dBm.
+    public var rssi: [String: Int]?
+
+    public init() {}
+
+    /// Restart reasons worth flagging.
+    public var restartWasAProblem: Bool {
+        guard let r = reset else { return false }
+        return ["crash", "task watchdog", "interrupt watchdog", "watchdog", "brownout"].contains(r)
+    }
+}
+
+/// Messages from the Juno server to the app (docs/HUB.md §8).
+public enum ServerMessage: Equatable, Sendable {
+    case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?)
+    case snap(at: Date, snapshot: VanSnapshot, health: HubHealth?)
+    case hub(online: Bool, lastSeen: Date?)
+    case ack(HeaterAck)
+    case event(HubEvent)
+    case other
+
+    public struct HeaterAck: Equatable, Sendable {
+        public var id: String
+        public var ok: Bool
+        /// "van-offline", "heater-not-responding", …
+        public var why: String?
+        public var heater: AckedHeater?
+        public var lastSeen: Date?
+    }
+
+    /// The heater's state read back after a command.
+    public struct AckedHeater: Codable, Equatable, Sendable {
+        public var state: Int
+        public var on: Bool
+        public var thermo: Bool
+        public var set: Int
+        public var gear: Int
+        public var fault: Int
+    }
+
+    public struct HubEvent: Codable, Equatable, Sendable {
+        public var boot: String
+        public var id: Int
+        public var at: Double
+        public var lvl: String
+        public var rule: String
+        public var text: String
+
+        public init(boot: String, id: Int, at: Double, lvl: String, rule: String, text: String) {
+            self.boot = boot; self.id = id; self.at = at; self.lvl = lvl; self.rule = rule; self.text = text
+        }
+    }
+
+    /// `GET /events`
+    public struct EventList: Codable, Sendable {
+        public var events: [HubEvent]
+    }
+
+    public static func decode(_ data: Data) -> ServerMessage {
+        struct Envelope: Decodable {
+            var t: String
+            var snapshot: VanSnapshot?
+            var s: VanSnapshot?
+            var at: Double?
+            var lastSeen: Double?
+            var hubOnline: Bool?
+            var online: Bool?
+            var health: HubHealth?
+            var h: HubHealth?
+            var id: String?
+            var ok: Bool?
+            var why: String?
+            var heater: AckedHeater?
+        }
+        let date = { (s: Double?) in s.map { Date(timeIntervalSince1970: $0) } }
+        guard let e = try? JSONDecoder().decode(Envelope.self, from: data) else { return .other }
+        switch e.t {
+        case "state":
+            return .state(snapshot: e.snapshot, at: date(e.at), lastSeen: date(e.lastSeen),
+                          hubOnline: e.hubOnline ?? false, health: e.health)
+        case "snap":
+            guard let s = e.s, let at = date(e.at) else { return .other }
+            return .snap(at: at, snapshot: s, health: e.h)
+        case "hub":
+            return .hub(online: e.online ?? false, lastSeen: date(e.lastSeen))
+        case "ack":
+            return .ack(HeaterAck(id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater,
+                                  lastSeen: date(e.lastSeen)))
+        case "event":
+            return (try? JSONDecoder().decode(HubEvent.self, from: data)).map { .event($0) } ?? .other
+        default:
+            return .other
+        }
+    }
+}
+
+/// `GET /snapshot`: the latest snapshot the server holds, for the hub card and quick checks.
+public struct ServerSnapshot: Codable, Equatable, Sendable {
+    public var snapshot: VanSnapshot?
+    public var at: Double?
+    public var lastSeen: Double?
+    public var hubOnline: Bool
+    public var health: HubHealth?
+}
+
+extension Velit.Command {
+    /// The heater command as the hub expects it from Juno: sent on exactly as given.
+    public var remote: RemoteHeaterCommand {
+        switch self {
+        case .turnOn(let t): RemoteHeaterCommand(on: true, thermostat: t)
+        case .turnOff: RemoteHeaterCommand(on: false)
+        case .setMode(let t): RemoteHeaterCommand(thermostat: t)
+        case .setTemp(let v, let u):
+            RemoteHeaterCommand(temp: min(max(v, Self.tempRange(u).lowerBound), Self.tempRange(u).upperBound))
+        case .setGear(let g): RemoteHeaterCommand(gear: min(max(g, 1), 5))
+        }
+    }
+}
+
+public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
+    public var on: Bool?
+    public var thermostat: Bool?
+    public var temp: Int?
+    public var gear: Int?
+
+    public init(on: Bool? = nil, thermostat: Bool? = nil, temp: Int? = nil, gear: Int? = nil) {
+        self.on = on
+        self.thermostat = thermostat
+        self.temp = temp
+        self.gear = gear
+    }
+
+    /// `{"t":"cmd","id":…,"heater":{…}}`
+    public func message(id: String) throws -> Data {
+        struct Cmd: Encodable { var t = "cmd"; var id: String; var heater: RemoteHeaterCommand }
+        return try JSONEncoder().encode(Cmd(id: id, heater: self))
+    }
+}

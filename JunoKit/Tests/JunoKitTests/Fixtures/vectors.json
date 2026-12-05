@@ -1,0 +1,55 @@
+{
+  "_comment": "Shared device test vectors: JunoKit (Swift) and the hub firmware (C++) both test against this file. Real captures from the van unless marked synthetic.",
+  "redodo": [
+    {
+      "frame": "000065019355AA007338000002370000C50DC40DB70DC20D0000000000000000000000000000000000000000000000000000000011001100000000000000FF6FFF6F000048000100040000000000000000000000000000000000640068000000120000004915000099",
+      "volts": 14.082, "amps": 0, "soc": 100, "remainingAh": 286.71, "capacityAh": 286,
+      "cells": [3525, 3524, 3511, 3522], "cellTempC": 17, "cycles": 18
+    }
+  ],
+  "velitFrames": [
+    {"name": "statusQuery", "fn": 10, "data": "00", "hex": "550C000000010000002D0A000099"},
+    {"name": "sensorQuery", "fn": 11, "data": "00", "hex": "550C000000010000002D0B00009A"},
+    {"name": "turnOff", "fn": 2, "data": "00", "hex": "550C000000010000002D02000091"},
+    {"name": "turnOnThermostat", "fn": 1, "data": "02", "hex": "550C000000010000002D01020092"},
+    {"name": "turnOnManual", "fn": 1, "data": "01", "hex": "550C000000010000002D01010091"},
+    {"name": "setTemp70", "fn": 8, "data": "46", "hex": "550C000000010000002D084600DD"},
+    {"name": "setModeManual", "fn": 0, "data": "01", "hex": "550C000000010000002D00010090"}
+  ],
+  "velitStatus": [
+    {"hex": "AA14000000010000002D53460A000201440050000226", "function": 10,
+     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 68, "fahrenheit": true, "state": 0}
+  ],
+  "velitSensors": [
+    {"hex": "AA1A000000010000002D53460B00008000000092006D006300F6046E", "function": 11, "fahrenheit": true,
+     "roomTemp": 86, "supplyVolts": 12.8, "altitude": 246}
+  ],
+  "victron": [
+    {"_comment": "synthetic: plain is encrypted with key/iv, then decoded",
+     "key": "7B0102030405060708090A0B0C0D0E0F", "iv": 48879, "plain": "04008C05190032002500FF01",
+     "model": 41046, "chargeState": 4, "volts": 14.2, "amps": 2.5, "yieldWh": 500, "pvW": 37, "loadAmps": null}
+  ],
+  "bthome": [
+    {"hex": "4401642E37452300", "battery": 100, "humidity": 55, "tempC": 3.5, "button": false},
+    {"_comment": "synthetic", "hex": "440007015A3A0145F6FFF01100F101020304", "packetID": 7, "battery": 90, "button": true, "tempC": -1.0}
+  ],
+  "bthomeErrors": [
+    {"hex": "450164", "error": "encrypted"},
+    {"hex": "020164", "error": "unsupportedVersion"}
+  ],
+  "mopeka": [
+    {"_comment": "synthetic Pro Check", "payload": "0360BC90C1AABBCC0102", "sensorType": 3, "batteryVolts": 3.0,
+     "temperatureC": 20, "sync": true, "quality": 3, "levelMM": 153.786, "levelTol": 0.01, "sensorID": "AABBCC"},
+    {"payload": "0c62412d44b620e3a31e", "sensorType": 12, "temperatureC": 25, "sync": false, "quality": 1,
+     "levelMM": 392, "levelTol": 1, "sensorID": "B620E3", "tiltX": -93, "tiltY": 30},
+    {"payload": "0c624060c1b620e3feba", "sensorType": 12, "quality": 3, "levelMM": 130, "levelTol": 1, "sensorID": "B620E3"}
+  ],
+  "mopekaRejects": ["0560BC90C1AABBCC0102", "0360BC"],
+  "starlink": {"_comment": "real captures from the van's Starlink Mini, 2026-12-03",
+    "statusFile": "starlink-status.bin", "historyFile": "starlink-history.bin",
+    "expect": {"uptimeS": 7965, "timeObstructed": 0.0015058, "mapValid": true, "disablementCode": 1, "alerts": [],
+      "powerSamples": 900, "outages": 25, "state": "Online", "latencyMs": 51.0088, "upFraction": 0.997283,
+      "packetLoss": 0.002955, "powerNowW": 13.4297, "powerAvgW": 20.8715,
+      "dropouts": [{"cause": "Network", "count": 16, "seconds": 14.9191},
+                   {"cause": "Obstructed", "count": 8, "seconds": 6.7199}]}}
+}
