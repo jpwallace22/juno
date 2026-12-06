@@ -1,0 +1,454 @@
+// Juno Hub: BLE scanner + battery/heater visits over GATT + van Wi-Fi, with a console on USB serial
+// and on junohub.local:23 while on Wi-Fi. Prints a report every 10 s; type "help". See docs/HUB.md.
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <NimBLEDevice.h>
+#include <esp_system.h>
+
+#include <mutex>
+#include <string>
+
+#include "bthome.h"
+#include "console.h"
+#include "gatt.h"
+#include "net.h"
+#include "ota.h"
+#include "clock.h"
+#include "device_table.h"
+#include "uptime.h"
+#include "uplink.h"
+#include "dish.h"
+#include "history.h"
+#include "rules.h"
+#include "state.h"
+#include "mopeka.h"
+#include "redodo.h"
+#include "secrets.h"
+#include "velit.h"
+#include "victron.h"
+
+using namespace juno;
+
+namespace hub {
+std::mutex stateMu;
+VanState state;
+}  // namespace hub
+
+namespace {
+
+constexpr hub::Millis kPrintEvery = 10 * hub::kSecond;
+constexpr hub::Millis kVisitEvery = hub::kMinute;
+constexpr hub::Millis kVisitEveryLive = 10 * hub::kSecond;  // while Juno is watching remotely
+constexpr hub::Millis kFirstVisitAfter = 15 * hub::kSecond;
+
+// The battery's and heater's addresses (with their type) as last seen by the scanner.
+std::mutex addrMu;
+NimBLEAddress batteryAddr, heaterAddr;
+volatile bool scanPaused = false;
+volatile bool logBTHome = false;  // console "log bthome on|off"
+
+std::mutex mu;
+// One report line per van device; other people's devices are never stored (lib/core, tested).
+hub::DeviceTable devices({BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC});
+uint32_t advertCount = 0;
+
+bool ours(const std::string& mac) { return devices.isOurs(mac); }
+
+void record(const std::string& mac, const char* kind, const std::string& name, const std::string& text, int rssi) {
+    std::lock_guard<std::mutex> lock(mu);
+    devices.record(mac, kind, name, text, rssi, hub::nowMs());
+}
+
+std::string fmt(const char* f, ...) {
+    char buf[200];
+    va_list args;
+    va_start(args, f);
+    vsnprintf(buf, sizeof buf, f, args);
+    va_end(args);
+    return buf;
+}
+
+bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
+
+class ScanCallbacks : public NimBLEScanCallbacks {
+    void onResult(const NimBLEAdvertisedDevice* d) override {
+        advertCount++;
+        const std::string mac = d->getAddress().toString();
+        if (mac == BATTERY_MAC || mac == HEATER_MAC) {
+            std::lock_guard<std::mutex> lock(addrMu);
+            (mac == BATTERY_MAC ? batteryAddr : heaterAddr) = d->getAddress();
+        }
+        const int rssi = d->getRSSI();
+        const std::string name = d->haveName() ? d->getName() : "";
+
+        if (d->haveManufacturerData()) {
+            const std::string m = d->getManufacturerData();
+            if (m.size() >= 2) {
+                const uint16_t company = uint8_t(m[0]) | uint8_t(m[1]) << 8;
+                const auto* p = reinterpret_cast<const uint8_t*>(m.data()) + 2;
+                const size_t n = m.size() - 2;
+
+                if (company == victron::kCompanyID) {
+                    auto r = victron::decode(p, n, VICTRON_KEY);
+                    if (r.error == victron::Error::none) {
+                        {
+                            std::lock_guard<std::mutex> lock(hub::stateMu);
+                            hub::state.solar = r.solar;
+                            hub::state.solarAt = hub::nowMs();
+                        }
+                        const auto& s = r.solar;
+                        record(mac, "solar", name,
+                               fmt("%s  %.2f V  %.1f A  %d W  today %d Wh  (model %04X)",
+                                   s.chargeState ? victron::chargeStateName(*s.chargeState) : "-",
+                                   s.volts.value_or(NAN), s.amps.value_or(NAN), s.pvW.value_or(-1),
+                                   s.yieldWh.value_or(-1), r.model),
+                               rssi);
+                    }
+                    return;
+                }
+                if (company == mopeka::kCompanyID && n == 10) {
+                    if (auto r = mopeka::decode(p, n)) {
+                        if (mac == PROPANE_MAC) {
+                            std::lock_guard<std::mutex> lock(hub::stateMu);
+                            hub::state.propane = r;
+                            hub::state.propaneAt = hub::nowMs();
+                            if (r->levelTrusted()) {
+                                hub::state.propaneTrustedMM = r->levelMM;
+                                hub::state.propaneTrustedAt = hub::nowMs();
+                            }
+                        }
+                        record(mac, "propane", name,
+                               fmt("%.0f mm  %d★%s  %d °C  %.2f V  id %s  tilt %+.3f/%+.3f G%s", r->levelMM,
+                                   r->quality, r->levelTrusted() ? "" : " (unsure)", r->temperatureC,
+                                   r->batteryVolts, r->sensorID, r->tiltX, r->tiltY,
+                                   r->syncPressed ? "  SYNC" : ""),
+                               rssi);
+                        return;
+                    }
+                }
+            }
+        }
+
+        for (uint8_t i = 0; i < d->getServiceDataCount(); i++) {
+            if (d->getServiceDataUUID(i) != NimBLEUUID(uint16_t(bthome::kServiceUUID))) continue;
+            const std::string sd = d->getServiceData(i);
+            auto r = bthome::decode(reinterpret_cast<const uint8_t*>(sd.data()), sd.size());
+            if (logBTHome)
+                hub::console.printf("bthome %s %d dBm \"%s\" %u bytes, error %d%s\n", mac.c_str(), rssi, name.c_str(),
+                                    unsigned(sd.size()), int(r.error), mac == FRIDGE_MAC ? "  (fridge)" : "");
+            if (r.error == bthome::Error::encrypted) {
+                record(mac, "fridge", name, "encrypted (passkey set in the Shelly app)", rssi);
+            } else if (r.error == bthome::Error::none) {
+                const auto& o = r.reading;
+                if (mac == FRIDGE_MAC && o.temperatureC) {
+                    std::lock_guard<std::mutex> lock(hub::stateMu);
+                    hub::state.fridge = o;
+                    hub::state.fridgeAt = hub::nowMs();
+                }
+                // A packet with only the button press keeps the last full reading.
+                if (o.temperatureC)
+                    record(mac, "fridge", name,
+                           fmt("%.1f °F  %.0f %%RH  battery %d %%  packet %d",
+                               *o.temperatureC * 9 / 5 + 32, o.humidityPercent.value_or(NAN),
+                               o.batteryPercent.value_or(-1), o.packetID.value_or(-1)),
+                           rssi);
+                else
+                    record(mac, "fridge", name, "", rssi);
+            }
+            return;
+        }
+
+        if (mac == BATTERY_MAC || startsWith(name, redodo::kNamePrefix)) record(mac, "battery", name, "", rssi);
+        else if (mac == HEATER_MAC || startsWith(name, velit::kNamePrefix)) record(mac, "heater", name, "", rssi);
+    }
+
+    void onScanEnd(const NimBLEScanResults&, int reason) override {
+        if (scanPaused) return;
+        hub::console.printf("scan ended (reason %d), restarting\n", reason);
+        NimBLEDevice::getScan()->start(0, false, true);
+    }
+} scanCallbacks;
+
+const char* resetReason() {
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON: return "power on";
+        case ESP_RST_SW: return "software";
+        case ESP_RST_PANIC: return "crash";
+        case ESP_RST_INT_WDT: return "interrupt watchdog";
+        case ESP_RST_TASK_WDT: return "task watchdog";
+        case ESP_RST_WDT: return "watchdog";
+        case ESP_RST_BROWNOUT: return "brownout";
+        case ESP_RST_USB: return "usb";
+        case ESP_RST_DEEPSLEEP: return "deep sleep";
+        default: return "other";
+    }
+}
+
+void printReport() {
+    const hub::Millis now = hub::nowMs();
+    const unsigned long up = (unsigned long)(now / hub::kSecond);
+    hub::console.printf("\n--- up %02lu:%02lu:%02lu · %lu adverts · heap %lu KB (internal %lu KB) · PSRAM %lu/%lu KB free · "
+                  "lowest %lu KB · %.1f °C · reset: %s · %s\n",
+                  up / 3600, up / 60 % 60, up % 60, (unsigned long)advertCount,
+                  (unsigned long)(ESP.getFreeHeap() / 1024),
+                  (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                  (unsigned long)(ESP.getFreePsram() / 1024), (unsigned long)(ESP.getPsramSize() / 1024),
+                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (hub::net::status() + " · " + hub::uplink::status() +
+                                                        (hub::ota::pendingVerify() ? " · new firmware unconfirmed" : "")
+#ifdef HUB_TEST_BAD_SERVER
+                                                        + " · ROLLBACK TEST BUILD"
+#endif
+                                                        ).c_str());
+
+    {
+        char clk[24];
+        hub::clock::format(hub::clock::synced() ? uint32_t(time(nullptr)) : 0, clk, sizeof clk);
+        hub::console.printf("dish     %s  (%s, history %u min)\n", hub::dish::describe().c_str(), clk,
+                            unsigned(hub::history::count()));
+    }
+    std::lock_guard<std::mutex> lock(mu);
+    for (const auto& d : devices.lines()) {
+        if (!d.count) continue;
+        hub::console.printf("%-8s %s  %4d dBm (avg %4ld, %5lu heard, %3llds ago)  %-22s %s\n", d.kind.c_str(),
+                            d.mac.c_str(), d.rssi, d.rssiSum / long(d.count), (unsigned long)d.count,
+                            (long long)hub::ageS(d.heardAt, now), d.name.c_str(), d.text.c_str());
+    }
+}
+
+void setText(const char* mac, const std::string& text) {
+    std::lock_guard<std::mutex> lock(mu);
+    devices.setText(mac, text);
+}
+
+/// Runs a GATT call with scanning paused, then reports and stores the result.
+hub::gatt::Visit withScanPaused(const char* label, const char* mac, NimBLEAddress addr,
+                                hub::gatt::Visit (*call)(const NimBLEAddress&, const std::vector<uint8_t>&),
+                                const std::vector<uint8_t>& frame = {}) {
+    if (addr.isNull()) {
+        hub::console.printf("%s: not heard yet\n", label);
+        hub::gatt::Visit v;
+        v.text = "not heard yet";
+        return v;
+    }
+    hub::console.printf("%s: pausing scan\n", label);
+    scanPaused = true;
+    NimBLEDevice::getScan()->stop();
+    hub::gatt::Visit v = call(addr, frame);
+    scanPaused = false;
+    NimBLEDevice::getScan()->start(0, false, true);
+    hub::console.printf("%s: %s  (%lu ms)\n", label, v.text.c_str(), (unsigned long)v.ms);
+    {
+        std::lock_guard<std::mutex> lock(hub::stateMu);
+        if (v.battery) hub::state.battery = v.battery, hub::state.batteryAt = hub::nowMs();
+        if (v.heater) {
+            hub::state.heater = v.heater;
+            if (v.heaterSensors) hub::state.heaterSensors = v.heaterSensors;
+            hub::state.heaterAt = hub::nowMs();
+        }
+    }
+    setText(mac, (v.ok ? "" : "last visit failed: ") + v.text);
+    return v;
+}
+
+hub::gatt::Visit batteryVisit(const NimBLEAddress& a, const std::vector<uint8_t>&) { return hub::gatt::battery(a); }
+hub::gatt::Visit heaterVisit(const NimBLEAddress& a, const std::vector<uint8_t>&) { return hub::gatt::heater(a); }
+hub::gatt::Visit heaterSend(const NimBLEAddress& a, const std::vector<uint8_t>& f) { return hub::gatt::heaterCommand(a, f); }
+
+NimBLEAddress addr(NimBLEAddress& a) {
+    std::lock_guard<std::mutex> lock(addrMu);
+    return a;
+}
+
+void visitAll() {
+    withScanPaused("battery", BATTERY_MAC, addr(batteryAddr), batteryVisit);
+    withScanPaused("heater", HEATER_MAC, addr(heaterAddr), heaterVisit);
+}
+
+/// A heater command from Juno via the server, sent exactly as given: any of
+/// {"on": bool, "thermostat": bool}, {"thermostat": bool}, {"temp": n}, {"gear": n}, in that order.
+hub::uplink::CommandResult remoteHeater(const std::string& json) {
+    hub::uplink::CommandResult r;
+    JsonDocument d;
+    if (deserializeJson(d, json)) return r.why = "bad command", r;
+    std::vector<std::vector<uint8_t>> frames;
+    const bool thermostat = d["thermostat"] | true;
+    if (d["on"].is<bool>()) frames.push_back(d["on"].as<bool>() ? velit::turnOn(thermostat) : velit::turnOff());
+    else if (d["thermostat"].is<bool>()) frames.push_back(velit::setMode(thermostat));
+    if (d["temp"].is<int>()) frames.push_back(velit::setTemp(uint8_t(d["temp"].as<int>())));
+    if (d["gear"].is<int>()) frames.push_back(velit::setGear(uint8_t(d["gear"].as<int>())));
+    if (frames.empty()) return r.why = "nothing to do", r;
+
+    hub::console.printf("remote: heater %s\n", json.c_str());
+    hub::gatt::Visit v;
+    for (const auto& f : frames) {
+        v = withScanPaused("heater", HEATER_MAC, addr(heaterAddr), heaterSend, f);
+        if (!v.ok) return r.why = "heater-not-responding", r;
+    }
+    r.ok = true;
+    if (v.heater) {
+        JsonDocument h;
+        h["state"] = v.heater->machineState;
+        h["on"] = v.heater->isOn();
+        h["thermo"] = v.heater->thermostatMode;
+        h["set"] = v.heater->setTemp;
+        h["gear"] = v.heater->gear;
+        h["fault"] = v.heater->fault;
+        serializeJson(h, r.heaterJson);
+    }
+    return r;
+}
+
+void printHelp() {
+    hub::console.println("commands:\n"
+                   "  visit                     read battery and heater now\n"
+                   "  heater on [manual]        start (thermostat mode unless 'manual')\n"
+                   "  heater off\n"
+                   "  heater mode thermo|manual\n"
+                   "  heater temp <n>           set temperature (heater's unit)\n"
+                   "  heater gear <n>           set gear (manual mode)\n"
+                   "  dish                      read Starlink now\n"
+                   "  history [n]               last n per-minute samples (default 10)\n"
+                   "  events [n]                last n alerts (default 10)\n"
+                   "  log gatt on|off           show each GATT step\n"
+                   "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
+                   "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
+                   "  report                    print the report now");
+}
+
+void handleCommand(const std::string& input) {
+    std::string line = input;
+    while (!line.empty() && isspace(uint8_t(line.back()))) line.pop_back();
+    if (line.empty()) return;
+    hub::console.printf("> %s\n", line.c_str());
+    char word[16] = {};
+    int n = 0;
+    std::vector<uint8_t> frame;
+    if (line == "help") return printHelp();
+    if (line == "report") return printReport();
+    if (line == "visit") return visitAll();
+    if (line == "test watchdog") {
+        hub::console.printf("blocking the loop for 70 s; the watchdog should restart the hub at 60 s\n");
+        delay(70'000);
+        hub::console.printf("still here: the watchdog did NOT fire\n");
+        return;
+    }
+    if (line == "dish") {
+        hub::console.printf("dish: %s\n", hub::dish::readNow().c_str());
+        return;
+    }
+    if (line.rfind("events", 0) == 0) {
+        int want = 10;
+        sscanf(line.c_str(), "events %d", &want);
+        const size_t total = hub::rules::count();
+        hub::console.printf("events: %u (newest last)\n", unsigned(total));
+        for (int i = std::min<int>(want, int(total)) - 1; i >= 0; i--) {
+            hub::Event e;
+            if (hub::rules::at(size_t(i), e)) hub::console.printf("  %s\n", hub::rules::describe(e).c_str());
+        }
+        return;
+    }
+    if (line.rfind("history", 0) == 0) {
+        int want = 10;
+        sscanf(line.c_str(), "history %d", &want);
+        const size_t total = hub::history::count();
+        hub::console.printf("history: %u samples (one a minute, newest last)\n", unsigned(total));
+        for (int i = std::min<int>(want, int(total)) - 1; i >= 0; i--) {
+            hub::Sample smp;
+            if (hub::history::at(size_t(i), smp)) hub::console.printf("  %s\n", hub::history::describe(smp).c_str());
+        }
+        return;
+    }
+    if (line == "log bthome on" || line == "log bthome off") {
+        logBTHome = line.back() == 'n';
+        hub::console.printf("bthome log %s\n", logBTHome ? "on" : "off");
+        return;
+    }
+    if (line == "log gatt on" || line == "log gatt off") {
+        hub::gatt::stepLog = line.back() == 'n';
+        hub::console.printf("gatt step log %s\n", hub::gatt::stepLog ? "on" : "off");
+        return;
+    }
+    if (line == "heater on") frame = velit::turnOn(true);
+    else if (line == "heater on manual") frame = velit::turnOn(false);
+    else if (line == "heater off") frame = velit::turnOff();
+    else if (line == "heater mode thermo") frame = velit::setMode(true);
+    else if (line == "heater mode manual") frame = velit::setMode(false);
+    else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) frame = velit::setTemp(uint8_t(n));
+    else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) frame = velit::setGear(uint8_t(n));
+    else {
+        (void)word;
+        hub::console.println("unknown command; type help");
+        return;
+    }
+    withScanPaused("heater", HEATER_MAC, addr(heaterAddr), heaterSend, frame);
+}
+
+}  // namespace
+
+void setup() {
+    hub::console.begin();
+    const uint32_t start = millis();
+    while (!Serial && millis() - start < 2000) delay(10);
+#ifdef HUB_TEST_BAD_SERVER
+    hub::console.printf("\nJuno Hub · ROLLBACK TEST BUILD · reset: %s · type help\n", resetReason());
+#else
+    hub::console.printf("\nJuno Hub · reset: %s · type help\n", resetReason());
+#endif
+    hub::ota::beginWatchdog();
+
+    NimBLEDevice::init("junohub");
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device
+    scan->setActiveScan(true);   // scan responses carry the battery's and heater's names
+    scan->setInterval(100);
+    scan->setWindow(100);        // listen 100 % of the time (Shelly speaks once a minute)
+    scan->setDuplicateFilter(false);
+    scan->setMaxResults(0);      // don't keep a device list; callbacks only
+    scan->start(0, false, true);  // forever
+    hub::console.printf("Scanning. Hub BLE address %s\n", NimBLEDevice::getAddress().toString().c_str());
+    hub::net::begin();
+    if (!hub::history::begin()) hub::console.printf("history: no PSRAM\n");
+    if (!hub::rules::begin(resetReason())) hub::console.printf("events: no PSRAM\n");
+    hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
+        // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
+        std::lock_guard<std::mutex> lock(mu);
+        JsonObject rssi = h["rssi"].to<JsonObject>();
+        for (const auto& d : devices.lines())
+            if (d.count && !d.kind.empty()) rssi[d.kind] = d.rssi;
+    });
+    hub::ota::setHooks(
+        [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
+            scanPaused = true;
+            NimBLEDevice::getScan()->stop();
+        },
+        [] {  // it failed: carry on as before
+            scanPaused = false;
+            NimBLEDevice::getScan()->start(0, false, true);
+        });
+}
+
+void loop() {
+    static hub::Millis lastPrint = 0, lastVisit = 0;
+    static bool firstVisit = true;
+    const hub::Millis now = hub::nowMs();
+
+    hub::ota::feed();
+    hub::ota::poll();
+    hub::console.poll(handleCommand);
+    hub::net::poll();
+    hub::dish::poll();
+    hub::history::poll();
+    hub::rules::poll();
+    hub::uplink::poll();
+    // First visit once the scanner has had 15 s to find the devices, then every minute.
+    if ((firstVisit && now > kFirstVisitAfter) || (!firstVisit && now - lastVisit >= (hub::uplink::live() ? kVisitEveryLive : kVisitEvery))) {
+        firstVisit = false;
+        lastVisit = now;
+        visitAll();
+    }
+    if (now - lastPrint >= kPrintEvery) {
+        lastPrint = now;
+        printReport();
+    }
+    delay(20);
+}

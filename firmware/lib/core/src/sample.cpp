@@ -1,0 +1,54 @@
+#include "sample.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace hub {
+
+namespace {
+constexpr int64_t kStaleBatteryS = 5 * 60, kStaleSolarS = 2 * 60, kStaleHeaterS = 5 * 60;
+constexpr int64_t kStaleFridgeS = 3 * 60, kStalePropaneS = 15 * 60, kStaleDishS = 3 * 60;
+
+int16_t clamp16(double v) {
+    if (std::isnan(v)) return kUnknown;
+    return int16_t(std::lround(std::max(-32767.0, std::min(32767.0, v))));
+}
+
+bool fresh(Millis at, int64_t maxS, Millis now) {
+    const int64_t a = ageS(at, now);
+    return a >= 0 && a <= maxS;
+}
+}  // namespace
+
+Sample takeSample(const VanState& v, Millis now) {
+    Sample s;
+    s.upMin = uint32_t(now / kMinute);
+    s.batterySoc = s.batteryCentiV = s.batteryDeciA = kUnknown;
+    s.solarW = s.solarYieldDaWh = s.fridgeDeciF = s.propaneMM = s.heaterRoom = s.dishLatencyMs = kUnknown;
+    s.heaterState = s.heaterFlags = s.dishState = 0xFF;
+
+    if (v.battery && fresh(v.batteryAt, kStaleBatteryS, now)) {
+        s.batterySoc = int16_t(v.battery->socPercent);
+        s.batteryCentiV = clamp16(v.battery->volts * 100);
+        s.batteryDeciA = clamp16(v.battery->amps * 10);
+    }
+    if (v.solar && fresh(v.solarAt, kStaleSolarS, now)) {
+        if (v.solar->pvW) s.solarW = clamp16(*v.solar->pvW);
+        if (v.solar->yieldWh) s.solarYieldDaWh = clamp16(*v.solar->yieldWh / 10.0);
+    }
+    if (v.fridge && v.fridge->temperatureC && fresh(v.fridgeAt, kStaleFridgeS, now))
+        s.fridgeDeciF = clamp16((*v.fridge->temperatureC * 9 / 5 + 32) * 10);
+    if (v.propaneTrustedMM && fresh(v.propaneTrustedAt, kStalePropaneS, now)) s.propaneMM = clamp16(*v.propaneTrustedMM);
+    if (v.heater && fresh(v.heaterAt, kStaleHeaterS, now)) {
+        s.heaterState = uint8_t(v.heater->machineState);
+        s.heaterFlags = uint8_t((v.heater->thermostatMode ? 1 : 0) | (v.heater->isOn() ? 2 : 0));
+        if (v.heaterSensors && v.heaterSensors->roomTemp) s.heaterRoom = clamp16(*v.heaterSensors->roomTemp);
+    }
+    if (v.dish && fresh(v.dishAt, kStaleDishS, now)) {
+        s.dishState = uint8_t(v.dish->state);
+        if (v.dish->latencyMs) s.dishLatencyMs = clamp16(*v.dish->latencyMs);
+    }
+    return s;
+}
+
+}  // namespace hub

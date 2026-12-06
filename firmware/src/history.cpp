@@ -1,0 +1,69 @@
+#include "history.h"
+
+#include <Arduino.h>
+
+#include <mutex>
+
+#include "clock.h"
+#include "ring.h"
+#include "state.h"
+#include "uptime.h"
+
+namespace hub::history {
+
+namespace {
+Ring<Sample> ring;
+MinuteClock minute;
+std::mutex mu;
+
+std::string val(int16_t v, double scale, const char* fmt) {
+    if (v == kUnknown) return "—";
+    char buf[24];
+    snprintf(buf, sizeof buf, fmt, v / scale);
+    return buf;
+}
+}  // namespace
+
+bool begin() {
+    auto* storage = static_cast<Sample*>(ps_malloc(kHistoryCapacity * sizeof(Sample)));
+    if (!storage) return false;
+    ring.attach(storage, kHistoryCapacity);
+    return true;
+}
+
+void poll() {
+    const Millis now = nowMs();
+    if (!minute.due(now)) return;
+    Sample s;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        s = takeSample(state, now);
+    }
+    std::lock_guard<std::mutex> lock(mu);
+    ring.push(s);
+}
+
+size_t count() {
+    std::lock_guard<std::mutex> lock(mu);
+    return ring.count();
+}
+
+bool at(size_t back, Sample& out) {
+    std::lock_guard<std::mutex> lock(mu);
+    return ring.at(back, out);
+}
+
+std::string describe(const Sample& s) {
+    char t[24];
+    clock::format(clock::epochForUptime(uint64_t(s.upMin) * 60), t, sizeof t);
+    std::string heater = s.heaterState == 0xFF ? "—"
+                                               : std::string(juno::velit::stateName(s.heaterState)) +
+                                                     ((s.heaterFlags & 1) ? "/thermo" : "/manual");
+    std::string dish = s.dishState == 0xFF ? "off" : juno::starlink::stateName(juno::starlink::State(s.dishState));
+    return std::string(t) + "  batt " + val(s.batterySoc, 1, "%.0f%%") + " " + val(s.batteryCentiV, 100, "%.2fV") +
+           " " + val(s.batteryDeciA, 10, "%+.1fA") + "  solar " + val(s.solarW, 1, "%.0fW") + "  fridge " +
+           val(s.fridgeDeciF, 10, "%.1f°F") + "  propane " + val(s.propaneMM, 1, "%.0fmm") + "  heater " + heater +
+           " room " + val(s.heaterRoom, 1, "%.0f°") + "  dish " + dish + " " + val(s.dishLatencyMs, 1, "%.0fms");
+}
+
+}  // namespace hub::history

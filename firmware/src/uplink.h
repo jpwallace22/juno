@@ -1,0 +1,33 @@
+#pragma once
+#include <cstdint>
+#include <ArduinoJson.h>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+/// The hub's connection to the Juno server (docs/HUB.md §7–8): one WebSocket, dialled out while
+/// the hub is on the van Wi-Fi. Sends hello, then only the history and events the server lacks;
+/// a heartbeat every 15 min; live snapshots every 5 s while Juno is watching. Commands from Juno
+/// are handed to `onCommand` exactly as sent.
+namespace hub::uplink {
+
+/// What a heater command did: the heater's state read back afterwards, or why it failed.
+struct CommandResult {
+    bool ok = false;
+    std::string why;         // e.g. "heater-not-responding"
+    std::string heaterJson;  // {"state":1,"on":true,...} or empty
+};
+/// Runs one heater command from Juno (the "heater" object, as sent).
+using CommandHandler = std::function<CommandResult(const std::string& heaterJson)>;
+
+/// Adds anything main knows to the health report (e.g. each device's Bluetooth signal).
+using HealthExtras = std::function<void(JsonObject)>;
+
+void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extras);
+void poll();  // call from loop()
+bool connected();
+bool live();  // Juno is watching (snapshots every 5 s; visits more often)
+std::string status();
+
+}  // namespace hub::uplink
