@@ -1,0 +1,288 @@
+// The van's Durable Object: holds the hub's and Juno's WebSockets (hibernatable), the latest
+// snapshot, per-minute history, events and settings (SQLite). It relays; it makes no device
+// decisions and never changes a command.
+import { DurableObject } from "cloudflare:workers";
+
+import type { FromApp, FromHub, HistoryRow, Snapshot, ToApp, ToHub } from "./protocol";
+
+type Role = "hub" | "app";
+type HubAttachment = { boot?: string };
+
+const LIVE_OFF_DELAY_MS = 30_000; // after the last app leaves
+const KEEP_HISTORY_MIN = 30 * 24 * 60;
+const KEEP_EVENTS_S = 90 * 24 * 3600;
+const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
+const MAX_HISTORY_ROWS = 7 * 24 * 60;
+const MAX_EVENTS = 500;
+
+export class Van extends DurableObject<Env> {
+  private sql: SqlStorage;
+  private lastSnapshotSave = 0;
+  private lastSeenSave = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS history (minute INTEGER PRIMARY KEY, row TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS events (
+        boot TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL,
+        lvl TEXT NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL,
+        PRIMARY KEY (boot, id));
+    `);
+  }
+
+  // ---- Storage helpers
+
+  private get<T>(key: string): T | null {
+    const row = this.sql.exec<{ value: string }>("SELECT value FROM kv WHERE key = ?", key).toArray()[0];
+    return row ? (JSON.parse(row.value) as T) : null;
+  }
+
+  private put(key: string, value: unknown): void {
+    this.sql.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, JSON.stringify(value));
+  }
+
+  private sockets(role: Role): WebSocket[] {
+    return this.ctx.getWebSockets(role);
+  }
+
+  private send(ws: WebSocket, msg: ToHub | ToApp): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // Closed under us; its close handler tidies up.
+    }
+  }
+
+  private toApps(msg: ToApp): void {
+    for (const ws of this.sockets("app")) this.send(ws, msg);
+  }
+
+  private toHub(msg: ToHub): boolean {
+    const hub = this.sockets("hub")[0];
+    if (!hub) return false;
+    this.send(hub, msg);
+    return true;
+  }
+
+  private seen(force = false): void {
+    const now = Date.now();
+    if (force || now - this.lastSeenSave >= 60_000) {
+      this.lastSeenSave = now;
+      this.put("lastSeen", Math.floor(now / 1000));
+    }
+  }
+
+  private lastSeen(): number | null {
+    return this.get<number>("lastSeen");
+  }
+
+  private settingsVersion(): number {
+    return this.get<{ v: number }>("settings")?.v ?? 0;
+  }
+
+  // ---- HTTP and WebSocket upgrades (already authenticated by the Worker)
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (path === "/hub" || path === "/app") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("expected a WebSocket", { status: 426 });
+      }
+      const pair = new WebSocketPair();
+      const [client, server] = [pair[0], pair[1]];
+      if (path === "/hub") this.openHub(server);
+      else this.openApp(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (path === "/snapshot" && request.method === "GET") {
+      return Response.json({
+        snapshot: this.get<Snapshot>("snapshot"),
+        at: this.get<number>("snapshotAt"),
+        lastSeen: this.lastSeen(),
+        hubOnline: this.sockets("hub").length > 0,
+        health: this.get("health"),
+      });
+    }
+
+    if (path === "/history" && request.method === "GET") {
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const rows = this.sql
+        .exec<{ row: string }>(
+          "SELECT row FROM history WHERE minute > ? ORDER BY minute LIMIT ?",
+          since,
+          MAX_HISTORY_ROWS,
+        )
+        .toArray()
+        .map((r) => JSON.parse(r.row) as HistoryRow);
+      return Response.json({ rows });
+    }
+
+    if (path === "/events" && request.method === "GET") {
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const events = this.sql
+        .exec("SELECT boot, id, at, lvl, rule, text FROM events WHERE at > ? ORDER BY at, boot, id LIMIT ?", since, MAX_EVENTS)
+        .toArray();
+      return Response.json({ events });
+    }
+
+    if (path === "/settings" && request.method === "PUT") {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return new Response("expected JSON", { status: 400 });
+      }
+      const v = this.settingsVersion() + 1;
+      const settings = { ...body, v };
+      this.put("settings", settings);
+      this.toHub({ t: "settings", ...settings });
+      return Response.json({ v });
+    }
+
+    return new Response("not found", { status: 404 });
+  }
+
+  private openHub(ws: WebSocket): void {
+    // Newest hub connection wins (a reconnect after a Starlink handover can beat the old close).
+    for (const old of this.sockets("hub")) old.close(4000, "replaced");
+    this.ctx.acceptWebSocket(ws, ["hub"]);
+  }
+
+  private openApp(ws: WebSocket): void {
+    this.ctx.acceptWebSocket(ws, ["app"]);
+    const hubOnline = this.sockets("hub").length > 0;
+    this.send(ws, {
+      t: "state",
+      snapshot: this.get<Snapshot>("snapshot"),
+      at: this.get<number>("snapshotAt"),
+      lastSeen: this.lastSeen(),
+      hubOnline,
+      health: this.get("health"),
+    });
+    if (hubOnline) this.toHub({ t: "live", on: true });
+    void this.ctx.storage.deleteAlarm();
+  }
+
+  // ---- Messages
+
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    const role = this.ctx.getTags(ws)[0] as Role;
+    let msg: FromHub | FromApp;
+    try {
+      msg = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+    } catch {
+      return; // not JSON: ignore
+    }
+    if (role === "hub") this.fromHub(ws, msg as FromHub);
+    else this.fromApp(ws, msg as FromApp);
+  }
+
+  private fromHub(ws: WebSocket, msg: FromHub): void {
+    this.seen(msg.t === "hello");
+    switch (msg.t) {
+      case "hello": {
+        ws.serializeAttachment({ boot: msg.boot } satisfies HubAttachment);
+        this.put("hub", { boot: msg.boot, fw: msg.fw, reset: msg.reset, up: msg.up });
+        if (msg.h !== undefined) this.put("health", msg.h);
+        const histUpTo = this.sql.exec<{ m: number | null }>("SELECT MAX(minute) AS m FROM history").one().m ?? 0;
+        const eventsUpTo =
+          this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM events WHERE boot = ?", msg.boot).one().m ?? 0;
+        const cfg = this.settingsVersion();
+        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg });
+        if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
+        if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
+        this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
+        break;
+      }
+      case "beat":
+        this.saveSnapshot(msg.at, msg.s, msg.h, true);
+        this.toApps({ t: "snap", at: msg.at, s: msg.s, h: msg.h });
+        break;
+      case "snap":
+        this.saveSnapshot(msg.at, msg.s, msg.h, false);
+        this.toApps({ t: "snap", at: msg.at, s: msg.s, h: msg.h });
+        break;
+      case "hist": {
+        for (const row of msg.rows ?? []) {
+          if (!Array.isArray(row) || typeof row[0] !== "number") continue;
+          this.sql.exec("INSERT OR REPLACE INTO history (minute, row) VALUES (?, ?)", row[0], JSON.stringify(row));
+        }
+        const newest = this.sql.exec<{ m: number | null }>("SELECT MAX(minute) AS m FROM history").one().m ?? 0;
+        this.sql.exec("DELETE FROM history WHERE minute < ?", newest - KEEP_HISTORY_MIN);
+        break;
+      }
+      case "event": {
+        const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+        const inserted = this.sql.exec(
+          "INSERT OR IGNORE INTO events (boot, id, at, lvl, rule, text) VALUES (?, ?, ?, ?, ?, ?)",
+          boot,
+          msg.id,
+          msg.at,
+          msg.lvl,
+          msg.rule,
+          msg.text,
+        ).rowsWritten;
+        this.sql.exec("DELETE FROM events WHERE at < ?", Math.floor(Date.now() / 1000) - KEEP_EVENTS_S);
+        if (inserted) {
+          this.toApps({ t: "event", boot, id: msg.id, at: msg.at, lvl: msg.lvl, rule: msg.rule, text: msg.text });
+          // Phase 9: send to APNs here.
+        }
+        break;
+      }
+      case "ack":
+        this.toApps(msg);
+        break;
+    }
+  }
+
+  private fromApp(ws: WebSocket, msg: FromApp): void {
+    if (msg.t !== "cmd") return;
+    // Passed through exactly as Juno sent it. If the van is offline, say so now rather than
+    // queueing it to fire hours later.
+    if (!this.toHub({ t: "cmd", id: msg.id, heater: msg.heater })) {
+      this.send(ws, { t: "ack", id: msg.id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
+    }
+  }
+
+  private saveSnapshot(at: number, s: Snapshot, health: unknown, force: boolean): void {
+    const now = Date.now();
+    if (!force && now - this.lastSnapshotSave < SAVE_SNAPSHOT_EVERY_MS) return;
+    this.lastSnapshotSave = now;
+    this.put("snapshot", s);
+    this.put("snapshotAt", at);
+    if (health !== undefined) this.put("health", health);
+  }
+
+  // ---- Disconnects and the live switch
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    const role = this.ctx.getTags(ws)[0] as Role;
+    try {
+      ws.close(code === 1005 ? 1000 : code, "closing");
+    } catch {
+      // already closed
+    }
+    if (role === "hub") {
+      if (this.sockets("hub").filter((s) => s !== ws).length === 0) {
+        this.toApps({ t: "hub", online: false, lastSeen: this.lastSeen() });
+      }
+    } else if (this.sockets("app").filter((s) => s !== ws).length === 0) {
+      await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
+    }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws, 1011);
+  }
+
+  /// Fires 30 s after the last app left: tell the hub to stop the live stream.
+  async alarm(): Promise<void> {
+    if (this.sockets("app").length === 0) this.toHub({ t: "live", on: false });
+  }
+}

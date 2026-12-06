@@ -1,0 +1,43 @@
+// Messages between the hub, the server and Juno (docs/HUB.md §8). JSON over WebSockets.
+// Times are Unix seconds unless named otherwise.
+
+/// One card per device; each has `age` in seconds (null = never heard). Built by the hub.
+export type Snapshot = Record<string, unknown>;
+
+/// A per-minute history row from the hub:
+/// [minute, soc, centiV, deciA, solarW, yieldDaWh, fridgeDeciF, propaneMM, heaterRoom,
+///  heaterState, heaterFlags, dishState, dishLatencyMs]; minute = Unix seconds / 60; null = unknown.
+export type HistoryRow = (number | null)[];
+
+export type Level = "info" | "warning" | "urgent";
+
+export interface HubEvent {
+  id: number; // per hub boot
+  at: number;
+  lvl: Level;
+  rule: string;
+  text: string;
+}
+
+export type FromHub =
+  | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; h?: unknown }
+  | { t: "beat"; at: number; s: Snapshot; h?: unknown }
+  | { t: "snap"; at: number; s: Snapshot; h?: unknown }
+  | { t: "hist"; rows: HistoryRow[] }
+  | ({ t: "event" } & HubEvent)
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown };
+
+export type FromApp = { t: "cmd"; id: string; heater: Record<string, unknown> };
+
+export type ToHub =
+  | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number }
+  | { t: "live"; on: boolean }
+  | { t: "cmd"; id: string; heater: Record<string, unknown> }
+  | { t: "settings"; v: number; [key: string]: unknown };
+
+export type ToApp =
+  | { t: "state"; snapshot: Snapshot | null; at: number | null; lastSeen: number | null; hubOnline: boolean; health: unknown }
+  | { t: "snap"; at: number; s: Snapshot; h?: unknown }
+  | { t: "hub"; online: boolean; lastSeen: number | null }
+  | ({ t: "event"; boot: string } & HubEvent)
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null };

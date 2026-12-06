@@ -1,0 +1,15 @@
+// Juno server: relay + memory between the van's hub and Juno (docs/HUB.md §7).
+// Secrets (not in this file): HUB_TOKEN, APP_TOKEN. Locally from .dev.vars; in Cloudflare with
+// `wrangler secret put HUB_TOKEN` / `wrangler secret put APP_TOKEN`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "juno-hub",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "VAN", "class_name": "Van" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Van"] }],
+  "observability": { "enabled": true }
+}

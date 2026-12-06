@@ -1,0 +1,37 @@
+// Juno server entry point: checks the token, then hands everything to the one Durable Object.
+//   /hub          WebSocket, hub token
+//   /app          WebSocket, app token
+//   /snapshot     GET, app token: latest snapshot + last seen (widgets, complication)
+//   /history      GET ?since=<minute>, app token
+//   /events       GET ?since=<unix s>, app token
+//   /settings     PUT, app token: rules etc., sent on to the hub
+export { Van } from "./van";
+
+// `Env` (VAN, HUB_TOKEN, APP_TOKEN) is generated into worker-configuration.d.ts by `wrangler types`.
+
+/// Constant-time comparison of two secrets (hashes first, so lengths don't leak either).
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  return crypto.subtle.timingSafeEqual(ha, hb);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings"];
+    if (!known.includes(path)) return new Response("not found", { status: 404 });
+
+    const expected = path === "/hub" ? env.HUB_TOKEN : env.APP_TOKEN;
+    const given = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+    if (!expected || !given || !(await sameSecret(given, expected))) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    // One van, one Durable Object.
+    const van = env.VAN.get(env.VAN.idFromName("van"));
+    return van.fetch(request);
+  },
+} satisfies ExportedHandler<Env>;
