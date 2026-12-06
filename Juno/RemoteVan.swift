@@ -1,0 +1,209 @@
+import Foundation
+import Observation
+#if canImport(JunoKit)
+import JunoKit
+#endif
+
+/// Juno's connection to the Juno server (docs/HUB.md §9). Two jobs:
+/// - Hub status: asks `/snapshot` once a minute while Juno is open (a few KB), anywhere.
+/// - Remote view: while no van device has been heard over Bluetooth for ~10 s, keeps a WebSocket
+///   open so the hub streams live snapshots and heater commands can go through it.
+@Observable
+final class RemoteVan {
+    /// nil until the server has answered once.
+    private(set) var hubOnline: Bool?
+    private(set) var lastSeen: Date?
+    private(set) var health: HubHealth?
+    /// Whether the live WebSocket is open (Juno is in remote mode).
+    private(set) var live = false
+    /// Last time the server answered at all (nil = couldn't reach it).
+    private(set) var reachedServer: Date?
+
+    let alerts: Alerts
+
+    @ObservationIgnored var onSnapshot: ((VanSnapshot, Date) -> Void)?
+    @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
+
+    @ObservationIgnored private let demo: Bool
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var socket: URLSessionWebSocketTask?
+    @ObservationIgnored private var wantLive = false
+    @ObservationIgnored private var retryDelay: TimeInterval = 2
+    private static let refreshEvery: Duration = .seconds(60)
+
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 15
+        c.waitsForConnectivity = false
+        return URLSession(configuration: c)
+    }()
+
+    /// Simulator uses demo data unless launched with `-liveHub` (with `-demoEmpty`, that's Juno away
+    /// from the van, reading the real hub through the real server).
+    static var useDemo: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-liveHub") { return false }
+        #endif
+        return VanBLE.isSimulator
+    }
+
+    init(demo: Bool = RemoteVan.useDemo) {
+        self.demo = demo
+        alerts = demo ? Alerts.demo() : Alerts()
+        if demo { applyDemo() }
+    }
+
+    // MARK: Lifecycle
+
+    func start() {
+        guard !demo, refreshTask == nil else { return }
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: Self.refreshEvery)
+            }
+        }
+    }
+
+    func stop() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        setLive(false)
+    }
+
+    /// Opens or closes the live stream. The hub stops streaming ~30 s after the last Juno leaves.
+    func setLive(_ on: Bool) {
+        guard !demo else { return }
+        wantLive = on
+        if on, socket == nil { connect() }
+        if !on, let s = socket {
+            socket = nil
+            live = false
+            s.cancel(with: .normalClosure, reason: nil)
+        }
+    }
+
+    /// Sends a heater command; false if the live connection isn't up.
+    @discardableResult
+    func send(_ command: Velit.Command) -> Bool {
+        guard let socket, let data = try? command.remote.message(id: UUID().uuidString),
+              let text = String(data: data, encoding: .utf8) else { return false }
+        socket.send(.string(text)) { _ in }
+        return true
+    }
+
+    // MARK: Server
+
+    private func request(_ path: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: Secrets.serverURL + path)!)
+        r.setValue("Bearer \(Secrets.serverAppToken)", forHTTPHeaderField: "Authorization")
+        return r
+    }
+
+    @MainActor
+    func refresh() async {
+        guard !demo else { return }
+        do {
+            let (data, response) = try await session.data(for: request("/snapshot"))
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            let s = try JSONDecoder().decode(ServerSnapshot.self, from: data)
+            reachedServer = .now
+            if !live { hubOnline = s.hubOnline }
+            lastSeen = s.lastSeen.map { Date(timeIntervalSince1970: $0) } ?? lastSeen
+            if let h = s.health { health = h }
+            if let snap = s.snapshot, let at = s.at { onSnapshot?(snap, Date(timeIntervalSince1970: at)) }
+            await fetchAlerts()
+        } catch {
+            // No internet: keep what we had; the hub card shows how old it is.
+        }
+    }
+
+    /// New alerts since the newest one held (the last 30 days the first time).
+    @MainActor
+    private func fetchAlerts() async {
+        let since = Int(alerts.newestAt ?? Date.now.addingTimeInterval(-30 * 86_400).timeIntervalSince1970)
+        guard let (data, response) = try? await session.data(for: request("/events?since=\(since)")),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let list = try? JSONDecoder().decode(ServerMessage.EventList.self, from: data) else { return }
+        alerts.add(list.events)
+    }
+
+    private func connect() {
+        var r = request("/app")
+        r.url = URL(string: Secrets.serverURL.replacingOccurrences(of: "https://", with: "wss://") + "/app")
+        let task = session.webSocketTask(with: r)
+        socket = task
+        task.resume()
+        receive(on: task)
+    }
+
+    private func receive(on task: URLSessionWebSocketTask) {
+        task.receive { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.socket === task else { return }
+                switch result {
+                case .success(let message):
+                    self.live = true
+                    self.retryDelay = 2
+                    self.reachedServer = .now
+                    switch message {
+                    case .string(let text): self.handle(ServerMessage.decode(Data(text.utf8)))
+                    case .data(let data): self.handle(ServerMessage.decode(data))
+                    @unknown default: break
+                    }
+                    self.receive(on: task)
+                case .failure:
+                    self.socket = nil
+                    self.live = false
+                    guard self.wantLive else { return }
+                    let delay = self.retryDelay
+                    self.retryDelay = min(self.retryDelay * 2, 30)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                        guard let self, self.wantLive, self.socket == nil else { return }
+                        self.connect()
+                    }
+                }
+            }
+        }
+    }
+
+    private func handle(_ m: ServerMessage) {
+        switch m {
+        case let .state(snapshot, at, lastSeen, hubOnline, health):
+            self.hubOnline = hubOnline
+            if let lastSeen { self.lastSeen = lastSeen }
+            if let health { self.health = health }
+            if let snapshot, let at { onSnapshot?(snapshot, at) }
+        case let .snap(at, snapshot, health):
+            hubOnline = true
+            lastSeen = at
+            if let health { self.health = health }
+            onSnapshot?(snapshot, at)
+        case let .hub(online, lastSeen):
+            hubOnline = online
+            if let lastSeen { self.lastSeen = lastSeen }
+        case .ack(let a):
+            if let s = a.lastSeen { lastSeen = s }
+            if a.why == "van-offline" { hubOnline = false }
+            onAck?(a)
+        case .event(let e):
+            alerts.add([e])
+        case .other:
+            break
+        }
+    }
+
+    // MARK: Demo (simulator screenshots)
+
+    private func applyDemo() {
+        hubOnline = VanBLE.demoScenario != .stale
+        lastSeen = VanBLE.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
+        reachedServer = .now
+        var h = HubHealth()
+        h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
+        h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52
+        h.history = 192; h.events = 3; h.wifi = -62
+        h.rssi = ["battery": -70, "solar": -59, "heater": -68, "propane": -67, "fridge": -63]
+        health = h
+    }
+}
