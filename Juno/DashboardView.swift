@@ -115,7 +115,8 @@ struct DashboardView: View {
 // MARK: - Hub pill
 
 /// Header status for the hub: green when online, yellow when something needs a look, grey when
-/// offline (normal while Starlink is off). Says "Remote" while Juno is reading through it.
+/// offline (normal while Starlink is off), plus unread alerts. Where each card's data came from is
+/// shown on the card (the globe), not here.
 private struct HubPill: View {
     let remote: RemoteVan
 
@@ -130,7 +131,7 @@ private struct HubPill: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-            Text(remote.live ? "Remote" : "Hub")
+            Text("Hub")
             if remote.alerts.unread > 0 {
                 Text("\(remote.alerts.unread)")
                     .font(.caption2.weight(.bold).monospacedDigit())
@@ -409,7 +410,7 @@ private struct Card<Content: View>: View {
     var skeleton = false
     /// Not receiving from the device right now (a small spinner sits by the age).
     var connecting = false
-    /// The reading came through the hub (remote), not the phone's own Bluetooth: shown as a small globe.
+    /// The reading came through the hub (remote), not the phone's own Bluetooth: a small globe while it's live.
     var viaHub = false
     @ViewBuilder let content: () -> Content
 
@@ -424,7 +425,7 @@ private struct Card<Content: View>: View {
                     .foregroundStyle(tint)
                 Spacer()
                 HStack(spacing: 5) {
-                    if viaHub && !skeleton {
+                    if viaHub && !skeleton && !stale {   // only on live readings; an old one shows just its age
                         Image(systemName: "globe")
                             .foregroundStyle(Theme.dusk)
                             .accessibilityLabel("Remote")

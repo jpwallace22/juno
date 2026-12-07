@@ -520,9 +520,13 @@ struct HubDetailView: View {
                     PanelHeader(title: "Hub", icon: "cpu", tint: Theme.forest, subtitle: statusText(now: ctx.date))
                     connection(now: ctx.date)
                     if let h = remote.health {
-                        firmware(h)
-                        memory(h)
-                        signals(h)
+                        // Offline: these are the hub's last report (the header says how old), so dim them.
+                        Group {
+                            memory(h)
+                            signals(h)
+                            firmware(h)
+                        }
+                        .opacity(remote.hubOnline == false ? 0.55 : 1)
                     } else {
                         Text(remote.reachedServer == nil ? "Can't reach the Juno server." : "No health report yet.")
                             .font(.subheadline).foregroundStyle(Theme.muted)
@@ -599,7 +603,7 @@ struct HubDetailView: View {
             StatRow(items: [
                 ("Last heard", remote.lastSeen.map { ageText(now.timeIntervalSince($0)) } ?? "—"),
                 ("Juno", remote.live ? "Remote" : (ble.lastLocalAt.map { now.timeIntervalSince($0) < 10 } == true ? "Bluetooth" : "—")),
-                ("Wi-Fi", remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—"),
+                ("Hub Wi-Fi", remote.hubOnline == false ? "Off" : (remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—")),
             ])
         }
     }
@@ -639,7 +643,7 @@ struct HubDetailView: View {
     private func signals(_ h: HubHealth) -> some View {
         let order: [(String, String)] = [("battery", "Battery"), ("solar", "Solar"), ("heater", "Heater"),
                                          ("propane", "Propane"), ("fridge", "Fridge")]
-        return Section(title: "Signal at the hub") {
+        return Section(title: "Signal Strength") {
             VStack(spacing: 10) {
                 ForEach(order, id: \.0) { key, label in
                     SignalLine(label: label, signal: h.rssi?[key].map { Signal(bluetoothDBm: $0) })
