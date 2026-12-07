@@ -1,0 +1,171 @@
+# Juno: iPhone/watch app, the ESP32 hub and the Cloudflare server.  `task` lists everything.
+version: "3"
+
+# JUNO_SERVER (the server address) comes from the gitignored .env; see .env.example.
+dotenv: [".env"]
+
+vars:
+  SERVER: "{{.JUNO_SERVER}}"
+  # App token for status/live checks, read from the gitignored server/.dev.vars.
+  APP_TOKEN:
+    sh: sed -n 's/^APP_TOKEN=//p' server/.dev.vars 2>/dev/null || true
+
+tasks:
+  default:
+    desc: List tasks
+    silent: true
+    cmds:
+      - task --list
+
+  test:
+    desc: Run every test (JunoKit, hub, server)
+    deps: [kit:test, hub:test, server:test]
+
+  # ---- App (iPhone + watch)
+
+  app:sim:
+    desc: Build Juno and run it in the iOS Simulator (demo data)
+    cmds:
+      - ./sim.sh
+
+  app:sim-watch:
+    desc: Build the watch app and run it in the watch Simulator (demo data)
+    cmds:
+      - ./sim-watch.sh
+
+  app:sim-remote:
+    desc: Run Juno in the Simulator as if away from the van (real hub, real server)
+    cmds:
+      - ./sim.sh
+      - |
+        SIM=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 18 Pro \(/ {print $2; exit}')
+        xcrun simctl launch --terminate-running-process "$SIM" com.justinwallace.juno -demoEmpty -liveHub >/dev/null
+        echo "Juno running remotely in the Simulator (goes live after ~10 s)."
+
+  app:deploy:
+    desc: Install Juno on the connected iPhone (and watch)
+    interactive: true
+    cmds:
+      - ./deploy.sh
+
+  kit:test:
+    desc: JunoKit tests (device decoders, shared vectors, hub snapshot)
+    dir: JunoKit
+    cmds:
+      - swift test
+
+  # ---- Hub (ESP32)
+
+  hub:build:
+    desc: Build the hub firmware
+    dir: firmware
+    cmds:
+      - pio run -e hub
+
+  hub:test:
+    desc: Hub tests on the Mac (decoders + weeks of simulated running)
+    dir: firmware
+    cmds:
+      - pio test -e native
+
+  hub:update:
+    desc: Update the hub over the van Wi-Fi (Mac on the Starlink Wi-Fi)
+    dir: firmware
+    cmds:
+      - pio run -e hub-ota -t upload
+
+  hub:flash:
+    desc: Flash the hub over USB (only if it can't be updated over Wi-Fi)
+    dir: firmware
+    cmds:
+      - pio run -e hub -t upload
+
+  hub:console:
+    desc: The hub's console over Wi-Fi (type help; Ctrl-C to leave)
+    interactive: true
+    cmds:
+      - nc junohub.local 23
+
+  hub:monitor:
+    desc: The hub's console over USB (press RESET first if it shows nothing)
+    dir: firmware
+    interactive: true
+    cmds:
+      - pio device monitor
+
+  # ---- Server (Cloudflare Worker)
+
+  server:install:
+    desc: Install the server's tools (Bun)
+    dir: server
+    cmds:
+      - bun install
+
+  server:test:
+    desc: Server tests in the Workers runtime
+    dir: server
+    preconditions: &node22
+      - sh: "node -e 'process.exit(+process.versions.node.split(`.`)[0] >= 22 ? 0 : 1)'"
+        msg: "Wrangler needs Node 22 or newer (run: nvm use default)"
+    cmds:
+      - npx vitest run
+
+  server:check:
+    desc: Type-check the server
+    dir: server
+    preconditions: *node22
+    cmds:
+      - npx wrangler types >/dev/null
+      - npx tsc --noEmit
+
+  server:dev:
+    desc: Run the server locally on this Mac (the hub can use it on the LAN)
+    dir: server
+    interactive: true
+    preconditions: *node22
+    cmds:
+      - npx wrangler dev --ip 0.0.0.0
+
+  server:deploy:
+    desc: Deploy the server to Cloudflare
+    dir: server
+    interactive: true
+    preconditions: *node22
+    cmds:
+      - npx wrangler deploy
+
+  server:secrets:
+    desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
+    dir: server
+    preconditions: *node22
+    cmds:
+      - sed -n 's/^HUB_TOKEN=//p' .dev.vars | npx wrangler secret put HUB_TOKEN
+      - sed -n 's/^APP_TOKEN=//p' .dev.vars | npx wrangler secret put APP_TOKEN
+
+  status:
+    desc: What the server holds for the van right now (works from anywhere)
+    silent: true
+    cmds:
+      - 'curl -s {{.SERVER}}/snapshot -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
+
+  alerts:
+    desc: The hub's alerts from the last 7 days
+    silent: true
+    cmds:
+      - |
+        since=$(( $(date +%s) - 7 * 86400 ))
+        curl -s "{{.SERVER}}/events?since=$since" -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool
+
+  live:
+    desc: Watch the van live, as Juno does remotely (Ctrl-C to stop)
+    interactive: true
+    cmds:
+      - 'websocat {{.SERVER | replace "https://" "wss://"}}/app --header "Authorization: Bearer {{.APP_TOKEN}}"'
+
+  # ---- Bluetooth probe (Mac)
+
+  probe:
+    desc: "Read-only Bluetooth probe: task probe -- scan | victron | battery | heater"
+    dir: scripts
+    cmds:
+      - go run . {{.CLI_ARGS}}
