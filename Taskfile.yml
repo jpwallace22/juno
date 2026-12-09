@@ -43,10 +43,10 @@ tasks:
         echo "Juno running remotely in the Simulator (goes live after ~10 s)."
 
   app:deploy:
-    desc: Install Juno on the connected iPhone (and watch)
+    desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"
     interactive: true
     cmds:
-      - ./deploy.sh
+      - ./deploy.sh {{.CLI_ARGS}}
 
   kit:test:
     desc: JunoKit tests (device decoders, shared vectors, hub snapshot)

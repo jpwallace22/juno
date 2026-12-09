@@ -143,14 +143,54 @@ worth it only if Scenario D turns out to be common.
 
 ## 4. Hub hardware and install
 
-- **Board:** the ESP32-S3 on hand. Check the board's markings for the exact module. Chips with
-  in-package PSRAM (S3R8) may be rated to **65 °C ambient**, not 85 °C, and a closed van in summer can
-  pass that. Mount it low and shaded, away from the heater duct. Chip temperature goes in the health data.
-- **Power:** a fused feed (2 A) from the battery bus, through a quality 12 V → 5 V USB buck (low
-  quiescent draw), to USB-C. It sits on an always-on circuit, separate from Starlink's.
-- **Placement:** central, outside metal cabinets. The propane sensor under the tank is the hardest to
-  reach. Phase 0 logs RSSI per device from the planned spot.
-- **Strain relief** on the USB cable. Keep the BOOT/RESET buttons reachable.
+**Bought 2026-12-09; firmware work starts when the parts arrive.** Until then the hub runs on the
+bare ESP32-S3 dev board (everything in §5 and the build notes was proven on it).
+
+| Part | What | Notes |
+|---|---|---|
+| Hub + screen | Waveshare ESP32-S3-Touch-LCD-7 (800×480 IPS, 5-point capacitive touch, ESP32-S3N16R8) | Same chip family as the dev board: the firmware carries over; pins and the screen are new |
+| CO₂ | SCD41 module (ACEIRMC), I2C 0x62, pin header | CO₂ + temperature + humidity |
+| Tilt / motion | HiLetgo GY-521 (MPU-6050), I2C 0x68, pin header | Levelling and "van moved" |
+
+**Board facts** (Waveshare wiki and mechanical drawing):
+- **Power:** USB-C, 5 V only, ~450 mA with the backlight on. No 12 V input: keep the fused feed (2 A) from
+  the battery bus through a quality low-draw 12 V → 5 V USB-C buck, on an always-on circuit separate
+  from Starlink's.
+- **Size:** glass 192.96 × 110.76 mm, ~8.5 mm deep before a case. 4× M3 brass inserts on the frame,
+  126.2 mm apart horizontally. Hold it by the glass edge and the inserts, never the board.
+- **Clearances:** the USB-C ports face left on the back. The orange touch ribbon wraps over the top
+  edge, so a recessed or cased mount needs room above it.
+- **Backlight is on/off only** (through the CH422G expander; dimming exists only on the 7B). At night:
+  dark UI, screen off after ~30 s, tap to wake (touch keeps working with the backlight off).
+- **Rated 0–65 °C.** The van goes below 0 when empty in winter: expect a slow or blank LCD until it
+  warms; the hub keeps running. Chip temperature stays in the health data.
+- **Onboard extras:** microSD (SPI, CS on the expander), RS485, CAN (shares GPIO19/20 with the native
+  USB port; the other USB-C port still flashes), I2C header, UART.
+
+**Firmware risks to handle in the port:**
+- **Screen drift.** Heavy Wi-Fi/BLE traffic can make an S3 RGB panel slide. Needs bounce buffers, a 64-byte
+  data cache line and code running from PSRAM ([Espressif FAQ][lcd-faq]). These are build-time settings,
+  so likely pioarduino's `custom_sdkconfig` rather than the prebuilt Arduino core. Redraw every few
+  seconds, not constantly; blank the screen during an OTA write.
+- **Internal RAM.** Wi-Fi (~75 KB measured), NimBLE, TLS and the bounce buffers share it. Watch `heapLowKB`
+  from the first boot.
+- **Bluetooth range.** The antenna faces the wall once mounted: check per-device RSSI in the Hub sheet
+  before fixing the mount.
+
+**Sensors** (same I2C bus as the GT911 touch controller; no address clashes):
+- **SCD41:** on a 10–30 cm lead out the edge of the case, opening facing the room, a few cm from the
+  board's heat. Doesn't need airflow, but needs a short path to room air (no sealed pocket). Feed it the
+  ambient pressure (from the heater's altitude) or it reads wrong in the mountains. Self-calibration
+  assumes fresh air (~400 ppm) every few days, with the sensor powered continuously.
+- **MPU-6050:** fixed solid inside the case (it must move with the van). "Set level" calibrates once,
+  parked level. Its zero point drifts with temperature, so the hub corrects it with the chip's own
+  temperature sensor. Motion interrupt for "van moved". Until it's in, the propane sensor's tilt
+  (1/1024 g steps, ±7°) can stand in, re-zeroed after each tank swap.
+
+**Placement:** central, outside metal cabinets. The propane sensor under the tank is the hardest to
+reach. **Strain relief** on the USB cable.
+
+[lcd-faq]: https://docs.espressif.com/projects/esp-faq/en/latest/software-framework/peripherals/lcd.html
 
 ---
 
@@ -523,6 +563,7 @@ Each phase has a test that says it's done. I build and verify; you deploy.
 - Starlink's idle-TCP timeout and how often handovers drop the socket (log during Phase 8).
 - Whether the Mini's single SSID works for the ESP32, or the 2.4 GHz split is needed.
 - The module's temperature rating versus the van's summer interior.
+- Waveshare 7″: draw with the backlight off and on; free internal RAM with the screen running.
 
 ## Sources
 
@@ -551,9 +592,7 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   toggles DTR, and the S3's ROM treats a second DTR as "enter boot mode" and halts (arduino-esp32
   #9582; maintainers: ROM behaviour, firmware can't change it). Press RESET (or unplug/replug) before
   opening `pio device monitor` again. Doesn't affect the hub when it's only on power.
-- **Screen (to restore later):** a display is wired to the hub and the old firmware used it to show the
-  hub was on. That firmware was erased (2026-12-06), and its model and pins are unknown. When the hub is
-  opened, a photo of the screen and its wiring is enough to add it back.
+- **Screen:** the small display wired to the dev board is retired; the Waveshare 7″ replaces it (§4).
 - **2026-12-06, heater commands:** manual → thermostat and back, from the hub. The heater keeps reporting
   its old state for ~3 s after a command, so the hub reads status before, sends, then polls once a second
   (up to 8 s) until it changes. Both switches showed the change after 3 s (~8 s per command in total).
