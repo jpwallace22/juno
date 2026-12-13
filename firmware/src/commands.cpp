@@ -17,6 +17,7 @@ void submit(const std::string& heaterJson) {
     std::lock_guard<std::mutex> lock(mu);
     queue.push_back(heaterJson);
     current.pending = true;
+    current.submitted++;
 }
 
 void poll(const uplink::CommandHandler& run) {
@@ -34,6 +35,7 @@ void poll(const uplink::CommandHandler& run) {
         current.failed = !r.ok;
         current.why = r.why;
         current.pending = !queue.empty();
+        current.finished++;
     }
 }
 

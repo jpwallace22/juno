@@ -14,9 +14,11 @@ void submit(const std::string& heaterJson);
 void poll(const uplink::CommandHandler& run);
 
 struct Status {
-    bool pending = false;  // queued or running
-    bool failed = false;   // the last one failed
-    std::string why;       // why it failed
+    bool pending = false;     // queued or running
+    bool failed = false;      // the last one failed
+    std::string why;          // why it failed
+    uint32_t submitted = 0;   // counts: when finished == submitted, every command has an outcome
+    uint32_t finished = 0;    //   (and the heater's state read back is in the state store)
 };
 Status status();
 

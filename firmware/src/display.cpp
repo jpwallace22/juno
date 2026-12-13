@@ -18,6 +18,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "expander.h"
+#include "commands.h"
 #include "heater_page.h"
 #include "touch.h"
 #include "net.h"
@@ -196,12 +197,14 @@ page::StatusBar statusBar() {
 }
 
 void refresh() {
+    // Before the state: a command that has finished by now has its read-back in the state below.
+    const commands::Status cmds = commands::status();
     VanState v;
     {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
-    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs()), nowMs());
+    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs()), cmds, nowMs());
     else page::apply(makeDashboard(v, nowMs(), settings::tank()), statusBar());
 }
 

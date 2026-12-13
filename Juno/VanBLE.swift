@@ -121,7 +121,11 @@ final class VanBLE: NSObject {
         var since = Date.distantPast
         var isEmpty: Bool { power == nil && thermostat == nil && setTemp == nil && gear == nil }
     }
+    /// Last resort: a pending change is dropped if nothing confirms it in this long. Through the hub, the
+    /// command's own answer (`remoteHeaterAck`) decides sooner.
     private static let heaterConfirmTimeout: TimeInterval = 20
+    /// Heater commands sent through the hub and not yet answered.
+    @ObservationIgnored private var remoteOutstanding = 0
 
     @ObservationIgnored private var central: CBCentralManager!
     @ObservationIgnored private var batteryPeripheral: CBPeripheral?
@@ -301,11 +305,19 @@ final class VanBLE: NSObject {
 
     /// The hub's answer to a heater command: the heater's state read back, or why it failed.
     func remoteHeaterAck(_ a: ServerMessage.HeaterAck) {
+        remoteOutstanding = max(0, remoteOutstanding - 1)
         if a.ok, let h = a.heater, var s = rawHeaterStatus {
             s.machineState = h.state; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear; s.fault = h.fault
             rawHeaterStatus = s
             heaterUpdated = .now
             reconcileHeater()
+            // Every command has its answer and the heater still doesn't show something: it didn't
+            // take. Roll that back now rather than waiting out the timer.
+            if remoteOutstanding == 0, !heaterPending.isEmpty {
+                heaterPending = HeaterPending()
+                heaterNotice = "Heater didn't change"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.heaterNotice = nil }
+            }
         } else if !a.ok {
             heaterPending = HeaterPending()
             heaterNotice = a.why == "van-offline" ? "Van offline" : "Heater didn't respond"
@@ -335,6 +347,7 @@ final class VanBLE: NSObject {
         reconcileHeater()
 
         if viaRemote {
+            remoteOutstanding += 1
             remoteHeater?(command)
             return
         }

@@ -2,6 +2,7 @@
 #include <functional>
 
 #include "core_time.h"
+#include "commands.h"
 #include "dashboard.h"
 
 struct lv_obj_t;
@@ -13,7 +14,9 @@ struct lv_obj_t;
 namespace hub::heaterpage {
 
 void build(lv_obj_t* screen, std::function<void()> onBack);
-void apply(const HeaterPage& p, Millis now);
+/// `commands` must be read before the state `p` was made from: then a finished command's read-back
+/// is already in `p`.
+void apply(const HeaterPage& p, const commands::Status& commands, Millis now);
 void reset();  // forget an unsent temperature (leaving the page)
 
 }  // namespace hub::heaterpage

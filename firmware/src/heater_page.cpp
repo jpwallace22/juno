@@ -28,9 +28,11 @@ HeaterPage last;  // the heater as last read: the controls act on it
 lv_obj_t *insideValue, *stateLabel, *supplyLabel, *note;
 lv_obj_t *power, *powerLabel, *thermoBtn, *manualBtn, *tempRow, *tempLabel, *gearRow, *gears[5];
 
-// Optimistic UI: a tap shows its result at once and keeps showing it until the heater reports it, or
-// until kExpectFor passes (then the heater's own state shows again, with the reason if it failed).
-constexpr Millis kExpectFor = 15 * kSecond;
+// Optimistic UI: a tap shows its result at once. When every command the page sent has finished, the
+// heater's state read back decides: what it shows stays, anything it doesn't rolls back at once (with
+// the hub's reason, or "no change"). kExpectFor is only a last resort if a command never finishes.
+constexpr Millis kExpectFor = 30 * kSecond;
+std::string rollbackNote;
 struct Expected {
     bool on = false, onSet = false;
     bool thermostat = false, thermostatSet = false;
@@ -126,6 +128,7 @@ void onPower(lv_event_t*) {
     commands::submit(!on ? R"({"on":false})"
                          : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"));
     expect.on = on, expect.onSet = true, expect.at = lv_tick_get();
+    rollbackNote.clear();
 }
 
 void onMode(lv_event_t* e) {
@@ -134,6 +137,7 @@ void onMode(lv_event_t* e) {
     if (thermostat == showThermostat()) return;
     commands::submit(thermostat ? R"({"thermostat":true})" : R"({"thermostat":false})");
     expect.thermostat = thermostat, expect.thermostatSet = true, expect.at = lv_tick_get();
+    rollbackNote.clear();
 }
 
 void onStep(lv_event_t* e) {
@@ -142,6 +146,7 @@ void onStep(lv_event_t* e) {
     expect.temp += lv_event_get_user_data(e) ? 1 : -1;
     expect.tempSet = true, expect.tempSent = false;
     expect.tempPressedAt = expect.at = lv_tick_get();
+    rollbackNote.clear();
 }
 
 void onGear(lv_event_t* e) {
@@ -151,6 +156,7 @@ void onGear(lv_event_t* e) {
     snprintf(json, sizeof json, "{\"gear\":%d}", g);
     commands::submit(json);
     expect.gear = g, expect.gearSet = true, expect.at = lv_tick_get();
+    rollbackNote.clear();
 }
 }  // namespace
 
@@ -214,7 +220,7 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     }
 }
 
-void apply(const HeaterPage& p, Millis now) {
+void apply(const HeaterPage& p, const commands::Status& st, Millis now) {
     (void)now;
     last = p;
     const uint32_t tick = lv_tick_get();
@@ -227,20 +233,28 @@ void apply(const HeaterPage& p, Millis now) {
         expect.tempSent = true;
         expect.at = tick;
     }
-    // Expectations end when the heater shows them, when a command fails, or after a while.
-    const commands::Status st = commands::status();
-    if (st.failed && !st.pending) expect = {};
-    if (expect.onSet && p.on == expect.on) expect.onSet = false;
+    // What the heater shows is confirmed.
+    if (expect.onSet && (p.on == expect.on || (!expect.on && p.coolingDown))) expect.onSet = false;
     if (expect.thermostatSet && p.thermostat == expect.thermostat) expect.thermostatSet = false;
     if (expect.gearSet && p.gear == expect.gear) expect.gearSet = false;
     if (expect.tempSet && expect.tempSent && p.setTemp == expect.temp) expect.tempSet = false;
-    if (tick - expect.at >= kExpectFor && !(expect.tempSet && !expect.tempSent)) expect = {};
+    // Every command has finished (and an unsent temperature isn't waiting): what's still expected
+    // didn't take. Roll it back now.
+    const bool waiting = expect.tempSet && !expect.tempSent;
+    const bool anything = expect.onSet || expect.thermostatSet || expect.gearSet || expect.tempSet;
+    if (anything && !waiting && st.finished == st.submitted) {
+        rollbackNote = st.failed ? (st.why.empty() ? "no response" : st.why) : "no change";
+        expect = {};
+    } else if (anything && !waiting && tick - expect.at >= kExpectFor) {
+        rollbackNote = "no response";
+        expect = {};
+    }
 
     text(insideValue, p.inside.value.c_str());
     lv_obj_set_style_text_color(insideValue, p.inside.tone == Tone::dim ? kDim : kText, 0);
     text(stateLabel, p.state.c_str());
     text(supplyLabel, p.supply.c_str());
-    text(note, st.failed && !st.pending ? (st.why.empty() ? "no response" : st.why.c_str()) : "");
+    text(note, rollbackNote.c_str());
 
     // The button says what it does, in the app's words and colours: "Turn on" filled apricot, "Turn
     // off" a plain button, "Cooling down..." while the fan runs on after turning off.
