@@ -18,6 +18,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "expander.h"
+#include "heater_page.h"
 #include "touch.h"
 #include "net.h"
 #include "screen.h"
@@ -41,6 +42,22 @@ uint16_t* frame = nullptr;  // the panel's frame buffer (PSRAM)
 esp_lcd_panel_handle_t panelHandle = nullptr;
 TaskHandle_t taskHandle = nullptr;
 
+// Pages: the dashboard, and the heater page opened from its tile.
+lv_obj_t *dashScreen = nullptr, *heaterScreen = nullptr;
+bool onHeater = false;
+
+void showDashboard() {
+    if (!onHeater) return;
+    onHeater = false;
+    heaterpage::reset();
+    lv_screen_load(dashScreen);
+}
+
+void showHeater() {
+    onHeater = true;
+    lv_screen_load(heaterScreen);
+}
+
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
 // someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
 constexpr Millis kSleepAfter = 2 * kMinute;  // a default; becomes a setting with the others
@@ -59,6 +76,7 @@ void wake() {
 
 void sleep(bool asked) {
     awake = false;
+    showDashboard();  // wake to the van at a glance
     expander::backlight(false);
     if (asked) console.printf("screen: asleep\n");
     else console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
@@ -183,7 +201,8 @@ void refresh() {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
-    page::apply(makeDashboard(v, nowMs(), settings::tank()), statusBar());
+    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs()), nowMs());
+    else page::apply(makeDashboard(v, nowMs(), settings::tank()), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.
@@ -244,7 +263,10 @@ bool begin() {
         lv_indev_set_read_cb(in, readTouch);
     }
 
-    page::build(lv_screen_active());
+    dashScreen = lv_screen_active();
+    heaterScreen = lv_obj_create(nullptr);
+    page::build(dashScreen, [] { showHeater(); });
+    heaterpage::build(heaterScreen, [] { showDashboard(); });
     refresh();
     lv_timer_handler();
     expander::backlight(true);  // once there's something to see

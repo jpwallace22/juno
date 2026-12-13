@@ -15,6 +15,7 @@
 #include "net.h"
 #include "ota.h"
 #include "clock.h"
+#include "commands.h"
 #include "config.h"
 #include "device_table.h"
 #include "uptime.h"
@@ -679,6 +680,7 @@ void loop() {
 #ifdef HUB_BOARD_WAVESHARE
     hub::sensors::poll();
     hub::ble::poll();
+    hub::commands::poll(remoteHeater);  // from the hub's own screen
 #endif
 #ifdef HUB_BENCH
     hub::mock::poll();  // in place of the devices

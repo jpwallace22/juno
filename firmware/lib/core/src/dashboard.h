@@ -41,4 +41,16 @@ const char* airWord(int co2Ppm);
 
 Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {});
 
+/// The heater page (tap the heater tile): readings on the left, controls on the right.
+struct HeaterPage {
+    Cell inside;          // room temperature: "87°"; greyed with its age when stale
+    std::string state;    // "Running", "Standby", "fault 5"; "-" if never heard
+    std::string supply;   // "13.3 V", or empty
+    bool known = false;   // the heater has been heard: controls mean something
+    bool on = false, thermostat = true, fahrenheit = true;
+    bool coolingDown = false;  // after "Turn off": the fan runs on for a while
+    int setTemp = 0, gear = 0;
+};
+HeaterPage makeHeaterPage(const VanState& v, Millis now);
+
 }  // namespace hub

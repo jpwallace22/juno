@@ -1,0 +1,19 @@
+#pragma once
+#include <functional>
+
+#include "core_time.h"
+#include "dashboard.h"
+
+struct lv_obj_t;
+
+/// The heater page (tap the heater tile): the agreed layout, inside temperature and state on the
+/// left; On/Off, Thermostat/Manual, and the set temperature (thermostat) or gear (manual) on the
+/// right. Commands go to the main loop through hub::commands, exactly as chosen (no limits). Screen
+/// task only.
+namespace hub::heaterpage {
+
+void build(lv_obj_t* screen, std::function<void()> onBack);
+void apply(const HeaterPage& p, Millis now);
+void reset();  // forget an unsent temperature (leaving the page)
+
+}  // namespace hub::heaterpage

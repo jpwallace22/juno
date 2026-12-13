@@ -41,6 +41,26 @@ const char* airWord(int ppm) {
     return "Bad";
 }
 
+HeaterPage makeHeaterPage(const VanState& v, Millis now) {
+    HeaterPage p;
+    if (v.heaterSensors && v.heaterSensors->roomTemp)
+        p.inside = cell(fmt("%d°", *v.heaterSensors->roomTemp), "", Tone::normal, v.heaterAt, now);
+    else
+        p.inside = never();
+    if (!v.heater) return p.state = "-", p;
+    const auto& h = *v.heater;
+    p.known = true;
+    p.state = h.fault ? fmt("fault %d", h.fault) : velit::stateName(h.machineState);
+    if (v.heaterSensors && v.heaterSensors->supplyVolts) p.supply = fmt("%.1f V", *v.heaterSensors->supplyVolts);
+    p.on = h.isOn();
+    p.coolingDown = h.machineState == 2;
+    p.thermostat = h.thermostatMode;
+    p.fahrenheit = h.fahrenheit;
+    p.setTemp = h.setTemp;
+    p.gear = h.gear;
+    return p;
+}
+
 double PropaneTank::fraction(double mm) const {
     return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
 }

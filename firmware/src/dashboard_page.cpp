@@ -5,6 +5,8 @@
 
 #include <cstring>
 
+#include "theme.h"
+
 LV_FONT_DECLARE(font_big);
 
 namespace hub::page {
@@ -12,16 +14,17 @@ namespace hub::page {
 namespace {
 // ---- Look: one place for colours, fonts and geometry.
 
-const lv_color_t kBg = lv_color_hex(0x000000), kTile = lv_color_hex(0x15171B), kRule = lv_color_hex(0x2A2D33),
-                 kText = lv_color_hex(0xF2F4F7), kDim = lv_color_hex(0x8A8F98), kDetail = lv_color_hex(0xB4B9C1);
+// Juno's dark theme (theme.h, from Juno/Theme.swift).
+const lv_color_t kBg = theme::background(), kTile = theme::card(), kRule = theme::cardEdge(), kText = theme::ink(),
+                 kDim = theme::muted(), kDetail = theme::muted();
 
 lv_color_t colour(Tone t) {
     switch (t) {
         case Tone::normal: return kText;
         case Tone::dim: return kDim;
-        case Tone::good: return lv_color_hex(0x4ADE80);
-        case Tone::warn: return lv_color_hex(0xFBBF24);
-        case Tone::bad: return lv_color_hex(0xF87171);
+        case Tone::good: return theme::forest();
+        case Tone::warn: return theme::mustard();
+        case Tone::bad: return theme::rust();
     }
     return kText;
 }
@@ -34,6 +37,8 @@ lv_obj_t* box(lv_obj_t* parent, int x, int y, int w, int h) {
     lv_obj_set_pos(o, x, y);
     lv_obj_set_size(o, w, h);
     lv_obj_set_style_bg_color(o, kTile, 0);
+    lv_obj_set_style_border_color(o, theme::cardEdge(), 0);
+    lv_obj_set_style_border_width(o, 1, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(o, 14, 0);
     lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
@@ -70,17 +75,20 @@ struct Widgets {
     }
 };
 
-Widgets tile(lv_obj_t* parent, int x, int y, int w, int h, const char* title) {
+/// A device tile; its title in the device's colour, as on Juno's cards.
+Widgets tile(lv_obj_t* parent, int x, int y, int w, int h, const char* title, lv_color_t tint) {
     lv_obj_t* b = box(parent, x, y, w, h);
-    label(b, 16, 12, &lv_font_montserrat_14, kDim, title);
+    label(b, 16, 12, &lv_font_montserrat_14, tint, title);
     return {label(b, 16, 34, &lv_font_montserrat_48, kText), label(b, 16, h - 34, &lv_font_montserrat_20, kDetail)};
 }
 
 lv_obj_t *clockLabel, *linkLabel, *batteryVA;
+std::function<void()> heaterTap;
 Widgets battery, inside, solar, heater, fridge, propane, starlink, air;
 }  // namespace
 
-void build(lv_obj_t* scr) {
+void build(lv_obj_t* scr, std::function<void()> onHeaterTap) {
+    heaterTap = std::move(onHeaterTap);
     lv_obj_set_style_bg_color(scr, kBg, 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -92,7 +100,7 @@ void build(lv_obj_t* scr) {
 
     // Left: battery and inside temperature, the two biggest numbers.
     lv_obj_t* hero = box(scr, 8, 52, 292, 420);
-    label(hero, 18, 14, &lv_font_montserrat_14, kDim, "BATTERY");
+    label(hero, 18, 14, &lv_font_montserrat_14, theme::forest(), "BATTERY");
     battery = {label(hero, 14, 30, &font_big, kText, "-"), label(hero, 18, 164, &lv_font_montserrat_20, kDetail)};
     batteryVA = label(hero, 18, 136, &lv_font_montserrat_20, kDetail);
     lv_obj_t* rule = lv_obj_create(hero);
@@ -101,17 +109,22 @@ void build(lv_obj_t* scr) {
     lv_obj_set_size(rule, 256, 1);
     lv_obj_set_style_bg_color(rule, kRule, 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
-    label(hero, 18, 222, &lv_font_montserrat_14, kDim, "INSIDE");
+    label(hero, 18, 222, &lv_font_montserrat_14, theme::apricot(), "INSIDE");  // the heater's room sensor
     inside = {label(hero, 14, 238, &font_big, kText, "-"), label(hero, 18, 344, &lv_font_montserrat_20, kDetail)};
 
     // Right: two columns of three.
     constexpr int x0 = 308, colW = 238, rowH = 134, gap = 8, y0 = 52, x1 = x0 + colW + gap;
-    solar = tile(scr, x0, y0, colW, rowH, "SOLAR");
-    heater = tile(scr, x1, y0, colW, rowH, "HEATER");
-    fridge = tile(scr, x0, y0 + rowH + gap, colW, rowH, "FRIDGE");
-    propane = tile(scr, x1, y0 + rowH + gap, colW, rowH, "PROPANE");
-    starlink = tile(scr, x0, y0 + 2 * (rowH + gap), colW, rowH, "STARLINK");
-    air = tile(scr, x1, y0 + 2 * (rowH + gap), colW, rowH, "AIR");
+    solar = tile(scr, x0, y0, colW, rowH, "SOLAR", theme::mustard());
+    heater = tile(scr, x1, y0, colW, rowH, "HEATER", theme::apricot());
+    // Tapping the heater tile opens its page (the tile is the value label's parent).
+    lv_obj_t* heaterBox = lv_obj_get_parent(heater.value);
+    lv_obj_add_flag(heaterBox, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(heaterBox, theme::cardEdge(), LV_STATE_PRESSED);
+    lv_obj_add_event_cb(heaterBox, [](lv_event_t*) { if (heaterTap) heaterTap(); }, LV_EVENT_CLICKED, nullptr);
+    fridge = tile(scr, x0, y0 + rowH + gap, colW, rowH, "FRIDGE", theme::glacier());
+    propane = tile(scr, x1, y0 + rowH + gap, colW, rowH, "PROPANE", theme::teak());
+    starlink = tile(scr, x0, y0 + 2 * (rowH + gap), colW, rowH, "STARLINK", theme::dusk());
+    air = tile(scr, x1, y0 + 2 * (rowH + gap), colW, rowH, "AIR", theme::muted());  // not in the app: no colour of its own
 }
 
 void apply(const Dashboard& d, const StatusBar& s) {

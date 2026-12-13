@@ -137,6 +137,28 @@ void test_propane_uses_the_hubs_full_mark() {
     TEST_ASSERT_EQUAL_STRING("50%", makeDashboard(v, kNow, tank).propane.value.c_str());
 }
 
+void test_heater_page() {
+    TEST_ASSERT_FALSE(makeHeaterPage(VanState{}, kNow).known);
+    TEST_ASSERT_EQUAL_STRING("-", makeHeaterPage(VanState{}, kNow).state.c_str());
+    VanState v;
+    juno::velit::Status h;
+    h.machineState = 1, h.thermostatMode = false, h.gear = 3, h.setTemp = 70, h.fahrenheit = true;
+    v.heater = h, v.heaterAt = kNow;
+    juno::velit::Sensors s;
+    s.roomTemp = 87, s.supplyVolts = 13.3;
+    v.heaterSensors = s;
+    const HeaterPage p = makeHeaterPage(v, kNow);
+    TEST_ASSERT_TRUE(p.known && p.on && !p.thermostat && p.fahrenheit);
+    TEST_ASSERT_EQUAL(3, p.gear);
+    TEST_ASSERT_EQUAL(70, p.setTemp);
+    TEST_ASSERT_EQUAL_STRING("Running", p.state.c_str());
+    TEST_ASSERT_EQUAL_STRING("13.3 V", p.supply.c_str());
+    TEST_ASSERT_EQUAL_STRING("87°", p.inside.value.c_str());
+    TEST_ASSERT_FALSE(p.coolingDown);
+    v.heater->machineState = 2;
+    TEST_ASSERT_TRUE(makeHeaterPage(v, kNow).coolingDown);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
@@ -147,5 +169,6 @@ int main(int, char**) {
     RUN_TEST(test_co2_in_plain_words);
     RUN_TEST(test_propane_as_percent_and_pounds);
     RUN_TEST(test_propane_uses_the_hubs_full_mark);
+    RUN_TEST(test_heater_page);
     return UNITY_END();
 }

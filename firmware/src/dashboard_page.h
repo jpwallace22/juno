@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 
 #include "dashboard.h"
@@ -15,7 +16,7 @@ struct StatusBar {
     std::string link;   // "Wi-Fi   server connected"
 };
 
-void build(lv_obj_t* screen);
+void build(lv_obj_t* screen, std::function<void()> onHeaterTap);
 void apply(const Dashboard& d, const StatusBar& s);
 
 }  // namespace hub::page
