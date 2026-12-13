@@ -908,6 +908,17 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   the hub's copy (until then, a remote edit made while the hub holds newer local edits loses).
   **Bench test:** full mark 300 → mock propane 77 % on the screen and in `glance`; kept across a
   restart; the probe got `settings` after `welcome`. Set back to 250 (the estimate) before the van.
+- **2026-12-13, phase 2 step 5: the new hub in the van.** Flashed the `waveshare` build over USB. It
+  joined the van Wi-Fi, reached the live server over TLS, went watching at boot (screen awake), held the
+  battery and heater, and read them every 5 s (server snapshot: battery 1 s old, heater 0 s); asleep,
+  it went idle and released them (both advertising again). **Two hubs at once:** the server link
+  dropped every 10–20 s; the old hub was still running on its own battery, and the two kept replacing
+  each other's server connection (the server keeps only the newest). The tell was a 29-hour uptime on
+  the console that answered at `junohub.local` (the name both hubs share). With the old hub off, the
+  link held. **Memory:** with the screen, Wi-Fi, TLS and two held links, internal RAM was 45 KB free and
+  12 KB at the lowest (a TLS handshake). TLS and the NimBLE host now allocate from PSRAM
+  (`custom_sdkconfig`): **114 KB free, 102 KB lowest.** Also: opening the USB serial port resets this
+  board; in the van, use the Wi-Fi console.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.
