@@ -1,6 +1,6 @@
 import Foundation
 
-/// Velit diesel heater over GATT (service FFE0, notify FFE1, write FFE2, write-with-response).
+/// Velit gasoline heater over GATT (service FFE0, notify FFE1, write FFE2, write-with-response).
 /// Verified on VELIT-VB52_FHJ/4/1 on 2026-11-29.
 public enum Velit {
     public static let namePrefix = "VELIT"

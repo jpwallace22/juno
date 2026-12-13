@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-/// Velit diesel heater over GATT (FFE0 / notify FFE1 / write FFE2). Port of JunoKit/Velit.swift.
+/// Velit gasoline heater over GATT (FFE0 / notify FFE1 / write FFE2). Port of JunoKit/Velit.swift.
 /// Command values go out exactly as given; no clamping or checks (docs/HUB.md §1).
 namespace juno::velit {
 

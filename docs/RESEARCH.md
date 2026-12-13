@@ -34,7 +34,7 @@ flowchart LR
 |---|---|---|---|
 | Victron SmartSolar MPPT 100/30 | Encrypted broadcast | Official Victron protocol | Confirmed 2026-11-29 |
 | Redodo 12 V 280 Ah LiFePO4 | GATT poll | Community reverse engineering | Confirmed 2026-11-29 |
-| Velit diesel heater | GATT poll + commands | One hobbyist source | Confirmed 2026-11-29 (read), 2026-12-06 (commands) |
+| Velit gasoline heater | GATT poll + commands | One hobbyist source | Confirmed 2026-11-29 (read), 2026-12-06 (commands) |
 | Mopeka propane sensor | Broadcast | ESPHome's format | In use since 2026-11 |
 | Shelly BLU H&T (fridge) | BTHome v2 broadcast | Open BTHome spec | In use since 2026-11 |
 | Starlink Mini | gRPC-Web on the dish's LAN | Unofficial; fields read from the dish by reflection | In use since 2026-11 |
@@ -137,7 +137,7 @@ ID `0x585A` also seen.
 On iOS the response can arrive split across notifications depending on MTU: buffer until the length
 matches. On the Mac it arrived as one notification.
 
-## 3. Velit diesel heater: GATT poll and commands
+## 3. Velit gasoline heater: GATT poll and commands
 
 Single source: dwestcott/velit-ble (ESPHome, tested on firmware 3.80 only). Advertised names `VELIT`,
 `VLIT`, `D30` (this one `VELIT-VB52_FHJ/4/1`). No pairing.
