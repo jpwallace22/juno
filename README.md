@@ -4,7 +4,7 @@ A personal "van OS": an iPhone app, an Apple Watch app and complication, an ESP3
 the van, and a small Cloudflare server. Together they read and control every device in a camper van,
 at the van and from anywhere.
 
-Every device in the van (battery, solar, diesel heater, propane tank, fridge sensor, Starlink) comes from
+Every device in the van (battery, solar, gasoline heater, propane tank, fridge sensor, Starlink) comes from
 a different maker with its own app, and most of them only talk Bluetooth to one phone at a time. Juno
 puts them on one screen. The hub watches them around the clock, keeps a week of history, raises alerts,
 and, when Starlink is switched on, relays the van to Juno through the server, including heater control.
@@ -20,7 +20,7 @@ Apple account.
 flowchart LR
   subgraph VAN["In the van"]
     BAT[Redodo battery]
-    HEAT[Velit diesel heater]
+    HEAT[Velit gasoline heater]
     SOL[Victron solar charger]
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
@@ -67,7 +67,7 @@ flowchart LR
 |---|---|---|---|
 | House battery | Redodo 12 V 280 Ah LiFePO4 | Connects and polls (one connection at a time) | — |
 | Solar charger | Victron SmartSolar MPPT 100/30 | Encrypted broadcasts (Instant Readout), never connects | — |
-| Diesel heater | Velit | Connects and polls (one connection at a time) | On/off, mode, temperature, gear |
+| Gasoline heater | Velit | Connects and polls (one connection at a time) | On/off, mode, temperature, gear |
 | Propane | Mopeka sensor under the tank | Broadcasts | — |
 | Fridge | Shelly BLU H&T (BTHome) | Broadcasts | — |
 | Internet | Starlink Mini | The dish's local gRPC-Web API | — |
@@ -142,6 +142,7 @@ Run `task` with no arguments to list them all.
 | `hub:flash` | Flash over USB, when an update over Wi-Fi isn't possible |
 | `hub:console` | The hub's console over Wi-Fi |
 | `hub:monitor` | The hub's console over USB (press RESET first if it shows nothing) |
+| `hub:bench` | Flash the new hub on the bench over USB: mock van data, no Wi-Fi (console with `hub:monitor`) |
 | **Server** | |
 | `server:install` | Install the server's packages |
 | `server:test` | Server tests in the real Workers runtime |
@@ -162,6 +163,7 @@ Run `task` with no arguments to list them all.
 | JunoKit | Mac (`swift test`) | Every decoder against the shared vectors; hub snapshot and message decoding against real hub output |
 | Hub, decoders | Mac (PlatformIO native) | The C++ decoders against the same vectors |
 | Hub, core | Mac, simulated 64-bit clock | 30–60 days of history, alerts, Wi-Fi on/off and the device table; memory use identical from day 2 to day 60 |
+| Hub, screen | Mac | The screen's view model: what each tile says, tones, stale and never-heard readings |
 | Server | Workers runtime (Vitest) | Auth, relay, live on/off, reconnects, backfill, event de-duplication, retention, settings |
 | Probe | Mac (`go test`) | Protocol framing, no hardware |
 

@@ -6,7 +6,7 @@
 #include "clock.h"
 #include "console.h"
 #include "ota.h"
-#include "secrets.h"
+#include "config.h"
 #include "uptime.h"
 #include "wifi_machine.h"
 
@@ -35,11 +35,11 @@ String normalize(String s) {
 bool vanNetworkVisible() {
     WiFi.mode(WIFI_STA);
     int n = WiFi.scanNetworks(false, false, false, 120);
-    const String want = normalize(WIFI_SSID);
+    const String want = normalize(HUB_WIFI_SSID);
     bool found = false;
     for (int i = 0; i < n && !found; i++) {
         const bool byName = normalize(WiFi.SSID(i)) == want;
-        const bool byRouter = WiFi.BSSIDstr(i).equalsIgnoreCase(WIFI_ROUTER_MAC);
+        const bool byRouter = WiFi.BSSIDstr(i).equalsIgnoreCase(HUB_WIFI_ROUTER_MAC);
         if (byName || byRouter) {
             joinSSID = WiFi.SSID(i);
             memcpy(joinBSSID, WiFi.BSSID(i), 6);
@@ -58,14 +58,14 @@ bool vanNetworkVisible() {
 void onConnected() {
     console.printf("wifi: joined, %s, %d dBm, router %s\n", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
                    WiFi.BSSIDstr().c_str());
-    if (MDNS.begin("junohub")) {
+    if (MDNS.begin(HUB_HOSTNAME)) {
         MDNS.addService("telnet", "tcp", 23);
         MDNS.enableArduino(3232, true);  // firmware updates (password-protected)
     }
     ota::startNetwork();
     console.startNetwork();
     clock::sync();
-    console.printf("wifi: console on junohub.local:23 (nc junohub.local 23)\n");
+    console.printf("wifi: console on %s.local:23 (nc %s.local 23)\n", HUB_HOSTNAME, HUB_HOSTNAME);
 }
 
 void onLost() {
@@ -79,7 +79,7 @@ void onLost() {
 
 void begin() {
     WiFi.persistent(false);
-    WiFi.setHostname("junohub");
+    WiFi.setHostname(HUB_HOSTNAME);
     radioOff();
 }
 
@@ -90,7 +90,7 @@ void poll() {
     A a = machine.tick(now, WiFi.status() == WL_CONNECTED);
     if (a == A::scan) a = machine.scanned(vanNetworkVisible(), now);
     switch (a) {
-        case A::join: WiFi.begin(joinSSID.c_str(), WIFI_PASSWORD, joinChannel, joinBSSID); break;
+        case A::join: WiFi.begin(joinSSID.c_str(), HUB_WIFI_PASSWORD, joinChannel, joinBSSID); break;
         case A::radioOff:
             if (wasJoining) console.printf("wifi: join failed (status %d), retry in a minute\n", int(WiFi.status()));
             radioOff();

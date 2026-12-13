@@ -6,7 +6,7 @@
 
 #include "console.h"
 #include "net.h"
-#include "secrets.h"
+#include "config.h"
 #include "uplink.h"
 #include "uptime.h"
 
@@ -66,7 +66,7 @@ void setHooks(std::function<void()> onUpdateStart, std::function<void()> onUpdat
 
 void startNetwork() {
     if (networkUp) return;
-    ArduinoOTA.setHostname("junohub");
+    ArduinoOTA.setHostname(HUB_HOSTNAME);
     ArduinoOTA.setPassword(OTA_PASSWORD);
     ArduinoOTA.setMdnsEnabled(false);  // net already runs mDNS as junohub.local
     ArduinoOTA.onStart([] {

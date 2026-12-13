@@ -1,15 +1,21 @@
 # Hub as the source of truth: plan
 
-Draft 2 · 2026-12-09 · status: **plan, not started**
+Draft 3 · 2026-12-12 · status: **phases 0–1 done** (2026-12-13; see `HUB.md` build notes)
 
 Today Juno reads every device itself over Bluetooth and only uses the hub (through the server) when
 it's away from the van. This plan makes the hub the only thing that talks to the devices. The phone,
-the watch, the server and (later) the hub's own screen all get the van from the hub.
+the watch, the server and the hub's own screen all get the van from the hub.
 
 When the hub is down, the makers' apps are the backup. Juno keeps no direct-Bluetooth fallback.
 
 This plan replaces these parts of `HUB.md`: the per-card source choice (§3.2, §9.1), the planned LAN
 link (§5.10), the `have`/`want` fill-in mode (§5.3) and phase 5b. Everything else there still holds.
+
+> **Development rule, not a feature.** While the new Waveshare hub is being built, the old dev-board
+> hub stays in service as the fallback, and you must be able to swap back to it at any time. So the hub
+> ↔ server contract stays the same, or changes on both hubs together, and **you are told before any
+> change that needs a hub flashed**, so you can get it onto the same Wi-Fi first. Juno does not support
+> two hubs as a product feature. The rule ends when the old hub is retired. Details in §8.
 
 ---
 
@@ -36,7 +42,7 @@ flowchart LR
   HUB <-->|"TLS WebSocket<br/>(Starlink on)"| SERVER[Server]
   SERVER <-->|"WebSocket, HTTPS<br/>(away)"| PHONE
   SERVER <-->|"HTTPS polling<br/>(away)"| WATCH
-  HUB -.->|"in-process (later)"| SCREEN[Hub screen]
+  HUB -->|in-process| SCREEN[Hub screen]
 ```
 
 - **One state, one protocol.** Everything the hub knows is already a `VanSnapshot` + `HubHealth` +
@@ -54,7 +60,7 @@ flowchart LR
 | iPhone app | BLE to the hub | Server WebSocket `/app` | Server: last snapshot, "Van offline · last seen …" |
 | Watch app | BLE to the hub | Server: polls `/snapshot`, commands via `POST /cmd` | Same, last snapshot |
 | Complication | BLE `glance` read | Server `/snapshot` | Server `/snapshot` (old) |
-| Hub screen (later) | In-process | — | — |
+| Hub screen | In-process | — | — |
 
 ## 2. What the hub does with the battery and heater
 
@@ -62,7 +68,7 @@ These two take one connection at a time, so who holds them decides whether the m
 
 | Mode | When | Battery + heater |
 |---|---|---|
-| **Watching** | Juno is open on the phone or watch (BLE or remote), or the hub screen is awake (later) | Held, read every 5 s. Commands go straight out on the open connection |
+| **Watching** | Juno is open on the phone or watch (BLE or remote), or someone is using the hub screen | Held, read every 5 s. Commands go straight out on the open connection |
 | **Idle** | Nobody watching | Visit: connect, read, disconnect, every **5 min**. Feeds history, alerts (including heater faults), the remote snapshot and the watch complication |
 
 ```mermaid
@@ -93,8 +99,15 @@ stateDiagram-v2
 
 ### 3.1 GATT surface
 
-One custom primary service, advertised by the hub under the name `Juno Hub`. UUIDs are 128-bit and
-are assigned in phase 1 and recorded here.
+One custom primary service, advertised by the hub under the name `Juno Hub` (the bench build:
+`Juno Hub Bench`). The service UUID is in the advertisement and the name in the scan response.
+
+| | UUID |
+|---|---|
+| Service | `7b2d0001-0e1d-4586-9787-30944a426a07` |
+| `rx` | `7b2d0002-0e1d-4586-9787-30944a426a07` |
+| `tx` | `7b2d0003-0e1d-4586-9787-30944a426a07` |
+| `glance` | `7b2d0004-0e1d-4586-9787-30944a426a07` |
 
 | Characteristic | Properties | Max value | Use |
 |---|---|---|---|
@@ -103,7 +116,7 @@ are assigned in phase 1 and recorded here.
 | `glance` | Read | ~32 B | Compact binary summary (§3.3). No session, no token |
 
 - **Connections:** up to 2 app clients at once (phone + watch) on top of the hub's own 2 device
-  connections. NimBLE's connection limit goes to 6 in the build flags.
+  connections. The prebuilt SDK fixes NimBLE's limit at 3, and a build flag can't change it (§6).
 - **MTU:** the hub accepts up to 517. iOS typically negotiates 185 (older) to 517.
 - **Auth:** the first message on `rx` must be `hello` with the app token (the same one the server
   checks). Until then the hub answers only `glance`, and drops `cmd`, `settings` and `hist`. Later, the
@@ -151,7 +164,7 @@ Little-endian. A field is "unknown" when its age is `0xFFFF`.
 | 23 | 2 | Propane age | seconds |
 | 25 | 2 | Solar power | W |
 | 27 | 2 | Solar age | seconds |
-| 29 | 1 | Unread alerts | count, capped at 255 |
+| 29 | 1 | Unread alerts | count, capped at 255. 0 until alerts have a read state |
 | 30 | 1 | Hub flags | bit 0 server connected, bit 1 watching |
 
 ### 3.4 Messages over BLE
@@ -341,28 +354,39 @@ flowchart TD
 ## 5. Phases
 
 Each phase ends with a check you can see, and nothing is deleted until its replacement has run in
-the van.
+the van. Development happens on the new hub (the Waveshare 7″): on the bench with mock data and no
+Wi-Fi for phases 0–1, in the van from phase 2 (§8.4). The old hub stays usable as the fallback until phase 6
+(§8).
+
+The screen comes in at phase 0, not at the end. It's the biggest load on the hub: it streams from
+PSRAM constantly, competing with Wi-Fi, TLS and both Bluetooth roles for memory and bandwidth. With
+it running from the start, every later phase is measured on the real load. Screen features that need
+later phases (watching, controls, settings) arrive with those phases.
 
 ```mermaid
 flowchart LR
-  P1[1 BLE service<br/>+ framing] --> P2[2 Modes<br/>+ settings]
+  P0[0 Port to Waveshare<br/>+ read-only screen] --> P1[1 BLE service<br/>+ framing]
+  P1 --> P2[2 Modes + settings<br/>screen counts as watching]
   P2 --> P3[3 HubLink<br/>behind a flag]
-  P3 --> P4[4 Heater + settings<br/>via HubLink]
+  P3 --> P4[4 Heater + settings<br/>via HubLink and the screen]
   P4 --> P5[5 Watch<br/>+ complication]
-  P5 --> P6[6 Cut over<br/>and delete]
+  P5 --> P6[6 Cut over, delete<br/>retire the old hub]
   P6 -.-> P7[7 In-van alerts<br/>optional]
+  D[Screen design:<br/>cards, sizes, night dimming] -.-> P0
+  D -.-> P4
 ```
 
 | # | What | Done when |
 |---|---|---|
-| 1 | **Hub BLE service + framing** (firmware; native tests for framing and the router) | A Mac test client (Go probe) connects, sends `hello`, receives `snap` every 5 s |
-| 2 | **Modes** (watching / idle) and settings on the hub | Console shows the battery/heater held while a client watches and visited every 5 min otherwise; with Juno closed, the makers' apps connect between visits |
+| 0 | **Port the hub firmware to the Waveshare** (its pins, PSRAM, USB port) with no feature changes, **plus a read-only screen** drawn from the hub's state. SCD41 and MPU-6050 readings join the snapshot as new optional fields (additive, §8.2) | On the bench, with mock data, the new hub runs state, history, alerts and the screen, which shows live readings with no drift while Bluetooth scans, and free internal memory is measured. The van builds (old and new hub) compile. The uplink, OTA and memory with Wi-Fi and TLS are proven in phase 2, in the van |
+| 1 | **Hub BLE service + framing** (firmware; native tests for framing and the router) | A Mac test client (Go probe) connects, sends `hello`, receives `snap` every 5 s. Memory measured with the screen on; BLE range from the bed, driver's seat and door in phase 2, once the hub is in the van |
+| 2 | **Modes** (watching / idle) and settings on the hub. **Using the screen counts as watching** | The new hub replaces the old one in the van and reads the real devices. Console shows the battery/heater held while a client watches or the screen is in use, and visited every 5 min otherwise; with Juno closed, the makers' apps connect between visits |
 | 3 | **`HubLink` in the app** with both transports, behind a debug flag, next to the old code | In the van, every card fills from the hub over BLE; walking out of range switches to the server (with Starlink on) |
-| 4 | **Heater control and settings through `HubLink`** | Heater on/off/mode/temp from the phone via the hub over BLE, with the ack read back |
+| 4 | **Heater control and settings through `HubLink`, and the same controls on the screen** (one command path) | Heater on/off/mode/temp from the phone via the hub over BLE and from the screen, with the ack read back |
 | 5 | **Watch on `HubLink`** (BLE in the van, `/snapshot` + `POST /cmd` away) + complication | In the van with the phone in airplane mode, and away with Starlink on, the watch app and complication update and the heater responds |
-| 6 | **Cut over and delete** the direct paths (app, watch, JunoKit decoders), update `HUB.md` | A week in the van on the hub only; the app no longer requests Bluetooth access to any device but the hub |
+| 6 | **Cut over and delete** the direct paths (app, watch, JunoKit decoders), update `HUB.md`, **retire the old hub** (ends §8) | A week in the van on the new hub only; the app no longer requests Bluetooth access to any device but the hub |
 | 7 | *(optional)* **Alerts in the van without the paid program:** iOS wakes Juno in the background for the hub's BLE `event` notifications and shows a local notification | A "fridge warm" event reaches the phone's lock screen in the van |
-| — | Hub screen (Waveshare port) reads the same state in-process | Separate plan when the board arrives |
+| — | **Screen design**, alongside phases 0–4: which cards, sizes, touch targets, dimming at night | A layout agreed before phase 0's screen is built, extended for phase 4's controls |
 
 ## 6. Risks
 
@@ -370,8 +394,10 @@ flowchart LR
 |---|---|
 | **The hub is now the single point of failure** | You've accepted this (the makers' apps are the backup). OTA rollback and the watchdog already exist; the app shows "Hub not reachable · last seen …" clearly instead of blank cards |
 | **Radio and memory load:** Wi-Fi + TLS + BLE central (scan + 2 links) + BLE peripheral (2 clients) | Measure free internal heap and scan gaps in phase 1 (`heapLowKB` is already reported). The S3 had 158 KB free with Wi-Fi, 107 KB with TLS |
+| **Bluetooth connection limit: 3**, fixed in the prebuilt SDK (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS`). Phase 2 needs 4 while watching (battery, heater, phone, watch) | Before phase 2: rebuild the SDK with a higher limit (pioarduino's supported custom-sdkconfig build). The controller allows 6 activities: scan, advertise and 4 connections |
 | **Bluetooth range from the hub to the phone or watch** in the far end of the van | Check RSSI in phase 1 from the bed, the driver's seat and outside the door |
 | **Losing per-device control:** today, if the hub is wedged, the app still works | Accepted. Juno shows the hub's state; the makers' apps take over |
+| **A server change strands the old hub** while it's still the fallback | §8: additive changes, and any breaking change announced and flashed to both hubs before the server deploys |
 | **Heater command latency** through an extra hop | Held connection while watching, so a command is one BLE write on each side; measure in phase 4 |
 
 ## 7. Decisions
@@ -381,5 +407,94 @@ flowchart LR
   nobody watches.
 - **2026-12-09: no per-device on/off for the hub's connections.** Per-card configuration comes later
   with configurable notifications.
+- **2026-12-12: the new hub starts on the bench** for phases 0–1, then replaces the old hub in the van
+  from phase 2 (§8.4). **2026-12-13:** the bench is mock data only, with no Wi-Fi and no server.
+- **2026-12-12: the screen comes in at phase 0, not at the end.** It's the biggest load on the hub, so
+  every phase is measured with it running. Its controls and settings arrive with phases 2 and 4.
+- **2026-12-12: the old hub stays usable during development (not a feature).** Until the old hub is
+  retired, the hub ↔ server contract stays the same or changes on both hubs together, and any change
+  that needs a hub flashed is announced first (§8).
 - Everything else above (UUIDs, framing, `glance` layout, the `POST /cmd` timeout, `HubLink`'s switch
   timings) is a default unless you say otherwise.
+
+## 8. Development rule: keep the old hub usable
+
+**This is not a feature.** Juno is built for one hub. This section is a rule for the development
+period only. While the new hub (Waveshare 7″) is built and proven, the old hub (the ESP32-S3 dev board
+in the van today) is the fallback, and you can swap back to it at any time. The rule **ends when the
+old hub is retired**, once the new hub has run the van on its own. After that, nothing here applies,
+and nothing in Juno, the server or the firmware should be designed around two hubs.
+
+### 8.1 What "usable" means
+
+The old hub keeps doing exactly what it does today with the live server: reads, history, alerts,
+remote live data and heater commands. It does **not** need to get new features (the BLE service,
+modes, the screen). While it's the hub in the van, Juno simply has what the old hub offers today, and
+the in-van BLE link isn't there.
+
+### 8.2 The contract that must not break
+
+"The contract" is everything one side relies on from the other over the server link (`HUB.md` §7–§8):
+
+| Part | What it covers |
+|---|---|
+| Connection | The `/hub` WebSocket path, TLS, the hub token in the `Authorization` header |
+| Hub → server messages | `hello`, `beat`, `snap`, `hist`, `event`, `ack`, and each one's fields and meaning |
+| Server → hub messages | `welcome`, `live`, `cmd`, `settings`, and each one's fields and meaning |
+| Formats | The snapshot field names, the 13-column history row, event ids per boot, the heater command fields, settings fields and versions |
+| Behaviour | Backfill after `welcome`, streaming while `live` is on, one `ack` per `cmd`, the server sending its settings to a hub whose `cfg` is older |
+
+Both sides already **ignore message types they don't know**, and the hub ignores fields it doesn't
+know. That decides what's safe:
+
+| Kind of change | Example | Old hub keeps working? | Flash needed? |
+|---|---|---|---|
+| New app-side endpoint | `POST /cmd`, `GET /settings` | Yes | No |
+| New message the new hub *may* send | `settings` from the hub on connect | Yes, if the server doesn't require it | No |
+| New optional field | CO₂ in the snapshot | Yes: the server and Juno treat it as missing | No |
+| New server → hub message | Anything new | Yes, it's ignored | No |
+| Renamed or removed field or message, changed meaning, units or row format | Reordering the history row | **No** | **Both, before the server deploy** |
+| Path, auth or TLS change | A new token scheme | **No** | **Both, before the server deploy** |
+
+### 8.3 How a contract change goes
+
+```mermaid
+flowchart TD
+  A[A change touches the hub ↔ server contract] --> Q{Does the old hub's<br/>current build keep working?}
+  Q -->|"yes: additive (§8.2)"| D1[Deploy]
+  Q -->|no| T[Tell you first:<br/>what changes, which hubs, why]
+  T --> W[You bring each hub onto<br/>the same Wi-Fi as the Mac]
+  W --> F[Flash both hubs]
+  F --> S[Deploy the server]
+  S --> V[Check each hub connects<br/>and streams]
+```
+
+- **Additive first.** Changes are designed to be additive whenever possible, so the old hub never
+  needs flashing.
+- **Breaking changes are announced before any code is written**, with the list of hubs to flash. The
+  server deploy waits until both are flashed.
+- Every phase summary says whether it touched the contract.
+- Which build a hub runs is already visible: `fw` in `hello`, shown in Juno's Hub sheet and `task status`.
+
+### 8.4 Where the new hub runs
+
+The new hub **starts on the bench**, and moves into the van as the hub from phase 2. On the bench no
+van devices are in range.
+
+| | Phases 0–1 (bench) | Phase 2 on (van) |
+|---|---|---|
+| Wi-Fi and server | None: the bench never joins Wi-Fi, so the live server and the old hub are untouched. The clock waits for internet time, so it shows a placeholder | The van Wi-Fi and the live server |
+| Old hub | Stays in the van as the hub, on the live server | Powered off, kept as the fallback |
+| Van devices | **Mock data** (below) | The real devices |
+| CO₂ and tilt | The real sensors on the board | The real sensors |
+| Flashing | USB | Over the van Wi-Fi |
+
+**Mock data** exists to get readings onto the screen for UI work. It isn't a simulator. A bench build setting (off in the van build) fills the hub's state with plausible
+values for every device that drift a little over time, and a heater command simply changes the mock
+heater's state. Everything after that (state, history, alerts, screen) is the real code. It's
+dev-only, like the rest of §8.
+
+### 8.5 One hub at a time
+
+Only one hub runs at once. The server keeps only the newest hub connection, and two hubs would take
+turns holding the battery and heater. Swapping means powering one off, then the other on.

@@ -8,22 +8,27 @@
 #include <mutex>
 #include <string>
 
+#include "ble_link.h"
 #include "bthome.h"
 #include "console.h"
 #include "gatt.h"
 #include "net.h"
 #include "ota.h"
 #include "clock.h"
+#include "config.h"
 #include "device_table.h"
 #include "uptime.h"
 #include "uplink.h"
 #include "dish.h"
 #include "history.h"
+#include "mock.h"
 #include "rules.h"
 #include "state.h"
 #include "mopeka.h"
 #include "redodo.h"
 #include "secrets.h"
+#include "screen.h"
+#include "sensors.h"
 #include "velit.h"
 #include "victron.h"
 
@@ -193,7 +198,11 @@ void printReport() {
                   (unsigned long)(ESP.getFreeHeap() / 1024),
                   (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                   (unsigned long)(ESP.getFreePsram() / 1024), (unsigned long)(ESP.getPsramSize() / 1024),
-                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (hub::net::status() + " · " + hub::uplink::status() +
+                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (std::string(HUB_BOARD)
+#ifdef HUB_BENCH
+                                                        + " BENCH (mock van data)"
+#endif
+                                                        + " · " + hub::net::status() + " · " + hub::uplink::status() +
                                                         (hub::ota::pendingVerify() ? " · new firmware unconfirmed" : "")
 #ifdef HUB_TEST_BAD_SERVER
                                                         + " · ROLLBACK TEST BUILD"
@@ -206,6 +215,12 @@ void printReport() {
         hub::console.printf("dish     %s  (%s, history %u min)\n", hub::dish::describe().c_str(), clk,
                             unsigned(hub::history::count()));
     }
+#ifdef HUB_BOARD_WAVESHARE
+    hub::console.printf("sensors  %s\n", hub::sensors::describe().c_str());
+#endif
+#ifdef HUB_BENCH
+    hub::console.printf("%s\n", hub::mock::describe().c_str());
+#endif
     std::lock_guard<std::mutex> lock(mu);
     for (const auto& d : devices.lines()) {
         if (!d.count) continue;
@@ -260,6 +275,10 @@ NimBLEAddress addr(NimBLEAddress& a) {
 }
 
 void visitAll() {
+#ifdef HUB_BENCH
+    hub::console.printf("bench: no visits, the battery and heater are mock data\n");
+    return;
+#endif
     withScanPaused("battery", BATTERY_MAC, addr(batteryAddr), batteryVisit);
     withScanPaused("heater", HEATER_MAC, addr(heaterAddr), heaterVisit);
 }
@@ -267,6 +286,10 @@ void visitAll() {
 /// A heater command from Juno via the server, sent exactly as given: any of
 /// {"on": bool, "thermostat": bool}, {"thermostat": bool}, {"temp": n}, {"gear": n}, in that order.
 hub::uplink::CommandResult remoteHeater(const std::string& json) {
+#ifdef HUB_BENCH
+    hub::console.printf("remote: heater %s (mock)\n", json.c_str());
+    return hub::mock::heater(json);
+#endif
     hub::uplink::CommandResult r;
     JsonDocument d;
     if (deserializeJson(d, json)) return r.why = "bad command", r;
@@ -312,7 +335,12 @@ void printHelp() {
                    "  log gatt on|off           show each GATT step\n"
                    "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
                    "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
-                   "  report                    print the report now");
+                   "  report                    print the report now"
+#ifdef HUB_BOARD_WAVESHARE
+                   "\n  clients                   Juno apps connected over Bluetooth"
+                   "\n  screen [reset|stress <s>] screen measurements"
+#endif
+                   );
 }
 
 void handleCommand(const std::string& input) {
@@ -326,6 +354,16 @@ void handleCommand(const std::string& input) {
     if (line == "help") return printHelp();
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
+#ifdef HUB_BOARD_WAVESHARE
+    if (line == "clients") return void(hub::console.printf("clients: %s\n", hub::ble::describe().c_str()));
+    if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));
+    if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));
+    if (sscanf(line.c_str(), "screen stress %d", &n) == 1) {
+        hub::screen::stress(uint32_t(n));
+        hub::console.printf("screen: redrawing everything every 100 ms for %d s\n", n);
+        return;
+    }
+#endif
     if (line == "test watchdog") {
         hub::console.printf("blocking the loop for 70 s; the watchdog should restart the hub at 60 s\n");
         delay(70'000);
@@ -368,6 +406,22 @@ void handleCommand(const std::string& input) {
         hub::console.printf("gatt step log %s\n", hub::gatt::stepLog ? "on" : "off");
         return;
     }
+#ifdef HUB_BENCH
+    // The same commands, applied to the mock heater.
+    std::string cmd;
+    if (line == "heater on") cmd = R"({"on":true,"thermostat":true})";
+    else if (line == "heater on manual") cmd = R"({"on":true,"thermostat":false})";
+    else if (line == "heater off") cmd = R"({"on":false})";
+    else if (line == "heater mode thermo") cmd = R"({"thermostat":true})";
+    else if (line == "heater mode manual") cmd = R"({"thermostat":false})";
+    else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) cmd = R"({"temp":)" + std::to_string(n) + "}";
+    else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) cmd = R"({"gear":)" + std::to_string(n) + "}";
+    if (!cmd.empty()) {
+        const auto r = hub::mock::heater(cmd);
+        hub::console.printf("heater (mock): %s\n", r.heaterJson.c_str());
+        return;
+    }
+#endif
     if (line == "heater on") frame = velit::turnOn(true);
     else if (line == "heater on manual") frame = velit::turnOn(false);
     else if (line == "heater off") frame = velit::turnOff();
@@ -396,7 +450,12 @@ void setup() {
 #endif
     hub::ota::beginWatchdog();
 
-    NimBLEDevice::init("junohub");
+    NimBLEDevice::init(HUB_HOSTNAME);
+#ifdef HUB_BOARD_WAVESHARE
+    // Juno's in-van link, same command handler as the server's. Its GATT service has to be
+    // registered before scanning starts (NimBLE asserts in ble_svc_gap_init otherwise).
+    hub::ble::begin(remoteHeater);
+#endif
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device
     scan->setActiveScan(true);   // scan responses carry the battery's and heater's names
@@ -407,6 +466,10 @@ void setup() {
     scan->start(0, false, true);  // forever
     hub::console.printf("Scanning. Hub BLE address %s\n", NimBLEDevice::getAddress().toString().c_str());
     hub::net::begin();
+#ifdef HUB_BOARD_WAVESHARE
+    hub::sensors::begin();
+    if (!hub::screen::begin()) hub::console.printf("screen: off\n");
+#endif
     if (!hub::history::begin()) hub::console.printf("history: no PSRAM\n");
     if (!hub::rules::begin(resetReason())) hub::console.printf("events: no PSRAM\n");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
@@ -435,17 +498,30 @@ void loop() {
     hub::ota::feed();
     hub::ota::poll();
     hub::console.poll(handleCommand);
+#ifndef HUB_BENCH  // the bench never joins Wi-Fi: mock data only, so no server link either
     hub::net::poll();
+#endif
+#ifndef HUB_BENCH  // the bench has mock Starlink data and no dish
     hub::dish::poll();
+#endif
     hub::history::poll();
     hub::rules::poll();
     hub::uplink::poll();
+#ifdef HUB_BOARD_WAVESHARE
+    hub::sensors::poll();
+    hub::ble::poll();
+#endif
+#ifdef HUB_BENCH
+    hub::mock::poll();  // in place of visits
+    (void)firstVisit, (void)lastVisit;
+#else
     // First visit once the scanner has had 15 s to find the devices, then every minute.
     if ((firstVisit && now > kFirstVisitAfter) || (!firstVisit && now - lastVisit >= (hub::uplink::live() ? kVisitEveryLive : kVisitEvery))) {
         firstVisit = false;
         lastVisit = now;
         visitAll();
     }
+#endif
     if (now - lastPrint >= kPrintEvery) {
         lastPrint = now;
         printReport();

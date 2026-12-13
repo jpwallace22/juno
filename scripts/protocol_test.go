@@ -69,3 +69,28 @@ func TestVictronDecryptAndParse(t *testing.T) {
 		t.Fatal("expected key mismatch")
 	}
 }
+
+// The hub link's framing (HUB-FIRST §3.2): same rules as firmware/lib/core/framing.
+func TestHubFramingRoundTrip(t *testing.T) {
+	for _, maxChunk := range []int{20, 182, 514} {
+		for _, n := range []int{0, 1, 700, 4000} {
+			msg := make([]byte, n)
+			for i := range msg {
+				msg[i] = byte('a' + i%26)
+			}
+			var j joiner
+			var got []byte
+			var done bool
+			chunks := splitMessage(9, msg, maxChunk)
+			for i, c := range chunks {
+				if len(c) > maxChunk || c[0] != 9 || int(c[1]) != i || int(c[2]) != len(chunks) {
+					t.Fatalf("chunk %d header %v (max %d)", i, c[:3], maxChunk)
+				}
+				got, done = j.add(c)
+			}
+			if !done || string(got) != string(msg) {
+				t.Fatalf("max %d, len %d: round trip failed", maxChunk, n)
+			}
+		}
+	}
+}

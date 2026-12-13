@@ -1,0 +1,278 @@
+#ifdef HUB_BOARD_WAVESHARE
+#include "ble_link.h"
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <NimBLEDevice.h>
+
+#include <deque>
+#include <mutex>
+#include <vector>
+
+#include "clock.h"
+#include "config.h"
+#include "console.h"
+#include "framing.h"
+#include "glance.h"
+#include "link_session.h"
+#include "messages.h"
+#include "rules.h"
+#include "secrets.h"
+#include "state.h"
+#include "uptime.h"
+
+namespace hub::ble {
+
+namespace {
+// One base, numbered: service 1, rx 2, tx 3, glance 4 (recorded in HUB-FIRST.md §3.1).
+constexpr const char* kService = "7b2d0001-0e1d-4586-9787-30944a426a07";
+constexpr const char* kRx = "7b2d0002-0e1d-4586-9787-30944a426a07";
+constexpr const char* kTx = "7b2d0003-0e1d-4586-9787-30944a426a07";
+constexpr const char* kGlance = "7b2d0004-0e1d-4586-9787-30944a426a07";
+
+#ifdef HUB_BENCH
+constexpr const char* kName = "Juno Hub Bench";
+#else
+constexpr const char* kName = "Juno Hub";
+#endif
+
+constexpr size_t kMaxClients = 2;
+constexpr Millis kSnapEvery = 5 * kSecond;
+
+struct Client {
+    uint16_t handle;
+    Millis connectedAt;
+    LinkSession session{APP_TOKEN};
+    framing::Reassembler rx;
+    uint8_t nextNumber = 0;
+    Millis lastSnap = 0;
+};
+
+std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
+std::vector<Client> clientList;
+std::deque<std::pair<uint16_t, std::string>> inbox;  // whole messages, waiting for the loop
+
+NimBLEServer* server = nullptr;
+NimBLECharacteristic *txChar = nullptr, *glanceChar = nullptr;
+uplink::CommandHandler handleCommand;
+
+Client* find(uint16_t handle) {
+    for (auto& c : clientList)
+        if (c.handle == handle) return &c;
+    return nullptr;
+}
+
+/// Sends one message to one client as notifications on `tx`. Called from the loop only, without
+/// holding `mu` (a notification can wait on the NimBLE task, which takes `mu` in its callbacks).
+void send(uint16_t handle, uint8_t number, const std::string& json) {
+    const uint16_t mtu = server->getPeerMTU(handle);
+    const auto chunks = framing::split(number, json, mtu > 3 ? mtu - 3 : 20);
+    if (chunks.empty()) return void(console.printf("ble: message too big to send (%u bytes)\n", unsigned(json.size())));
+    for (const auto& c : chunks) {
+        // The stack queues a handful of notifications; if it's full, give it a moment.
+        int tries = 0;
+        while (!txChar->notify(c.data(), c.size(), handle) && ++tries < 20) delay(10);
+        if (tries >= 20) return void(console.printf("ble: notify failed, message dropped\n"));
+    }
+}
+
+uint8_t nextNumber(uint16_t handle) {
+    std::lock_guard<std::mutex> lock(mu);
+    Client* c = find(handle);
+    return c ? c->nextNumber++ : 0;
+}
+
+std::string snapJson() {
+    JsonDocument d;
+    d["t"] = "snap";
+    d["at"] = uint32_t(clock::synced() ? time(nullptr) : 0);
+    messages::buildSnapshot(d["s"].to<JsonObject>());
+    messages::buildHealth(d["h"].to<JsonObject>());
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+std::string welcomeJson() {
+    JsonDocument d;
+    d["t"] = "welcome";
+    d["fw"] = messages::kFirmware;
+    d["boot"] = uplink::bootId();
+    d["cfg"] = uplink::settingsVersion();
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+// ---- NimBLE callbacks (NimBLE task)
+
+class ServerCallbacks : public NimBLEServerCallbacks {
+    void onConnect(NimBLEServer* s, NimBLEConnInfo& info) override {
+        size_t n;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            clientList.push_back(Client{info.getConnHandle(), nowMs()});
+            n = clientList.size();
+        }
+        console.printf("ble: client connected (%u of %u)\n", unsigned(n), unsigned(kMaxClients));
+        if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
+    }
+    void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            for (auto it = clientList.begin(); it != clientList.end(); ++it)
+                if (it->handle == info.getConnHandle()) {
+                    clientList.erase(it);
+                    break;
+                }
+        }
+        console.printf("ble: client disconnected (reason 0x%x)\n", reason);
+        // advertiseOnDisconnect restarts advertising
+    }
+} serverCallbacks;
+
+class RxCallbacks : public NimBLECharacteristicCallbacks {
+    void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
+        const NimBLEAttValue v = ch->getValue();
+        std::lock_guard<std::mutex> lock(mu);
+        Client* c = find(info.getConnHandle());
+        if (!c) return;
+        std::string msg;
+        switch (c->rx.add(v.data(), v.size(), msg)) {
+            case framing::Reassembler::Result::done: inbox.emplace_back(c->handle, std::move(msg)); break;
+            case framing::Reassembler::Result::dropped: console.printf("ble: bad chunk, message dropped\n"); break;
+            default: break;
+        }
+    }
+} rxCallbacks;
+
+class GlanceCallbacks : public NimBLECharacteristicCallbacks {
+    void onRead(NimBLECharacteristic* ch, NimBLEConnInfo&) override {
+        VanState v;
+        {
+            std::lock_guard<std::mutex> lock(stateMu);
+            v = state;
+        }
+        GlanceFlags f;
+        f.serverConnected = uplink::connected();
+        f.watching = watching() || uplink::live();
+        const auto b = encodeGlance(v, nowMs(), clock::synced() ? uint32_t(time(nullptr)) : 0, f);
+        ch->setValue(b.data(), b.size());
+    }
+} glanceCallbacks;
+}  // namespace
+
+void begin(uplink::CommandHandler onCommand) {
+    handleCommand = std::move(onCommand);
+    NimBLEDevice::setMTU(517);
+    server = NimBLEDevice::createServer();
+    server->setCallbacks(&serverCallbacks);
+    server->advertiseOnDisconnect(true);
+
+    NimBLEService* svc = server->createService(kService);
+    NimBLECharacteristic* rx =
+        svc->createCharacteristic(kRx, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR, 512);
+    rx->setCallbacks(&rxCallbacks);
+    txChar = svc->createCharacteristic(kTx, NIMBLE_PROPERTY::NOTIFY, 514);
+    glanceChar = svc->createCharacteristic(kGlance, NIMBLE_PROPERTY::READ, kGlanceSize);
+    glanceChar->setCallbacks(&glanceCallbacks);
+    server->start();
+
+    // The 128-bit service UUID fills most of the 31-byte advertisement; the name goes in the scan
+    // response.
+    NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+    NimBLEAdvertisementData ad, sr;
+    ad.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+    ad.setCompleteServices(NimBLEUUID(kService));
+    sr.setName(kName);
+    adv->setAdvertisementData(ad);
+    adv->setScanResponseData(sr);
+    adv->start();
+    console.printf("ble: advertising as \"%s\"\n", kName);
+}
+
+void poll() {
+    // Messages that arrived since the last poll.
+    std::deque<std::pair<uint16_t, std::string>> todo;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        todo.swap(inbox);
+    }
+    for (auto& [handle, json] : todo) {
+        LinkSession::Reply r;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            Client* c = find(handle);
+            if (!c) continue;
+            r = c->session.onMessage(json);
+            if (r.welcome) c->lastSnap = nowMs();
+        }
+        if (!r.note.empty()) console.printf("ble: %s\n", r.note.c_str());
+        if (!r.immediate.empty()) send(handle, nextNumber(handle), r.immediate);
+        if (r.welcome) {
+            send(handle, nextNumber(handle), welcomeJson());
+            send(handle, nextNumber(handle), snapJson());
+        }
+        if (r.runCommand) {
+            const uplink::CommandResult res =
+                handleCommand ? handleCommand(r.heater) : uplink::CommandResult{false, "no handler", ""};
+            JsonDocument a;
+            a["t"] = "ack";
+            a["id"] = r.commandId;
+            a["ok"] = res.ok;
+            if (!res.why.empty()) a["why"] = res.why;
+            if (!res.heaterJson.empty()) a["heater"] = serialized(res.heaterJson);
+            std::string out;
+            serializeJson(a, out);
+            send(handle, nextNumber(handle), out);
+        }
+    }
+
+    // Snapshots every 5 s to each client that wants them.
+    std::vector<uint16_t> due;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        const Millis now = nowMs();
+        for (auto& c : clientList)
+            if (c.session.live() && now - c.lastSnap >= kSnapEvery) {
+                c.lastSnap = now;
+                due.push_back(c.handle);
+            }
+    }
+    if (!due.empty()) {
+        const std::string snap = snapJson();
+        for (uint16_t h : due) send(h, nextNumber(h), snap);
+    }
+}
+
+int clients() {
+    std::lock_guard<std::mutex> lock(mu);
+    return int(clientList.size());
+}
+
+bool watching() {
+    std::lock_guard<std::mutex> lock(mu);
+    for (const auto& c : clientList)
+        if (c.session.live()) return true;
+    return false;
+}
+
+std::string describe() {
+    std::lock_guard<std::mutex> lock(mu);
+    if (clientList.empty()) return "no app clients";
+    std::string out;
+    char buf[120];
+    for (const auto& c : clientList) {
+        int8_t rssi = 0;
+        ble_gap_conn_rssi(c.handle, &rssi);
+        snprintf(buf, sizeof buf, "%s%s, %s, MTU %u, %d dBm, %lld s", out.empty() ? "" : "\n  ",
+                 c.session.client().empty() ? "not signed in" : c.session.client().c_str(),
+                 c.session.live() ? "live" : "not live", unsigned(server->getPeerMTU(c.handle)), rssi,
+                 (long long)((nowMs() - c.connectedAt) / kSecond));
+        out += buf;
+    }
+    return out;
+}
+
+}  // namespace hub::ble
+#endif

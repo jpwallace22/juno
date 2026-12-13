@@ -12,6 +12,17 @@
 
 namespace hub {
 
+/// The new hub's own sensors (Waveshare build): SCD41 on the I2C socket.
+struct Air {
+    int co2Ppm = 0;
+    double tempC = 0, humidityPercent = 0;  // the sensor's own, warmed by the board behind it
+};
+
+/// MPU-6050 gravity vector in g, board axes, averaged over ~1 s. Levelling ("Set level") comes later.
+struct Tilt {
+    double x = 0, y = 0, z = 0;
+};
+
 /// The latest reading from every device, with when it arrived (0 = never).
 struct VanState {
     std::optional<juno::redodo::Reading> battery;
@@ -34,6 +45,12 @@ struct VanState {
 
     std::optional<juno::starlink::Summary> dish;
     Millis dishAt = 0;
+
+    std::optional<Air> air;
+    Millis airAt = 0;
+
+    std::optional<Tilt> tilt;
+    Millis tiltAt = 0;
 };
 
 /// Whole seconds since `at`; -1 if never.

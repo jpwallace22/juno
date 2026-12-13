@@ -80,6 +80,12 @@ tasks:
     cmds:
       - pio run -e hub -t upload
 
+  hub:bench:
+    desc: Flash the new hub on the bench over USB (mock van data, no Wi-Fi; console with hub:monitor)
+    dir: firmware
+    cmds:
+      - pio run -e bench -t upload
+
   hub:console:
     desc: The hub's console over Wi-Fi (type help; Ctrl-C to leave)
     interactive: true

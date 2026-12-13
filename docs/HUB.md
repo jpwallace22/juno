@@ -167,14 +167,17 @@ bare ESP32-S3 dev board (everything in §5 and the build notes was proven on it)
 - **Power:** USB-C, 5 V only, ~450 mA with the backlight on. No 12 V input: keep the fused feed (2 A) from
   the battery bus through a quality low-draw 12 V → 5 V USB-C buck, on an always-on circuit separate
   from Starlink's.
-- **Size:** glass 192.96 × 110.76 mm, ~8.5 mm deep before a case. 4× M3 brass inserts on the frame,
+- **Size:** glass 192.96 × 110.76 mm, ~8.5 mm deep. Wall-mounted with no enclosure. 4× M3 brass inserts on the frame,
   126.2 mm apart horizontally. Hold it by the glass edge and the inserts, never the board.
 - **Clearances:** the USB-C ports face left on the back. The orange touch ribbon wraps over the top
-  edge, so a recessed or cased mount needs room above it.
+  edge, so the mount needs room above it.
 - **Backlight is on/off only** (through the CH422G expander; dimming exists only on the 7B). At night:
   dark UI, screen off after ~30 s, tap to wake (touch keeps working with the backlight off).
 - **Rated 0–65 °C.** The van goes below 0 when empty in winter: expect a slow or blank LCD until it
   warms; the hub keeps running. Chip temperature stays in the health data.
+- **I2C socket (H1, board V1.2):** VCC, GND, SDA (GPIO8), SCL (GPIO9), PH2.0 4-pin. VCC is 3.3 V from the
+  factory (selector H2 is a zero-ohm link on its 3V3 position; the bare pads are 5V). The same bus carries
+  the GT911 touch controller (0x5D) and the CH422G expander (answers on 0x20–0x27 and 0x30–0x3F).
 - **Onboard extras:** microSD (SPI, CS on the expander), RS485, CAN (shares GPIO19/20 with the native
   USB port; the other USB-C port still flashes), I2C header, UART.
 
@@ -189,11 +192,11 @@ bare ESP32-S3 dev board (everything in §5 and the build notes was proven on it)
   before fixing the mount.
 
 **Sensors** (same I2C bus as the GT911 touch controller; no address clashes):
-- **SCD41:** on a 10–30 cm lead out the edge of the case, opening facing the room, a few cm from the
+- **SCD41:** on a short lead beside the board on the wall, opening facing the room, a few cm from the
   board's heat. Doesn't need airflow, but needs a short path to room air (no sealed pocket). Feed it the
   ambient pressure (from the heater's altitude) or it reads wrong in the mountains. Self-calibration
   assumes fresh air (~400 ppm) every few days, with the sensor powered continuously.
-- **MPU-6050:** fixed solid inside the case (it must move with the van). "Set level" calibrates once,
+- **MPU-6050:** screwed solid to the wall behind or beside the board (it must move with the van, not wobble on its wires). "Set level" calibrates once,
   parked level. Its zero point drifts with temperature, so the hub corrects it with the chip's own
   temperature sensor. Motion interrupt for "van moved". Until it's in, the propane sensor's tilt
   (1/1024 g steps, ±7°) can stand in, re-zeroed after each tank swap.
@@ -382,7 +385,8 @@ service in `HUB-FIRST.md` §3, because Wi-Fi exists only while Starlink is on. T
 
 ### 5.12 Console
 
-Over USB serial, or the van Wi-Fi at `junohub.local` port 23. For development; Juno never uses it.
+Over USB serial, or the van Wi-Fi at `junohub.local` port 23 (the bench build: USB only). For
+development; Juno never uses it.
 
 | Command | Does |
 |---|---|
@@ -399,6 +403,12 @@ Over USB serial, or the van Wi-Fi at `junohub.local` port 23. For development; J
 | `log bthome on` / `off` | Show every BTHome (fridge-type) broadcast |
 | `test watchdog` | Freeze the loop to prove the watchdog restarts the hub |
 | `report` | Print the status report now |
+| `clients` | *(Waveshare)* Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
+| `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
+| `screen reset` | *(Waveshare)* Start the screen measurements over |
+| `screen stress N` | *(Waveshare)* Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
+
+In the bench build, the heater commands change the mock heater and `visit` does nothing.
 
 ---
 
@@ -539,6 +549,8 @@ is missing when the hub has never had it.
 | `propane` | `mm` level (trusted readings only), `mmAge`, `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
 | `fridge` | `f` °F, `rh` humidity %, `bat` % |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
+| `air` | *(Waveshare hub only)* `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
+| `tilt` | *(Waveshare hub only)* `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
 
 ### 8.6 Health
 
@@ -554,6 +566,8 @@ is missing when the hub has never had it.
 | `wifi` | Wi-Fi RSSI |
 | `rssi` | Per device kind: the last Bluetooth RSSI the hub heard |
 | `confirmed` | False while a new build is still proving itself (§5.11) |
+| `board` | `devkit` (the old hub) or `waveshare` (the new one) |
+| `bench` | Present and true on the bench build (mock van data) |
 
 ### 8.7 History row
 
@@ -701,10 +715,13 @@ comes up.
 |---|---|
 | `Juno/`, `Watch/`, `WatchWidgets/` | iPhone app, watch app, complication (SwiftUI) |
 | `JunoKit/` | Shared Swift package: device decoders, `VanSnapshot`, `HubHealth`, `ServerMessage`; tests and fixtures, including `vectors.json` (device frames → expected values, used by Swift and C++) |
-| `firmware/src/` | Hub: BLE, GATT visits, dish, uplink, OTA, console |
+| `firmware/src/` | Hub: BLE, GATT visits, dish, uplink, OTA, console. Waveshare only: `display` (panel, LVGL, screen task), `dashboard_page` (layout), `sensors`, `expander`, `i2c`. Bench only: `mock` |
+| `firmware/src/fonts/` | The screen's 96 px digits (generated from LVGL's Montserrat) |
+| `firmware/include/lv_conf.h` | LVGL settings (Waveshare builds) |
 | `firmware/lib/juno/` | C++ device decoders (Redodo, Victron, Velit, Mopeka, BTHome, Starlink) |
-| `firmware/lib/core/` | Plain C++ with no hardware calls: history, rules engine, device table, Wi-Fi state machine, time |
-| `firmware/test/` | Native tests on the Mac: `test_decoders` (shared vectors), `test_core` (simulated clock) |
+| `firmware/lib/core/` | Plain C++ with no hardware calls: history, rules engine, device table, Wi-Fi state machine, time, the screen's view model (`dashboard`) |
+| `firmware/test/` | Native tests on the Mac: `test_decoders` (shared vectors), `test_core` (simulated clock), `test_dashboard` (the screen's view model) |
+| `firmware/bringup/` | The Waveshare bench test from bring-up (separate project) |
 | `firmware/include/secrets.h` | Gitignored |
 | `server/` | Cloudflare Worker + Durable Object (TypeScript, Wrangler, Vitest) |
 | `scripts/` | Go Bluetooth probe for the Mac |
@@ -748,7 +765,6 @@ Each phase has a test that says it's done. I build and verify; you deploy.
 - Mini boot time to online, and how quickly the hub connects after it.
 - Starlink's idle-TCP timeout and how often handovers drop the socket (log during Phase 8).
 - Whether the Mini's single SSID works for the ESP32, or the 2.4 GHz split is needed.
-- The module's temperature rating versus the van's summer interior.
 - Waveshare 7″: draw with the backlight off and on; free internal RAM with the screen running.
 
 ## Sources
@@ -806,6 +822,49 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   would have corrupted history and alert times; all time is now 64-bit (`esp_timer`). Not covered by the
   simulation: memory inside the BLE and Wi-Fi libraries themselves. The report's "lowest" heap figure
   (and later the heartbeat) watches that on the real hub.
+- **2026-12-12, Waveshare bench test** (`firmware/bringup`, a separate project: no radio, no secrets): the
+  board (ESP32-S3, 16 MB flash, 8 MB PSRAM) flashes and logs over the UART1 USB-C port. SCD41 and
+  MPU-6050 (a genuine one: WHO_AM_I 0x68) daisy-chained on the I2C socket both read: CO₂ with
+  temperature and humidity every 5 s; acceleration totals 1.00 g at rest. Two lessons: a miswired
+  GY-521 held SDA low and froze the whole bus, touch included (rewired, fine); and with Arduino 3.x's I2C
+  driver, a failed register read on an absent device left later transfers failing, so probe a device's
+  address before reading it. The van interior stays under 35 °C (temperature-regulated), well inside the
+  board's 0–65 °C rating. The sensors are taped to the screen's metal back panel over an insulating
+  layer (bare joints against it shorted the bus once, no damage). Screen confirmed: Espressif's RGB
+  panel driver with the ESP32_Display_Panel board config (16 MHz pixel clock, PSRAM frame buffer,
+  bounce buffers of 10 lines), backlight and LCD reset through the CH422G expander. Live tilt readings
+  drew cleanly.
+- **2026-12-13, `HUB-FIRST.md` phase 0 (done): the new hub on the bench.** Three builds from one
+  firmware: `hub` (the old dev board, unchanged apart from two health fields), `waveshare` (the new hub
+  in the van) and `bench` (the new hub with mock van data and no Wi-Fi, so no clock either, named `junohub-bench` so it never answers for the real hub over Bluetooth). Firmware 0.6.0. The SCD41 and MPU-6050
+  join the snapshot as optional `air` and `tilt` cards, which the old hub never sends.
+  **Screen:** LVGL 9.2 in its own task (the only code touching LVGL, under the watchdog). Three layers:
+  the display (panel, LVGL, task), the page (layout; applies a view model and redraws only what
+  changed), and the view model in `lib/core` (what each tile says and its tone; native-tested).
+  **Measured** (console `screen`): an update redraws one or two tiles in ~40–60 ms, about 0.2 a second
+  with live data; a whole-screen redraw takes ~235 ms, two-thirds of it text. Internal RAM free with
+  the screen running: 137 KB (180 KB without it), lowest 112 KB; Wi-Fi, TLS and the server link
+  are measured on top in phase 2, in the van (the bench has no Wi-Fi). **Lessons:** drawing straight into the frame buffer the panel is showing flickers
+  once a second (each tile is visible half-drawn), so LVGL draws off-screen and the finished pixels are
+  copied in. Setting a label's text or colour, even to the same value, redraws it, so the page compares
+  first. Tried and rejected (each measured, none worth keeping): `-O2` (no change, +170 KB flash),
+  LVGL's memory pool in internal RAM (10 % faster, 40 KB of internal RAM), the panel driver's
+  cache-invalidate flag (no change), an internal-RAM draw buffer (same full-redraw time, 15 KB of
+  internal RAM). 8-bit-per-pixel fonts drew 15 % faster but rendered garbled with LVGL 9.2: reverted.
+  The prebuilt SDK has `CONFIG_LCD_RGB_ISR_IRAM_SAFE` off, so the screen can glitch while flash is
+  written (OTA updates, saving settings). **Drift:** none seen in a 20 s `screen stress` (78
+  whole-screen redraws while Bluetooth scanned).
+- **2026-12-13, `HUB-FIRST.md` phase 1 (done): the Bluetooth service for Juno.** The hub is a
+  peripheral and a central at once: the Juno service (`rx`, `tx`, `glance`; UUIDs in `HUB-FIRST.md`
+  §3.1) alongside the scanner. Framing, the `glance` encoder and the per-client rules (the `hello`
+  token gate, `live`, `cmd` refused before `hello`) are plain C++ in `lib/core`, natively tested; the
+  snapshot and health JSON moved to `messages.cpp`, shared with the server uplink so both links say
+  the same thing. **Test:** the Go probe (`task probe -- hub`) read `glance`, signed in, got `welcome`
+  and a snapshot every 5.0 s for 30 s; MTU 517, so a ~1 KB snapshot is 3 notifications. Internal RAM:
+  152 KB free with no client, 149 KB (lowest 146 KB) with one. **Lesson:** NimBLE asserts in
+  `ble_svc_gap_init` (a crash loop) if the GATT server is created after scanning starts; the service
+  is now registered first. **Found:** the prebuilt SDK caps NimBLE at 3 connections, and phase 2
+  needs 4 (`HUB-FIRST.md` §6).
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

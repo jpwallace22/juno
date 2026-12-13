@@ -1,0 +1,19 @@
+#pragma once
+#include <cstdint>
+#include <string>
+
+/// The new hub's 7″ screen (Waveshare build): the van at a glance, refreshed every second. Read-only
+/// for now (docs/HUB-FIRST.md §5, phase 0). Three layers:
+///   display.cpp          the panel, LVGL and the screen task (the only code that touches LVGL)
+///   dashboard_page.cpp   the layout: builds the widgets, applies a view model, redraws what changed
+///   lib/core/dashboard   the view model: what each tile says and its tone, from the state store
+///                        (plain C++, tested natively)
+/// A new page is a page file plus, if it shows new data, a view model in lib/core.
+namespace hub::screen {
+
+bool begin();  // false if the panel failed
+std::string describe();             // console "screen": draw time, bytes copied, stack and pool use
+void resetStats();                  // console "screen reset"
+void stress(uint32_t seconds);      // console "screen stress <s>": redraw everything every 100 ms
+
+}  // namespace hub::screen

@@ -5,6 +5,7 @@
 //	go run . victron  [-t 30s] [-key HEX] decode Victron Instant Readout
 //	go run . battery  [-name R-12]        poll the Redodo BMS
 //	go run . heater   [-name VELIT]       query the Velit heater status
+//	go run . hub      [-t 30s]            the hub's Juno service: glance, hello, then messages
 package main
 
 import (
@@ -37,6 +38,8 @@ func main() {
 		err = runScan(*timeout)
 	case "victron":
 		err = runVictron(*timeout, *key)
+	case "hub":
+		err = runHub(*timeout)
 	case "battery":
 		err = runBattery(*timeout, or(*name, "R-12"))
 	case "heater":
@@ -51,7 +54,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater [-t 30s] [-key HEX] [-name PREFIX]")
+	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater|hub [-t 30s] [-key HEX] [-name PREFIX]")
 	os.Exit(2)
 }
 

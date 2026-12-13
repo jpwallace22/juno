@@ -2,7 +2,7 @@
 
 A read-only Go tool for checking each van device's protocol from a Mac, before (and alongside) the app
 and hub code. Nothing here changes a device setting: the only heater messages it sends are status
-queries.
+queries, and it never sends the hub a command.
 
 Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` in this folder).
 
@@ -14,6 +14,7 @@ Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` 
 | `victron` | Decrypts and decodes the SmartSolar's Instant Readout broadcasts | No |
 | `battery` | Connects to the Redodo battery and polls its BMS 3 times | Yes |
 | `heater` | Connects to the Velit heater and reads status, sensors and firmware | Yes |
+| `hub` | Connects to the hub's Juno service: reads `glance`, signs in with `hello`, prints each message for `-t` | Yes |
 
 ## Flags
 
@@ -43,6 +44,26 @@ sequenceDiagram
 
 Frame formats are in [`docs/RESEARCH.md`](../docs/RESEARCH.md).
 
+## How `hub` talks to the hub
+
+The hub's Bluetooth service for Juno (`docs/HUB-FIRST.md` §3). The app token comes from
+`JUNO_APP_TOKEN`, else `server/.dev.vars` (`APP_TOKEN`), and is never printed.
+
+```mermaid
+sequenceDiagram
+  participant P as Probe
+  participant H as Hub
+  P->>H: scan for the Juno service, connect
+  P->>H: read glance (31 bytes, no session)
+  P->>H: subscribe to tx
+  P->>H: hello (token, client "probe"), framed into chunks on rx
+  H-->>P: welcome, then snap
+  loop every 5 s
+    H-->>P: snap (chunks joined, one line printed)
+  end
+  P->>H: disconnect after -t
+```
+
 ## Tests
 
 `go test ./...` in this folder (no hardware needed):
@@ -53,6 +74,7 @@ Frame formats are in [`docs/RESEARCH.md`](../docs/RESEARCH.md).
 | Velit parse round trip | Status and sensor replies decode back to what was encoded |
 | Redodo poll checksum | The poll command's checksum byte |
 | Victron decrypt and parse | AES-CTR decryption and the solar record against a known capture |
+| Hub framing round trip | Splitting and joining messages at several chunk sizes, same rules as the hub |
 
 ## Notes
 

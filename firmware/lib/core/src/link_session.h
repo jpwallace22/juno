@@ -1,0 +1,33 @@
+#pragma once
+#include <string>
+
+/// One app client on the hub's Bluetooth link (docs/HUB-FIRST.md §3.4): decides what each incoming
+/// message does. Until a `hello` with the right token, the client gets nothing but a refusal to any
+/// `cmd`. Plain C++ with no radio code, so the rules are tested natively; the BLE module does the
+/// sending.
+namespace hub {
+
+class LinkSession {
+public:
+    explicit LinkSession(std::string appToken) : token_(std::move(appToken)) {}
+
+    /// What to do after one message.
+    struct Reply {
+        bool welcome = false;      // send `welcome`, then a first `snap`
+        bool runCommand = false;   // run `heater` (as sent), then send `ack` with `commandId`
+        std::string commandId, heater;
+        std::string immediate;     // a message to send now (e.g. a refused `cmd`'s ack), or empty
+        std::string note;          // for the console: what happened, or empty
+    };
+    Reply onMessage(const std::string& json);
+
+    bool authed() const { return authed_; }
+    bool live() const { return authed_ && live_; }  // wants snapshots every 5 s
+    const std::string& client() const { return client_; }
+
+private:
+    std::string token_, client_;
+    bool authed_ = false, live_ = false;
+};
+
+}  // namespace hub

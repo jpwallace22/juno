@@ -21,12 +21,13 @@ struct CommandResult {
 /// Runs one heater command from Juno (the "heater" object, as sent).
 using CommandHandler = std::function<CommandResult(const std::string& heaterJson)>;
 
-/// Adds anything main knows to the health report (e.g. each device's Bluetooth signal).
-using HealthExtras = std::function<void(JsonObject)>;
+using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 
 void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extras);
 void poll();  // call from loop()
 bool connected();
+const char* bootId();        // random per boot (16 hex characters)
+uint32_t settingsVersion();  // the settings version the hub holds
 bool live();  // Juno is watching (snapshots every 5 s; visits more often)
 std::string status();
 

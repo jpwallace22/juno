@@ -28,7 +28,9 @@ void feed(std::string& line, char c, const std::function<void(const std::string&
 
 void Console::begin() {
     Serial.begin(115200);
-    Serial.setTxTimeoutMs(0);  // never block when no USB host is reading
+#if ARDUINO_USB_CDC_ON_BOOT
+    Serial.setTxTimeoutMs(0);  // never block when no USB host is reading (the S3's own USB)
+#endif  // the Waveshare's console is a UART through a USB-serial chip, which never blocks
 }
 
 void Console::startNetwork() {

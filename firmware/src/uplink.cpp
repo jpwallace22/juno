@@ -15,20 +15,20 @@
 #include "ota.h"
 #include <WiFi.h>
 #include "rules.h"
-#include "secrets.h"
+#include "config.h"
+#include "messages.h"
 #include "server_roots.h"
 #include "state.h"
 #include "uptime.h"
 
 #ifdef HUB_TEST_BAD_SERVER  // rollback test build only: a server that can't be reached
-#undef SERVER_HOST
-#define SERVER_HOST "juno-hub-does-not-exist.invalid"
+#undef HUB_SERVER_HOST
+#define HUB_SERVER_HOST "juno-hub-does-not-exist.invalid"
 #endif
 
 namespace hub::uplink {
 
 namespace {
-constexpr const char* kFirmware = "0.5.0";
 constexpr Millis kBeatEvery = 15 * kMinute;
 constexpr Millis kSnapEvery = 5 * kSecond;
 constexpr size_t kRowsPerMessage = 60;
@@ -36,7 +36,6 @@ constexpr size_t kEventsPerPoll = 20;
 
 WebSocketsClient ws;
 CommandHandler handleCommand;
-HealthExtras addHealth;
 const char* reset = "?";
 char boot[17];  // random per boot, so the server knows event ids restarted
 bool started = false, open = false, welcomed = false, liveMode = false;
@@ -54,125 +53,12 @@ struct Pending {
 std::vector<Pending> commands;
 
 Preferences prefs;
-uint32_t settingsVersion = 0;
+uint32_t cfgVersion = 0;
 
 void sendJson(JsonDocument& doc) {
     std::string out;
     serializeJson(doc, out);
     ws.sendTXT(out.c_str(), out.size());
-}
-
-// ---- Snapshot: one object per card, each with its age in seconds (null = never heard).
-
-void addAge(JsonObject o, Millis at, Millis now) {
-    if (at) o["age"] = ageS(at, now);
-    else o["age"] = nullptr;
-}
-
-void buildSnapshot(JsonObject s) {
-    const Millis now = nowMs();
-    std::lock_guard<std::mutex> lock(stateMu);
-    const VanState& v = state;
-    if (v.battery) {
-        JsonObject b = s["battery"].to<JsonObject>();
-        b["soc"] = v.battery->socPercent;
-        b["v"] = v.battery->volts;
-        b["a"] = v.battery->amps;
-        b["ah"] = v.battery->remainingAh;
-        b["cap"] = v.battery->capacityAh;
-        b["tC"] = v.battery->cellTempC;
-        JsonArray cells = b["cells"].to<JsonArray>();
-        for (int mv : v.battery->cellMillivolts) cells.add(mv);
-        b["fault"] = v.battery->faultFlags;
-        b["cycles"] = v.battery->cycles;
-        b["health"] = v.battery->healthPercent;
-        addAge(b, v.batteryAt, now);
-    }
-    if (v.solar) {
-        JsonObject o = s["solar"].to<JsonObject>();
-        if (v.solar->pvW) o["w"] = *v.solar->pvW;
-        if (v.solar->chargeState) o["state"] = *v.solar->chargeState;
-        if (v.solar->yieldWh) o["yieldWh"] = *v.solar->yieldWh;
-        if (v.solar->volts) o["v"] = *v.solar->volts;
-        if (v.solar->amps) o["a"] = *v.solar->amps;
-        if (v.solar->error) o["err"] = *v.solar->error;
-        if (v.solar->loadAmps) o["loadA"] = *v.solar->loadAmps;
-        addAge(o, v.solarAt, now);
-    }
-    if (v.heater) {
-        JsonObject h = s["heater"].to<JsonObject>();
-        h["state"] = v.heater->machineState;
-        h["on"] = v.heater->isOn();
-        h["thermo"] = v.heater->thermostatMode;
-        h["set"] = v.heater->setTemp;
-        h["f"] = v.heater->fahrenheit;
-        h["gear"] = v.heater->gear;
-        h["fault"] = v.heater->fault;
-        if (v.heaterSensors && v.heaterSensors->roomTemp) h["room"] = *v.heaterSensors->roomTemp;
-        if (v.heaterSensors && v.heaterSensors->supplyVolts) h["v"] = *v.heaterSensors->supplyVolts;
-        if (v.heaterSensors && v.heaterSensors->altitude) h["alt"] = *v.heaterSensors->altitude;
-        addAge(h, v.heaterAt, now);
-    }
-    if (v.propane) {
-        JsonObject p = s["propane"].to<JsonObject>();
-        if (v.propaneTrustedMM) p["mm"] = *v.propaneTrustedMM;
-        p["q"] = v.propane->quality;
-        p["tC"] = v.propane->temperatureC;
-        p["batV"] = v.propane->batteryVolts;
-        p["tx"] = v.propane->tiltX;
-        p["ty"] = v.propane->tiltY;
-        p["id"] = v.propane->sensorID;
-        if (v.propaneTrustedAt) p["mmAge"] = ageS(v.propaneTrustedAt, now);
-        addAge(p, v.propaneAt, now);
-    }
-    if (v.fridge && v.fridge->temperatureC) {
-        JsonObject f = s["fridge"].to<JsonObject>();
-        f["f"] = *v.fridge->temperatureC * 9 / 5 + 32;
-        if (v.fridge->humidityPercent) f["rh"] = *v.fridge->humidityPercent;
-        if (v.fridge->batteryPercent) f["bat"] = *v.fridge->batteryPercent;
-        addAge(f, v.fridgeAt, now);
-    }
-    if (v.dish) {
-        // Same shape as JunoKit's Starlink.Summary (Codable), plus "age".
-        static const char* kStates[] = {"online", "obstructed", "noSignal", "offline", "accountIssue"};
-        const auto& x = *v.dish;
-        JsonObject d = s["starlink"].to<JsonObject>();
-        d["state"] = kStates[int(x.state)];
-        if (x.latencyMs) d["latencyMs"] = *x.latencyMs;
-        if (x.upFraction) d["upFraction"] = *x.upFraction;
-        d["dishUptimeS"] = x.dishUptimeS;
-        if (x.obstructedFraction) d["obstructedFraction"] = *x.obstructedFraction;
-        if (x.packetLoss) d["packetLoss"] = *x.packetLoss;
-        if (x.downlinkBps) d["downlinkBps"] = *x.downlinkBps;
-        if (x.powerNowW) d["powerNowW"] = *x.powerNowW;
-        if (x.powerAvgW) d["powerAvgW"] = *x.powerAvgW;
-        if (x.powerMinW) d["powerMinW"] = *x.powerMinW;
-        if (x.powerMaxW) d["powerMaxW"] = *x.powerMaxW;
-        JsonArray drops = d["dropouts"].to<JsonArray>();
-        for (const auto& o : x.dropouts) {
-            JsonObject j = drops.add<JsonObject>();
-            j["cause"] = o.cause;
-            j["count"] = o.count;
-            j["seconds"] = o.seconds;
-        }
-        if (!x.alert.empty()) d["alert"] = x.alert;
-        addAge(d, v.dishAt, now);
-    }
-}
-
-void buildHealth(JsonObject h) {
-    h["fw"] = kFirmware;
-    h["up"] = nowMs() / kSecond;
-    h["reset"] = reset;
-    h["heapKB"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
-    h["heapLowKB"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024;
-    h["psramKB"] = ESP.getFreePsram() / 1024;
-    h["chipC"] = std::round(temperatureRead());
-    h["history"] = history::count();
-    h["events"] = rules::count();
-    h["wifi"] = WiFi.RSSI();
-    h["confirmed"] = !ota::pendingVerify();
-    if (addHealth) addHealth(h);
 }
 
 // ---- Messages to the server
@@ -181,11 +67,11 @@ void sendHello() {
     JsonDocument d;
     d["t"] = "hello";
     d["boot"] = boot;
-    d["fw"] = kFirmware;
+    d["fw"] = messages::kFirmware;
     d["reset"] = reset;
     d["up"] = nowMs() / kSecond;
-    d["cfg"] = settingsVersion;
-    buildHealth(d["h"].to<JsonObject>());
+    d["cfg"] = cfgVersion;
+    messages::buildHealth(d["h"].to<JsonObject>());
     sendJson(d);
 }
 
@@ -193,8 +79,8 @@ void sendSnapshot(const char* type) {
     JsonDocument d;
     d["t"] = type;
     d["at"] = uint32_t(time(nullptr));
-    buildSnapshot(d["s"].to<JsonObject>());
-    buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
+    messages::buildSnapshot(d["s"].to<JsonObject>());
+    messages::buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
     sendJson(d);
 }
 
@@ -267,12 +153,12 @@ void sendEvents() {
 // ---- Messages from the server
 
 void applySettings(JsonObject s) {
-    settingsVersion = s["v"] | settingsVersion;
+    cfgVersion = s["v"] | cfgVersion;
     std::string json;
     serializeJson(s, json);
-    prefs.putUInt("cfgV", settingsVersion);
+    prefs.putUInt("cfgV", cfgVersion);
     prefs.putString("cfg", json.c_str());
-    console.printf("uplink: settings v%lu saved\n", (unsigned long)settingsVersion);
+    console.printf("uplink: settings v%lu saved\n", (unsigned long)cfgVersion);
     // Phase 6 applies rules and the propane full mark from here.
 }
 
@@ -325,17 +211,17 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
 void start() {
     const std::string auth = std::string("Authorization: Bearer ") + HUB_TOKEN;
     ws.setExtraHeaders(auth.c_str());
-#if SERVER_TLS
-    ws.beginSslWithCA(SERVER_HOST, SERVER_PORT, "/hub", SERVER_ROOT_CAS);
+#if HUB_SERVER_TLS
+    ws.beginSslWithCA(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub", SERVER_ROOT_CAS);
 #else
-    ws.begin(SERVER_HOST, SERVER_PORT, "/hub");
+    ws.begin(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub");
 #endif
     ws.onEvent(onEvent);
     ws.setReconnectInterval(5000);
     // Ping every 60 s; drop after 3 missed pongs (a Starlink handover can kill the socket silently).
     ws.enableHeartbeat(60'000, 10'000, 3);
     started = true;
-    console.printf("uplink: connecting to %s:%d%s\n", SERVER_HOST, SERVER_PORT, SERVER_TLS ? " (TLS)" : "");
+    console.printf("uplink: connecting to %s:%d%s\n", HUB_SERVER_HOST, HUB_SERVER_PORT, HUB_SERVER_TLS ? " (TLS)" : "");
 }
 
 void stop() {
@@ -348,10 +234,10 @@ void stop() {
 void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extras) {
     reset = resetReason;
     handleCommand = std::move(onCommand);
-    addHealth = std::move(extras);
+    messages::setHealthContext(resetReason, std::move(extras));
     snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
     prefs.begin("uplink", false);
-    settingsVersion = prefs.getUInt("cfgV", 0);
+    cfgVersion = prefs.getUInt("cfgV", 0);
 }
 
 void poll() {
@@ -393,6 +279,8 @@ void poll() {
 }
 
 bool connected() { return open && welcomed; }
+const char* bootId() { return boot; }
+uint32_t settingsVersion() { return cfgVersion; }
 bool live() { return connected() && liveMode; }
 
 std::string status() {

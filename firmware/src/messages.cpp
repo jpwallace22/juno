@@ -1,0 +1,162 @@
+#include "messages.h"
+
+#include <Arduino.h>
+#include <WiFi.h>
+
+#include <cmath>
+#include <mutex>
+
+#include "config.h"
+#include "history.h"
+#include "ota.h"
+#include "rules.h"
+#include "state.h"
+#include "uptime.h"
+
+namespace hub::messages {
+
+namespace {
+using namespace juno;
+const char* reset = "?";
+HealthExtras addHealth;
+}  // namespace
+
+void setHealthContext(const char* resetReason, HealthExtras extras) {
+    reset = resetReason;
+    addHealth = std::move(extras);
+}
+
+// ---- Snapshot: one object per card, each with its age in seconds (null = never heard).
+
+static void addAge(JsonObject o, Millis at, Millis now) {
+    if (at) o["age"] = ageS(at, now);
+    else o["age"] = nullptr;
+}
+
+void buildSnapshot(JsonObject s) {
+    const Millis now = nowMs();
+    std::lock_guard<std::mutex> lock(stateMu);
+    const VanState& v = state;
+    if (v.battery) {
+        JsonObject b = s["battery"].to<JsonObject>();
+        b["soc"] = v.battery->socPercent;
+        b["v"] = v.battery->volts;
+        b["a"] = v.battery->amps;
+        b["ah"] = v.battery->remainingAh;
+        b["cap"] = v.battery->capacityAh;
+        b["tC"] = v.battery->cellTempC;
+        JsonArray cells = b["cells"].to<JsonArray>();
+        for (int mv : v.battery->cellMillivolts) cells.add(mv);
+        b["fault"] = v.battery->faultFlags;
+        b["cycles"] = v.battery->cycles;
+        b["health"] = v.battery->healthPercent;
+        addAge(b, v.batteryAt, now);
+    }
+    if (v.solar) {
+        JsonObject o = s["solar"].to<JsonObject>();
+        if (v.solar->pvW) o["w"] = *v.solar->pvW;
+        if (v.solar->chargeState) o["state"] = *v.solar->chargeState;
+        if (v.solar->yieldWh) o["yieldWh"] = *v.solar->yieldWh;
+        if (v.solar->volts) o["v"] = *v.solar->volts;
+        if (v.solar->amps) o["a"] = *v.solar->amps;
+        if (v.solar->error) o["err"] = *v.solar->error;
+        if (v.solar->loadAmps) o["loadA"] = *v.solar->loadAmps;
+        addAge(o, v.solarAt, now);
+    }
+    if (v.heater) {
+        JsonObject h = s["heater"].to<JsonObject>();
+        h["state"] = v.heater->machineState;
+        h["on"] = v.heater->isOn();
+        h["thermo"] = v.heater->thermostatMode;
+        h["set"] = v.heater->setTemp;
+        h["f"] = v.heater->fahrenheit;
+        h["gear"] = v.heater->gear;
+        h["fault"] = v.heater->fault;
+        if (v.heaterSensors && v.heaterSensors->roomTemp) h["room"] = *v.heaterSensors->roomTemp;
+        if (v.heaterSensors && v.heaterSensors->supplyVolts) h["v"] = *v.heaterSensors->supplyVolts;
+        if (v.heaterSensors && v.heaterSensors->altitude) h["alt"] = *v.heaterSensors->altitude;
+        addAge(h, v.heaterAt, now);
+    }
+    if (v.propane) {
+        JsonObject p = s["propane"].to<JsonObject>();
+        if (v.propaneTrustedMM) p["mm"] = *v.propaneTrustedMM;
+        p["q"] = v.propane->quality;
+        p["tC"] = v.propane->temperatureC;
+        p["batV"] = v.propane->batteryVolts;
+        p["tx"] = v.propane->tiltX;
+        p["ty"] = v.propane->tiltY;
+        p["id"] = v.propane->sensorID;
+        if (v.propaneTrustedAt) p["mmAge"] = ageS(v.propaneTrustedAt, now);
+        addAge(p, v.propaneAt, now);
+    }
+    if (v.fridge && v.fridge->temperatureC) {
+        JsonObject f = s["fridge"].to<JsonObject>();
+        f["f"] = *v.fridge->temperatureC * 9 / 5 + 32;
+        if (v.fridge->humidityPercent) f["rh"] = *v.fridge->humidityPercent;
+        if (v.fridge->batteryPercent) f["bat"] = *v.fridge->batteryPercent;
+        addAge(f, v.fridgeAt, now);
+    }
+    if (v.dish) {
+        // Same shape as JunoKit's Starlink.Summary (Codable), plus "age".
+        static const char* kStates[] = {"online", "obstructed", "noSignal", "offline", "accountIssue"};
+        const auto& x = *v.dish;
+        JsonObject d = s["starlink"].to<JsonObject>();
+        d["state"] = kStates[int(x.state)];
+        if (x.latencyMs) d["latencyMs"] = *x.latencyMs;
+        if (x.upFraction) d["upFraction"] = *x.upFraction;
+        d["dishUptimeS"] = x.dishUptimeS;
+        if (x.obstructedFraction) d["obstructedFraction"] = *x.obstructedFraction;
+        if (x.packetLoss) d["packetLoss"] = *x.packetLoss;
+        if (x.downlinkBps) d["downlinkBps"] = *x.downlinkBps;
+        if (x.powerNowW) d["powerNowW"] = *x.powerNowW;
+        if (x.powerAvgW) d["powerAvgW"] = *x.powerAvgW;
+        if (x.powerMinW) d["powerMinW"] = *x.powerMinW;
+        if (x.powerMaxW) d["powerMaxW"] = *x.powerMaxW;
+        JsonArray drops = d["dropouts"].to<JsonArray>();
+        for (const auto& o : x.dropouts) {
+            JsonObject j = drops.add<JsonObject>();
+            j["cause"] = o.cause;
+            j["count"] = o.count;
+            j["seconds"] = o.seconds;
+        }
+        if (!x.alert.empty()) d["alert"] = x.alert;
+        addAge(d, v.dishAt, now);
+    }
+    // The new hub's own sensors (Waveshare build). New optional cards: the old hub never sends them,
+    // and the server and Juno treat them as missing (docs/HUB-FIRST.md §8.2).
+    if (v.air) {
+        JsonObject o = s["air"].to<JsonObject>();
+        o["co2"] = v.air->co2Ppm;
+        o["tC"] = std::round(v.air->tempC * 10) / 10;
+        o["rh"] = std::round(v.air->humidityPercent);
+        addAge(o, v.airAt, now);
+    }
+    if (v.tilt) {
+        JsonObject o = s["tilt"].to<JsonObject>();
+        o["x"] = std::round(v.tilt->x * 1000) / 1000;
+        o["y"] = std::round(v.tilt->y * 1000) / 1000;
+        o["z"] = std::round(v.tilt->z * 1000) / 1000;
+        addAge(o, v.tiltAt, now);
+    }
+}
+
+void buildHealth(JsonObject h) {
+    h["fw"] = kFirmware;
+    h["up"] = nowMs() / kSecond;
+    h["reset"] = reset;
+    h["heapKB"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
+    h["heapLowKB"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024;
+    h["psramKB"] = ESP.getFreePsram() / 1024;
+    h["chipC"] = std::round(temperatureRead());
+    h["history"] = history::count();
+    h["events"] = rules::count();
+    h["wifi"] = WiFi.RSSI();
+    h["confirmed"] = !ota::pendingVerify();
+    h["board"] = HUB_BOARD;  // which hub this is, while there are two (docs/HUB-FIRST.md §8)
+#ifdef HUB_BENCH
+    h["bench"] = true;  // mock van data
+#endif
+    if (addHealth) addHealth(h);
+}
+
+}  // namespace hub::messages

@@ -1,0 +1,219 @@
+#ifdef HUB_BOARD_WAVESHARE
+// The screen's display layer: the RGB panel, LVGL, and the screen task. What's on the screen is the
+// dashboard view model (lib/core/dashboard) applied by the page (dashboard_page). Nothing outside the
+// screen task touches LVGL.
+#include <Arduino.h>
+#include <esp_task_wdt.h>
+#include <lvgl.h>
+
+#include <algorithm>
+#include <ctime>
+#include <mutex>
+
+#include "clock.h"
+#include "console.h"
+#include "dashboard.h"
+#include "dashboard_page.h"
+#include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_rgb.h"
+#include "expander.h"
+#include "net.h"
+#include "screen.h"
+#include "state.h"
+#include "uplink.h"
+#include "uptime.h"
+
+namespace hub::screen {
+
+namespace {
+constexpr int kW = 800, kH = 480;
+constexpr Millis kRefreshEvery = kSecond;
+// LVGL draws each changed area off-screen into this many lines of PSRAM, then the finished pixels
+// are copied into the frame buffer. Drawing straight into the frame buffer showed tiles half-drawn
+// (a flash on every update). An internal-RAM draw buffer copied faster but drew a full screen no
+// faster (~235 ms either way, limited by text), so it isn't worth the internal RAM.
+constexpr size_t kDrawLines = 60;
+
+uint16_t* frame = nullptr;  // the panel's frame buffer (PSRAM)
+TaskHandle_t taskHandle = nullptr;
+
+// Measurements (console "screen").
+struct Stats {
+    uint32_t renders = 0;   // lv_timer_handler calls that drew something
+    uint64_t renderUs = 0;  // total time in those calls (draw + copy)
+    uint32_t renderMaxUs = 0;
+    uint64_t pixels = 0;    // copied into the frame buffer
+    uint64_t copyUs = 0;
+    uint64_t refreshUs = 0;  // building and applying the view model
+    Millis since = 0;
+} stats;
+volatile bool flushed = false;
+volatile uint32_t stressUntil = 0;  // millis(): redraw the whole screen every 100 ms until then
+
+// ---- Panel: RGB, 16 MHz, frame buffer in PSRAM streamed through two SRAM bounce buffers (10 lines
+// each, so the panel never waits on PSRAM). Pins and timings from the ESP32_Display_Panel board
+// config for this board.
+
+uint16_t* startPanel() {
+    expander::begin();  // LCD in reset, backlight off
+    expander::releaseLcdReset();
+    delay(100);
+
+    esp_lcd_rgb_panel_config_t cfg = {};
+    cfg.clk_src = LCD_CLK_SRC_DEFAULT;
+    cfg.timings.pclk_hz = 16 * 1000 * 1000;
+    cfg.timings.h_res = kW;
+    cfg.timings.v_res = kH;
+    cfg.timings.hsync_pulse_width = 4;
+    cfg.timings.hsync_back_porch = 8;
+    cfg.timings.hsync_front_porch = 8;
+    cfg.timings.vsync_pulse_width = 4;
+    cfg.timings.vsync_back_porch = 8;
+    cfg.timings.vsync_front_porch = 8;
+    cfg.timings.flags.pclk_active_neg = 1;
+    cfg.data_width = 16;
+    cfg.bits_per_pixel = 16;
+    cfg.num_fbs = 1;
+    cfg.bounce_buffer_size_px = kW * 10;
+    cfg.dma_burst_size = 64;
+    cfg.hsync_gpio_num = 46;
+    cfg.vsync_gpio_num = 3;
+    cfg.de_gpio_num = 5;
+    cfg.pclk_gpio_num = 7;
+    cfg.disp_gpio_num = -1;
+    const int data[16] = {14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40};  // B0-4, G0-5, R0-4
+    for (int i = 0; i < 16; i++) cfg.data_gpio_nums[i] = data[i];
+    cfg.flags.fb_in_psram = 1;
+
+    esp_lcd_panel_handle_t panel = nullptr;
+    if (esp_err_t err = esp_lcd_new_rgb_panel(&cfg, &panel); err != ESP_OK) {
+        console.printf("screen: panel driver failed (%s)\n", esp_err_to_name(err));
+        return nullptr;
+    }
+    esp_lcd_panel_reset(panel);
+    esp_lcd_panel_init(panel);
+    void* fb = nullptr;
+    esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb);
+    return static_cast<uint16_t*>(fb);
+}
+
+void flush(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
+    const int64_t t0 = esp_timer_get_time();
+    const int w = a->x2 - a->x1 + 1;
+    const auto* src = reinterpret_cast<const uint16_t*>(px);
+    for (int y = a->y1; y <= a->y2; y++, src += w) memcpy(frame + y * kW + a->x1, src, w * 2);
+    stats.copyUs += esp_timer_get_time() - t0;
+    stats.pixels += uint64_t(w) * (a->y2 - a->y1 + 1);
+    flushed = true;
+    lv_display_flush_ready(d);
+}
+
+// ---- Content
+
+page::StatusBar statusBar() {
+    page::StatusBar s;
+    if (clock::synced()) {
+        time_t t = time(nullptr);
+        struct tm lt;
+        localtime_r(&t, &lt);
+        char buf[16];
+        strftime(buf, sizeof buf, "%l:%M %p", &lt);
+        s.clock = buf[0] == ' ' ? buf + 1 : buf;
+    }
+#ifdef HUB_BENCH
+    s.link = "BENCH   mock data";
+#else
+    s.link = std::string(net::connected() ? "Wi-Fi" : "no Wi-Fi") + "   " + uplink::status();
+#endif
+    return s;
+}
+
+void refresh() {
+    VanState v;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        v = state;
+    }
+    page::apply(makeDashboard(v, nowMs()), statusBar());
+}
+
+// ---- The screen task: the only code that touches LVGL.
+
+void task(void*) {
+    esp_task_wdt_add(nullptr);  // a hung screen restarts the hub, like a hung main loop
+    Millis last = 0, lastStress = 0;
+    stats.since = nowMs();
+    while (true) {
+        esp_task_wdt_reset();
+        const Millis now = nowMs();
+        if (!last || now - last >= kRefreshEvery) {
+            last = now;
+            const int64_t t0 = esp_timer_get_time();
+            refresh();
+            stats.refreshUs += esp_timer_get_time() - t0;
+        }
+        if (stressUntil && millis() < stressUntil) {
+            if (now - lastStress >= 100) {
+                lastStress = now;
+                lv_obj_invalidate(lv_screen_active());
+            }
+        } else {
+            stressUntil = 0;
+        }
+        flushed = false;
+        const int64_t t0 = esp_timer_get_time();
+        lv_timer_handler();
+        if (flushed) {
+            const uint32_t us = uint32_t(esp_timer_get_time() - t0);
+            stats.renders++;
+            stats.renderUs += us;
+            stats.renderMaxUs = std::max(stats.renderMaxUs, us);
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+}  // namespace
+
+bool begin() {
+    frame = startPanel();
+    if (!frame) return false;
+    void* draw = heap_caps_malloc(kW * kDrawLines * 2, MALLOC_CAP_SPIRAM);
+    if (!draw) return void(console.printf("screen: no RAM for the draw buffer\n")), false;
+
+    lv_init();
+    lv_tick_set_cb([]() -> uint32_t { return millis(); });
+    lv_display_t* disp = lv_display_create(kW, kH);
+    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(disp, draw, nullptr, kW * kDrawLines * 2, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(disp, flush);
+
+    page::build(lv_screen_active());
+    refresh();
+    lv_timer_handler();
+    expander::backlight(true);  // once there's something to see
+
+    xTaskCreatePinnedToCore(task, "screen", 8 * 1024, nullptr, 1, &taskHandle, 1);
+    console.printf("screen: on\n");
+    return true;
+}
+
+std::string describe() {
+    const double secs = std::max<double>(1, (nowMs() - stats.since) / 1000.0);
+    lv_mem_monitor_t m;
+    lv_mem_monitor(&m);
+    char buf[300];
+    snprintf(buf, sizeof buf,
+             "%.0f s: %lu draws (%.1f/s), avg %.1f ms, max %.1f ms; copied %.1f KB/s (%.1f ms/s); content %.2f ms/s; "
+             "stack free %u B; LVGL pool %u%% used",
+             secs, (unsigned long)stats.renders, stats.renders / secs,
+             stats.renders ? stats.renderUs / 1000.0 / stats.renders : 0, stats.renderMaxUs / 1000.0,
+             stats.pixels * 2 / 1024.0 / secs, stats.copyUs / 1000.0 / secs, stats.refreshUs / 1000.0 / secs,
+             taskHandle ? unsigned(uxTaskGetStackHighWaterMark(taskHandle)) : 0u, unsigned(m.used_pct));
+    return buf;
+}
+
+void resetStats() { stats = Stats{}, stats.since = nowMs(); }
+void stress(uint32_t seconds) { resetStats(), stressUntil = millis() + seconds * 1000; }
+
+}  // namespace hub::screen
+#endif
