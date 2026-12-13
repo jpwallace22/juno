@@ -945,7 +945,10 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   over Bluetooth for 10 s. A switch in the Hub sheet ("Read the van through the hub") turns it on;
   then the phone stops reading the devices and the dish itself (it would fight the hub for the battery
   and heater). **Simulator** (no Bluetooth): switch on → "Via the server" after 5 s, every card live
-  from the van. Bluetooth is proven on the phone.
+  from the van. **On the phone (done when):** in the van every card filled from the hub over Bluetooth
+  (the hub listed `phone, live, MTU 517`), and away it switched to the server. The per-card globe meant
+  "through the hub", so it showed over Bluetooth too; through the hub the cards drop it and the Hub
+  pill shows the way (radio waves for Bluetooth, a globe for the server).
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.
