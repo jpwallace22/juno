@@ -71,6 +71,7 @@ flowchart LR
 | Propane | Mopeka sensor under the tank | Broadcasts | — |
 | Fridge | Shelly BLU H&T (BTHome) | Broadcasts | — |
 | Internet | Starlink Mini | The dish's local gRPC-Web API | — |
+| Fan *(coming)* | VanTurtle module, running our own firmware | Connects (two-way, like the heater) | Planned |
 
 Protocol details and how each was verified: [`docs/RESEARCH.md`](docs/RESEARCH.md).
 

@@ -42,13 +42,15 @@ more than one user or van.
 | Starlink idle-TCP timeout | **Unknown.** Reports of long TCP connections dropping when the public IP changes on a satellite handover | Forum reports → measure |
 | ESP32-S3 radio | One 2.4 GHz radio shared by Wi-Fi and BLE through time slicing; Espressif advises default power-save settings | Espressif coexistence guide |
 | ESP32-S3 power | Modem sleep 10–32 mA, Wi-Fi RX ~60–90 mA, TX peaks 280–340 mA. No published figure for Wi-Fi plus continuous BLE scan | Espressif docs, vendor tables → measure |
-| NimBLE | Up to 9 BLE connections | Espressif multi-connection guide |
+| NimBLE | Up to 9 BLE connections; the prebuilt Arduino SDK caps it at 3. The hub's builds set 5 (and 7 controller activities) | Espressif multi-connection guide; `platformio.ini` |
 | TLS on ESP32 | ~38–42 KB internal heap per connection | ESP-IDF mbedTLS docs |
 | Cloudflare free plan | 100k Durable Object (DO) requests/day; 13,000 GB-s/day (≈ 28 h of one object awake); 100k SQLite rows written/day; 5 GB | Cloudflare DO pricing |
 | Cloudflare WebSockets | Incoming messages billed 20:1; outgoing messages and protocol pings free; hibernated objects aren't billed | Cloudflare DO pricing |
 | Free Apple account | No push capability; local notifications and widgets work | Apple forums |
 | WidgetKit budget | ~40–70 refreshes/day for a widget you look at often | Apple WWDC21 |
 | Redodo, Velit | One GATT connection at a time | Juno RESEARCH.md |
+| Fan (coming) | A VanTurtle fan module running our own custom firmware; two-way over BLE (status and commands), so it takes a connection like the heater | The user, 2026-12-13 |
+| Connections while watching | Up to 5: battery, heater, fan, Juno on the phone, Juno on the watch. Solar, propane and fridge are broadcasts and use none | Derived |
 | Shelly BLU H&T | Broadcasts every 60 s | Juno |
 | Toolchain | PlatformIO espressif32 6.12.0 installed (Arduino core 2.0.17); S3 toolchain present | Local |
 
@@ -865,8 +867,9 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   `ble_svc_gap_init` (a crash loop) if the GATT server is created after scanning starts; the service
   is now registered first. **Found:** the prebuilt SDK caps NimBLE at 3 connections, and phase 2
   needs 4 (`HUB-FIRST.md` §6).
-- **2026-12-13, phase 2 step 1: 4 Bluetooth connections.** `custom_sdkconfig` in `platformio.ini`
-  (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS=4`) makes pioarduino rebuild the framework's ESP-IDF libraries
+- **2026-12-13, phase 2 step 1: 5 Bluetooth connections.** `custom_sdkconfig` in `platformio.ini`
+  (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS=5`, `CONFIG_BT_CTRL_BLE_MAX_ACT=7`; first 4, then 5 once the fan
+  was counted) makes pioarduino rebuild the framework's ESP-IDF libraries
   (a "hybrid compile"; ~10 min once, then cached in `~/.platformio`). The hub prints the limit at boot.
   Things to know: every Arduino build on the Mac must carry the same setting, or pioarduino reinstalls
   the stock framework (all three hub builds inherit it; the cache key is the setting plus PSRAM and

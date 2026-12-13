@@ -115,9 +115,9 @@ One custom primary service, advertised by the hub under the name `Juno Hub` (the
 | `tx` | Notify | One chunk per notification (negotiated MTU − 3) | Hub → app messages (§3.4), chunked |
 | `glance` | Read | ~32 B | Compact binary summary (§3.3). No session, no token |
 
-- **Connections:** up to 2 app clients at once (phone + watch) on top of the hub's own 2 device
-  connections. The prebuilt SDK fixed NimBLE's limit at 3; the hub's builds now rebuild the SDK with 4
-  (§6).
+- **Connections:** up to 2 app clients at once (phone + watch) on top of the hub's own device
+  connections: battery and heater now, the fan (VanTurtle, custom firmware) later. The prebuilt SDK
+  fixed NimBLE's limit at 3; the hub's builds rebuild the SDK with 5 (§6).
 - **MTU:** the hub accepts up to 517. iOS typically negotiates 185 (older) to 517.
 - **Auth:** the first message on `rx` must be `hello` with the app token (the same one the server
   checks). Until then the hub answers only `glance`, and drops `cmd`, `settings` and `hist`. Later, the
@@ -395,7 +395,7 @@ flowchart LR
 |---|---|
 | **The hub is now the single point of failure** | You've accepted this (the makers' apps are the backup). OTA rollback and the watchdog already exist; the app shows "Hub not reachable · last seen …" clearly instead of blank cards |
 | **Radio and memory load:** Wi-Fi + TLS + BLE central (scan + 2 links) + BLE peripheral (2 clients) | Measure free internal heap and scan gaps in phase 1 (`heapLowKB` is already reported). The S3 had 158 KB free with Wi-Fi, 107 KB with TLS |
-| **Bluetooth connection limit: 3**, fixed in the prebuilt SDK (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS`). Phase 2 needs 4 while watching (battery, heater, phone, watch) | **Done 2026-12-13:** every hub build rebuilds the SDK with 4 (pioarduino `custom_sdkconfig`); the hub reports it at boot. The controller allows 6 activities: scan, advertise and 4 connections. All 4 at once is proven in the van |
+| **Bluetooth connection limit: 3**, fixed in the prebuilt SDK (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS`). Watching needs 4 (battery, heater, phone, watch), 5 once the fan arrives | **Done 2026-12-13:** every hub build rebuilds the SDK with 5 connections and 7 controller activities (scan, advertise, 5 links; pioarduino `custom_sdkconfig`); the hub reports it at boot. Proven with real devices in the van |
 | **Bluetooth range from the hub to the phone or watch** in the far end of the van | Check RSSI in phase 1 from the bed, the driver's seat and outside the door |
 | **Losing per-device control:** today, if the hub is wedged, the app still works | Accepted. Juno shows the hub's state; the makers' apps take over |
 | **A server change strands the old hub** while it's still the fallback | §8: additive changes, and any breaking change announced and flashed to both hubs before the server deploys |
