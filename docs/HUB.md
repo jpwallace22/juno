@@ -408,6 +408,7 @@ development; Juno never uses it.
 | `clients` | *(Waveshare)* Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
 | `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
 | `screen reset` | *(Waveshare)* Start the screen measurements over |
+| `touch log on` / `off` | *(Waveshare)* Print where each touch lands (and which ones only woke the screen) |
 | `screen stress N` | *(Waveshare)* Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
 
 In the bench build, the heater commands change the mock heater and `visit` does nothing.
@@ -877,6 +878,12 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   the project (`partitions_8MB.csv`, `partitions_16MB.csv`, the framework's defaults copied). It leaves
   generated files in `firmware/` (`.dummy/`, `managed_components/`, `sdkconfig.*`), which are
   gitignored. Internal RAM unchanged (151 KB free on the bench).
+- **2026-12-13, phase 2 step 2: touch.** The GT911 (0x5D on the shared I2C bus, product ID read at
+  boot) is polled from the screen task and feeds LVGL as a pointer, ready for tappable screens. Taps
+  checked against the screen: top-right 779,21, bottom-right 785,469, bottom-left 22,449, middle
+  385,243 (800×480, no rotation or mirroring needed). The backlight goes off after 2 minutes without a
+  touch (the board's backlight is on/off only); a touch wakes it and is swallowed, so a wake never
+  presses anything. While awake the screen counts as watching (wired into the modes in step 3).
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

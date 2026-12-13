@@ -339,6 +339,7 @@ void printHelp() {
 #ifdef HUB_BOARD_WAVESHARE
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
+                   "\n  touch log on|off          print where each touch lands"
 #endif
                    );
 }
@@ -355,6 +356,10 @@ void handleCommand(const std::string& input) {
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
 #ifdef HUB_BOARD_WAVESHARE
+    if (line == "touch log on" || line == "touch log off") {
+        hub::screen::setTouchLog(line.back() == 'n');
+        return void(hub::console.printf("touch log %s\n", line.back() == 'n' ? "on" : "off"));
+    }
     if (line == "clients") return void(hub::console.printf("clients: %s\n", hub::ble::describe().c_str()));
     if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));
     if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));

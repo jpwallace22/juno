@@ -17,6 +17,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "expander.h"
+#include "touch.h"
 #include "net.h"
 #include "screen.h"
 #include "state.h"
@@ -36,6 +37,48 @@ constexpr size_t kDrawLines = 60;
 
 uint16_t* frame = nullptr;  // the panel's frame buffer (PSRAM)
 TaskHandle_t taskHandle = nullptr;
+
+// ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
+// someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
+constexpr Millis kSleepAfter = 2 * kMinute;  // a default; becomes a setting with the others
+volatile bool awake = true;
+volatile Millis lastTouch = 0;
+bool swallowing = false;  // the touch that woke the screen: not passed on until the finger lifts
+volatile bool logTouches = false;
+
+void wake() {
+    if (awake) return;
+    awake = true;
+    expander::backlight(true);
+    console.printf("screen: awake\n");
+}
+
+void sleep() {
+    awake = false;
+    expander::backlight(false);
+    console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
+}
+
+/// LVGL's touch input, read every LVGL cycle (~20 ms) on the screen task.
+void readTouch(lv_indev_t*, lv_indev_data_t* data) {
+    static bool wasDown = false;
+    int x = 0, y = 0;
+    const bool down = touch::read(x, y);
+    if (down) {
+        lastTouch = nowMs();
+        if (!awake) {
+            wake();
+            swallowing = true;
+        }
+        if (!wasDown && logTouches) console.printf("touch: %d, %d%s\n", x, y, swallowing ? " (wake)" : "");
+    } else {
+        swallowing = false;
+    }
+    wasDown = down;
+    data->point.x = x;
+    data->point.y = y;
+    data->state = down && !swallowing ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
 
 // Measurements (console "screen").
 struct Stats {
@@ -143,9 +186,11 @@ void task(void*) {
     esp_task_wdt_add(nullptr);  // a hung screen restarts the hub, like a hung main loop
     Millis last = 0, lastStress = 0;
     stats.since = nowMs();
+    lastTouch = nowMs();
     while (true) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
+        if (awake && now - lastTouch >= kSleepAfter) sleep();
         if (!last || now - last >= kRefreshEvery) {
             last = now;
             const int64_t t0 = esp_timer_get_time();
@@ -186,6 +231,11 @@ bool begin() {
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers(disp, draw, nullptr, kW * kDrawLines * 2, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(disp, flush);
+    if (touch::begin()) {
+        lv_indev_t* in = lv_indev_create();
+        lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
+        lv_indev_set_read_cb(in, readTouch);
+    }
 
     page::build(lv_screen_active());
     refresh();
@@ -204,13 +254,17 @@ std::string describe() {
     char buf[300];
     snprintf(buf, sizeof buf,
              "%.0f s: %lu draws (%.1f/s), avg %.1f ms, max %.1f ms; copied %.1f KB/s (%.1f ms/s); content %.2f ms/s; "
-             "stack free %u B; LVGL pool %u%% used",
+             "stack free %u B; LVGL pool %u%% used; %s",
              secs, (unsigned long)stats.renders, stats.renders / secs,
              stats.renders ? stats.renderUs / 1000.0 / stats.renders : 0, stats.renderMaxUs / 1000.0,
              stats.pixels * 2 / 1024.0 / secs, stats.copyUs / 1000.0 / secs, stats.refreshUs / 1000.0 / secs,
-             taskHandle ? unsigned(uxTaskGetStackHighWaterMark(taskHandle)) : 0u, unsigned(m.used_pct));
+             taskHandle ? unsigned(uxTaskGetStackHighWaterMark(taskHandle)) : 0u, unsigned(m.used_pct),
+             awake ? "awake" : "asleep");
     return buf;
 }
+
+bool isAwake() { return awake; }
+void setTouchLog(bool on) { logTouches = on; }
 
 void resetStats() { stats = Stats{}, stats.since = nowMs(); }
 void stress(uint32_t seconds) { resetStats(), stressUntil = millis() + seconds * 1000; }

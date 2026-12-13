@@ -415,6 +415,8 @@ flowchart LR
 - **2026-12-12: the old hub stays usable during development (not a feature).** Until the old hub is
   retired, the hub ↔ server contract stays the same or changes on both hubs together, and any change
   that needs a hub flashed is announced first (§8).
+- **2026-12-13: the screen sleeps after 2 min without a touch** (a default, to become a setting). It
+  must sleep: while awake it counts as watching and holds the battery and heater.
 - Everything else above (UUIDs, framing, `glance` layout, the `POST /cmd` timeout, `HubLink`'s switch
   timings) is a default unless you say otherwise.
 
