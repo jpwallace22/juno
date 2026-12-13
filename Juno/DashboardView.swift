@@ -57,6 +57,8 @@ struct DashboardView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
+                // Through the hub, every card comes the same way: the header says which, not each card.
+                .environment(\.cardShowsSource, !hubLink.enabled)
             }
             #if DEBUG
             .onAppear {   // `-scrollBottom`: show the last cards (simulator screenshots)
@@ -101,11 +103,11 @@ struct DashboardView: View {
                 Text("Juno").font(.system(size: 36, weight: .heavy, design: .rounded))
                 Image(systemName: "hare.fill").font(.title3).foregroundStyle(Theme.teak)
                 Spacer()
-                if !ble.bluetoothReady {
+                if !hubLink.enabled && !ble.bluetoothReady {  // the phone's own device scanning
                     Label("Bluetooth off", systemImage: "antenna.radiowaves.left.and.right.slash")
                         .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
                 }
-                Button { panel = .hub } label: { HubPill(remote: remote) }
+                Button { panel = .hub } label: { HubPill(remote: remote, hubLink: hubLink) }
                     .buttonStyle(.plain)
         }
         .padding(.top, 8)
@@ -116,10 +118,12 @@ struct DashboardView: View {
 // MARK: - Hub pill
 
 /// Header status for the hub: green when online, yellow when something needs a look, grey when
-/// offline (normal while Starlink is off), plus unread alerts. Where each card's data came from is
-/// shown on the card (the globe), not here.
+/// offline (normal while Starlink is off), plus unread alerts. Reading through the hub, it also shows
+/// the way: radio waves for Bluetooth in the van, a globe for the server. (The old way, each card shows
+/// its own source.)
 private struct HubPill: View {
     let remote: RemoteVan
+    let hubLink: HubLink
 
     private var color: Color {
         guard let online = remote.hubOnline, online else { return Theme.muted }
@@ -133,6 +137,11 @@ private struct HubPill: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
             Text("Hub")
+            if hubLink.enabled, hubLink.way != .searching {
+                Image(systemName: hubLink.way == .bluetooth ? "dot.radiowaves.left.and.right" : "globe")
+                    .foregroundStyle(Theme.dusk)
+                    .accessibilityLabel(hubLink.way == .bluetooth ? "Via Bluetooth" : "Via the server")
+            }
             if remote.alerts.unread > 0 {
                 Text("\(remote.alerts.unread)")
                     .font(.caption2.weight(.bold).monospacedDigit())
@@ -413,6 +422,7 @@ private struct Card<Content: View>: View {
     var connecting = false
     /// The reading came through the hub (remote), not the phone's own Bluetooth: a small globe while it's live.
     var viaHub = false
+    @Environment(\.cardShowsSource) private var showsSource
     @ViewBuilder let content: () -> Content
 
     private var age: TimeInterval? { updated.map { now.timeIntervalSince($0) } }
@@ -426,7 +436,7 @@ private struct Card<Content: View>: View {
                     .foregroundStyle(tint)
                 Spacer()
                 HStack(spacing: 5) {
-                    if viaHub && !skeleton && !stale {   // only on live readings; an old one shows just its age
+                    if viaHub && showsSource && !skeleton && !stale {   // only on live readings; an old one shows just its age
                         Image(systemName: "globe")
                             .foregroundStyle(Theme.dusk)
                             .accessibilityLabel("Remote")
@@ -541,4 +551,13 @@ struct StatRow: View {
 #Preview("Night") {
     DashboardView(ble: VanBLE(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
         .preferredColorScheme(.dark)
+}
+
+private struct CardShowsSourceKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    /// Whether a card marks a reading that came through the hub (off when everything does).
+    var cardShowsSource: Bool {
+        get { self[CardShowsSourceKey.self] }
+        set { self[CardShowsSourceKey.self] = newValue }
+    }
 }
