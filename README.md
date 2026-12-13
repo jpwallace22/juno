@@ -139,7 +139,8 @@ Run `task` with no arguments to list them all.
 | **Hub** | |
 | `hub:build` | Build the firmware |
 | `hub:test` | Native tests on the Mac: decoders, and weeks of simulated running with a leak-counting allocator |
-| `hub:update` | Update the hub over the van Wi-Fi (the Mac on the Starlink Wi-Fi) |
+| `hub:update` | Update the hub (the Waveshare) over the van Wi-Fi (the Mac on the Starlink Wi-Fi) |
+| `hub:update-old` | Update the old dev-board hub the same way, if it's ever back in service |
 | `hub:flash` | Flash over USB, when an update over Wi-Fi isn't possible |
 | `hub:console` | The hub's console over Wi-Fi |
 | `hub:monitor` | The hub's console over USB (press RESET first if it shows nothing) |

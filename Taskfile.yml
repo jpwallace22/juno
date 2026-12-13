@@ -69,7 +69,13 @@ tasks:
       - pio test -e native
 
   hub:update:
-    desc: Update the hub over the van Wi-Fi (Mac on the Starlink Wi-Fi)
+    desc: Update the hub (the Waveshare) over the van Wi-Fi (Mac on the Starlink Wi-Fi)
+    dir: firmware
+    cmds:
+      - pio run -e waveshare-ota -t upload
+
+  hub:update-old:
+    desc: Update the old hub (dev board) over the van Wi-Fi, if it's ever back in service
     dir: firmware
     cmds:
       - pio run -e hub-ota -t upload
