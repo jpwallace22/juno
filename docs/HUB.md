@@ -408,6 +408,8 @@ development; Juno never uses it.
 | `clients` | *(Waveshare)* Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
 | `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
 | `screen reset` | *(Waveshare)* Start the screen measurements over |
+| `mode` | Watching or idle (and in grace), who is watching (server live view, a Bluetooth client, the screen), and whether the battery and heater are held |
+| `idle` | Screen off and skip the grace, so the hub goes idle at once unless a client is watching (for testing) |
 | `settings` | Show the hub's settings (JSON, with its version) |
 | `propane full [mm]` | Set the tank's full mark: with no number, the hub's current confident reading ("set as full" after a refill) |
 | `propane sensor ID` | Which Mopeka sensor is the tank (its 6-hex-digit ID) |
@@ -919,6 +921,12 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   12 KB at the lowest (a TLS handshake). TLS and the NimBLE host now allocate from PSRAM
   (`custom_sdkconfig`): **114 KB free, 102 KB lowest.** Also: opening the USB serial port resets this
   board; in the van, use the Wi-Fi console.
+  **Done when (phase 2):** held while watching (battery 1 s old, heater 0 s, via the server); idle
+  releases both; with the screen dark, the battery and heater apps both connected. Console `mode` and
+  `idle` make these checks immediate instead of waiting out the screen and grace timers (`idle`
+  first failed right after boot: skipping the grace by zeroing the last-watcher time only works once
+  uptime passes 30 s; it's a flag now, with a test). **Later:** held reads block the main loop (~1.5 s
+  of every 5 s for the heater); device I/O on its own task would keep the console and uplink snappier.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

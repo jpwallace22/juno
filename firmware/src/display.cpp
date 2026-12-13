@@ -46,6 +46,7 @@ volatile bool awake = true;
 volatile Millis lastTouch = 0;
 bool swallowing = false;  // the touch that woke the screen: not passed on until the finger lifts
 volatile bool logTouches = false;
+volatile bool sleepRequested = false;  // from another task: the screen task does it
 
 void wake() {
     if (awake) return;
@@ -54,10 +55,11 @@ void wake() {
     console.printf("screen: awake\n");
 }
 
-void sleep() {
+void sleep(bool asked) {
     awake = false;
     expander::backlight(false);
-    console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
+    if (asked) console.printf("screen: asleep\n");
+    else console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
 }
 
 /// LVGL's touch input, read every LVGL cycle (~20 ms) on the screen task.
@@ -191,7 +193,8 @@ void task(void*) {
     while (true) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
-        if (awake && now - lastTouch >= kSleepAfter) sleep();
+        if (awake && (sleepRequested || now - lastTouch >= kSleepAfter)) sleep(sleepRequested);
+        sleepRequested = false;
         if (!last || now - last >= kRefreshEvery) {
             last = now;
             const int64_t t0 = esp_timer_get_time();
@@ -265,6 +268,7 @@ std::string describe() {
 }
 
 bool isAwake() { return awake; }
+void sleepNow() { sleepRequested = true; }
 void setTouchLog(bool on) { logTouches = on; }
 
 void resetStats() { stats = Stats{}, stats.since = nowMs(); }

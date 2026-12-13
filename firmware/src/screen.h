@@ -16,6 +16,7 @@ std::string describe();             // console "screen": draw time, bytes copied
 /// Backlight on. It goes off after 2 minutes without a touch; a touch wakes it. While awake, the
 /// screen counts as someone watching (docs/HUB-FIRST.md §2).
 bool isAwake();
+void sleepNow();                    // console "idle": backlight off now
 void setTouchLog(bool on);          // console "touch log on|off": print where each touch lands
 void resetStats();                  // console "screen reset"
 void stress(uint32_t seconds);      // console "screen stress <s>": redraw everything every 100 ms

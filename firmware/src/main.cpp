@@ -49,6 +49,7 @@ constexpr hub::Millis kHoldRetryEvery = 15 * hub::kSecond;   // a held device we
 
 // Watching or idle (lib/core/modes.h, docs/HUB-FIRST.md §2).
 hub::ModeMachine modes;
+volatile bool skipGrace = false;  // console "idle"
 hub::gatt::Link batteryLink(hub::gatt::Kind::battery), heaterLink(hub::gatt::Kind::heater);
 
 // The battery's and heater's addresses (with their type) as last seen by the scanner.
@@ -401,6 +402,8 @@ void printHelp() {
                    "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
                    "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
                    "  report                    print the report now\n"
+                   "  mode                      watching or idle, who's watching, held links\n"
+                   "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
                    "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)"
@@ -423,6 +426,27 @@ void handleCommand(const std::string& input) {
     if (line == "help") return printHelp();
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
+    if (line == "mode") {
+        const bool w = modes.mode() == hub::Mode::watching;
+        std::string who;
+        if (hub::uplink::live()) who += " server-live";
+#ifdef HUB_BOARD_WAVESHARE
+        if (hub::ble::watching()) who += " bluetooth-client";
+        if (hub::screen::isAwake()) who += " screen";
+#endif
+        hub::console.printf("mode: %s%s; watchers:%s; battery %s, heater %s\n", w ? "watching" : "idle",
+                            w && modes.inGrace() ? " (grace)" : "", who.empty() ? " none" : who.c_str(),
+                            batteryLink.isOpen() ? "held" : "free", heaterLink.isOpen() ? "held" : "free");
+        return;
+    }
+    if (line == "idle") {
+#ifdef HUB_BOARD_WAVESHARE
+        hub::screen::sleepNow();
+#endif
+        skipGrace = true;  // once nobody is watching (the screen goes off on its own task)
+        hub::console.printf("idle: screen off, grace skipped (a Juno client or the server's live view still counts)\n");
+        return;
+    }
     if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
     if (line == "propane full") {
         // "Set as full", right after a refill: the hub's own current reading becomes 100 %.
@@ -600,6 +624,10 @@ static void pollModes(hub::Millis now) {
 #ifdef HUB_BOARD_WAVESHARE
     watcher = watcher || hub::ble::watching() || hub::screen::isAwake();
 #endif
+    if (skipGrace && !watcher) {
+        skipGrace = false;
+        modes.endGrace();
+    }
     modes.update(now, watcher);
     if (modes.changed()) {
         const bool w = modes.mode() == hub::Mode::watching;

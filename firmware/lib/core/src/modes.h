@@ -19,19 +19,25 @@ public:
     /// Call often with whether anyone is watching right now. Returns the mode.
     Mode update(Millis now, bool watcher) {
         changed_ = false;
+        watcherNow_ = watcher;
         if (watcher) {
             lastWatcher_ = now;
             if (mode_ != Mode::watching) mode_ = Mode::watching, changed_ = true;
-        } else if (mode_ == Mode::watching && now - lastWatcher_ >= kWatchGrace) {
+        } else if (mode_ == Mode::watching && (skipGrace_ || now - lastWatcher_ >= kWatchGrace)) {
             mode_ = Mode::idle, changed_ = true;
         }
+        skipGrace_ = false;  // applies to this update only
         return mode_;
     }
 
+    /// Skips the grace for the next update only: without a watcher then, it goes idle at once
+    /// (console "idle").
+    void endGrace() { skipGrace_ = true; }
+
     Mode mode() const { return mode_; }
     bool changed() const { return changed_; }  // the last update switched modes
-    /// In grace: still watching, but nobody is (for up to kWatchGrace).
-    bool inGrace(Millis now) const { return mode_ == Mode::watching && now > lastWatcher_; }
+    /// In grace: still watching, but nobody was at the last update (for up to kWatchGrace).
+    bool inGrace() const { return mode_ == Mode::watching && !watcherNow_; }
     /// How often the battery and heater are read in the current mode.
     Millis readEvery() const { return mode_ == Mode::watching ? kWatchingReadEvery : kIdleVisitEvery; }
 
@@ -39,6 +45,8 @@ private:
     Mode mode_ = Mode::idle;
     Millis lastWatcher_ = 0;
     bool changed_ = false;
+    bool watcherNow_ = false;
+    bool skipGrace_ = false;
 };
 
 }  // namespace hub
