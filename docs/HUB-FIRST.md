@@ -224,7 +224,7 @@ Kept in the hub's flash (NVS), versioned with `v`. Each change bumps `v`.
 | `propaneSensor` | string | Which Mopeka sensor is the tank |
 | `propaneFullMM` | integer | Level of a full tank (mm); propane % is computed on the hub |
 | `tz` | string | POSIX timezone, for the hub's clock and day boundaries |
-| `rules` | list | Each rule's `on` and threshold (`HUB.md` §5.6, §8.8) |
+| `rules` | list | Each rule's `on` and threshold (`HUB.md` §5.6, §8.8). Stored; applied in a later step |
 
 ```mermaid
 sequenceDiagram
@@ -380,7 +380,7 @@ flowchart LR
 | # | What | Done when |
 |---|---|---|
 | 0 | **Port the hub firmware to the Waveshare** (its pins, PSRAM, USB port) with no feature changes, **plus a read-only screen** drawn from the hub's state. SCD41 and MPU-6050 readings join the snapshot as new optional fields (additive, §8.2) | On the bench, with mock data, the new hub runs state, history, alerts and the screen, which shows live readings with no drift while Bluetooth scans, and free internal memory is measured. The van builds (old and new hub) compile. The uplink, OTA and memory with Wi-Fi and TLS are proven in phase 2, in the van |
-| 1 | **Hub BLE service + framing** (firmware; native tests for framing and the router) | A Mac test client (Go probe) connects, sends `hello`, receives `snap` every 5 s. Memory measured with the screen on; BLE range from the bed, driver's seat and door in phase 2, once the hub is in the van |
+| 1 | **Hub BLE service + framing** (firmware; native tests for framing and the router) | A Mac test client (Go probe) connects, sends `hello`, receives `snap` every 5 s. Memory measured with the screen on |
 | 2 | **Modes** (watching / idle) and settings on the hub. **Using the screen counts as watching** | The new hub replaces the old one in the van and reads the real devices. Console shows the battery/heater held while a client watches or the screen is in use, and visited every 5 min otherwise; with Juno closed, the makers' apps connect between visits |
 | 3 | **`HubLink` in the app** with both transports, behind a debug flag, next to the old code | In the van, every card fills from the hub over BLE; walking out of range switches to the server (with Starlink on) |
 | 4 | **Heater control and settings through `HubLink`, and the same controls on the screen** (one command path) | Heater on/off/mode/temp from the phone via the hub over BLE and from the screen, with the ack read back |
@@ -396,7 +396,6 @@ flowchart LR
 | **The hub is now the single point of failure** | You've accepted this (the makers' apps are the backup). OTA rollback and the watchdog already exist; the app shows "Hub not reachable · last seen …" clearly instead of blank cards |
 | **Radio and memory load:** Wi-Fi + TLS + BLE central (scan + 2 links) + BLE peripheral (2 clients) | Measure free internal heap and scan gaps in phase 1 (`heapLowKB` is already reported). The S3 had 158 KB free with Wi-Fi, 107 KB with TLS |
 | **Bluetooth connection limit: 3**, fixed in the prebuilt SDK (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS`). Watching needs 4 (battery, heater, phone, watch), 5 once the fan arrives | **Done 2026-12-13:** every hub build rebuilds the SDK with 5 connections and 7 controller activities (scan, advertise, 5 links; pioarduino `custom_sdkconfig`); the hub reports it at boot. Proven with real devices in the van |
-| **Bluetooth range from the hub to the phone or watch** in the far end of the van | Check RSSI in phase 1 from the bed, the driver's seat and outside the door |
 | **Losing per-device control:** today, if the hub is wedged, the app still works | Accepted. Juno shows the hub's state; the makers' apps take over |
 | **A server change strands the old hub** while it's still the fallback | §8: additive changes, and any breaking change announced and flashed to both hubs before the server deploys |
 | **Heater command latency** through an extra hop | Held connection while watching, so a command is one BLE write on each side; measure in phase 4 |
@@ -415,6 +414,11 @@ flowchart LR
 - **2026-12-12: the old hub stays usable during development (not a feature).** Until the old hub is
   retired, the hub ↔ server contract stays the same or changes on both hubs together, and any change
   that needs a hub flashed is announced first (§8).
+- **2026-12-13: no Bluetooth range measurement.** The van is small; everything is in range.
+- **2026-12-13: settings move to the hub in phase 2**, not phase 4. The propane full mark and sensor
+  were kept on the phone only because Juno predates the hub. "Set as full" becomes a hub action (it
+  reads the level itself), so it works from the screen too. The server keeping the hub's copy waits
+  until something reads it remotely.
 - **2026-12-13: the screen sleeps after 2 min without a touch** (a default, to become a setting). It
   must sleep: while awake it counts as watching and holds the battery and heater.
 - Everything else above (UUIDs, framing, `glance` layout, the `POST /cmd` timeout, `HubLink`'s switch

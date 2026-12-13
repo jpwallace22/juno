@@ -16,6 +16,7 @@ public:
         bool welcome = false;      // send `welcome`, then a first `snap`
         bool runCommand = false;   // run `heater` (as sent), then send `ack` with `commandId`
         std::string commandId, heater;
+        std::string settings;      // a settings edit to apply (the message as sent), or empty
         std::string immediate;     // a message to send now (e.g. a refused `cmd`'s ack), or empty
         std::string note;          // for the console: what happened, or empty
     };

@@ -29,14 +29,16 @@ struct Dashboard {
 constexpr int64_t kDashboardStaleS = 5 * 60;
 
 /// The propane tank, as Juno models it (JunoKit Mopeka.Tank): a 10 lb vertical tank, straight-sided.
-/// The full mark is Juno's estimate until the measured one moves to the hub with settings
-/// (HUB-FIRST phase 2).
-constexpr double kPropaneEmptyMM = 38, kPropaneFullMM = 250, kPropaneCapacityLb = 10.5;
+/// The full mark comes from the hub's settings ("set as full"); 250 mm is Juno's estimate.
+struct PropaneTank {
+    double emptyMM = 38, fullMM = 250, capacityLb = 10.5;
+    double fraction(double mm) const;  // 0–1
+};
 
 /// CO2 in plain words: "Fresh", "Good", "Stuffy", "Poor", "Bad". Outdoor air is ~420 ppm; above ~1000
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
 
-Dashboard makeDashboard(const VanState& v, Millis now);
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {});
 
 }  // namespace hub

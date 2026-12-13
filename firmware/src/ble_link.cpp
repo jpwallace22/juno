@@ -18,6 +18,7 @@
 #include "messages.h"
 #include "rules.h"
 #include "secrets.h"
+#include "settings.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -93,6 +94,15 @@ std::string snapJson() {
     return out;
 }
 
+std::string settingsJson() {
+    JsonDocument d;
+    deserializeJson(d, settings::json());
+    d["t"] = "settings";
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
 std::string welcomeJson() {
     JsonDocument d;
     d["t"] = "welcome";
@@ -156,7 +166,7 @@ class GlanceCallbacks : public NimBLECharacteristicCallbacks {
         GlanceFlags f;
         f.serverConnected = uplink::connected();
         f.watching = hub::watching();
-        const auto b = encodeGlance(v, nowMs(), clock::synced() ? uint32_t(time(nullptr)) : 0, f);
+        const auto b = encodeGlance(v, nowMs(), clock::synced() ? uint32_t(time(nullptr)) : 0, f, settings::tank());
         ch->setValue(b.data(), b.size());
     }
 } glanceCallbacks;
@@ -212,7 +222,16 @@ void poll() {
         if (!r.immediate.empty()) send(handle, nextNumber(handle), r.immediate);
         if (r.welcome) {
             send(handle, nextNumber(handle), welcomeJson());
+            send(handle, nextNumber(handle), settingsJson());
             send(handle, nextNumber(handle), snapJson());
+        }
+        if (!r.settings.empty()) {
+            std::string by = "Juno (";
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                if (Client* c = find(handle)) by += c->session.client();
+            }
+            settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
         }
         if (r.runCommand) {
             const uplink::CommandResult res =
@@ -227,6 +246,21 @@ void poll() {
             serializeJson(a, out);
             send(handle, nextNumber(handle), out);
         }
+    }
+
+    // Settings changed (here, the console or the server): every signed-in client gets them.
+    static uint32_t sentVersion = UINT32_MAX;
+    if (sentVersion == UINT32_MAX) sentVersion = settings::version();
+    if (settings::version() != sentVersion) {
+        sentVersion = settings::version();
+        std::vector<uint16_t> to;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            for (auto& c : clientList)
+                if (c.session.authed()) to.push_back(c.handle);
+        }
+        const std::string json = settingsJson();
+        for (uint16_t h : to) send(h, nextNumber(h), json);
     }
 
     // Snapshots every 5 s to each client that wants them.

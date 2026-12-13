@@ -1,7 +1,6 @@
 #include "uplink.h"
 
 #include <ArduinoJson.h>
-#include <Preferences.h>
 #include <WebSocketsClient.h>
 #include <esp_random.h>
 
@@ -18,6 +17,7 @@
 #include "config.h"
 #include "messages.h"
 #include "server_roots.h"
+#include "settings.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -52,8 +52,6 @@ struct Pending {
 };
 std::vector<Pending> commands;
 
-Preferences prefs;
-uint32_t cfgVersion = 0;
 
 void sendJson(JsonDocument& doc) {
     std::string out;
@@ -70,7 +68,7 @@ void sendHello() {
     d["fw"] = messages::kFirmware;
     d["reset"] = reset;
     d["up"] = nowMs() / kSecond;
-    d["cfg"] = cfgVersion;
+    d["cfg"] = settings::version();
     messages::buildHealth(d["h"].to<JsonObject>());
     sendJson(d);
 }
@@ -153,13 +151,9 @@ void sendEvents() {
 // ---- Messages from the server
 
 void applySettings(JsonObject s) {
-    cfgVersion = s["v"] | cfgVersion;
     std::string json;
     serializeJson(s, json);
-    prefs.putUInt("cfgV", cfgVersion);
-    prefs.putString("cfg", json.c_str());
-    console.printf("uplink: settings v%lu saved\n", (unsigned long)cfgVersion);
-    // Phase 6 applies rules and the propane full mark from here.
+    settings::fromServer(json);  // kept if newer than the hub's (settings.cpp)
 }
 
 void onMessage(const char* text, size_t n) {
@@ -236,8 +230,6 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
     handleCommand = std::move(onCommand);
     messages::setHealthContext(resetReason, std::move(extras));
     snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
-    prefs.begin("uplink", false);
-    cfgVersion = prefs.getUInt("cfgV", 0);
 }
 
 void poll() {
@@ -280,7 +272,7 @@ void poll() {
 
 bool connected() { return open && welcomed; }
 const char* bootId() { return boot; }
-uint32_t settingsVersion() { return cfgVersion; }
+uint32_t settingsVersion() { return settings::version(); }
 bool live() { return connected() && liveMode; }
 
 std::string status() {

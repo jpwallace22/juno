@@ -53,7 +53,11 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
         r.note = live_ ? "live on" : "live off";
         return r;
     }
-    // `settings` and `hist` arrive with later phases (HUB-FIRST §5).
+    if (t == "settings") {
+        r.settings = json;
+        return r;
+    }
+    // `hist` arrives with a later phase (HUB-FIRST §5).
     r.note = "'" + t + "' not handled yet";
     return r;
 }

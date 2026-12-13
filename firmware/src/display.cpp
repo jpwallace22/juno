@@ -21,6 +21,7 @@
 #include "net.h"
 #include "screen.h"
 #include "state.h"
+#include "settings.h"
 #include "uplink.h"
 #include "uptime.h"
 
@@ -177,7 +178,7 @@ void refresh() {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
-    page::apply(makeDashboard(v, nowMs()), statusBar());
+    page::apply(makeDashboard(v, nowMs(), settings::tank()), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.

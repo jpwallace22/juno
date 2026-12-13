@@ -128,6 +128,15 @@ void test_propane_as_percent_and_pounds() {
     TEST_ASSERT_EQUAL_STRING("100%", makeDashboard(v, kNow).propane.value.c_str());
 }
 
+void test_propane_uses_the_hubs_full_mark() {
+    VanState v;
+    v.propaneTrustedAt = kNow;
+    v.propaneTrustedMM = 134;  // half of a tank measured full at 230 mm
+    PropaneTank tank;
+    tank.fullMM = 230;
+    TEST_ASSERT_EQUAL_STRING("50%", makeDashboard(v, kNow, tank).propane.value.c_str());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
@@ -137,5 +146,6 @@ int main(int, char**) {
     RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_unit);
     RUN_TEST(test_co2_in_plain_words);
     RUN_TEST(test_propane_as_percent_and_pounds);
+    RUN_TEST(test_propane_uses_the_hubs_full_mark);
     return UNITY_END();
 }

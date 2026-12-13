@@ -165,6 +165,14 @@ void test_hello_then_live_and_commands() {
     TEST_ASSERT_EQUAL_STRING(R"({"temp":70})", r.heater.c_str());
 }
 
+void test_settings_need_hello() {
+    LinkSession s("secret");
+    TEST_ASSERT_TRUE(s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.empty());
+    s.onMessage(R"({"t":"hello","token":"secret"})");
+    TEST_ASSERT_EQUAL_STRING(R"({"t":"settings","propaneFullMM":230})",
+                             s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.c_str());
+}
+
 void test_garbage_is_harmless() {
     LinkSession s("secret");
     TEST_ASSERT_FALSE(s.onMessage("not json").welcome);
@@ -184,6 +192,7 @@ int main(int, char**) {
     RUN_TEST(test_cmd_before_hello_is_refused);
     RUN_TEST(test_wrong_token_is_ignored);
     RUN_TEST(test_hello_then_live_and_commands);
+    RUN_TEST(test_settings_need_hello);
     RUN_TEST(test_garbage_is_harmless);
     return UNITY_END();
 }

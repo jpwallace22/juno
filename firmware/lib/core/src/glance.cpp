@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "dashboard.h"  // the propane tank model
 
 namespace hub {
 
@@ -31,7 +30,8 @@ struct Writer {
 };
 }  // namespace
 
-std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uint32_t unixNow, GlanceFlags f) {
+std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uint32_t unixNow, GlanceFlags f,
+                                              const PropaneTank& tank) {
     std::array<uint8_t, kGlanceSize> b{};
     Writer w{b};
     w.u8(0, kGlanceVersion);
@@ -65,8 +65,7 @@ std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uin
     }
 
     if (v.propaneTrustedMM) {
-        const double full = (*v.propaneTrustedMM - kPropaneEmptyMM) / (kPropaneFullMM - kPropaneEmptyMM);
-        w.u8(22, int(std::lround(std::clamp(full, 0.0, 1.0) * 100)));
+        w.u8(22, int(std::lround(tank.fraction(*v.propaneTrustedMM) * 100)));
         w.age(23, v.propaneTrustedAt, now);
     } else {
         w.age(23, 0, now);

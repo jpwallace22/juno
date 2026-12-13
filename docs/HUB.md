@@ -408,6 +408,9 @@ development; Juno never uses it.
 | `clients` | *(Waveshare)* Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
 | `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
 | `screen reset` | *(Waveshare)* Start the screen measurements over |
+| `settings` | Show the hub's settings (JSON, with its version) |
+| `propane full [mm]` | Set the tank's full mark: with no number, the hub's current confident reading ("set as full" after a refill) |
+| `propane sensor ID` | Which Mopeka sensor is the tank (its 6-hex-digit ID) |
 | `touch log on` / `off` | *(Waveshare)* Print where each touch lands (and which ones only woke the screen) |
 | `screen stress N` | *(Waveshare)* Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
 
@@ -894,6 +897,17 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   **Bench test** (mock devices, so modes only): boot → watching; screen asleep at 2:00 → idle at 2:30;
   probe signs in at 2:40 → watching; probe leaves at 3:00 → idle at 3:30. Holding real devices is
   proven in the van.
+- **2026-12-13, phase 2 step 4: settings on the hub.** `lib/core/hub_settings` (native tests): one JSON
+  object with `v`; an edit merges the fields given and bumps `v`, the server's copy replaces it only
+  when newer, unknown fields are kept. `settings.cpp` keeps it in flash (the uplink's old keys, so a
+  stored copy carries over) and applies it: propane % on the screen and in `glance` uses
+  `propaneFullMM`, `propaneSensor` picks the tank's Mopeka sensor by ID, `tz` sets the clock (until
+  then Pacific). Juno edits over Bluetooth (`settings`, signed-in clients only); every client gets the
+  whole object after `welcome` and after any change. "Set as full" is a hub action (console
+  `propane full`: the hub's own reading). **Not yet:** applying the alert rules, and the server keeping
+  the hub's copy (until then, a remote edit made while the hub holds newer local edits loses).
+  **Bench test:** full mark 300 → mock propane 77 % on the screen and in `glance`; kept across a
+  restart; the probe got `settings` after `welcome`. Set back to 250 (the estimate) before the van.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

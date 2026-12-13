@@ -41,7 +41,11 @@ const char* airWord(int ppm) {
     return "Bad";
 }
 
-Dashboard makeDashboard(const VanState& v, Millis now) {
+double PropaneTank::fraction(double mm) const {
+    return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
+}
+
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank) {
     Dashboard d;
 
     if (v.battery) {
@@ -93,10 +97,9 @@ Dashboard makeDashboard(const VanState& v, Millis now) {
     }
 
     if (v.propaneTrustedMM) {
-        const double full = std::max(0.0, std::min(1.0, (*v.propaneTrustedMM - kPropaneEmptyMM) /
-                                                            (kPropaneFullMM - kPropaneEmptyMM)));
+        const double full = tank.fraction(*v.propaneTrustedMM);
         const int pct = int(std::lround(full * 100));
-        d.propane = cell(fmt("%d%%", pct), fmt("%.1f lb left", full * kPropaneCapacityLb),
+        d.propane = cell(fmt("%d%%", pct), fmt("%.1f lb left", full * tank.capacityLb),
                          pct < 10 ? Tone::bad : pct < 25 ? Tone::warn : Tone::normal, v.propaneTrustedAt, now);
     } else {
         d.propane = never();

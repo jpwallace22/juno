@@ -30,6 +30,7 @@
 #include "secrets.h"
 #include "screen.h"
 #include "sensors.h"
+#include "settings.h"
 #include "velit.h"
 #include "victron.h"
 
@@ -117,7 +118,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                 }
                 if (company == mopeka::kCompanyID && n == 10) {
                     if (auto r = mopeka::decode(p, n)) {
-                        if (mac == PROPANE_MAC) {
+                        // The tank's sensor: by address, or by the Mopeka ID in settings.
+                        const std::string chosen = hub::settings::propaneSensor();
+                        if (mac == PROPANE_MAC || (!chosen.empty() && chosen == r->sensorID)) {
                             std::lock_guard<std::mutex> lock(hub::stateMu);
                             hub::state.propane = r;
                             hub::state.propaneAt = hub::nowMs();
@@ -397,7 +400,10 @@ void printHelp() {
                    "  log gatt on|off           show each GATT step\n"
                    "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
                    "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
-                   "  report                    print the report now"
+                   "  report                    print the report now\n"
+                   "  settings                  show the hub's settings\n"
+                   "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)"
 #ifdef HUB_BOARD_WAVESHARE
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
@@ -417,6 +423,30 @@ void handleCommand(const std::string& input) {
     if (line == "help") return printHelp();
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
+    if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
+    if (line == "propane full") {
+        // "Set as full", right after a refill: the hub's own current reading becomes 100 %.
+        std::optional<double> mm;
+        {
+            std::lock_guard<std::mutex> lock(hub::stateMu);
+            mm = hub::state.propaneTrustedMM;
+        }
+        if (!mm) return void(hub::console.printf("propane: no confident reading yet\n"));
+        char json[48];
+        snprintf(json, sizeof json, "{\"propaneFullMM\":%.1f}", *mm);
+        hub::settings::edit(json, "console");
+        return;
+    }
+    if (double mm; sscanf(line.c_str(), "propane full %lf", &mm) == 1) {
+        char json[48];
+        snprintf(json, sizeof json, "{\"propaneFullMM\":%.1f}", mm);
+        hub::settings::edit(json, "console");
+        return;
+    }
+    if (char id[16]; sscanf(line.c_str(), "propane sensor %15s", id) == 1) {
+        hub::settings::edit(std::string("{\"propaneSensor\":\"") + id + "\"}", "console");
+        return;
+    }
 #ifdef HUB_BOARD_WAVESHARE
     if (line == "touch log on" || line == "touch log off") {
         hub::screen::setTouchLog(line.back() == 'n');
@@ -516,6 +546,7 @@ void setup() {
     hub::console.printf("\nJuno Hub · reset: %s · type help\n", resetReason());
 #endif
     hub::ota::beginWatchdog();
+    hub::settings::begin();
 
     NimBLEDevice::init(HUB_HOSTNAME);
 #ifdef HUB_BOARD_WAVESHARE

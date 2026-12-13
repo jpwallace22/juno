@@ -3,22 +3,30 @@
 #include <Arduino.h>
 #include <esp_sntp.h>
 
+#include <cstdlib>
 #include <ctime>
+#include <string>
 
 #include "uptime.h"
 
 namespace hub::clock {
 
 namespace {
-// The van moves; until Juno sends a timezone, use Pacific (the Mac's zone at build time; handles DST).
-constexpr const char* kTimezone = "PST8PDT,M3.2.0,M11.1.0";
+// The van moves; until settings give a timezone, use Pacific (handles DST).
+std::string timezone = "PST8PDT,M3.2.0,M11.1.0";
 bool started = false;
 }  // namespace
 
 void sync() {
     if (started) return;
     started = true;
-    configTzTime(kTimezone, "pool.ntp.org", "time.google.com");
+    configTzTime(timezone.c_str(), "pool.ntp.org", "time.google.com");
+}
+
+void setTimezone(const std::string& posixTz) {
+    timezone = posixTz;
+    setenv("TZ", timezone.c_str(), 1);
+    tzset();
 }
 
 bool synced() { return time(nullptr) > 1'700'000'000; }
