@@ -17,7 +17,7 @@ namespace {
 using namespace juno;
 
 constexpr Millis kStatusEvery = kMinute;
-constexpr Millis kStatusEveryLive = 5 * kSecond;  // while Juno is watching remotely
+constexpr Millis kStatusEveryLive = 5 * kSecond;  // while someone is watching
 constexpr Millis kHistoryEvery = 15 * kMinute;
 constexpr uint16_t kTimeoutMs = 3000;
 
@@ -94,7 +94,7 @@ void poll() {
         if (state.dish) state.dish.reset(), state.dishAt = 0;
         return;
     }
-    if (lastStatus && nowMs() - lastStatus < (uplink::live() ? kStatusEveryLive : kStatusEvery)) return;
+    if (lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
     std::string err = read(false);
     if (!err.empty()) {
         lastStatus = nowMs();  // try again next minute

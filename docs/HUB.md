@@ -884,6 +884,16 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   385,243 (800×480, no rotation or mirroring needed). The backlight goes off after 2 minutes without a
   touch (the board's backlight is on/off only); a touch wakes it and is swallowed, so a wake never
   presses anything. While awake the screen counts as watching (wired into the modes in step 3).
+- **2026-12-13, phase 2 step 3: watching and idle.** The decision is `lib/core/modes.h` (native tests,
+  including two weeks of a watcher coming and going). A watcher is a Juno client on Bluetooth, Juno's
+  live view through the server, or the screen awake; when the last one leaves, 30 s of grace, then
+  idle. `gatt` became a `Link` per device (its own reply semaphore and readings; the old code shared
+  one, which two open links would have mixed up). Watching: each device is opened and held, read every
+  5 s quietly (only failures print), retried every 15 s if a maker's app has it; heater commands go on
+  the held link. Idle: both released, a visit every 5 min. The dish reads every 5 s while watching.
+  **Bench test** (mock devices, so modes only): boot → watching; screen asleep at 2:00 → idle at 2:30;
+  probe signs in at 2:40 → watching; probe leaves at 3:00 → idle at 3:30. Holding real devices is
+  proven in the van.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

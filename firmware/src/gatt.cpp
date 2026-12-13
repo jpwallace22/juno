@@ -2,19 +2,13 @@
 
 #include <Arduino.h>
 
-#include <mutex>
-#include <optional>
-
 #include "console.h"
-#include "redodo.h"
-#include "velit.h"
 
 namespace hub::gatt {
 
 bool stepLog = false;
 
 namespace {
-
 const NimBLEUUID kService("FFE0"), kNotify("FFE1"), kWrite("FFE2");
 constexpr uint32_t kConnectTimeoutMs = 5000;
 constexpr uint32_t kReplyTimeoutMs = 3000;
@@ -25,116 +19,6 @@ constexpr int kHeaterChangeWaitS = 8;
 // Step log for each visit, so a stall shows where it happened.
 #define STEP(...) \
     if (stepLog) hub::console.printf("  gatt: " __VA_ARGS__), hub::console.println()
-
-// Notifications arrive on the NimBLE host task; visits wait on this semaphore (created on first use).
-SemaphoreHandle_t replied = nullptr;
-std::mutex mu;
-juno::redodo::FrameAssembler assembler;
-std::optional<juno::redodo::Reading> batteryReading;
-std::optional<juno::velit::Status> heaterStatus;
-std::optional<std::vector<uint8_t>> heaterSensorsPayload;
-
-struct Link {
-    NimBLEClient* client = nullptr;
-    NimBLERemoteCharacteristic* write = nullptr;
-};
-
-void close(Link& l) {
-    if (l.client) {
-        STEP("disconnect");
-        l.client->disconnect();
-        NimBLEDevice::deleteClient(l.client);
-        STEP("closed");
-    }
-    l = {};
-}
-
-/// Connects, finds FFE0/FFE1/FFE2 and subscribes. On failure, fills `why`.
-bool open(const NimBLEAddress& addr, NimBLERemoteCharacteristic::notify_callback onNotify, Link& l,
-          std::string& why) {
-    if (!replied) replied = xSemaphoreCreateBinary();
-    STEP("connect %s", addr.toString().c_str());
-    l.client = NimBLEDevice::createClient();
-    l.client->setConnectTimeout(kConnectTimeoutMs);
-    if (!l.client->connect(addr)) {
-        why = "no connection (in use, or out of range)";
-        close(l);
-        return false;
-    }
-    STEP("connected, discovering");
-    NimBLERemoteService* s = l.client->getService(kService);
-    NimBLERemoteCharacteristic* n = s ? s->getCharacteristic(kNotify) : nullptr;
-    l.write = s ? s->getCharacteristic(kWrite) : nullptr;
-    if (!n || !l.write) {
-        why = "service FFE0 not found";
-        close(l);
-        return false;
-    }
-    if (!n->subscribe(true, onNotify)) {
-        why = "subscribe failed";
-        close(l);
-        return false;
-    }
-    STEP("subscribed");
-    return true;
-}
-
-bool waitReply() {
-    bool ok = xSemaphoreTake(replied, pdMS_TO_TICKS(kReplyTimeoutMs)) == pdTRUE;
-    STEP("reply %s", ok ? "received" : "timed out");
-    return ok;
-}
-
-void onBattery(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
-    std::vector<uint8_t> frame;
-    std::lock_guard<std::mutex> lock(mu);
-    if (assembler.append(data, len, frame)) {
-        batteryReading = juno::redodo::parse(frame);
-        xSemaphoreGive(replied);
-    }
-}
-
-void onHeater(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
-    auto r = juno::velit::unwrap(data, len);
-    if (!r) return;
-    if (r->function == uint8_t(juno::velit::Function::status) && r->payload.size() >= 5)
-        STEP("notify fn %02X: mode %d gear %d set %d state %d", r->function, r->payload[1], r->payload[2],
-             r->payload[3], r->payload[4]);
-    else
-        STEP("notify fn %02X (%u bytes)", r->function, unsigned(r->payload.size()));
-    std::lock_guard<std::mutex> lock(mu);
-    if (r->function == uint8_t(juno::velit::Function::status)) heaterStatus = juno::velit::parseStatus(r->payload);
-    else if (r->function == uint8_t(juno::velit::Function::sensors)) heaterSensorsPayload = r->payload;
-    else return;
-    xSemaphoreGive(replied);
-}
-
-std::string describeHeater() {
-    std::lock_guard<std::mutex> lock(mu);
-    if (!heaterStatus) return "no status reply";
-    const auto& s = *heaterStatus;
-    const char unit = s.fahrenheit ? 'F' : 'C';
-    char buf[160];
-    int n = snprintf(buf, sizeof buf, "%s  %s  set %d°%c  gear %d  fault %d", juno::velit::stateName(s.machineState),
-                     s.thermostatMode ? "thermostat" : "manual", s.setTemp, unit, s.gear, s.fault);
-    if (heaterSensorsPayload) {
-        if (auto se = juno::velit::parseSensors(*heaterSensorsPayload, s.fahrenheit)) {
-            snprintf(buf + n, sizeof buf - n, "  room %d°%c  %.1f V  alt %d", se->roomTemp.value_or(-99), unit,
-                     se->supplyVolts.value_or(NAN), se->altitude.value_or(-1));
-        }
-    }
-    return buf;
-}
-
-/// Writes one heater frame and waits for its reply (status and sensor queries answer; commands may not).
-bool heaterWrite(Link& l, const std::vector<uint8_t>& frame, bool expectReply) {
-    xSemaphoreTake(replied, 0);
-    STEP("write %u bytes", unsigned(frame.size()));
-    if (!l.write->writeValue(frame.data(), frame.size(), true)) return false;
-    bool ok = !expectReply || waitReply();
-    delay(kHeaterWriteSpacingMs);
-    return ok;
-}
 
 /// Whether the heater's status already shows what this command frame asks for.
 /// Frame: 55 LEN 00000001 0000002D FUNC DATA CHK16, so FUNC is byte 10 and DATA byte 11.
@@ -151,88 +35,182 @@ bool alreadyDone(const juno::velit::Status& s, const std::vector<uint8_t>& frame
         default: return false;
     }
 }
+
+bool same(const std::optional<juno::velit::Status>& a, const std::optional<juno::velit::Status>& b) {
+    return a && b && a->fault == b->fault && a->thermostatMode == b->thermostatMode && a->gear == b->gear &&
+           a->setTemp == b->setTemp && a->machineState == b->machineState;
+}
 }  // namespace
 
-Visit battery(const NimBLEAddress& addr) {
-    Visit v;
-    const uint32_t start = millis();
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        assembler = {};
-        batteryReading.reset();
-    }
-    Link l;
-    if (!open(addr, onBattery, l, v.text)) return v.ms = millis() - start, v;
-    xSemaphoreTake(replied, 0);
-    STEP("poll");
-    l.write->writeValue(juno::redodo::kPollCommand, sizeof juno::redodo::kPollCommand, false);
-    const bool got = waitReply();
-    close(l);
-    v.ms = millis() - start;
+Link::Link(Kind kind) : kind_(kind), replied_(xSemaphoreCreateBinary()) {}
 
-    std::lock_guard<std::mutex> lock(mu);
-    if (!got || !batteryReading) return v.text = "no reply", v;
-    const auto& r = *batteryReading;
-    int lo = 99999, hi = 0;
-    for (int mv : r.cellMillivolts) lo = std::min(lo, mv), hi = std::max(hi, mv);
-    char buf[160];
-    snprintf(buf, sizeof buf, "%d %%  %.2f V  %+.2f A  %+.0f W  %.1f/%d Ah  cells Δ%d mV  %d °C  %d cycles",
-             r.socPercent, r.volts, r.amps, r.volts * r.amps, r.remainingAh, r.capacityAh,
-             r.cellMillivolts.empty() ? 0 : hi - lo, r.cellTempC, r.cycles);
-    v.ok = true;
-    v.text = buf;
-    v.battery = r;
-    return v;
+Link::~Link() {
+    close();
+    vSemaphoreDelete(replied_);
 }
 
-Visit heater(const NimBLEAddress& addr) {
+bool Link::isOpen() const { return client_ && client_->isConnected(); }
+
+void Link::close() {
+    if (client_) {
+        STEP("disconnect");
+        client_->disconnect();
+        NimBLEDevice::deleteClient(client_);
+        STEP("closed");
+    }
+    client_ = nullptr;
+    write_ = nullptr;
+}
+
+bool Link::open(const NimBLEAddress& addr, std::string& why) {
+    close();
+    STEP("connect %s", addr.toString().c_str());
+    client_ = NimBLEDevice::createClient();
+    if (!client_) return why = "no free connection", false;
+    client_->setConnectTimeout(kConnectTimeoutMs);
+    if (!client_->connect(addr)) {
+        why = "no connection (in use, or out of range)";
+        close();
+        return false;
+    }
+    STEP("connected, discovering");
+    NimBLERemoteService* s = client_->getService(kService);
+    NimBLERemoteCharacteristic* n = s ? s->getCharacteristic(kNotify) : nullptr;
+    write_ = s ? s->getCharacteristic(kWrite) : nullptr;
+    if (!n || !write_) {
+        why = "service FFE0 not found";
+        close();
+        return false;
+    }
+    if (!n->subscribe(true, [this](NimBLERemoteCharacteristic*, uint8_t* d, size_t len, bool) { onNotify(d, len); })) {
+        why = "subscribe failed";
+        close();
+        return false;
+    }
+    STEP("subscribed");
+    return true;
+}
+
+void Link::onNotify(uint8_t* data, size_t len) {
+    if (kind_ == Kind::battery) {
+        std::vector<uint8_t> frame;
+        std::lock_guard<std::mutex> lock(mu_);
+        if (assembler_.append(data, len, frame)) {
+            battery_ = juno::redodo::parse(frame);
+            xSemaphoreGive(replied_);
+        }
+        return;
+    }
+    auto r = juno::velit::unwrap(data, len);
+    if (!r) return;
+    if (r->function == uint8_t(juno::velit::Function::status) && r->payload.size() >= 5)
+        STEP("notify fn %02X: mode %d gear %d set %d state %d", r->function, r->payload[1], r->payload[2],
+             r->payload[3], r->payload[4]);
+    else
+        STEP("notify fn %02X (%u bytes)", r->function, unsigned(r->payload.size()));
+    std::lock_guard<std::mutex> lock(mu_);
+    if (r->function == uint8_t(juno::velit::Function::status)) heater_ = juno::velit::parseStatus(r->payload);
+    else if (r->function == uint8_t(juno::velit::Function::sensors)) heaterSensors_ = r->payload;
+    else return;
+    xSemaphoreGive(replied_);
+}
+
+bool Link::waitReply() {
+    const bool ok = xSemaphoreTake(replied_, pdMS_TO_TICKS(kReplyTimeoutMs)) == pdTRUE;
+    STEP("reply %s", ok ? "received" : "timed out");
+    return ok;
+}
+
+/// Writes one heater frame and waits for its reply (status and sensor queries answer; commands may not).
+bool Link::heaterWrite(const std::vector<uint8_t>& frame, bool expectReply) {
+    xSemaphoreTake(replied_, 0);
+    STEP("write %u bytes", unsigned(frame.size()));
+    if (!write_ || !write_->writeValue(frame.data(), frame.size(), true)) return false;
+    const bool ok = !expectReply || waitReply();
+    delay(kHeaterWriteSpacingMs);
+    return ok;
+}
+
+std::optional<juno::velit::Status> Link::heaterNow() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return heater_;
+}
+
+std::string Link::describeHeater() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!heater_) return "no status reply";
+    const auto& s = *heater_;
+    const char unit = s.fahrenheit ? 'F' : 'C';
+    char buf[160];
+    int n = snprintf(buf, sizeof buf, "%s  %s  set %d°%c  gear %d  fault %d", juno::velit::stateName(s.machineState),
+                     s.thermostatMode ? "thermostat" : "manual", s.setTemp, unit, s.gear, s.fault);
+    if (heaterSensors_) {
+        if (auto se = juno::velit::parseSensors(*heaterSensors_, s.fahrenheit)) {
+            snprintf(buf + n, sizeof buf - n, "  room %d°%c  %.1f V  alt %d", se->roomTemp.value_or(-99), unit,
+                     se->supplyVolts.value_or(NAN), se->altitude.value_or(-1));
+        }
+    }
+    return buf;
+}
+
+void Link::fillHeater(Visit& v) {
+    std::lock_guard<std::mutex> lock(mu_);
+    v.ok = heater_.has_value();
+    v.heater = heater_;
+    if (heater_ && heaterSensors_) v.heaterSensors = juno::velit::parseSensors(*heaterSensors_, heater_->fahrenheit);
+}
+
+Visit Link::read() {
     Visit v;
     const uint32_t start = millis();
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        heaterStatus.reset();
-        heaterSensorsPayload.reset();
+    if (!isOpen()) return v.text = "not connected", v;
+
+    if (kind_ == Kind::battery) {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            assembler_ = {};
+            battery_.reset();
+        }
+        xSemaphoreTake(replied_, 0);
+        STEP("poll");
+        write_->writeValue(juno::redodo::kPollCommand, sizeof juno::redodo::kPollCommand, false);
+        const bool got = waitReply();
+        v.ms = millis() - start;
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!got || !battery_) return v.text = "no reply", v;
+        const auto& r = *battery_;
+        int lo = 99999, hi = 0;
+        for (int mv : r.cellMillivolts) lo = std::min(lo, mv), hi = std::max(hi, mv);
+        char buf[160];
+        snprintf(buf, sizeof buf, "%d %%  %.2f V  %+.2f A  %+.0f W  %.1f/%d Ah  cells Δ%d mV  %d °C  %d cycles",
+                 r.socPercent, r.volts, r.amps, r.volts * r.amps, r.remainingAh, r.capacityAh,
+                 r.cellMillivolts.empty() ? 0 : hi - lo, r.cellTempC, r.cycles);
+        v.ok = true;
+        v.text = buf;
+        v.battery = r;
+        return v;
     }
-    Link l;
-    if (!open(addr, onHeater, l, v.text)) return v.ms = millis() - start, v;
-    heaterWrite(l, juno::velit::statusQuery(), true);
-    heaterWrite(l, juno::velit::sensorQuery(), true);
-    close(l);
+
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        heater_.reset();
+        heaterSensors_.reset();
+    }
+    heaterWrite(juno::velit::statusQuery(), true);
+    heaterWrite(juno::velit::sensorQuery(), true);
     v.ms = millis() - start;
     v.text = describeHeater();
-    std::lock_guard<std::mutex> lock(mu);
-    v.ok = heaterStatus.has_value();
-    v.heater = heaterStatus;
-    if (heaterStatus && heaterSensorsPayload)
-        v.heaterSensors = juno::velit::parseSensors(*heaterSensorsPayload, heaterStatus->fahrenheit);
+    fillHeater(v);
     return v;
 }
 
-Visit heaterCommand(const NimBLEAddress& addr, const std::vector<uint8_t>& frame) {
+Visit Link::command(const std::vector<uint8_t>& frame) {
     Visit v;
     const uint32_t start = millis();
-    auto snapshot = [] {
-        std::lock_guard<std::mutex> lock(mu);
-        return heaterStatus;
-    };
-    auto same = [](const std::optional<juno::velit::Status>& a, const std::optional<juno::velit::Status>& b) {
-        return a && b && a->fault == b->fault && a->thermostatMode == b->thermostatMode && a->gear == b->gear &&
-               a->setTemp == b->setTemp && a->machineState == b->machineState;
-    };
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        heaterStatus.reset();
-        heaterSensorsPayload.reset();
-    }
-    Link l;
-    if (!open(addr, onHeater, l, v.text)) return v.ms = millis() - start, v;
-    heaterWrite(l, juno::velit::statusQuery(), true);
-    const auto before = snapshot();
-    if (!heaterWrite(l, frame, false)) {
-        close(l);
-        v.text = "write failed";
-        return v.ms = millis() - start, v;
-    }
+    if (!isOpen()) return v.text = "not connected", v;
+    heaterWrite(juno::velit::statusQuery(), true);
+    const auto before = heaterNow();
+    if (!heaterWrite(frame, false)) return v.text = "write failed", v.ms = millis() - start, v;
     // The heater applies a command a few seconds later; poll until its status changes, unless it
     // already shows what the command asks for (e.g. setting the temperature it's already at).
     int waited = 0;
@@ -241,20 +219,36 @@ Visit heaterCommand(const NimBLEAddress& addr, const std::vector<uint8_t>& frame
     while (!already && waited < kHeaterChangeWaitS && !changed) {
         delay(1000);
         waited++;
-        heaterWrite(l, juno::velit::statusQuery(), true);
-        changed = !same(before, snapshot());
+        heaterWrite(juno::velit::statusQuery(), true);
+        changed = !same(before, heaterNow());
     }
-    close(l);
     v.ms = millis() - start;
     v.text = describeHeater() + (already  ? "  (already set)"
                                  : changed ? "  (changed after " + std::to_string(waited) + " s)"
                                            : "  (no change seen)");
-    std::lock_guard<std::mutex> lock(mu);
-    v.ok = heaterStatus.has_value();
-    v.heater = heaterStatus;
-    if (heaterStatus && heaterSensorsPayload)
-        v.heaterSensors = juno::velit::parseSensors(*heaterSensorsPayload, heaterStatus->fahrenheit);
+    fillHeater(v);
     return v;
+}
+
+// ---- One-off visits
+
+namespace {
+Visit visit(Kind kind, const NimBLEAddress& addr, const std::vector<uint8_t>* frame) {
+    Link l(kind);
+    Visit v;
+    const uint32_t start = millis();
+    if (!l.open(addr, v.text)) return v.ms = millis() - start, v;
+    v = frame ? l.command(*frame) : l.read();
+    l.close();
+    v.ms = millis() - start;
+    return v;
+}
+}  // namespace
+
+Visit battery(const NimBLEAddress& addr) { return visit(Kind::battery, addr, nullptr); }
+Visit heater(const NimBLEAddress& addr) { return visit(Kind::heater, addr, nullptr); }
+Visit heaterCommand(const NimBLEAddress& addr, const std::vector<uint8_t>& frame) {
+    return visit(Kind::heater, addr, &frame);
 }
 
 }  // namespace hub::gatt

@@ -155,7 +155,7 @@ class GlanceCallbacks : public NimBLECharacteristicCallbacks {
         }
         GlanceFlags f;
         f.serverConnected = uplink::connected();
-        f.watching = watching() || uplink::live();
+        f.watching = hub::watching();
         const auto b = encodeGlance(v, nowMs(), clock::synced() ? uint32_t(time(nullptr)) : 0, f);
         ch->setValue(b.data(), b.size());
     }
