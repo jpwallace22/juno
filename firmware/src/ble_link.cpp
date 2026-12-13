@@ -188,7 +188,8 @@ void begin(uplink::CommandHandler onCommand) {
     adv->setAdvertisementData(ad);
     adv->setScanResponseData(sr);
     adv->start();
-    console.printf("ble: advertising as \"%s\"\n", kName);
+    console.printf("ble: advertising as \"%s\" (Bluetooth connections: up to %d)\n", kName,
+                   CONFIG_BT_NIMBLE_MAX_CONNECTIONS);
 }
 
 void poll() {

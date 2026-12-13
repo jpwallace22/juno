@@ -865,6 +865,15 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   `ble_svc_gap_init` (a crash loop) if the GATT server is created after scanning starts; the service
   is now registered first. **Found:** the prebuilt SDK caps NimBLE at 3 connections, and phase 2
   needs 4 (`HUB-FIRST.md` §6).
+- **2026-12-13, phase 2 step 1: 4 Bluetooth connections.** `custom_sdkconfig` in `platformio.ini`
+  (`CONFIG_BT_NIMBLE_MAX_CONNECTIONS=4`) makes pioarduino rebuild the framework's ESP-IDF libraries
+  (a "hybrid compile"; ~10 min once, then cached in `~/.platformio`). The hub prints the limit at boot.
+  Things to know: every Arduino build on the Mac must carry the same setting, or pioarduino reinstalls
+  the stock framework (all three hub builds inherit it; the cache key is the setting plus PSRAM and
+  memory type, so the 8 MB and 16 MB boards share it). Hybrid mode wants the partition tables inside
+  the project (`partitions_8MB.csv`, `partitions_16MB.csv`, the framework's defaults copied). It leaves
+  generated files in `firmware/` (`.dummy/`, `managed_components/`, `sdkconfig.*`), which are
+  gitignored. Internal RAM unchanged (151 KB free on the bench).
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

@@ -27,3 +27,9 @@ scripts/probe
 
 # ---- macOS
 .DS_Store
+
+# pioarduino hybrid compile (custom_sdkconfig): regenerated from platformio.ini
+firmware/.dummy/
+firmware/managed_components/
+firmware/sdkconfig.*
+firmware/dependencies.lock
