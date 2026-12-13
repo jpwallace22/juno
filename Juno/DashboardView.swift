@@ -7,6 +7,7 @@ struct DashboardView: View {
     let ble: VanBLE
     let spaceBeam: SpaceBeam
     let remote: RemoteVan
+    let hubLink: HubLink
     @State private var panel: Panel?
 
     enum Panel: String, Identifiable { case battery, solar, heater, fridge, propane, spaceBeam, hub; var id: String { rawValue } }
@@ -75,7 +76,7 @@ struct DashboardView: View {
             case .fridge: FridgeDetailView(ble: ble)
             case .propane: PropaneDetailView(ble: ble)
             case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam)
-            case .hub: HubDetailView(remote: remote, ble: ble)
+            case .hub: HubDetailView(remote: remote, ble: ble, hubLink: hubLink)
             }
         }
         #if DEBUG
@@ -534,9 +535,10 @@ struct StatRow: View {
 
 
 #Preview("Day") {
-    DashboardView(ble: VanBLE(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true))
+    DashboardView(ble: VanBLE(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
 }
 
 #Preview("Night") {
-    DashboardView(ble: VanBLE(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true)).preferredColorScheme(.dark)
+    DashboardView(ble: VanBLE(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
+        .preferredColorScheme(.dark)
 }

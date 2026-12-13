@@ -147,8 +147,8 @@ final class RemoteVan {
                     self.retryDelay = 2
                     self.reachedServer = .now
                     switch message {
-                    case .string(let text): self.handle(ServerMessage.decode(Data(text.utf8)))
-                    case .data(let data): self.handle(ServerMessage.decode(data))
+                    case .string(let text): self.receive(ServerMessage.decode(Data(text.utf8)))
+                    case .data(let data): self.receive(ServerMessage.decode(data))
                     @unknown default: break
                     }
                     self.receive(on: task)
@@ -167,7 +167,9 @@ final class RemoteVan {
         }
     }
 
-    private func handle(_ m: ServerMessage) {
+    /// A message from the hub: through the server's live view, or straight from the hub over
+    /// Bluetooth (HubBLE), which speaks the same messages.
+    func receive(_ m: ServerMessage) {
         switch m {
         case let .state(snapshot, at, lastSeen, hubOnline, health):
             self.hubOnline = hubOnline

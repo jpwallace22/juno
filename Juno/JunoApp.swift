@@ -8,29 +8,39 @@ struct JunoApp: App {
     @State private var ble = VanBLE()
     @State private var spaceBeam = SpaceBeam()
     @State private var remote = RemoteVan()
+    @State private var hubLink = HubLink()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            DashboardView(ble: ble, spaceBeam: spaceBeam, remote: remote)
+            DashboardView(ble: ble, spaceBeam: spaceBeam, remote: remote, hubLink: hubLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active { ble.start(); spaceBeam.start(); remote.start() }
-                    else if phase == .background { ble.stop(); spaceBeam.stop(); remote.stop() }
+                    if phase == .active { startAll() } else if phase == .background { stopAll() }
+                }
+                .onChange(of: hubLink.enabled) { _, _ in
+                    // The Hub sheet's switch: restart everything the other way.
+                    guard scenePhase == .active else { return }
+                    stopAll()
+                    startAll()
+                    routeHeater()
                 }
                 .task(id: scenePhase) {
-                    // Remote mode: when the phone hasn't heard any van device itself for 10 s, read
-                    // through the hub instead. Back to Bluetooth as soon as a device is heard again.
                     guard scenePhase == .active else { return }
                     let opened = Date.now
                     while !Task.isCancelled {
-                        let quietSince = ble.lastLocalAt ?? opened
-                        remote.setLive(Date.now.timeIntervalSince(quietSince) > 10)
+                        if hubLink.enabled {
+                            // Through the hub: Bluetooth in the van, the server's live view otherwise.
+                            remote.setLive(hubLink.update())
+                        } else {
+                            // Remote mode: when the phone hasn't heard any van device itself for 10 s,
+                            // read through the hub instead. Back to Bluetooth as soon as one is heard.
+                            let quietSince = ble.lastLocalAt ?? opened
+                            remote.setLive(Date.now.timeIntervalSince(quietSince) > 10)
+                        }
                         try? await Task.sleep(for: .seconds(2))
                     }
                 }
-                .onChange(of: remote.live, initial: true) { _, live in
-                    ble.remoteHeater = live ? { [remote] in remote.send($0) } : nil
-                }
+                .onChange(of: remote.live, initial: true) { _, _ in routeHeater() }
                 .onAppear {
                     remote.onSnapshot = { [ble, spaceBeam] snapshot, at in
                         ble.applyRemote(snapshot, at: at)
@@ -39,6 +49,8 @@ struct JunoApp: App {
                         }
                     }
                     remote.onAck = { [ble] ack in ble.remoteHeaterAck(ack) }
+                    // The hub over Bluetooth speaks the server's messages: same handling.
+                    hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
                     ble.onHeard = { [remote] device in
                         if device == .battery || device == .heater { remote.alerts.presence.heard(device) }
                     }
@@ -49,6 +61,33 @@ struct JunoApp: App {
                     WatchLink.shared.start()
                     share()
                 }
+        }
+    }
+
+    private func startAll() {
+        remote.start()
+        if hubLink.enabled {
+            hubLink.start()  // the hub reads the devices and the dish; the phone leaves them alone
+        } else {
+            ble.start()
+            spaceBeam.start()
+        }
+    }
+
+    private func stopAll() {
+        ble.stop()
+        spaceBeam.stop()
+        hubLink.stop()
+        remote.stop()
+    }
+
+    /// Where heater commands go: through the hub (Bluetooth or the server) when reading through it,
+    /// else the server only while remote mode is live.
+    private func routeHeater() {
+        if hubLink.enabled {
+            ble.remoteHeater = { [hubLink, remote] in hubLink.send($0, viaServer: remote) }
+        } else {
+            ble.remoteHeater = remote.live ? { [remote] in remote.send($0) } : nil
         }
     }
 }

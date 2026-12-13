@@ -1,6 +1,6 @@
 # Hub as the source of truth: plan
 
-Draft 3 · 2026-12-12 · status: **phases 0–2 done** (2026-12-13; the new hub runs the van; see `HUB.md` build notes)
+Draft 3 · 2026-12-12 · status: **phases 0–2 done, phase 3 built** (2026-12-13; the new hub runs the van; phase 3 on trial on the phone; see `HUB.md` build notes)
 
 Today Juno reads every device itself over Bluetooth and only uses the hub (through the server) when
 it's away from the van. This plan makes the hub the only thing that talks to the devices. The phone,

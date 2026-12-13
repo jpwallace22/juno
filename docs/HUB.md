@@ -936,6 +936,16 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   log before the restart. Reading the ROM's line on the serial port settled it.) Also: after a
   software restart the chip keeps the time, so events were stamped in UTC until Wi-Fi synced; the
   timezone is now applied at boot.
+- **2026-12-13, `HUB-FIRST.md` phase 3 (built, on trial): `HubLink` in Juno.** JunoKit's
+  `HubProtocol.swift` has the service UUIDs and the same framing as the hub (Swift tests mirror the C++
+  ones, plus a real hub `snap` decoding as the server's). `HubBLE` finds the hub's service, signs in
+  with the app token, joins chunks and hands each message to `RemoteVan.receive`, the server's own
+  handler, so snapshots, health, alerts and heater acks take one path. `HubLink` picks the way:
+  Bluetooth once the hub has welcomed Juno; the server's live view if no hub within 5 s or nothing
+  over Bluetooth for 10 s. A switch in the Hub sheet ("Read the van through the hub") turns it on;
+  then the phone stops reading the devices and the dish itself (it would fight the hub for the battery
+  and heater). **Simulator** (no Bluetooth): switch on → "Via the server" after 5 s, every card live
+  from the van. Bluetooth is proven on the phone.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

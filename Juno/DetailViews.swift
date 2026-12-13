@@ -511,6 +511,7 @@ struct SpaceBeamDetailView: View {
 struct HubDetailView: View {
     let remote: RemoteVan
     let ble: VanBLE
+    @Bindable var hubLink: HubLink
     @State private var alertsOpen = ProcessInfo.processInfo.arguments.contains("-alertsOpen")  // debug screenshots
 
     var body: some View {
@@ -602,9 +603,14 @@ struct HubDetailView: View {
         Section(title: "Connection") {
             StatRow(items: [
                 ("Last heard", remote.lastSeen.map { ageText(now.timeIntervalSince($0)) } ?? "—"),
-                ("Juno", remote.live ? "Remote" : (ble.lastLocalAt.map { now.timeIntervalSince($0) < 10 } == true ? "Bluetooth" : "—")),
+                ("Juno", hubLink.enabled ? hubLink.label
+                    : remote.live ? "Remote" : (ble.lastLocalAt.map { now.timeIntervalSince($0) < 10 } == true ? "Bluetooth" : "—")),
                 ("Hub Wi-Fi", remote.hubOnline == false ? "Off" : (remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—")),
             ])
+            // Phase 3 of docs/HUB-FIRST.md, on trial: off is the old way (the phone reads each device).
+            Toggle("Read the van through the hub", isOn: $hubLink.enabled)
+                .font(.subheadline)
+                .tint(Theme.forest)
         }
     }
 
