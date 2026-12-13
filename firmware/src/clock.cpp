@@ -13,7 +13,8 @@ namespace hub::clock {
 
 namespace {
 // The van moves; until settings give a timezone, use Pacific (handles DST).
-std::string timezone = "PST8PDT,M3.2.0,M11.1.0";
+constexpr const char* kDefaultTimezone = "PST8PDT,M3.2.0,M11.1.0";
+std::string timezone = kDefaultTimezone;
 bool started = false;
 }  // namespace
 
@@ -24,7 +25,7 @@ void sync() {
 }
 
 void setTimezone(const std::string& posixTz) {
-    timezone = posixTz;
+    timezone = posixTz.empty() ? kDefaultTimezone : posixTz;
     setenv("TZ", timezone.c_str(), 1);
     tzset();
 }

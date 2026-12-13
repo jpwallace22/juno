@@ -21,8 +21,7 @@ void save() {
 }
 
 void apply() {
-    const std::string tz = store.tz();
-    if (!tz.empty()) clock::setTimezone(tz);
+    clock::setTimezone(store.tz());  // empty: the default
 }
 }  // namespace
 

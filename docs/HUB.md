@@ -409,6 +409,7 @@ development; Juno never uses it.
 | `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
 | `screen reset` | *(Waveshare)* Start the screen measurements over |
 | `mode` | Watching or idle (and in grace), who is watching (server live view, a Bluetooth client, the screen), and whether the battery and heater are held |
+| `restart` | Restart the hub |
 | `idle` | Screen off and skip the grace, so the hub goes idle at once unless a client is watching (for testing) |
 | `settings` | Show the hub's settings (JSON, with its version) |
 | `propane full [mm]` | Set the tank's full mark: with no number, the hub's current confident reading ("set as full" after a refill) |
@@ -927,6 +928,14 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   first failed right after boot: skipping the grace by zeroing the last-watcher time only works once
   uptime passes 30 s; it's a flag now, with a test). **Later:** held reads block the main loop (~1.5 s
   of every 5 s for the heater); device I/O on its own task would keep the console and uplink snappier.
+- **2026-12-13, restarts read "watchdog".** Every software restart (OTA updates, `restart`) logged
+  "Hub restarted (watchdog)", a warning. The ROM's reset code showed the restart stalling until the
+  chip's 1 s safety watchdog reset it: the RGB panel's DMA was still streaming from PSRAM. A shutdown
+  handler now suspends the screen task and deletes the panel first: `RTC_SW_CPU_RST`, logged
+  "software". (A first check over the Wi-Fi console looked like it hadn't worked: it read the event
+  log before the restart. Reading the ROM's line on the serial port settled it.) Also: after a
+  software restart the chip keeps the time, so events were stamped in UTC until Wi-Fi synced; the
+  timezone is now applied at boot.
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

@@ -8,7 +8,9 @@
 namespace hub::clock {
 
 void sync();          // start SNTP (call when Wi-Fi comes up)
-void setTimezone(const std::string& posixTz);  // from settings; Pacific until set
+/// From settings, applied at boot; empty means the default (Pacific). Applied at once, so times are
+/// local even before Wi-Fi syncs the clock (the chip keeps the time across a software restart).
+void setTimezone(const std::string& posixTz);
 bool synced();
 /// Unix time for a given uptime in seconds, or 0 if never synced.
 uint32_t epochForUptime(uint64_t uptimeS);

@@ -403,6 +403,7 @@ void printHelp() {
                    "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
                    "  report                    print the report now\n"
                    "  mode                      watching or idle, who's watching, held links\n"
+                   "  restart                   restart the hub\n"
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
@@ -426,6 +427,11 @@ void handleCommand(const std::string& input) {
     if (line == "help") return printHelp();
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
+    if (line == "restart") {
+        hub::console.printf("restarting\n");
+        delay(200);
+        ESP.restart();
+    }
     if (line == "mode") {
         const bool w = modes.mode() == hub::Mode::watching;
         std::string who;

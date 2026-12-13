@@ -3,6 +3,7 @@
 // dashboard view model (lib/core/dashboard) applied by the page (dashboard_page). Nothing outside the
 // screen task touches LVGL.
 #include <Arduino.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <lvgl.h>
 
@@ -37,6 +38,7 @@ constexpr Millis kRefreshEvery = kSecond;
 constexpr size_t kDrawLines = 60;
 
 uint16_t* frame = nullptr;  // the panel's frame buffer (PSRAM)
+esp_lcd_panel_handle_t panelHandle = nullptr;
 TaskHandle_t taskHandle = nullptr;
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
@@ -131,7 +133,7 @@ uint16_t* startPanel() {
     for (int i = 0; i < 16; i++) cfg.data_gpio_nums[i] = data[i];
     cfg.flags.fb_in_psram = 1;
 
-    esp_lcd_panel_handle_t panel = nullptr;
+    esp_lcd_panel_handle_t& panel = panelHandle;
     if (esp_err_t err = esp_lcd_new_rgb_panel(&cfg, &panel); err != ESP_OK) {
         console.printf("screen: panel driver failed (%s)\n", esp_err_to_name(err));
         return nullptr;
@@ -248,6 +250,12 @@ bool begin() {
     expander::backlight(true);  // once there's something to see
 
     xTaskCreatePinnedToCore(task, "screen", 8 * 1024, nullptr, 1, &taskHandle, 1);
+    // On restart, stop the panel first: with its DMA still streaming from PSRAM, a software restart
+    // stalled and the chip's 1 s safety watchdog reset it instead (reason "watchdog", every update).
+    esp_register_shutdown_handler([] {
+        if (taskHandle) vTaskSuspend(taskHandle);
+        if (panelHandle) esp_lcd_panel_del(panelHandle), panelHandle = nullptr;
+    });
     console.printf("screen: on\n");
     return true;
 }
