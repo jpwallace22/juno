@@ -169,7 +169,8 @@ page::StatusBar statusBar() {
 #ifdef HUB_BENCH
     s.link = "BENCH   mock data";
 #else
-    s.link = std::string(net::connected() ? "Wi-Fi" : "no Wi-Fi") + "   " + uplink::status();
+    // One word: on Wi-Fi the hub should be on the server, so the two aren't shown separately.
+    s.link = uplink::connected() ? "Online" : net::connected() ? "Connecting" : "Offline";
 #endif
     return s;
 }
