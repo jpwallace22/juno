@@ -57,6 +57,17 @@ final class HubBLE: NSObject {
         return true
     }
 
+    /// Edits the hub's settings; false if not signed in.
+    @discardableResult
+    func sendSettings(_ fields: [String: Double]) -> Bool {
+        guard state == .signedIn else { return false }
+        var msg: [String: Any] = fields
+        msg["t"] = "settings"
+        guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return false }
+        write(data)
+        return true
+    }
+
     private func scan() {
         guard wanted, central?.state == .poweredOn, hub == nil else { return }
         state = .searching

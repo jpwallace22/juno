@@ -45,6 +45,13 @@ void test_server_copy_only_when_newer() {
     TEST_ASSERT_TRUE(s.json().find("batteryLow") != std::string::npos);  // unknown fields kept
 }
 
+void test_alert_read_state() {
+    SettingsStore s;
+    TEST_ASSERT_EQUAL_DOUBLE(0, s.number("alertsReadAt", 0));
+    s.edit(R"({"alertsReadAt":1765000500})");
+    TEST_ASSERT_EQUAL_DOUBLE(1765000500, s.number("alertsReadAt", 0));
+}
+
 void test_load_and_bad_values() {
     SettingsStore s;
     s.load(R"({"v":7,"propaneFullMM":-3})");
@@ -59,6 +66,7 @@ int main(int, char**) {
     RUN_TEST(test_defaults);
     RUN_TEST(test_edit_merges_and_bumps_the_version);
     RUN_TEST(test_server_copy_only_when_newer);
+    RUN_TEST(test_alert_read_state);
     RUN_TEST(test_load_and_bad_values);
     return UNITY_END();
 }

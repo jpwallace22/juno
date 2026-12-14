@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string>
 
 #include "dashboard.h"
@@ -18,5 +19,7 @@ uint32_t version();
 std::string json();  // the whole object, with `v`
 PropaneTank tank();  // with the full mark, if set
 std::string propaneSensor();
+/// Alerts up to this Unix time are read (the later of "read" and "cleared"); 0 if never.
+uint32_t alertsReadAt();
 
 }  // namespace hub::settings

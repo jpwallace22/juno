@@ -33,6 +33,30 @@ constexpr size_t kHistoryCapacity = 7 * 24 * 60;  // 7 days
 
 Sample takeSample(const VanState& v, Millis now);
 
+/// The fridge's lowest and highest over the last `windowMin` minutes of history (the fridge card's
+/// 24-hour low and high: the hub's, so every screen shows the same). `at(i, out)` reads the i-th
+/// newest sample. Each extreme: °F × 10 and the minute (since boot) it happened. Unknown if no reading.
+struct FridgeExtreme {
+    int16_t deciF = kUnknown;
+    uint32_t upMin = 0;
+    bool known() const { return deciF != kUnknown; }
+};
+struct FridgeExtremes {
+    FridgeExtreme low, high;
+};
+template <typename At>
+FridgeExtremes fridgeExtremes(At at, size_t count, uint32_t nowUpMin, uint32_t windowMin = 24 * 60) {
+    FridgeExtremes e;
+    Sample s;
+    for (size_t i = 0; i < count && at(i, s); i++) {
+        if (nowUpMin - s.upMin >= windowMin) break;  // newest first: everything after is older
+        if (s.fridgeDeciF == kUnknown) continue;
+        if (!e.low.known() || s.fridgeDeciF < e.low.deciF) e.low = {s.fridgeDeciF, s.upMin};
+        if (!e.high.known() || s.fridgeDeciF > e.high.deciF) e.high = {s.fridgeDeciF, s.upMin};
+    }
+    return e;
+}
+
 /// True once per new minute (never in minute 0, before any readings).
 class MinuteClock {
 public:

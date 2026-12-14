@@ -50,6 +50,12 @@ std::string SettingsStore::propaneSensor() const {
     return d["propaneSensor"] | "";
 }
 
+double SettingsStore::number(const char* key, double fallback) const {
+    JsonDocument d;
+    deserializeJson(d, json_);
+    return d[key].is<double>() ? d[key].as<double>() : fallback;
+}
+
 std::string SettingsStore::tz() const {
     JsonDocument d;
     deserializeJson(d, json_);

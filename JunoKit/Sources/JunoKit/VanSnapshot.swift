@@ -129,6 +129,13 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public struct Fridge: Codable, Equatable, Sendable {
         /// The hub's: "cold", "warm" (above 40 °F) or "freezing" (below 33 °F).
         public var state: String?
+        /// The last 24 hours' low and high, from the hub's history (°F, and seconds ago).
+        public var lo: Extreme?
+        public var hi: Extreme?
+        public struct Extreme: Codable, Equatable, Sendable {
+            public var f: Double
+            public var agoS: Double
+        }
         public var f: Double
         public var rh: Double?
         public var bat: Int?
@@ -211,6 +218,8 @@ public enum ServerMessage: Equatable, Sendable {
     case snap(at: Date, snapshot: VanSnapshot, health: HubHealth?)
     case hub(online: Bool, lastSeen: Date?)
     case ack(HeaterAck)
+    /// The hub's settings (it owns them), over Bluetooth or relayed by the server.
+    case settings(HubSettings)
     case event(HubEvent)
     case other
 
@@ -282,6 +291,8 @@ public enum ServerMessage: Equatable, Sendable {
             return .snap(at: at, snapshot: s, health: e.h)
         case "hub":
             return .hub(online: e.online ?? false, lastSeen: date(e.lastSeen))
+        case "settings":
+            return (try? JSONDecoder().decode(HubSettings.self, from: data)).map { .settings($0) } ?? .other
         case "ack":
             return .ack(HeaterAck(id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater,
                                   lastSeen: date(e.lastSeen)))
@@ -333,4 +344,12 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
         struct Cmd: Encodable { var t = "cmd"; var id: String; var heater: RemoteHeaterCommand }
         return try JSONEncoder().encode(Cmd(id: id, heater: self))
     }
+}
+
+/// The hub's settings as Juno uses them (the hub keeps more; unknown fields are ignored here).
+public struct HubSettings: Codable, Equatable, Sendable {
+    public var v: Int
+    /// Alerts up to these Unix times are read / cleared: the hub keeps them, so every device agrees.
+    public var alertsReadAt: Double?
+    public var alertsClearedAt: Double?
 }

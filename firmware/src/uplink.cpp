@@ -128,6 +128,19 @@ void backfillHistory() {
     histUpTo = newest;
 }
 
+/// The hub owns its settings: the server gets them after `welcome` and after any change, keeps that
+/// copy and passes it to Juno (an older hub never sends them; the server doesn't need them).
+uint32_t settingsSent = UINT32_MAX;
+void sendSettings() {
+    const uint32_t v = settings::version();
+    if (v == settingsSent) return;
+    JsonDocument d;
+    deserializeJson(d, settings::json());
+    d["t"] = "settings";
+    sendJson(d);
+    settingsSent = v;
+}
+
 /// Sends events the server doesn't have yet (this boot), oldest first, a few per call.
 void sendEvents() {
     const size_t total = rules::count();
@@ -185,6 +198,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
         case WStype_CONNECTED:
             open = true;
             welcomed = false;
+            settingsSent = UINT32_MAX;  // a new connection: send them again after welcome
             liveMode = false;
             lastBeat = 0;  // a fresh snapshot as soon as the server has welcomed us
             console.printf("uplink: connected\n");
@@ -244,6 +258,7 @@ void poll() {
 
     backfillHistory();
     sendEvents();
+    sendSettings();
 
     const Millis now = nowMs();
     if (liveMode && now - lastSnap >= kSnapEvery) {

@@ -289,6 +289,11 @@ final class VanBLE: NSObject {
         if let f = s.fridge, let d = newer(VanSnapshot.readingDate(at: at, age: f.age), than: fridgeUpdated) {
             fridge = f.reading; fridgeUpdated = d; fridgeEncrypted = false; viaHub.insert(.fridge)
             fridgeHubState = f.state
+            #if os(iOS)  // the phone shows the 24-hour range; the watch doesn't
+            // The hub's 24-hour low and high (its history), dated from the snapshot's time.
+            let date = { (x: VanSnapshot.Fridge.Extreme) in FridgeHistory.Extreme(tempF: x.f, date: at - x.agoS) }
+            fridgeHub24 = f.lo.flatMap { lo in f.hi.map { hi in (date(lo), date(hi)) } }
+            #endif
         }
         // Each reading's schedule: how long it stays fresh (the hub's, sent with every snapshot).
         let schedule: [(Device, Double?)] = [(.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
@@ -305,6 +310,15 @@ final class VanBLE: NSObject {
     private(set) var batteryHubEstimate: Redodo.Reading.Estimate?
     private(set) var propaneHubLevel: HubLevel?
     private(set) var fridgeHubState: String?
+    #if os(iOS)
+    private(set) var fridgeHub24: (low: FridgeHistory.Extreme, high: FridgeHistory.Extreme)?
+
+    /// The fridge's 24-hour low and high: the hub's (from its history), else what this phone recorded
+    /// (only for a hub that sends none; goes with the old path).
+    func fridgeExtremes(now: Date) -> (low: FridgeHistory.Extreme, high: FridgeHistory.Extreme)? {
+        fridgeHub24 ?? fridgeHistory.extremes(now: now)
+    }
+    #endif
     private(set) var hubFreshFor: [Device: TimeInterval] = [:]
 
     /// How long a reading stays fresh: the hub's schedule, else the app's old fixed windows.

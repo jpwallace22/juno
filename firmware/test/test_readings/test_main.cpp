@@ -2,6 +2,9 @@
 #include <unity.h>
 
 #include "readings.h"
+#include "sample.h"
+
+#include <vector>
 
 using namespace hub;
 using namespace hub::readings;
@@ -66,6 +69,26 @@ void test_fresh_follows_the_schedule() {
     TEST_ASSERT_TRUE(fresh(Device::fridge, now - 2 * kMinute, now, false));
 }
 
+void test_fridge_extremes_over_24_hours() {
+    // Newest first: minute 3000 down to 1000, the fridge between 36 and 44 °F.
+    std::vector<Sample> h;
+    for (uint32_t m = 3000; m >= 1000; m--) {
+        Sample s{};
+        s.upMin = m;
+        s.fridgeDeciF = int16_t(400 + (m % 40) * 2 - 40);  // 36.0 … 43.8 °F
+        if (m == 2500) s.fridgeDeciF = 330;                  // a cold spike, 500 min ago
+        if (m == 1500) s.fridgeDeciF = 500;                  // a warm spike, but 25 h ago: outside
+        if (m == 2999) s.fridgeDeciF = kUnknown;             // a gap: skipped
+        h.push_back(s);
+    }
+    auto at = [&](size_t i, Sample& out) { return i < h.size() ? (out = h[i], true) : false; };
+    const FridgeExtremes e = fridgeExtremes(at, h.size(), 3000);
+    TEST_ASSERT_EQUAL(330, e.low.deciF);
+    TEST_ASSERT_EQUAL(2500, e.low.upMin);
+    TEST_ASSERT_EQUAL(438, e.high.deciF);  // the 50 °F spike is older than 24 h
+    TEST_ASSERT_FALSE(fridgeExtremes(at, 0, 3000).low.known());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_battery_levels);
@@ -73,5 +96,6 @@ int main(int, char**) {
     RUN_TEST(test_battery_eta);
     RUN_TEST(test_fridge_states);
     RUN_TEST(test_fresh_follows_the_schedule);
+    RUN_TEST(test_fridge_extremes_over_24_hours);
     return UNITY_END();
 }

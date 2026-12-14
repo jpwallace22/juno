@@ -8,6 +8,8 @@
 ///   propaneFullMM  number   level of a full tank, mm (from "set as full")
 ///   tz             string   POSIX timezone
 ///   rules          object   alert rules (applied in a later phase)
+///   alertsReadAt   number   Unix s: alerts up to here are read (Juno's "mark read")
+///   alertsClearedAt number  Unix s: alerts up to here are cleared (hidden)
 namespace hub {
 
 class SettingsStore {
@@ -26,6 +28,7 @@ public:
     double propaneFullMM(double fallback) const;  // fallback if unset or not a positive number
     std::string propaneSensor() const;            // "" if unset
     std::string tz() const;                       // "" if unset
+    double number(const char* key, double fallback) const;  // any numeric field (e.g. alertsReadAt)
 
 private:
     std::string json_ = "{\"v\":0}";

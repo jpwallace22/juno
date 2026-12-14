@@ -51,6 +51,10 @@ struct JunoApp: App {
                     remote.onAck = { [ble] ack in ble.remoteHeaterAck(ack) }
                     // The hub over Bluetooth speaks the server's messages: same handling.
                     hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
+                    // Alerts' read state is the hub's: send changes to it.
+                    remote.alerts.sendToHub = { [hubLink, remote] fields in
+                        if hubLink.enabled { hubLink.sendSettings(fields, viaServer: remote) } else { remote.putSettings(fields) }
+                    }
                     ble.onHeard = { [remote] device in
                         if device == .battery || device == .heater { remote.alerts.presence.heard(device) }
                     }

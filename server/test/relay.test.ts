@@ -74,6 +74,30 @@ describe("relay between hub and Juno", () => {
     await settle();
   });
 
+  it("keeps the hub's settings, passes them to Juno, and merges edits into them", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello());
+    await hub.nextOfType("welcome");
+    hub.send({ t: "settings", v: 4, propaneFullMM: 231, alertsReadAt: 1_765_000_000 });
+    await settle();
+
+    // Juno opening gets them; an edit merges (keeps propaneFullMM) and goes to the hub.
+    const app = await connect("/app", APP);
+    await app.nextOfType("state");
+    expect(await app.nextOfType("settings")).toMatchObject({ v: 4, propaneFullMM: 231, alertsReadAt: 1_765_000_000 });
+    const res = await request("/settings", { method: "PUT", body: JSON.stringify({ alertsReadAt: 1_765_000_500 }) });
+    expect(await res.json()).toEqual({ v: 5 });
+    expect(await hub.nextOfType("settings")).toMatchObject({ v: 5, propaneFullMM: 231, alertsReadAt: 1_765_000_500 });
+
+    // An older copy from the hub doesn't replace a newer one waiting for it.
+    hub.send({ t: "settings", v: 3, propaneFullMM: 999 });
+    hub.send({ t: "settings", v: 5, propaneFullMM: 231, alertsReadAt: 1_765_000_500 });
+    expect(await app.nextOfType("settings")).toMatchObject({ v: 5, alertsReadAt: 1_765_000_500 });
+    app.close();
+    hub.close();
+    await settle();
+  });
+
   it("POST /cmd: says the van is offline when the hub isn't connected", async () => {
     const res = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w3", heater: { on: true } }) });
     expect(await res.json()).toMatchObject({ id: "w3", ok: false, why: "van-offline" });

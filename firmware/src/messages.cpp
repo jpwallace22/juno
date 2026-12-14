@@ -124,6 +124,16 @@ void buildSnapshot(JsonObject s) {
         JsonObject f = s["fridge"].to<JsonObject>();
         f["f"] = *v.fridge->temperatureC * 9 / 5 + 32;
         f["state"] = readings::fridgeName(readings::fridgeState(*v.fridge->temperatureC * 9 / 5 + 32));
+        // The last 24 hours' low and high, from the hub's history: °F and how long ago (s), so they
+        // don't need the hub's clock.
+        const FridgeExtremes x = history::fridgeExtremes();
+        const uint64_t nowMin = now / kMinute;
+        for (auto [key, e] : {std::pair{"lo", x.low}, std::pair{"hi", x.high}}) {
+            if (!e.known()) continue;
+            JsonObject o = f[key].to<JsonObject>();
+            o["f"] = e.deciF / 10.0;
+            o["agoS"] = (nowMin > e.upMin ? nowMin - e.upMin : 0) * 60;
+        }
         if (v.fridge->humidityPercent) f["rh"] = *v.fridge->humidityPercent;
         if (v.fridge->batteryPercent) f["bat"] = *v.fridge->batteryPercent;
         addAge(f, v.fridgeAt, now);

@@ -83,6 +83,15 @@ final class RemoteVan {
         }
     }
 
+    /// Edits the hub's settings through the server (merged into the hub's copy, then sent to the hub).
+    func putSettings(_ fields: [String: Double]) {
+        guard !demo, let body = try? JSONSerialization.data(withJSONObject: fields) else { return }
+        var r = request("/settings")
+        r.httpMethod = "PUT"
+        r.httpBody = body
+        session.dataTask(with: r).resume()
+    }
+
     /// Sends a heater command; false if the live connection isn't up.
     @discardableResult
     func send(_ command: Velit.Command) -> Bool {
@@ -190,6 +199,8 @@ final class RemoteVan {
             onAck?(a)
         case .event(let e):
             alerts.add([e])
+        case .settings(let s):
+            alerts.apply(s)
         case .other:
             break
         }

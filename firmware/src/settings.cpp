@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 
+#include <algorithm>
 #include <mutex>
 
 #include "clock.h"
@@ -67,6 +68,11 @@ PropaneTank tank() {
     PropaneTank t;
     t.fullMM = store.propaneFullMM(t.fullMM);
     return t;
+}
+
+uint32_t alertsReadAt() {
+    std::lock_guard<std::mutex> lock(mu);
+    return uint32_t(std::max(store.number("alertsReadAt", 0), store.number("alertsClearedAt", 0)));
 }
 
 std::string propaneSensor() {

@@ -153,3 +153,14 @@ final class HubMeaningTests: XCTestCase {
         XCTAssertNil(s.battery?.freshS)
     }
 }
+
+/// The hub's settings message carries the alerts' read state; other fields are ignored here.
+final class HubSettingsTests: XCTestCase {
+    func testSettingsDecode() {
+        let m = ServerMessage.decode(Data(#"{"t":"settings","v":6,"propaneFullMM":231,"alertsReadAt":1765000500}"#.utf8))
+        guard case .settings(let s) = m else { return XCTFail("not settings") }
+        XCTAssertEqual(s.v, 6)
+        XCTAssertEqual(s.alertsReadAt, 1_765_000_500)
+        XCTAssertNil(s.alertsClearedAt)
+    }
+}

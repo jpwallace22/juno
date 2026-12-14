@@ -165,8 +165,10 @@ export class Van extends DurableObject<Env> {
       } catch {
         return new Response("expected JSON", { status: 400 });
       }
+      // An edit: merged into the hub's copy (so changing one setting can't drop the others), with the
+      // next version, and sent on to the hub.
       const v = this.settingsVersion() + 1;
-      const settings = { ...body, v };
+      const settings = { ...(this.get<Record<string, unknown>>("settings") ?? {}), ...body, v };
       this.put("settings", settings);
       this.toHub({ t: "settings", ...settings });
       return Response.json({ v });
@@ -192,6 +194,8 @@ export class Van extends DurableObject<Env> {
       hubOnline,
       health: this.get("health"),
     });
+    const settings = this.get<{ v: number }>("settings");
+    if (settings) this.send(ws, { t: "settings", ...settings });
     if (hubOnline) this.toHub({ t: "live", on: true });
     void this.ctx.storage.deleteAlarm();
   }
@@ -259,6 +263,16 @@ export class Van extends DurableObject<Env> {
         if (inserted) {
           this.toApps({ t: "event", boot, id: msg.id, at: msg.at, lvl: msg.lvl, rule: msg.rule, text: msg.text });
           // Phase 9: send to APNs here.
+        }
+        break;
+      }
+      case "settings": {
+        // The hub owns its settings: keep its copy (unless one here is newer, waiting to reach it)
+        // and pass it to Juno.
+        const { t: _t, ...settings } = msg;
+        if ((settings.v ?? 0) >= this.settingsVersion()) {
+          this.put("settings", settings);
+          this.toApps({ t: "settings", ...settings });
         }
         break;
       }

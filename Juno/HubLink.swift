@@ -55,6 +55,12 @@ final class HubLink {
         remote.send(command)
     }
 
+    /// A settings change, by whichever way is up (the server merges it into the hub's copy away).
+    func sendSettings(_ fields: [String: Double], viaServer remote: RemoteVan) {
+        if way == .bluetooth, bluetooth.sendSettings(fields) { return }
+        remote.putSettings(fields)
+    }
+
     var label: String {
         switch way {
         case .searching: "Looking for the hub"

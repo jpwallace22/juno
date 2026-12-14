@@ -450,7 +450,7 @@ path `404`.
 | `GET /snapshot` | app | — | `snapshot` (§8.5, or null), `at` (snapshot time), `lastSeen`, `hubOnline` (bool), `health` (§8.6) |
 | `GET /history` | app | `since` = Unix minute (default 0) | `rows`: history rows (§8.7) after `since`, oldest first, at most 7 days' worth |
 | `GET /events` | app | `since` = Unix seconds (default 0) | `events`: up to 500, each `boot`, `id`, `at`, `lvl`, `rule`, `text` |
-| `PUT /settings` | app | JSON object of settings (§8.8) | `v`: the new version. Stored, and sent to the hub now or on its next connect |
+| `PUT /settings` | app | JSON object of settings fields (§8.8) | `v`: the new version. **Merged** into the hub's copy (other settings kept), stored, and sent to the hub now or on its next connect |
 | `POST /cmd` | app | `{id?, heater}` (the heater command, as over the WebSocket) | The hub's `ack` (`id`, `ok`, `why`, `heater` read back), after up to 20 s. `van-offline` at once if the hub isn't connected; `no-answer` if it doesn't answer in time. For the watch: watchOS allows no WebSockets |
 
 A non-WebSocket request to `/hub` or `/app` gets `426`; a body that isn't JSON on `/settings` or `/cmd` (or `/cmd` without `heater`) gets `400`.
@@ -557,7 +557,7 @@ is missing when the hub has never had it.
 | `solar` | `w` PV watts, `state` charge state, `yieldWh` today, `v`, `a`, `err` charger error, `loadA` |
 | `heater` | `state` (Velit machine state), `on`, `thermo`, `set` set temp, `f` (true = °F), `gear`, `fault`, `room`, `v` supply volts, `alt` altitude |
 | `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark), `level` (new hub), `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
-| `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`; new hub) |
+| `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`), `lo` / `hi` (24 h low and high: `f`, `agoS`) (new hub) |
 | *every card* | `freshS` (new hub): how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
 | `air` | *(Waveshare hub only)* `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
@@ -946,6 +946,13 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   `level`, `eta`, `state` and `freshS`. First attempt sent a yes/no `fresh`, which would stay "fresh"
   forever in the server's copy while Starlink is off; it sends the schedule (`freshS`) instead and Juno
   compares it with the reading's age.
+- **2026-12-14, audit #4, #5, #11: fridge range and alert read state from the hub.** The fridge card
+  carries the hub's 24 h low and high (from its per-minute history, recomputed each minute). Alerts'
+  read and cleared state are hub settings (`alertsReadAt`, `alertsClearedAt`): Juno writes them, every
+  device reads them, and `glance` counts unread alerts for real. The hub now reports its settings to
+  the server (after `welcome` and on change); the server keeps that copy, sends it to each new Juno
+  connection, and merges `PUT /settings` into it. Checked live: a new app connection gets the hub's
+  settings right after `state`.
 - **2026-12-13, `HUB-FIRST.md` phase 3 (built, on trial): `HubLink` in Juno.** JunoKit's
   `HubProtocol.swift` has the service UUIDs and the same framing as the hub (Swift tests mirror the C++
   ones, plus a real hub `snap` decoding as the server's). `HubBLE` finds the hub's service, signs in

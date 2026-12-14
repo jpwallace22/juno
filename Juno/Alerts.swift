@@ -25,6 +25,12 @@ final class Alerts {
     @ObservationIgnored let presence = LocalPresence()
     private static let readKey = "alerts.readUpTo"
     private static let clearedKey = "alerts.clearedUpTo"
+    /// Read and cleared are the hub's (its settings `alertsReadAt` / `alertsClearedAt`), so the phone,
+    /// the watch and the hub agree. Kept here too, as the last copy seen, for when nothing is reachable.
+    private var readUpTo = UserDefaults.standard.double(forKey: Alerts.readKey)
+    private var clearedUpTo = UserDefaults.standard.double(forKey: Alerts.clearedKey)
+    /// Sends a change to the hub's settings (set by the app: Bluetooth in the van, the server away).
+    @ObservationIgnored var sendToHub: (([String: Double]) -> Void)?
     private static let keep = 200
 
     /// The newest time already held, so the next fetch only asks for newer ones.
@@ -38,18 +44,36 @@ final class Alerts {
         rebuild()
     }
 
-    /// Hides every alert so far (on this phone; the server keeps them). New ones appear as usual.
+    /// Hides every alert so far (everywhere: it's the hub's setting; the server keeps them). New ones
+    /// appear as usual.
     func clear() {
-        if let newest = raw.map(\.at).max() {
-            UserDefaults.standard.set(newest, forKey: Self.clearedKey)
-            UserDefaults.standard.set(newest, forKey: Self.readKey)
-        }
-        rebuild()
+        guard let newest = raw.map(\.at).max() else { return }
+        set(read: newest, cleared: newest)
+        sendToHub?(["alertsReadAt": newest, "alertsClearedAt": newest])
     }
 
     func markRead() {
-        if let newest = items.first?.date { UserDefaults.standard.set(newest.timeIntervalSince1970, forKey: Self.readKey) }
-        unread = 0
+        guard let newest = items.first?.date.timeIntervalSince1970, newest > readUpTo else { return }
+        set(read: newest, cleared: clearedUpTo)
+        sendToHub?(["alertsReadAt": newest])
+    }
+
+    /// The hub's read state arrived (its settings): it's the source.
+    func apply(_ s: HubSettings) {
+        if s.alertsReadAt == nil, s.alertsClearedAt == nil, readUpTo > 0 || clearedUpTo > 0 {
+            // The hub has none yet (read state used to live on the phone): give it this phone's, once.
+            sendToHub?(["alertsReadAt": readUpTo, "alertsClearedAt": clearedUpTo])
+            return
+        }
+        set(read: s.alertsReadAt ?? 0, cleared: s.alertsClearedAt ?? 0)
+    }
+
+    private func set(read: Double, cleared: Double) {
+        readUpTo = read
+        clearedUpTo = cleared
+        UserDefaults.standard.set(read, forKey: Self.readKey)
+        UserDefaults.standard.set(cleared, forKey: Self.clearedKey)
+        rebuild()
     }
 
     private func rebuild() {
@@ -57,7 +81,6 @@ final class Alerts {
         // real: the hub can't hear a device the phone is connected to. Drop it and its "back".
         var out: [Item] = []
         var hidden: Set<String> = []
-        let clearedUpTo = UserDefaults.standard.double(forKey: Self.clearedKey)
         for e in raw {
             let date = Date(timeIntervalSince1970: e.at)
             if let device = Self.heldDevice(e.rule) {
@@ -73,7 +96,6 @@ final class Alerts {
             out.append(Item(id: "\(e.boot)-\(e.id)", date: date, level: level, rule: e.rule, text: e.text))
         }
         items = out.reversed()
-        let readUpTo = UserDefaults.standard.double(forKey: Self.readKey)
         unread = items.prefix { $0.date.timeIntervalSince1970 > readUpTo }.count
     }
 

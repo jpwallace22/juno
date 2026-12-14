@@ -25,7 +25,9 @@ export type FromHub =
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hist"; rows: HistoryRow[] }
   | ({ t: "event" } & HubEvent)
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown };
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
+  /// The hub's settings (it owns them): sent on connect and after any change. Older hubs don't send it.
+  | { t: "settings"; v: number; [key: string]: unknown };
 
 export type FromApp = { t: "cmd"; id: string; heater: Record<string, unknown> };
 
@@ -40,4 +42,5 @@ export type ToApp =
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
   | ({ t: "event"; boot: string } & HubEvent)
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null };
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null }
+  | { t: "settings"; v: number; [key: string]: unknown };

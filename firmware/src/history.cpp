@@ -15,6 +15,7 @@ namespace {
 Ring<Sample> ring;
 MinuteClock minute;
 std::mutex mu;
+FridgeExtremes fridge24;  // recomputed with each new minute
 
 std::string val(int16_t v, double scale, const char* fmt) {
     if (v == kUnknown) return "—";
@@ -41,6 +42,12 @@ void poll() {
     }
     std::lock_guard<std::mutex> lock(mu);
     ring.push(s);
+    fridge24 = hub::fridgeExtremes([](size_t i, Sample& out) { return ring.at(i, out); }, ring.count(), s.upMin);
+}
+
+FridgeExtremes fridgeExtremes() {
+    std::lock_guard<std::mutex> lock(mu);
+    return fridge24;
 }
 
 size_t count() {

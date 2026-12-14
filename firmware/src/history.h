@@ -11,5 +11,7 @@ void poll();   // call from loop()
 size_t count();
 bool at(size_t newestBack, Sample& out);  // 0 = newest
 std::string describe(const Sample& s);
+/// The fridge's 24-hour low and high (lib/core sample.h), recomputed each minute.
+FridgeExtremes fridgeExtremes();
 
 }  // namespace hub::history

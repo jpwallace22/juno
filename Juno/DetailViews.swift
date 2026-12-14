@@ -299,7 +299,7 @@ struct FridgeDetailView: View {
                             subtitle: ble.fridge?.temperatureF.map(ble.fridgeWord))
                 StaleNote(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
-                    extremes(ble.fridgeHistory.extremes(now: ctx.date))
+                    extremes(ble.fridgeExtremes(now: ctx.date))
                 }
                 sensor(r)
                     .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge))
