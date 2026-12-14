@@ -30,8 +30,12 @@ Cell never(std::string value = "–") {
     return c;
 }
 
+/// A reading's age: "now" under a minute (never seconds), then whole minutes, hours, days.
 std::string ageText(int64_t s) {
-    return s < 60 ? fmt("%lld s", (long long)s) : s < 3600 ? fmt("%lld min", (long long)(s / 60)) : fmt("%lld h", (long long)(s / 3600));
+    return s < 60      ? "now"
+           : s < 3600  ? fmt("%lldm", (long long)(s / 60))
+           : s < 86400 ? fmt("%lldh", (long long)(s / 3600))
+                       : fmt("%lldd", (long long)(s / 86400));
 }
 
 /// A card for a reading taken at `at`: its age, and stale once it missed its schedule (readings::fresh).

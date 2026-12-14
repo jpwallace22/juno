@@ -46,7 +46,7 @@ void test_battery_card() {
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
     TEST_ASSERT_EQUAL_STRING("13.21 V  -4.0 A", d.battery.left.c_str());
     TEST_ASSERT_EQUAL_STRING("55 h left", d.battery.right.c_str());  // 218.4 Ah / 4 A
-    TEST_ASSERT_EQUAL_STRING("12 s", d.battery.age.c_str());
+    TEST_ASSERT_EQUAL_STRING("now", d.battery.age.c_str());  // never seconds
     TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
@@ -62,9 +62,11 @@ void test_stale_reading_keeps_its_value_with_its_age() {
     const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow + 12 * kMinute);
     TEST_ASSERT_EQUAL_STRING("78", d.battery.value.c_str());
     TEST_ASSERT_TRUE(d.battery.stale);
-    TEST_ASSERT_EQUAL_STRING("12 min", d.battery.age.c_str());
+    TEST_ASSERT_EQUAL_STRING("12m", d.battery.age.c_str());
 
-    TEST_ASSERT_EQUAL_STRING("3 h", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.age.c_str());
+    TEST_ASSERT_EQUAL_STRING("1m", makeDashboard(withBattery(78, -4.0), kNow + 61 * kSecond).battery.age.c_str());
+    TEST_ASSERT_EQUAL_STRING("3h", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.age.c_str());
+    TEST_ASSERT_EQUAL_STRING("2d", makeDashboard(withBattery(78, -4.0), kNow + 49 * 60 * kMinute).battery.age.c_str());
     // Idle: 11 min is still on time. Watching (read every 5 s): 20 s is a missed read.
     TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.stale);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 20 * kSecond, {}, true).battery.stale);

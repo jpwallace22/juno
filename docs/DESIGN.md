@@ -27,7 +27,8 @@ Change a value in the tokens file, never in a generated file.
 ## A card
 
 Icon and title in the device's colour, an accent edge, and on the right a status dot with the
-reading's age (a chevron if it opens a page). Then the value, big, with its unit smaller and muted;
+reading's age (a chevron if it opens a page). Ages are never in seconds: "now" under a minute,
+then "1m", "2h", "1d". Then the value, big, with its unit smaller and muted;
 then one line of detail, a meter or a 24-hour sparkline where the data has one. Data only, no advice.
 
 States: **live**; **stale** (value greyed, mustard dot, the age); **warning** (value and edge in
