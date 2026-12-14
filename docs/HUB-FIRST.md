@@ -384,7 +384,7 @@ flowchart LR
 | 2 | **Modes** (watching / idle) and settings on the hub. **Using the screen counts as watching** | The new hub replaces the old one in the van and reads the real devices. Console shows the battery/heater held while a client watches or the screen is in use, and visited every 5 min otherwise; with Juno closed, the makers' apps connect between visits |
 | 3 | **`HubLink` in the app** with both transports, behind a debug flag, next to the old code | In the van, every card fills from the hub over BLE; walking out of range switches to the server (with Starlink on) |
 | 4 | **Heater control and settings through `HubLink`, and the same controls on the screen** (one command path) | Heater on/off/mode/temp from the phone via the hub over BLE and from the screen, with the ack read back |
-| 5 | **Watch on `HubLink`** (BLE in the van, `/snapshot` + `POST /cmd` away) + complication | In the van with the phone in airplane mode, and away with Starlink on, the watch app and complication update and the heater responds |
+| 5 | **Watch on `HubLink`** (BLE in the van, `/snapshot` + `POST /cmd` away) + complication (also closes audit §9 #1 and #3) | In the van with the phone in airplane mode, and away with Starlink on, the watch app and complication update and the heater responds |
 | 6 | **Cut over and delete** the direct paths (app, watch, JunoKit decoders), update `HUB.md`, **retire the old hub** (ends §8) | A week in the van on the new hub only; the app no longer requests Bluetooth access to any device but the hub |
 | 7 | *(optional)* **Alerts in the van without the paid program:** iOS wakes Juno in the background for the hub's BLE `event` notifications and shows a local notification | A "fridge warm" event reaches the phone's lock screen in the van |
 | — | **Screen design**, alongside phases 0–4: which cards, sizes, touch targets, dimming at night | A layout agreed before phase 0's screen is built, extended for phase 4's controls |
@@ -507,3 +507,36 @@ dev-only, like the rest of §8.
 
 Only one hub runs at once. The server keeps only the newest hub connection, and two hubs would take
 turns holding the battery and heater. Swapping means powering one off, then the other on.
+
+## 9. Audit: what the clients still own that the hub should (2026-12-13)
+
+**Rule from here on: the hub is the source.** A client (the phone, the watch, the hub's own screen)
+shows what the hub says. It doesn't keep its own copy of hub data, work out its own version of a hub
+value, or apply its own thresholds. The audit below lists every place that breaks this rule, found after
+propane's fill turned out to be worked out on the phone. Each item is closed in the order of §9.2 and
+marked here when done.
+
+### 9.1 Findings
+
+| # | What | Why it's wrong | Fix | Phase | Status |
+|---|---|---|---|---|---|
+| 1 | **The watch complication connects to the battery itself** every ~15 min in the background (`Watch/BatteryBackground.swift`) | The battery takes one connection at a time: the watch competes with the hub for it and can bump the hub's held link or fail its visits | The complication reads the hub's `glance` (§3.3), in the van over BLE and away from `/snapshot` | 5 | Open |
+| 2 | **Heater limits in the clients:** set temperature clamped to 40–99 °F / 4–37 °C and gear to 1–5 (JunoKit `Velit.frame`, `RemoteHeaterCommand`, `VanBLE`, `HeaterControlView`, the watch) | Breaks the standing rule (no device limits); the hub's screen sends values unclamped, so the two already differ | Remove the clamps; commands pass through as chosen | now | Open |
+| 3 | **Which propane sensor is the tank:** the phone stores its own (UserDefaults) and hands it to the watch (`WatchLink` / `PhoneLink`); the watch prompts "hold SYNC" until it arrives | The hub already knows (its address, or the `propaneSensor` setting) | Delete the claim and the hand-off; the watch reads the hub | 5–6 | Open |
+| 4 | **Fridge 24 h low/high** kept on the phone (`FridgeHistory`), from only what the phone heard | The hub keeps 7 days of per-minute history | Read it from the hub (`hist` over BLE, `/history` away) | after 5 | Open |
+| 5 | **Alert read state** only on the phone (`alerts.readUpTo`); the watch and the hub's screen can't know it, and `glance`'s unread count is a fixed 0 | The hub owns the alerts | The hub keeps read state; clients send "read" | after 5 | Open |
+| 6 | **The propane tank model** (empty, full, capacity) still in the app as a fallback | The hub sends `pct` and `lb` from its own model (done 2026-12-13) | Delete with the old path | 6 | Open (fallback only) |
+| 7 | **Fridge "too warm":** the phone says above 40 °F; the hub's screen turns amber above 41 °F; the alert rule has its own threshold | One reading, three answers | The hub decides the state and sends it | after 5 | Open |
+| 8 | **Battery colours and time left:** the phone has its own trend calculation and cut-offs; the hub's screen uses 50/20 % and remaining ÷ current; the low-battery alert fires at 25 % | Different numbers on different screens | The hub works out time left and the level's state and sends them | after 5 | Open |
+| 9 | **When a reading counts as old:** the phone 60 s (150 s fridge and propane); the hub's screen 5 min; the hub's history 2–15 min per device | Different "stale" on different screens | One set of windows on the hub, sent with each reading | after 5 | Open |
+| 10 | **Obsolete with the old path:** `LocalPresence` (hides false "silent" alerts from when the phone held a device), the phone reading Starlink itself (`SpaceBeam`), the direct-device layer (`VanBLE`'s device code) | The phone no longer talks to devices | Delete | 6 | Open |
+| 11 | **The server numbers settings versions** itself and ignores the hub's copy | A remote edit can lose to a newer edit on the hub | The server keeps the hub's copy; the hub's version wins | when remote edits exist | Open (known gap) |
+
+### 9.2 Order
+
+1. **#2**, the heater limits (quick; a standing rule).
+2. **Phase 5**, the watch on the hub: closes #1 and #3.
+3. **#7–9**: the hub works out display values (battery time left and state, fridge state, freshness)
+   once and sends them in its snapshot; the phone, the watch and the hub's screen show them.
+4. **#4 and #5**: fridge history and alert read state from the hub.
+5. **Phase 6**, delete the old path: closes #6 and #10.
