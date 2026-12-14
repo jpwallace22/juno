@@ -62,9 +62,12 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(Velit.Command.turnOn(thermostat: true).frame, hex("550C000000010000002D01020092"))
         XCTAssertEqual(Velit.Command.turnOn(thermostat: false).frame, hex("550C000000010000002D01010091"))
         XCTAssertEqual(Velit.Command.setTemp(70, .fahrenheit).frame, hex("550C000000010000002D084600DD"))
-        XCTAssertEqual(Velit.Command.setTemp(150, .fahrenheit).frame.dropLast(2).last, 99)   // clamped
-        XCTAssertEqual(Velit.Command.setTemp(1, .celsius).frame.dropLast(2).last, 4)         // clamped
-        XCTAssertEqual(Velit.Command.setGear(9).frame.dropLast(2).last, 5)                   // clamped
+        // No limits: sent as chosen; the heater decides what it accepts.
+        XCTAssertEqual(Velit.Command.setTemp(150, .fahrenheit).frame.dropLast(2).last, 150)
+        XCTAssertEqual(Velit.Command.setTemp(1, .celsius).frame.dropLast(2).last, 1)
+        XCTAssertEqual(Velit.Command.setGear(9).frame.dropLast(2).last, 9)
+        XCTAssertEqual(Velit.Command.setTemp(150, .fahrenheit).remote.temp, 150)
+        XCTAssertEqual(Velit.Command.setGear(9).remote.gear, 9)
         XCTAssertEqual(Velit.Command.setMode(thermostat: false).frame, hex("550C000000010000002D00010090"))
     }
 

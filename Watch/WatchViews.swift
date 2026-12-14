@@ -301,8 +301,10 @@ private struct HeaterPage: View {
 
     // MARK: Target temperature (thermostat) or fan level (manual), via crown or −/+
 
+    /// What the crown turns through: the heater's five gears, or for the temperature the whole byte
+    /// the command carries (no limits: the heater decides what it accepts).
     private func range(_ s: Velit.Status) -> ClosedRange<Int> {
-        s.thermostatMode ? Velit.Command.tempRange(s.unit) : 1...5
+        s.thermostatMode ? 0...255 : 1...5
     }
 
     private func current(_ s: Velit.Status) -> Int { draft ?? (s.thermostatMode ? s.setTemp : s.gear) }
@@ -379,8 +381,7 @@ private struct HeaterPage: View {
     }
 
     private func set(_ v: Int, _ s: Velit.Status) {
-        let r = range(s)
-        let next = min(max(v, r.lowerBound), r.upperBound)
+        let next = v
         draft = next
         sendTask?.cancel()
         sendTask = Task {

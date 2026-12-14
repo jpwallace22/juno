@@ -123,10 +123,10 @@ struct HeaterControlView: View {
     // MARK: Thermostat target
 
     private func tempControl(_ s: Velit.Status) -> some View {
-        let range = Velit.Command.tempRange(unit)
         let shown = draftTemp ?? s.setTemp
         return HStack {
-            stepButton("minus", enabled: shown > range.lowerBound) { adjust(by: -1, from: shown) }
+            // No limits: whatever you choose is sent; the heater decides what it accepts.
+            stepButton("minus", enabled: true) { adjust(by: -1, from: shown) }
             Spacer()
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -138,13 +138,12 @@ struct HeaterControlView: View {
             .contentTransition(.numericText())
             .animation(.snappy, value: shown)
             Spacer()
-            stepButton("plus", enabled: shown < range.upperBound) { adjust(by: 1, from: shown) }
+            stepButton("plus", enabled: true) { adjust(by: 1, from: shown) }
         }
     }
 
     private func adjust(by delta: Int, from current: Int) {
-        let range = Velit.Command.tempRange(unit)
-        let next = min(max(current + delta, range.lowerBound), range.upperBound)
+        let next = current + delta
         draftTemp = next
         sendTask?.cancel()
         sendTask = Task {

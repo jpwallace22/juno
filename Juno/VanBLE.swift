@@ -334,10 +334,8 @@ final class VanBLE: NSObject {
         case .turnOn(let t): heaterPending.power = true; heaterPending.thermostat = t
         case .turnOff: heaterPending.power = false
         case .setMode(let t): heaterPending.thermostat = t
-        case .setTemp(let v, let u):
-            let r = Velit.Command.tempRange(u)
-            heaterPending.setTemp = min(max(v, r.lowerBound), r.upperBound)
-        case .setGear(let g): heaterPending.gear = min(max(g, 1), 5)
+        case .setTemp(let v, _): heaterPending.setTemp = v
+        case .setGear(let g): heaterPending.gear = g
         }
         heaterPending.since = .now
         heaterNotice = nil
@@ -402,10 +400,8 @@ final class VanBLE: NSObject {
                     self?.rawHeaterStatus?.machineState = 0
                 }
             case .setMode(let t): s.thermostatMode = t
-            case .setTemp(let v, let u):
-                let r = Velit.Command.tempRange(u)
-                s.setTemp = min(max(v, r.lowerBound), r.upperBound)
-            case .setGear(let g): s.gear = min(max(g, 1), 5)
+            case .setTemp(let v, _): s.setTemp = v
+            case .setGear(let g): s.gear = g
             }
             rawHeaterStatus = s
             heaterUpdated = .now

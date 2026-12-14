@@ -273,9 +273,8 @@ extension Velit.Command {
         case .turnOn(let t): RemoteHeaterCommand(on: true, thermostat: t)
         case .turnOff: RemoteHeaterCommand(on: false)
         case .setMode(let t): RemoteHeaterCommand(thermostat: t)
-        case .setTemp(let v, let u):
-            RemoteHeaterCommand(temp: min(max(v, Self.tempRange(u).lowerBound), Self.tempRange(u).upperBound))
-        case .setGear(let g): RemoteHeaterCommand(gear: min(max(g, 1), 5))
+        case .setTemp(let v, _): RemoteHeaterCommand(temp: v)  // as chosen: no limits (the heater decides)
+        case .setGear(let g): RemoteHeaterCommand(gear: g)
         }
     }
 }

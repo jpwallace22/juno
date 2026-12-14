@@ -28,7 +28,6 @@ public enum Velit {
         case setTemp(Int, Unit)             // clamped to 40–99 °F / 4–37 °C
         case setGear(Int)                   // clamped to 1–5 (manual mode)
 
-        public static func tempRange(_ unit: Unit) -> ClosedRange<Int> { unit == .fahrenheit ? 40...99 : 4...37 }
 
         public var frame: [UInt8] {
             switch self {
@@ -36,8 +35,8 @@ public enum Velit {
             case .turnOff: Velit.frame(.shutdown, [0x00])
             case .setMode(let t): Velit.frame(.setMode, [t ? 0x02 : 0x01])
             case .setTemp(let v, let u):
-                Velit.frame(.setTemp, [UInt8(min(max(v, Self.tempRange(u).lowerBound), Self.tempRange(u).upperBound))])
-            case .setGear(let g): Velit.frame(.setGear, [UInt8(min(max(g, 1), 5))])
+                Velit.frame(.setTemp, [UInt8(clamping: v)])  // sent as chosen (one byte); the heater decides
+            case .setGear(let g): Velit.frame(.setGear, [UInt8(clamping: g)])
             }
         }
     }
