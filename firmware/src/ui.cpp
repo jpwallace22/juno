@@ -52,15 +52,44 @@ lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h) {
     return o;
 }
 
+namespace {
+// The edge: the card's own rounded shape (inside its border) in the edge's colour, cut to the left
+// accentEdge pixels, so it follows the corners exactly. Drawn after the card's background and border.
+// The colour lives in the object's user data.
+void drawEdge(lv_event_t* e) {
+    lv_obj_t* o = lv_event_get_target_obj(e);
+    lv_layer_t* layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_area_t inner = {a.x1 + 1, a.y1 + 1, a.x2 - 1, a.y2 - 1};  // inside the 1 px border
+    lv_area_t strip = {inner.x1, inner.y1, inner.x1 + size::accentEdge - 1, inner.y2};
+    const lv_area_t old = layer->_clip_area;
+    const lv_area_t clip = {std::max(old.x1, strip.x1), std::max(old.y1, strip.y1), std::min(old.x2, strip.x2),
+                            std::min(old.y2, strip.y2)};
+    if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;  // this redraw doesn't touch the edge
+    layer->_clip_area = clip;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_hex(uint32_t(uintptr_t(lv_obj_get_user_data(o))) & 0xFFFFFF);
+    d.bg_opa = LV_OPA_COVER;
+    d.radius = size::cardRadius - 1;
+    lv_draw_rect(layer, &d, &inner);
+    layer->_clip_area = old;
+}
+}  // namespace
+
 lv_obj_t* edgedPanel(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t tint) {
-    // Filled with the edge's colour, then covered by the card's colour except for the edge's width, so
-    // the edge follows the rounded corners without clipping (which is slow to draw).
-    lv_obj_t* box = rect(parent, x, y, w, h, tint, size::cardRadius);
-    lv_obj_set_style_border_color(box, cardEdge(), 0);
-    lv_obj_set_style_border_width(box, 1, 0);
-    rect(box, size::accentEdge, 1, w - size::accentEdge - 1, h - 2, card(), size::cardRadius - 1);
-    rect(box, size::accentEdge, 1, size::cardRadius, h - 2, card(), 0);
+    lv_obj_t* box = panel(parent, x, y, w, h);
+    lv_obj_set_user_data(box, (void*)uintptr_t(lv_color_to_u32(tint) & 0xFFFFFF));
+    lv_obj_add_event_cb(box, drawEdge, LV_EVENT_DRAW_MAIN_END, nullptr);
     return box;
+}
+
+void edgeColour(lv_obj_t* box, lv_color_t c) {
+    void* v = (void*)uintptr_t(lv_color_to_u32(c) & 0xFFFFFF);
+    if (lv_obj_get_user_data(box) == v) return;
+    lv_obj_set_user_data(box, v);
+    lv_obj_invalidate(box);
 }
 
 lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, lv_color_t colour, const char* s) {
@@ -175,7 +204,7 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
 
     // The accent edge: the card is filled with the device's colour and covered by the card's own
     // colour except for the edge's width, so the edge follows the rounded corners.
-    box_ = edge_ = edgedPanel(parent, x, y, w, h, spec.tint);
+    box_ = edgedPanel(parent, x, y, w, h, spec.tint);
 
     // Header: icon and title; the dot and age (and a chevron) on the right.
     const int titleBase = hero ? 29 : 27;
@@ -229,7 +258,7 @@ void Card::apply(const Cell& c, const Series* day) {
     // Colours: the edge in the device's colour (a warning's while one is live; plain if never heard);
     // the dot in the device's colour, mustard once stale; the value in its tone, faded once stale.
     const bool alarm = c.heard && !c.stale && (c.tone == Tone::warn || c.tone == Tone::bad);
-    bgColour(edge_, !c.heard ? cardEdge() : alarm ? toneColour(c.tone) : spec_.tint);
+    edgeColour(box_, !c.heard ? cardEdge() : alarm ? toneColour(c.tone) : spec_.tint);
     shown(dot_, c.heard);
     bgColour(dot_, c.stale ? mustard() : spec_.tint);
     text(age_, c.age);

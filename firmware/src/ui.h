@@ -15,8 +15,9 @@ namespace hub::ui {
 // so each compares first.
 
 lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h);  // a card's background
-/// A card with its accent edge in `tint` (the returned box's background colour is the edge's).
+/// A card with its accent edge in `tint`, down its left side and following its rounded corners.
 lv_obj_t* edgedPanel(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t tint);
+void edgeColour(lv_obj_t* edgedPanel, lv_color_t c);  // redraws only if it changed
 lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, lv_color_t colour, const char* text = "");
 /// Places a label so its text sits on `baseline` (y in the parent), the way type is aligned.
 void onBaseline(lv_obj_t* label, int x, int baseline);
@@ -70,7 +71,7 @@ public:
 private:
     Spec spec_{};
     int w_ = 0;
-    lv_obj_t *box_ = nullptr, *edge_ = nullptr, *dot_ = nullptr, *age_ = nullptr, *value_ = nullptr,
+    lv_obj_t *box_ = nullptr, *dot_ = nullptr, *age_ = nullptr, *value_ = nullptr,
              *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr, *meterFill_ = nullptr;
     int meterW_ = 0, valueX_ = 0, valueBase_ = 0;
     Sparkline spark_;
