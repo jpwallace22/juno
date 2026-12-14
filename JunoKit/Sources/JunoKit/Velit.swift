@@ -90,7 +90,8 @@ public enum Velit {
             fault: Int(p[0]),
             supplyVolts: be(1).map { Double($0) / 10 },
             roomTemp: be(5).map { unit == .fahrenheit ? $0 - 60 : $0 - 50 },
-            altitude: be(11)
+            // Signed (below sea level: e.g. 0xFFCF = -49); 0xFFFF stays "no reading".
+            altitude: be(11).map { Int(Int16(truncatingIfNeeded: $0)) }
         )
     }
 

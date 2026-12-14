@@ -72,6 +72,20 @@ void test_velit_frames() {
     TEST_ASSERT_TRUE(velit::setTemp(70) == hex("550C000000010000002D084600DD"));
 }
 
+// Altitude is signed: below sea level comes as e.g. 0xFFCF (-49); 0xFFFF is "no reading".
+void test_velit_altitude_is_signed() {
+    auto payload = [](uint8_t hi, uint8_t lo) {
+        std::vector<uint8_t> p(13, 0xFF);
+        p[0] = 0;  // fault
+        p[1] = 0x00, p[2] = 0x84;  // 13.2 V
+        p[11] = hi, p[12] = lo;
+        return p;
+    };
+    TEST_ASSERT_EQUAL(-49, *velit::parseSensors(payload(0xFF, 0xCF), true)->altitude);
+    TEST_ASSERT_EQUAL(246, *velit::parseSensors(payload(0x00, 0xF6), true)->altitude);
+    TEST_ASSERT_FALSE(velit::parseSensors(payload(0xFF, 0xFF), true)->altitude.has_value());
+}
+
 void test_velit_replies() {
     for (JsonObject c : doc["velitStatus"].as<JsonArray>()) {
         auto b = hex(c["hex"]);
@@ -238,6 +252,7 @@ int main() {
     RUN_TEST(test_redodo);
     RUN_TEST(test_velit_frames);
     RUN_TEST(test_velit_replies);
+    RUN_TEST(test_velit_altitude_is_signed);
     RUN_TEST(test_victron);
     RUN_TEST(test_bthome);
     RUN_TEST(test_mopeka);

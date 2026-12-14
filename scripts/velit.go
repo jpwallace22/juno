@@ -87,7 +87,7 @@ func printVelit(fn byte, p []byte, fahrenheit *bool) {
 			return fmt.Sprintf("%d°C (raw %d)", int(raw)-50, raw)
 		}
 		fmt.Printf("  SENSORS: supply %.1fV, inlet %s, casing %s, outlet %s, fan %d rpm, altitude %d, fault: %s\n",
-			float64(be(1))/10, temp(5), temp(7), temp(9), be(3), be(11), lookup(velitFaults, int(p[0])))
+			float64(be(1))/10, temp(5), temp(7), temp(9), be(3), int16(be(11)), lookup(velitFaults, int(p[0]))) // altitude is signed
 		return
 	case velitFirmware:
 		if len(p) >= 16 {

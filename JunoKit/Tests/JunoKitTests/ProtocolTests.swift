@@ -57,6 +57,19 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(Velit.sensorQuery, hex("550C000000010000002D0B00009A"))
     }
 
+    /// Altitude is signed: below sea level comes as e.g. 0xFFCF (-49); 0xFFFF is "no reading".
+    func testVelitAltitudeIsSigned() {
+        func payload(_ hi: UInt8, _ lo: UInt8) -> [UInt8] {
+            var p = [UInt8](repeating: 0xFF, count: 13)
+            p[0] = 0; p[1] = 0x00; p[2] = 0x84
+            p[11] = hi; p[12] = lo
+            return p
+        }
+        XCTAssertEqual(Velit.parseSensors(payload(0xFF, 0xCF), unit: .fahrenheit)?.altitude, -49)
+        XCTAssertEqual(Velit.parseSensors(payload(0x00, 0xF6), unit: .fahrenheit)?.altitude, 246)
+        XCTAssertNil(Velit.parseSensors(payload(0xFF, 0xFF), unit: .fahrenheit)?.altitude)
+    }
+
     func testVelitCommands() {
         XCTAssertEqual(Velit.Command.turnOff.frame, hex("550C000000010000002D02000091"))
         XCTAssertEqual(Velit.Command.turnOn(thermostat: true).frame, hex("550C000000010000002D01020092"))

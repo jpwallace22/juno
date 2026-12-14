@@ -43,7 +43,9 @@ std::optional<Sensors> parseSensors(const std::vector<uint8_t>& p, bool fahrenhe
     s.fault = p[0];
     if (auto v = be(1)) s.supplyVolts = *v / 10.0;
     if (auto v = be(5)) s.roomTemp = fahrenheit ? *v - 60 : *v - 50;
-    s.altitude = be(11);
+    // Altitude is signed (metres; below sea level comes as e.g. 0xFFCF = -49). 0xFFFF stays "no reading",
+    // so a true -1 m reads as none.
+    if (auto v = be(11)) s.altitude = int16_t(uint16_t(*v));
     return s;
 }
 

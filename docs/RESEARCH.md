@@ -182,7 +182,7 @@ Writes with response work; one notification per reply.
 | Function | Data sent | Reply / effect |
 |---|---|---|
 | `0x0A` status | `00` | 7 bytes: fault, mode (1 manual / 2 thermostat), gear 1–5, set temp (heater's unit), state (0 standby, 1 running, 2 cooling, 3 overtemp standby, 4/5 cleaning), byte 5 (power W per the source; questionable in standby), pump Hz × 10 |
-| `0x0B` sensors | `00` | 13 bytes, u16 each: fault, supply voltage ÷10, fan RPM (unreliable), inlet temp, casing temp, outlet temp, altitude. `0xFFFF` = n/a |
+| `0x0B` sensors | `00` | 13 bytes, u16 each: fault, supply voltage ÷10, fan RPM (unreliable), inlet temp, casing temp, outlet temp, altitude (**signed**, metres: below sea level comes as e.g. `0xFFCF` = −49). `0xFFFF` = n/a |
 | `0x01` start | 1 manual / 2 thermostat | Starts the heater ✓ |
 | `0x02` shutdown | — | Stops it ✓ |
 | `0x00` set mode | mode | Manual ↔ thermostat ✓ |
