@@ -28,6 +28,27 @@ describe("history, events and settings", () => {
     again.close();
   });
 
+  it("pages history back to a hub that restarted", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-1"));
+    await hub.nextOfType("welcome");
+    const start = 29_450_000; // between the other tests' minutes (they share storage, pruned by the newest)
+    hub.send({ t: "hist", rows: Array.from({ length: 300 }, (_, i) => row(start + i, 80)) });
+    await settle();
+
+    // After start + 9 and before start + 260: 250 rows, so a page of 240 and then the last 10.
+    hub.send({ t: "histReq", after: start + 9, before: start + 260 });
+    const first = (await hub.nextOfType("history")) as { rows: number[][]; more: boolean };
+    expect(first.rows).toHaveLength(240);
+    expect(first.rows[0][0]).toBe(start + 10);
+    expect(first.more).toBe(true);
+    hub.send({ t: "histReq", after: first.rows[239][0], before: start + 260 });
+    const second = (await hub.nextOfType("history")) as { rows: number[][]; more: boolean };
+    expect(second.rows.map((r) => r[0])).toEqual(Array.from({ length: 10 }, (_, i) => start + 250 + i));
+    expect(second.more).toBe(false);
+    hub.close();
+  });
+
   it("keeps 30 days of history", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-1"));

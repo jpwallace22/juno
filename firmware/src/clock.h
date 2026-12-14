@@ -13,7 +13,7 @@ void sync();          // start SNTP (call when Wi-Fi comes up)
 void setTimezone(const std::string& posixTz);
 bool synced();
 /// Unix time for a given uptime in seconds, or 0 if never synced.
-uint32_t epochForUptime(uint64_t uptimeS);
+uint32_t epochForUptime(int64_t uptimeS);  // negative: before this boot
 /// "Sat 14:05" in local time when synced, else "+3h 12m" (uptime).
 void format(uint32_t epoch, char* out, size_t n);
 

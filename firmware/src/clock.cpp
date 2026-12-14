@@ -32,10 +32,10 @@ void setTimezone(const std::string& posixTz) {
 
 bool synced() { return time(nullptr) > 1'700'000'000; }
 
-uint32_t epochForUptime(uint64_t uptimeS) {
+uint32_t epochForUptime(int64_t uptimeS) {
     if (!synced()) return 0;
-    const uint64_t nowUp = nowMs() / kSecond;
-    return uint32_t(uint64_t(time(nullptr)) - (nowUp - uptimeS));
+    const int64_t nowUp = int64_t(nowMs() / kSecond);
+    return uint32_t(int64_t(time(nullptr)) - (nowUp - uptimeS));
 }
 
 void format(uint32_t epoch, char* out, size_t n) {

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core_time.h"
+#include "ring.h"
 #include "van_state.h"
 
 /// One per-minute history row (docs/HUB.md §5.5). A reading older than its device's stale window
@@ -14,7 +15,7 @@ constexpr int16_t kUnknown = INT16_MIN;
 
 #pragma pack(push, 1)
 struct Sample {
-    uint32_t upMin;          // minutes since boot (8,000 years before it wraps)
+    int32_t upMin;           // minutes since boot; negative: before it (restored from the server)
     int16_t batterySoc;      // %
     int16_t batteryCentiV;   // V × 100
     int16_t batteryDeciA;    // A × 10, + charging
@@ -39,14 +40,14 @@ Sample takeSample(const VanState& v, Millis now);
 /// newest sample. Each extreme: °F × 10 and the minute (since boot) it happened. Unknown if no reading.
 struct FridgeExtreme {
     int16_t deciF = kUnknown;
-    uint32_t upMin = 0;
+    int32_t upMin = 0;
     bool known() const { return deciF != kUnknown; }
 };
 struct FridgeExtremes {
     FridgeExtreme low, high;
 };
 template <typename At>
-FridgeExtremes fridgeExtremes(At at, size_t count, uint32_t nowUpMin, uint32_t windowMin = 24 * 60) {
+FridgeExtremes fridgeExtremes(At at, size_t count, int32_t nowUpMin, int32_t windowMin = 24 * 60) {
     FridgeExtremes e;
     Sample s;
     for (size_t i = 0; i < count && at(i, s); i++) {
@@ -67,14 +68,15 @@ struct Series {
     bool known() const { return lo != kUnknown; }
 };
 template <typename At>
-Series daySeries(At at, size_t count, uint32_t nowUpMin, int16_t Sample::*field, size_t points = 48,
-                 uint32_t windowMin = 24 * 60) {
+Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, size_t points = 48,
+                 int32_t windowMin = 24 * 60) {
     std::vector<int32_t> sum(points, 0), n(points, 0);
     Series out;
     Sample s;
     for (size_t i = 0; i < count && at(i, s); i++) {
-        const uint32_t ago = nowUpMin - s.upMin;
+        const int32_t ago = nowUpMin - s.upMin;
         if (ago >= windowMin) break;  // newest first: everything after is older
+        if (ago < 0) continue;
         const int16_t v = s.*field;
         if (v == kUnknown) continue;
         const size_t b = points - 1 - size_t(uint64_t(ago) * points / windowMin);
@@ -92,10 +94,15 @@ struct Day {
     Series battery, inside, solar, fridge;  // %, heater's unit, W, °F × 10
 };
 template <typename At>
-Day dayOf(At at, size_t count, uint32_t nowUpMin) {
+Day dayOf(At at, size_t count, int32_t nowUpMin) {
     return {daySeries(at, count, nowUpMin, &Sample::batterySoc), daySeries(at, count, nowUpMin, &Sample::heaterRoom),
             daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF)};
 }
+
+/// Restoring history after a restart (from the server, which keeps every minute the hub sent): puts
+/// `older` (oldest first) ahead of what `ring` holds, keeping only rows older than its oldest; if that's
+/// more than fits, the oldest go. `scratch` must hold ring.capacity() samples. Returns rows added.
+size_t restoreOlder(Ring<Sample>& ring, const Sample* older, size_t n, Sample* scratch);
 
 /// True once per new minute (never in minute 0, before any readings).
 class MinuteClock {

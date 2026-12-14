@@ -22,7 +22,7 @@ bool fresh(Millis at, int64_t maxS, Millis now) {
 
 Sample takeSample(const VanState& v, Millis now) {
     Sample s;
-    s.upMin = uint32_t(now / kMinute);
+    s.upMin = int32_t(now / kMinute);
     s.batterySoc = s.batteryCentiV = s.batteryDeciA = kUnknown;
     s.solarW = s.solarYieldDaWh = s.fridgeDeciF = s.propaneMM = s.heaterRoom = s.dishLatencyMs = kUnknown;
     s.heaterState = s.heaterFlags = s.dishState = 0xFF;
@@ -51,4 +51,21 @@ Sample takeSample(const VanState& v, Millis now) {
     return s;
 }
 
+size_t restoreOlder(Ring<Sample>& ring, const Sample* older, size_t n, Sample* scratch) {
+    // What the ring holds now, oldest first.
+    const size_t have = ring.count();
+    for (size_t i = 0; i < have; i++) ring.at(have - 1 - i, scratch[i]);
+    const bool any = have > 0;
+    const int32_t oldest = any ? scratch[0].upMin : INT32_MAX;
+    size_t keep = 0;  // older rows that are older than everything held
+    while (keep < n && older[keep].upMin < oldest) keep++;
+    const size_t room = ring.capacity() > have ? ring.capacity() - have : 0;
+    const size_t skip = keep > room ? keep - room : 0;  // the oldest go if it won't all fit
+    ring.clear();
+    for (size_t i = skip; i < keep; i++) ring.push(older[i]);
+    for (size_t i = 0; i < have; i++) ring.push(scratch[i]);
+    return keep - skip;
+}
+
 }  // namespace hub
+

@@ -24,6 +24,9 @@ export type FromHub =
   | { t: "beat"; at: number; s: Snapshot; h?: unknown }
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hist"; rows: HistoryRow[] }
+  /// The hub restoring its history after a restart: rows with after < minute < before, oldest first,
+  /// up to `max` (capped). Older hubs don't send it.
+  | { t: "histReq"; after: number; before: number; max?: number }
   | ({ t: "event" } & HubEvent)
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
   /// The hub's settings (it owns them): sent on connect and after any change. Older hubs don't send it.
@@ -35,7 +38,9 @@ export type ToHub =
   | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number }
   | { t: "live"; on: boolean }
   | { t: "cmd"; id: string; heater: Record<string, unknown> }
-  | { t: "settings"; v: number; [key: string]: unknown };
+  | { t: "settings"; v: number; [key: string]: unknown }
+  /// A page of history for a histReq; `more`: there may be more after the last row (ask again).
+  | { t: "history"; rows: HistoryRow[]; more: boolean };
 
 export type ToApp =
   | { t: "state"; snapshot: Snapshot | null; at: number | null; lastSeen: number | null; hubOnline: boolean; health: unknown }

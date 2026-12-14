@@ -516,6 +516,7 @@ with the firmware's tests.
 |---|---|---|
 | `hello` | `boot` (random id per hub start), `fw`, `reset` (reason), `up` (s), `cfg` (settings version), `h` (§8.6) | On every connect |
 | `hist` | `rows` (§8.7) | Backfill after `welcome`, in batches, only rows newer than the server has |
+| `histReq` | `after`, `before` (epoch minutes), `max` | Once a boot after `welcome`: restoring its history (rows older than its oldest), a page at a time. Older hubs don't send it |
 | `event` | `id` (per boot), `at`, `lvl` (`info`, `warning`, `urgent`), `rule`, `text` | Queued events after `welcome`, then as they fire |
 | `beat` | `at`, `s` (§8.5), `h` | Every 15 min while connected |
 | `snap` | `at`, `s`, `h` | Every 5 s while live |
@@ -527,6 +528,7 @@ with the firmware's tests.
 |---|---|---|
 | `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg` | Reply to `hello` |
 | `settings` | `v` + settings fields (§8.8) | After `welcome` if newer than the hub's `cfg`, and on each `PUT /settings` |
+| `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last). Older hubs never ask |
 | `live` | `on` (bool) | An app opened / 30 s after the last one closed |
 | `cmd` | `id`, `heater` (§8.9) | Relayed from Juno |
 
@@ -1045,3 +1047,10 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   itself held the battery/heater (`LocalPresence`) and hides "Battery/Heater silent" alerts from those
   times (plus their "back"), the false alarm noted above; the proper hub-side fix comes with push.
   Unplanned restarts (crash, watchdog, brownout) are now warnings, not info.
+- **2026-12-14, history survives restarts.** The hub's 7-day history was memory only, so every update
+  blanked the screen's sparklines (and the apps' charts) for a day. The server already kept every
+  minute (30 days, SQLite). Now, once a boot after `welcome`, the hub asks for what's older than its
+  own oldest row (`histReq`, 60-row pages: a page parses into ~13 KB of internal RAM) and puts it ahead
+  of the live rows (lib/core `restoreOlder`, tested). Samples count minutes since boot, now signed:
+  restored rows are negative. Additive: the old hub never asks.
+

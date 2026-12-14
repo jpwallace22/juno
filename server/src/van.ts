@@ -13,6 +13,7 @@ const KEEP_HISTORY_MIN = 30 * 24 * 60;
 const KEEP_EVENTS_S = 90 * 24 * 3600;
 const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
 const MAX_HISTORY_ROWS = 7 * 24 * 60;
+const MAX_RESTORE_PAGE = 240; // rows per history page to the hub (it parses each in a few KB)
 const MAX_EVENTS = 500;
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
@@ -229,6 +230,20 @@ export class Van extends DurableObject<Env> {
         if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
+        break;
+      }
+      case "histReq": {
+        const max = Math.min(Math.max(1, Number(msg.max) || MAX_RESTORE_PAGE), MAX_RESTORE_PAGE);
+        const rows = this.sql
+          .exec<{ row: string }>(
+            "SELECT row FROM history WHERE minute > ? AND minute < ? ORDER BY minute LIMIT ?",
+            Number(msg.after) || 0,
+            Number(msg.before) || 0,
+            max,
+          )
+          .toArray()
+          .map((r) => JSON.parse(r.row) as HistoryRow);
+        this.send(ws, { t: "history", rows, more: rows.length === max });
         break;
       }
       case "beat":

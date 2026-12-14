@@ -46,6 +46,15 @@ uint32_t histUpTo = 0;    // newest minute the server has
 uint32_t eventsUpTo = 0;  // newest event id (this boot) the server has
 bool backfillingHistory = false;
 
+// Restoring history after a restart: the server keeps every minute the hub sent, so once a boot the
+// hub asks for what's older than its own oldest row, a page at a time, then puts it ahead (history.h).
+constexpr size_t kRestorePage = 60;  // ~13 KB parsed: internal RAM is the tight one
+bool restored = false;            // done this boot (or nothing to ask for)
+Sample* restoring = nullptr;      // rows so far (PSRAM), oldest first; null when not restoring
+size_t restoringCount = 0;
+uint32_t restoreBefore = 0;       // epoch minute: rows before this
+int64_t bootMinute = 0;           // epoch minute of uptime minute 0, for turning rows back into samples
+
 // Commands wait here until loop() can run them (a GATT visit blocks for seconds).
 struct Pending {
     std::string id, heater;
@@ -82,6 +91,57 @@ void sendSnapshot(const char* type) {
     sendJson(d);
 }
 
+void requestHistory(uint32_t after) {
+    JsonDocument d;
+    d["t"] = "histReq";
+    d["after"] = after;
+    d["before"] = restoreBefore;
+    d["max"] = kRestorePage;
+    sendJson(d);
+}
+
+/// After `welcome`, once a boot: asks for the rows older than the hub's oldest (up to 7 days' worth).
+void startRestore() {
+    if (restored || restoring || !clock::synced()) return;
+    bootMinute = int64_t(clock::epochForUptime(0) / 60);
+    int32_t oldest = 0;
+    restoreBefore = history::oldest(oldest) ? uint32_t(bootMinute + oldest) : uint32_t(time(nullptr) / 60);
+    restoring = static_cast<Sample*>(ps_malloc(kHistoryCapacity * sizeof(Sample)));
+    if (!restoring) return void(restored = true);
+    restoringCount = 0;
+    requestHistory(restoreBefore - kHistoryCapacity - 1);
+}
+
+void stopRestore() {
+    free(restoring);
+    restoring = nullptr;
+}
+
+int16_t getValue(JsonVariantConst v) { return v.isNull() ? kUnknown : int16_t(v.as<int>()); }
+uint8_t getByte(JsonVariantConst v) { return v.isNull() ? 0xFF : uint8_t(v.as<int>()); }
+
+/// A page of history from the server (the row layout backfillHistory sends).
+void onHistory(JsonObjectConst d) {
+    if (!restoring) return;
+    uint32_t last = 0;
+    for (JsonArrayConst r : d["rows"].as<JsonArrayConst>()) {
+        if (r.size() < 13 || restoringCount >= kHistoryCapacity) continue;
+        last = r[0].as<uint32_t>();
+        Sample& s = restoring[restoringCount++];
+        s.upMin = int32_t(int64_t(last) - bootMinute);
+        s.batterySoc = getValue(r[1]), s.batteryCentiV = getValue(r[2]), s.batteryDeciA = getValue(r[3]);
+        s.solarW = getValue(r[4]), s.solarYieldDaWh = getValue(r[5]), s.fridgeDeciF = getValue(r[6]);
+        s.propaneMM = getValue(r[7]), s.heaterRoom = getValue(r[8]);
+        s.heaterState = getByte(r[9]), s.heaterFlags = getByte(r[10]), s.dishState = getByte(r[11]);
+        s.dishLatencyMs = getValue(r[12]);
+    }
+    if ((d["more"] | false) && last && restoringCount < kHistoryCapacity) return requestHistory(last);
+    const size_t added = history::restoreOlder(restoring, restoringCount);
+    console.printf("uplink: restored %u minutes of history from the server\n", unsigned(added));
+    stopRestore();
+    restored = true;
+}
+
 void putValue(JsonArray row, int16_t v) {
     if (v == kUnknown) row.add(nullptr);
     else row.add(v);
@@ -102,7 +162,7 @@ void backfillHistory() {
     for (size_t back = total; back-- > 0 && rows.size() < kRowsPerMessage;) {
         Sample s;
         if (!history::at(back, s)) continue;
-        const uint32_t minute = clock::epochForUptime(uint64_t(s.upMin) * 60) / 60;
+        const uint32_t minute = clock::epochForUptime(int64_t(s.upMin) * 60) / 60;
         if (minute <= histUpTo) continue;
         JsonArray r = rows.add<JsonArray>();
         r.add(minute);
@@ -180,6 +240,7 @@ void onMessage(const char* text, size_t n) {
         backfillingHistory = true;
         console.printf("uplink: welcome (server has history to minute %lu, events to #%lu)\n",
                        (unsigned long)histUpTo, (unsigned long)eventsUpTo);
+        startRestore();
     } else if (!strcmp(t, "live")) {
         liveMode = d["on"] | false;
         console.printf("uplink: live %s\n", liveMode ? "on (Juno is watching)" : "off");
@@ -190,6 +251,8 @@ void onMessage(const char* text, size_t n) {
         commands.push_back({d["id"] | "", heater});
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
+    } else if (!strcmp(t, "history")) {
+        onHistory(d.as<JsonObjectConst>());
     }
 }
 
@@ -207,6 +270,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
         case WStype_DISCONNECTED:
             if (open) console.printf("uplink: disconnected\n");
             open = welcomed = liveMode = false;
+            stopRestore();  // asked again on the next welcome
             break;
         case WStype_TEXT:
             onMessage(reinterpret_cast<const char*>(payload), length);

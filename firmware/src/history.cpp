@@ -48,6 +48,29 @@ void poll() {
     day24 = hub::dayOf(at, ring.count(), s.upMin);
 }
 
+bool oldest(int32_t& upMin) {
+    std::lock_guard<std::mutex> lock(mu);
+    Sample s;
+    if (!ring.at(ring.count() - 1, s)) return false;
+    upMin = s.upMin;
+    return true;
+}
+
+size_t restoreOlder(const Sample* older, size_t n) {
+    auto* scratch = static_cast<Sample*>(ps_malloc(kHistoryCapacity * sizeof(Sample)));
+    if (!scratch) return 0;
+    std::lock_guard<std::mutex> lock(mu);
+    const size_t added = hub::restoreOlder(ring, older, n, scratch);
+    free(scratch);
+    Sample newest;
+    if (added && ring.at(0, newest)) {  // the lows and highs and sparklines include it now
+        auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
+        fridge24 = hub::fridgeExtremes(at, ring.count(), newest.upMin);
+        day24 = hub::dayOf(at, ring.count(), newest.upMin);
+    }
+    return added;
+}
+
 Day day() {
     std::lock_guard<std::mutex> lock(mu);
     return day24;
@@ -70,7 +93,7 @@ bool at(size_t back, Sample& out) {
 
 std::string describe(const Sample& s) {
     char t[24];
-    clock::format(clock::epochForUptime(uint64_t(s.upMin) * 60), t, sizeof t);
+    clock::format(clock::epochForUptime(int64_t(s.upMin) * 60), t, sizeof t);
     std::string heater = s.heaterState == 0xFF ? "—"
                                                : std::string(juno::velit::stateName(s.heaterState)) +
                                                      ((s.heaterFlags & 1) ? "/thermo" : "/manual");

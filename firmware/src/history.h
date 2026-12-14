@@ -3,7 +3,8 @@
 
 #include "sample.h"
 
-/// Per-minute history for 7 days in PSRAM (lib/core: Sample, Ring, MinuteClock). Lost on reboot by design.
+/// Per-minute history for 7 days in PSRAM (lib/core: Sample, Ring, MinuteClock). Kept on the server too
+/// (30 days): after a restart the uplink restores it from there (restoreOlder).
 namespace hub::history {
 
 bool begin();  // allocates the ring in PSRAM
@@ -15,5 +16,9 @@ std::string describe(const Sample& s);
 FridgeExtremes fridgeExtremes();
 /// The screen's sparklines: the last 24 hours of battery, inside, solar and fridge, recomputed each minute.
 Day day();
+/// The oldest minute held, as minutes since boot; false if none.
+bool oldest(int32_t& upMin);
+/// Puts rows from before what's held (oldest first) ahead of it. Returns how many were added.
+size_t restoreOlder(const Sample* older, size_t n);
 
 }  // namespace hub::history

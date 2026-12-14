@@ -366,6 +366,28 @@ void test_two_months_memory_stays_flat() {
     TEST_ASSERT_TRUE(eventRing.count() > 100);  // the rules really fired along the way
 }
 
+// After a restart the server's rows go ahead of the new ones, in order; overlap and overflow handled.
+void test_restore_older_history() {
+    std::vector<Sample> storage(10), scratch(10);
+    Ring<Sample> ring;
+    ring.attach(storage.data(), storage.size());
+    auto sample = [](int32_t m) { Sample s{}; s.upMin = m; s.batterySoc = int16_t(m); return s; };
+    for (int32_t m = 0; m < 3; m++) ring.push(sample(m));  // since boot: minutes 0, 1, 2
+    std::vector<Sample> older;
+    for (int32_t m = -12; m <= 0; m++) older.push_back(sample(m));  // from the server: -12 .. 0 (0 overlaps)
+    TEST_ASSERT_EQUAL(7, int(restoreOlder(ring, older.data(), older.size(), scratch.data())));  // 7 of 12 fit
+    TEST_ASSERT_EQUAL(10, int(ring.count()));
+    Sample s;
+    for (size_t back = 0; back < 10; back++) {  // newest first: 2, 1, 0, -1 ... -7
+        ring.at(back, s);
+        TEST_ASSERT_EQUAL(2 - int(back), s.upMin);
+    }
+    // Nothing held yet: everything restored.
+    Ring<Sample> empty;
+    empty.attach(storage.data(), storage.size());
+    TEST_ASSERT_EQUAL(3, int(restoreOlder(empty, older.data(), 3, scratch.data())));
+}
+
 int main() {
     static_assert(sizeof(Millis) == 8, "time must be 64-bit so it never wraps");
     UNITY_BEGIN();
@@ -382,5 +404,6 @@ int main() {
     RUN_TEST(test_wifi_join_failure_retries_next_minute);
     RUN_TEST(test_device_table_ignores_other_devices);
     RUN_TEST(test_two_months_memory_stays_flat);
+    RUN_TEST(test_restore_older_history);
     return UNITY_END();
 }

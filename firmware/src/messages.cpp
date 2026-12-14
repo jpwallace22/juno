@@ -127,7 +127,7 @@ void buildSnapshot(JsonObject s) {
         // The last 24 hours' low and high, from the hub's history: °F and how long ago (s), so they
         // don't need the hub's clock.
         const FridgeExtremes x = history::fridgeExtremes();
-        const uint64_t nowMin = now / kMinute;
+        const int64_t nowMin = int64_t(now / kMinute);
         for (auto [key, e] : {std::pair{"lo", x.low}, std::pair{"hi", x.high}}) {
             if (!e.known()) continue;
             JsonObject o = f[key].to<JsonObject>();

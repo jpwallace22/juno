@@ -22,6 +22,7 @@ public:
         if (filled_ < cap_) filled_++;
     }
 
+    void clear() { head_ = filled_ = 0; }
     size_t count() const { return filled_; }
     size_t capacity() const { return cap_; }
 
