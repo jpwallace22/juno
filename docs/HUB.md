@@ -950,7 +950,8 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   (the hub listed `phone, live, MTU 517`), and away it switched to the server. The per-card globe meant
   "through the hub", so it showed over Bluetooth too; through the hub the cards drop it and the Hub
   pill shows the way (radio waves for Bluetooth, a globe for the server).
-- **2026-12-13, `HUB-FIRST.md` phase 5 (built, on trial): the watch on the hub.** `POST /cmd` on the
+- **2026-12-13, `HUB-FIRST.md` phase 5 (done 2026-12-14, working on the phone and watch; phase 4's
+  phone heater controls through the hub confirmed with it): the watch on the hub.** `POST /cmd` on the
   server (the watch can't use WebSockets): passes the command to the hub and replies with its ack, up to
   20 s (`no-answer` after that); proven live, server → hub → heater → reply. `WatchHub`: the watch app
   talks Bluetooth to the hub in the van (`HubBLE`, client "watch"), polls `/snapshot` every 5 s away,
