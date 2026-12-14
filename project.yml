@@ -46,6 +46,7 @@ targets:
       - path: Shared
       - path: JunoKit/Sources/JunoKit
       - Juno/VanBLE.swift
+      - Juno/HubBLE.swift
       - Juno/DemoData.swift
       - Juno/Secrets.swift
       - Juno/Theme.swift

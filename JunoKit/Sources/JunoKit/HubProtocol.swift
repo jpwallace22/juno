@@ -76,3 +76,46 @@ public enum HubMessage {
         (try? JSONSerialization.jsonObject(with: message) as? [String: Any])?["t"] as? String
     }
 }
+
+/// The hub's `glance` characteristic (docs/HUB-FIRST.md §3.3): 31 bytes, little-endian, readable
+/// without signing in. For the watch complication. A reading whose age is 0xFFFF is unknown (nil).
+public struct HubGlance: Equatable, Sendable {
+    public struct Battery: Equatable, Sendable {
+        public var percent: Int, volts: Double, amps: Double, age: TimeInterval
+    }
+    public struct Heater: Equatable, Sendable {
+        public var state: Int, on: Bool, thermostat: Bool, fahrenheit: Bool, setTemp: Int, room: Int
+        public var age: TimeInterval
+    }
+    public var version: Int
+    public var at: Date?  // the hub's clock (nil before it has synced)
+    public var battery: Battery?
+    public var heater: Heater?
+    public var fridgeF: Double?, fridgeAge: TimeInterval?
+    public var propanePercent: Int?, propaneAge: TimeInterval?
+    public var solarW: Int?, solarAge: TimeInterval?
+    public var unreadAlerts: Int
+    public var serverConnected: Bool, watching: Bool
+
+    public init?(_ data: Data) {
+        let b = [UInt8](data)
+        guard b.count >= 31 else { return nil }
+        func u16(_ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
+        func i16(_ i: Int) -> Int { Int(Int16(bitPattern: UInt16(u16(i)))) }
+        func age(_ i: Int) -> TimeInterval? { u16(i) == 0xFFFF ? nil : TimeInterval(u16(i)) }
+        version = Int(b[0])
+        let t = UInt32(b[1]) | UInt32(b[2]) << 8 | UInt32(b[3]) << 16 | UInt32(b[4]) << 24
+        at = t == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(t))
+        battery = age(10).map { Battery(percent: Int(b[5]), volts: Double(u16(6)) / 100, amps: Double(i16(8)) / 10, age: $0) }
+        heater = age(16).map {
+            Heater(state: Int(b[12]), on: b[13] & 1 != 0, thermostat: b[13] & 2 != 0, fahrenheit: b[13] & 4 != 0,
+                   setTemp: Int(b[14]), room: Int(Int8(bitPattern: b[15])), age: $0)
+        }
+        fridgeAge = age(20); fridgeF = fridgeAge.map { _ in Double(i16(18)) / 10 }
+        propaneAge = age(23); propanePercent = propaneAge.map { _ in Int(b[22]) }
+        solarAge = age(27); solarW = solarAge.map { _ in u16(25) }
+        unreadAlerts = Int(b[29])
+        serverConnected = b[30] & 1 != 0
+        watching = b[30] & 2 != 0
+    }
+}

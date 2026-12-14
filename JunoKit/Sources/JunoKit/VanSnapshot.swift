@@ -189,6 +189,10 @@ public enum ServerMessage: Equatable, Sendable {
         public var why: String?
         public var heater: AckedHeater?
         public var lastSeen: Date?
+
+        public init(id: String, ok: Bool, why: String?, heater: AckedHeater?, lastSeen: Date?) {
+            self.id = id; self.ok = ok; self.why = why; self.heater = heater; self.lastSeen = lastSeen
+        }
     }
 
     /// The heater's state read back after a command.

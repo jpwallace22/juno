@@ -24,9 +24,15 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
 
+    private let client: String  // "phone" or "watch": how the hub names this connection
     private let serviceID = CBUUID(string: HubService.service)
     private let rxID = CBUUID(string: HubService.rx)
     private let txID = CBUUID(string: HubService.tx)
+
+    init(client: String = "phone") {
+        self.client = client
+        super.init()
+    }
 
     func start() {
         wanted = true
@@ -112,7 +118,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, c.isNotifying else { return }
-        write(HubMessage.hello(token: Secrets.serverAppToken, client: "phone",
+        write(HubMessage.hello(token: Secrets.serverAppToken, client: client,
                                app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"))
     }
 

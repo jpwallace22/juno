@@ -54,12 +54,6 @@ struct JunoApp: App {
                     ble.onHeard = { [remote] device in
                         if device == .battery || device == .heater { remote.alerts.presence.heard(device) }
                     }
-                    // Tell the watch which propane sensor is ours (and the full mark) whenever they change.
-                    let ble = ble
-                    let share = { WatchLink.shared.sendPropane(sensorID: ble.propaneSensorID, fullMM: ble.propaneMeasuredFullMM) }
-                    ble.onPropaneSettingsChanged = share
-                    WatchLink.shared.start()
-                    share()
                 }
         }
     }

@@ -950,6 +950,15 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   (the hub listed `phone, live, MTU 517`), and away it switched to the server. The per-card globe meant
   "through the hub", so it showed over Bluetooth too; through the hub the cards drop it and the Hub
   pill shows the way (radio waves for Bluetooth, a globe for the server).
+- **2026-12-13, `HUB-FIRST.md` phase 5 (built, on trial): the watch on the hub.** `POST /cmd` on the
+  server (the watch can't use WebSockets): passes the command to the hub and replies with its ack, up to
+  20 s (`no-answer` after that); proven live, server → hub → heater → reply. `WatchHub`: the watch app
+  talks Bluetooth to the hub in the van (`HubBLE`, client "watch"), polls `/snapshot` every 5 s away,
+  sends heater commands by Bluetooth or `POST /cmd`; readings go into the watch's `VanBLE` through
+  `applyRemote`, and it no longer talks to any device. Its heater controls count the hub's reach as
+  connected. `GlanceBackground` replaces `BatteryBackground`: the complication reads the hub's
+  `glance` (JunoKit `HubGlance`, tested against the hub's own test values) or `/snapshot`, and never
+  connects to the battery (audit #1). The phone-to-watch propane hand-off is gone (audit #3).
 - **Fridge:** Shelly documents a broadcast every 60 s (SBHT-203C). The hub heard 6 in 75 s, but once
   heard nothing for ~3½ min after a flash; cause unknown. `log bthome on` shows every broadcast the hub
   receives if it happens again.

@@ -83,3 +83,46 @@ final class HubFramingTests: XCTestCase {
         XCTAssertNil(old.pct)
     }
 }
+
+/// The glance layout: the same values as the hub's C++ test (firmware/test/test_link, test_glance_layout).
+final class HubGlanceTests: XCTestCase {
+    private func bytes() -> Data {
+        var b = [UInt8](repeating: 0, count: 31)
+        func u16(_ i: Int, _ v: Int) { b[i] = UInt8(v & 0xFF); b[i + 1] = UInt8((v >> 8) & 0xFF) }
+        b[0] = 1
+        let t: UInt32 = 1_765_000_000
+        for i in 0..<4 { b[1 + i] = UInt8((t >> (8 * UInt32(i))) & 0xFF) }
+        b[5] = 78; u16(6, 1329); u16(8, Int(UInt16(bitPattern: -21))); u16(10, 12)
+        b[12] = 1; b[13] = 0b111; b[14] = 68; b[15] = UInt8(bitPattern: -5); u16(16, 0)
+        u16(18, 383); u16(20, 0)
+        b[22] = 60; u16(23, 0)
+        u16(25, 240); u16(27, 0)
+        b[29] = 3; b[30] = 0b11
+        return Data(b)
+    }
+
+    func testLayout() throws {
+        let g = try XCTUnwrap(HubGlance(bytes()))
+        XCTAssertEqual(g.version, 1)
+        XCTAssertEqual(g.at, Date(timeIntervalSince1970: 1_765_000_000))
+        XCTAssertEqual(g.battery, .init(percent: 78, volts: 13.29, amps: -2.1, age: 12))
+        XCTAssertEqual(g.heater?.on, true)
+        XCTAssertEqual(g.heater?.fahrenheit, true)
+        XCTAssertEqual(g.heater?.setTemp, 68)
+        XCTAssertEqual(g.heater?.room, -5)
+        XCTAssertEqual(g.fridgeF, 38.3)
+        XCTAssertEqual(g.propanePercent, 60)
+        XCTAssertEqual(g.solarW, 240)
+        XCTAssertEqual(g.unreadAlerts, 3)
+        XCTAssertTrue(g.serverConnected && g.watching)
+    }
+
+    func testUnknownsAndShortData() throws {
+        var b = [UInt8](repeating: 0, count: 31)
+        for i in [10, 16, 20, 23, 27] { b[i] = 0xFF; b[i + 1] = 0xFF }
+        let g = try XCTUnwrap(HubGlance(Data(b)))
+        XCTAssertNil(g.battery); XCTAssertNil(g.heater); XCTAssertNil(g.fridgeF); XCTAssertNil(g.propanePercent)
+        XCTAssertNil(g.at)
+        XCTAssertNil(HubGlance(Data(b.prefix(30))))
+    }
+}

@@ -236,7 +236,8 @@ private struct HeaterPage: View {
     }
 
     private func controls(_ s: Velit.Status) -> some View {
-        let connected = ble.heaterLink == .connected && status != nil
+        // Reachable: the watch's own link (old) or the hub's (the hub holds the heater).
+        let connected = (ble.heaterLink == .connected || ble.heaterRemote) && status != nil
         return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 if connected {

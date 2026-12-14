@@ -40,12 +40,6 @@ final class VanBLE: NSObject {
         || UserDefaults.standard.string(forKey: VanBLE.propaneIDKey) != nil
     /// Mopeka's sensor ID for ours (same on phone and watch), once known.
     var propaneSensorID: String? { UserDefaults.standard.string(forKey: Self.propaneSensorKey) }
-    /// The measured full height, if one was set (nil = the estimate).
-    var propaneMeasuredFullMM: Double? { UserDefaults.standard.object(forKey: Self.propaneFullKey) as? Double }
-    /// Called when the sensor or full mark changes, so the phone can pass them to the watch.
-    @ObservationIgnored var onPropaneSettingsChanged: (() -> Void)?
-    /// 10 lb vertical tank (Flame King YSN10LB, holds 10.51 lb). The full height is an estimate until
-    /// the next refill, when it's measured once and set here and on the hub (its settings).
     /// The hub's answer (from its full mark), when it sends one: Juno shows it instead of working
     /// the fill out itself. The hub is the source of the tank model.
     private(set) var propaneHubPercent: Int?
@@ -57,19 +51,13 @@ final class VanBLE: NSObject {
     }
     var propanePounds: Double? { propaneHubPounds ?? propaneLevelMM.map(propaneTank.pounds) }
 
+    /// 10 lb vertical tank (Flame King YSN10LB, holds 10.51 lb), with the full height estimated: only for
+    /// a hub that doesn't send its own fill (the hub's settings hold the real full mark).
     private(set) var propaneTank = Mopeka.Tank(
         emptyMM: 38, fullMM: UserDefaults.standard.object(forKey: VanBLE.propaneFullKey) as? Double ?? VanBLE.propaneEstimatedFullMM,
         capacityLb: 10.5)
     static let propaneEstimatedFullMM: Double = 250
     private static let propaneFullKey = "propane.fullMM"
-    /// The watch takes the sensor and full mark from the phone, so it needs no SYNC press of its own.
-    func adoptPropane(sensorID: String, fullMM: Double?) {
-        let d = UserDefaults.standard
-        d.set(sensorID, forKey: Self.propaneSensorKey)
-        if let fullMM { d.set(fullMM, forKey: Self.propaneFullKey) } else { d.removeObject(forKey: Self.propaneFullKey) }
-        propaneTank.fullMM = fullMM ?? Self.propaneEstimatedFullMM
-        propaneClaimed = true
-    }
 
     private(set) var battery: Redodo.Reading?
     private(set) var batteryUpdated: Date?
@@ -540,7 +528,6 @@ extension VanBLE: CBCentralManagerDelegate {
     private func claimPropane(_ sensorID: String) {
         UserDefaults.standard.set(sensorID, forKey: Self.propaneSensorKey)
         propaneClaimed = true
-        onPropaneSettingsChanged?()
     }
 
     private func propaneAdvertised(_ p: CBPeripheral, _ r: Mopeka.Reading, raw: Data) {

@@ -1,6 +1,6 @@
 # Hub as the source of truth: plan
 
-Draft 3 · 2026-12-12 · status: **phases 0–3 done** (2026-12-13; the new hub runs the van and Juno reads it through the hub; see `HUB.md` build notes)
+Draft 3 · 2026-12-12 · status: **phases 0–3 done, 5 built** (2026-12-13; the new hub runs the van, Juno reads it through the hub, the watch is built to and on trial; phase 4 needs a phone test; see `HUB.md` build notes)
 
 Today Juno reads every device itself over Bluetooth and only uses the hub (through the server) when
 it's away from the van. This plan makes the hub the only thing that talks to the devices. The phone,
@@ -521,9 +521,9 @@ marked here when done.
 
 | # | What | Why it's wrong | Fix | Phase | Status |
 |---|---|---|---|---|---|
-| 1 | **The watch complication connects to the battery itself** every ~15 min in the background (`Watch/BatteryBackground.swift`) | The battery takes one connection at a time: the watch competes with the hub for it and can bump the hub's held link or fail its visits | The complication reads the hub's `glance` (§3.3), in the van over BLE and away from `/snapshot` | 5 | Open |
+| 1 | **The watch complication connects to the battery itself** every ~15 min in the background (`Watch/BatteryBackground.swift`) | The battery takes one connection at a time: the watch competes with the hub for it and can bump the hub's held link or fail its visits | The complication reads the hub's `glance` (§3.3), in the van over BLE and away from `/snapshot` | 5 | **Built** 2026-12-13 (`GlanceBackground`; `BatteryBackground` deleted); proven on the watch |
 | 2 | **Heater limits in the clients:** set temperature clamped to 40–99 °F / 4–37 °C and gear to 1–5 (JunoKit `Velit.frame`, `RemoteHeaterCommand`, `VanBLE`, `HeaterControlView`, the watch) | Breaks the standing rule (no device limits); the hub's screen sends values unclamped, so the two already differ | Remove the clamps; commands pass through as chosen | now | **Done** 2026-12-13 (the watch's crown turns 0–255 for temperature, the command's byte; gears stay 1–5, the heater's five) |
-| 3 | **Which propane sensor is the tank:** the phone stores its own (UserDefaults) and hands it to the watch (`WatchLink` / `PhoneLink`); the watch prompts "hold SYNC" until it arrives | The hub already knows (its address, or the `propaneSensor` setting) | Delete the claim and the hand-off; the watch reads the hub | 5–6 | Open |
+| 3 | **Which propane sensor is the tank:** the phone stores its own (UserDefaults) and hands it to the watch (`WatchLink` / `PhoneLink`); the watch prompts "hold SYNC" until it arrives | The hub already knows (its address, or the `propaneSensor` setting) | Delete the claim and the hand-off; the watch reads the hub | 5–6 | **Built** 2026-12-13: the watch takes the hub's sensor ID with its first snapshot; `WatchLink` / `PhoneLink` deleted. The phone's own claim goes with the old path (#10) |
 | 4 | **Fridge 24 h low/high** kept on the phone (`FridgeHistory`), from only what the phone heard | The hub keeps 7 days of per-minute history | Read it from the hub (`hist` over BLE, `/history` away) | after 5 | Open |
 | 5 | **Alert read state** only on the phone (`alerts.readUpTo`); the watch and the hub's screen can't know it, and `glance`'s unread count is a fixed 0 | The hub owns the alerts | The hub keeps read state; clients send "read" | after 5 | Open |
 | 6 | **The propane tank model** (empty, full, capacity) still in the app as a fallback | The hub sends `pct` and `lb` from its own model (done 2026-12-13) | Delete with the old path | 6 | Open (fallback only) |
