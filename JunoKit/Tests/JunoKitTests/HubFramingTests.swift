@@ -72,4 +72,14 @@ final class HubFramingTests: XCTestCase {
         XCTAssertEqual(s.battery?.soc, 78)
         XCTAssertEqual(h?.heapKB, 149)
     }
+
+    /// The hub sends propane's fill and pounds from its own full mark; an older hub doesn't.
+    func testPropaneFillComesFromTheHub() throws {
+        let json = Data(#"{"mm":144,"pct":50,"lb":5.3,"q":3,"tC":12,"batV":2.9}"#.utf8)
+        let p = try JSONDecoder().decode(VanSnapshot.Propane.self, from: json)
+        XCTAssertEqual(p.pct, 50)
+        XCTAssertEqual(p.lb, 5.3)
+        let old = try JSONDecoder().decode(VanSnapshot.Propane.self, from: Data(#"{"mm":144,"q":3,"tC":12,"batV":2.9}"#.utf8))
+        XCTAssertNil(old.pct)
+    }
 }

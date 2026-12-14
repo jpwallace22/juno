@@ -81,6 +81,10 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         /// Latest trusted (≥ 2 stars) level, and how old it is.
         public var mm: Double?
         public var mmAge: Double?
+        /// The tank's fill (%) and pounds left, worked out on the hub from its full mark. Juno shows
+        /// these; an older hub doesn't send them.
+        public var pct: Int?
+        public var lb: Double?
         public var q: Int
         public var tC: Int
         public var batV: Double

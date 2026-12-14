@@ -46,6 +46,17 @@ final class VanBLE: NSObject {
     @ObservationIgnored var onPropaneSettingsChanged: (() -> Void)?
     /// 10 lb vertical tank (Flame King YSN10LB, holds 10.51 lb). The full height is an estimate until
     /// the next refill, when it's measured once and set here and on the hub (its settings).
+    /// The hub's answer (from its full mark), when it sends one: Juno shows it instead of working
+    /// the fill out itself. The hub is the source of the tank model.
+    private(set) var propaneHubPercent: Int?
+    private(set) var propaneHubPounds: Double?
+    /// The tank's fill, 0–1: the hub's, else from the local estimate (an older hub, or no hub).
+    var propaneFraction: Double? {
+        if let p = propaneHubPercent { return Double(p) / 100 }
+        return propaneLevelMM.map(propaneTank.fraction)
+    }
+    var propanePounds: Double? { propaneHubPounds ?? propaneLevelMM.map(propaneTank.pounds) }
+
     private(set) var propaneTank = Mopeka.Tank(
         emptyMM: 38, fullMM: UserDefaults.standard.object(forKey: VanBLE.propaneFullKey) as? Double ?? VanBLE.propaneEstimatedFullMM,
         capacityLb: 10.5)
@@ -281,6 +292,8 @@ final class VanBLE: NSObject {
             if let mm = p.mm, let c = VanSnapshot.readingDate(at: at, age: p.mmAge) {
                 propaneLevelMM = mm; propaneConfidentAt = c
             }
+            propaneHubPercent = p.pct
+            propaneHubPounds = p.lb
         }
         if let f = s.fridge, let d = newer(VanSnapshot.readingDate(at: at, age: f.age), than: fridgeUpdated) {
             fridge = f.reading; fridgeUpdated = d; fridgeEncrypted = false; viaHub.insert(.fridge)

@@ -35,7 +35,7 @@ struct DashboardView: View {
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .propane } label: {
-                        PropaneCard(reading: ble.propane, levelMM: ble.propaneLevelMM, tank: ble.propaneTank,
+                        PropaneCard(reading: ble.propane, fraction: ble.propaneFraction, pounds: ble.propanePounds,
                                     updated: ble.propaneUpdated, confidentAt: ble.propaneConfidentAt,
                                     claimed: ble.propaneClaimed, scanning: ble.bluetoothReady, now: context.date,
                                     viaHub: ble.viaHub.contains(.propane))
@@ -310,8 +310,9 @@ private struct FridgeCard: View {
 /// Mopeka Pro Check under the 10 lb tank.
 private struct PropaneCard: View {
     let reading: Mopeka.Reading?
-    let levelMM: Double?
-    let tank: Mopeka.Tank
+    /// The tank's fill (0–1) and pounds left: the hub's, when it sends them (VanBLE.propaneFraction).
+    let fraction: Double?
+    let pounds: Double?
     let updated: Date?
     let confidentAt: Date?
     let claimed: Bool
@@ -321,8 +322,9 @@ private struct PropaneCard: View {
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderPropane
-        let mm = levelMM ?? (reading == nil ? r.levelMM : nil)
-        let fraction = mm.map(tank.fraction)
+        // Never heard: a greyed placeholder fill so the layout shows.
+        let fraction = reading == nil ? 0.6 : self.fraction
+        let pounds = reading == nil ? 6.3 : self.pounds
         let fresh = updated.map { now.timeIntervalSince($0) <= propaneStaleAfterSeconds } ?? false
         return Card(title: "Propane", icon: "cylinder.fill", tint: Theme.teak, updated: updated, now: now,
                     tappable: claimed, staleAfter: propaneStaleAfterSeconds, skeleton: reading == nil,
@@ -330,8 +332,8 @@ private struct PropaneCard: View {
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: fraction.map { String(format: "%.0f", $0 * 100) } ?? "—", unit: "%")
                 Spacer()
-                if let mm {
-                    Text(String(format: "~%.1f lb left", tank.pounds(mm)))
+                if let pounds {
+                    Text(String(format: "~%.1f lb left", pounds))
                         .font(.title3.monospacedDigit().weight(.semibold))
                 }
             }

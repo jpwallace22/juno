@@ -555,7 +555,7 @@ is missing when the hub has never had it.
 | `battery` | `soc` %, `v` volts, `a` amps (+ charging), `ah` remaining, `cap` capacity Ah, `tC` cell °C, `cells` (mV each), `fault` flags, `cycles`, `health` % |
 | `solar` | `w` PV watts, `state` charge state, `yieldWh` today, `v`, `a`, `err` charger error, `loadA` |
 | `heater` | `state` (Velit machine state), `on`, `thermo`, `set` set temp, `f` (true = °F), `gear`, `fault`, `room`, `v` supply volts, `alt` altitude |
-| `propane` | `mm` level (trusted readings only), `mmAge`, `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
+| `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark; new hub), `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
 | `fridge` | `f` °F, `rh` humidity %, `bat` % |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
 | `air` | *(Waveshare hub only)* `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |

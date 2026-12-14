@@ -354,7 +354,7 @@ struct PropaneDetailView: View {
             VStack(spacing: 14) {
                 let r = ble.propane ?? VanBLE.placeholderPropane
                 PanelHeader(title: "Propane", icon: "cylinder.fill", tint: Theme.teak,
-                            subtitle: ble.propaneLevelMM.map { String(format: "%.0f%%", ble.propaneTank.fraction($0) * 100) })
+                            subtitle: ble.propaneFraction.map { String(format: "%.0f%%", $0 * 100) })
                 StaleNote(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: propaneStaleAfterSeconds)
                 VStack(spacing: 14) {
                     Section(title: "Confidence") {

@@ -10,6 +10,7 @@
 #include "history.h"
 #include "ota.h"
 #include "rules.h"
+#include "settings.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -79,7 +80,14 @@ void buildSnapshot(JsonObject s) {
     }
     if (v.propane) {
         JsonObject p = s["propane"].to<JsonObject>();
-        if (v.propaneTrustedMM) p["mm"] = *v.propaneTrustedMM;
+        if (v.propaneTrustedMM) {
+            p["mm"] = *v.propaneTrustedMM;
+            // The hub is the source of the tank model (its settings hold the full mark): Juno shows these.
+            const PropaneTank tank = settings::tank();
+            const double full = tank.fraction(*v.propaneTrustedMM);
+            p["pct"] = int(std::lround(full * 100));
+            p["lb"] = std::round(full * tank.capacityLb * 10) / 10;
+        }
         p["q"] = v.propane->quality;
         p["tC"] = v.propane->temperatureC;
         p["batV"] = v.propane->batteryVolts;

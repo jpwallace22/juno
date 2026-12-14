@@ -182,16 +182,16 @@ private struct PropanePage: View {
 
     var body: some View {
         let r = ble.propane ?? VanBLE.placeholderPropane
-        let mm = ble.propaneLevelMM ?? (ble.propane == nil ? r.levelMM : nil)
-        let fraction = mm.map(ble.propaneTank.fraction)
+        let fraction = ble.propane == nil ? 0.6 : ble.propaneFraction  // the hub's, when it sends one
+        let pounds = ble.propane == nil ? 6.3 : ble.propanePounds
         VStack(spacing: 6) {
             if ble.propaneClaimed {
                 VStack(spacing: 6) {
                     Image(systemName: "cylinder.fill").font(.title2).foregroundStyle(Theme.teak)
                     Text(fraction.map { String(format: "%.0f%%", $0 * 100) } ?? "—")
                         .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                    if let mm {
-                        Text(String(format: "~%.1f lb left", ble.propaneTank.pounds(mm)))
+                    if let pounds {
+                        Text(String(format: "~%.1f lb left", pounds))
                             .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     Text(r.quality.stars).font(.footnote).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
