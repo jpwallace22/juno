@@ -1,6 +1,7 @@
 #pragma once
 #include <climits>
 #include <cstdint>
+#include <vector>
 
 #include "core_time.h"
 #include "van_state.h"
@@ -55,6 +56,45 @@ FridgeExtremes fridgeExtremes(At at, size_t count, uint32_t nowUpMin, uint32_t w
         if (!e.high.known() || s.fridgeDeciF > e.high.deciF) e.high = {s.fridgeDeciF, s.upMin};
     }
     return e;
+}
+
+/// One reading over the last day, for a card's sparkline: `points` buckets oldest first, each the average
+/// of the known samples in it (kUnknown if none, e.g. before the hub booted: history isn't kept across
+/// restarts), and the lowest and highest single sample. Bucketed by time, so gaps stay gaps.
+struct Series {
+    std::vector<int16_t> points;
+    int16_t lo = kUnknown, hi = kUnknown;
+    bool known() const { return lo != kUnknown; }
+};
+template <typename At>
+Series daySeries(At at, size_t count, uint32_t nowUpMin, int16_t Sample::*field, size_t points = 48,
+                 uint32_t windowMin = 24 * 60) {
+    std::vector<int32_t> sum(points, 0), n(points, 0);
+    Series out;
+    Sample s;
+    for (size_t i = 0; i < count && at(i, s); i++) {
+        const uint32_t ago = nowUpMin - s.upMin;
+        if (ago >= windowMin) break;  // newest first: everything after is older
+        const int16_t v = s.*field;
+        if (v == kUnknown) continue;
+        const size_t b = points - 1 - size_t(uint64_t(ago) * points / windowMin);
+        sum[b] += v, n[b]++;
+        if (out.lo == kUnknown || v < out.lo) out.lo = v;
+        if (out.hi == kUnknown || v > out.hi) out.hi = v;
+    }
+    out.points.resize(points);
+    for (size_t b = 0; b < points; b++) out.points[b] = n[b] ? int16_t(sum[b] / n[b]) : kUnknown;
+    return out;
+}
+
+/// The four day series the screen draws.
+struct Day {
+    Series battery, inside, solar, fridge;  // %, heater's unit, W, °F × 10
+};
+template <typename At>
+Day dayOf(At at, size_t count, uint32_t nowUpMin) {
+    return {daySeries(at, count, nowUpMin, &Sample::batterySoc), daySeries(at, count, nowUpMin, &Sample::heaterRoom),
+            daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF)};
 }
 
 /// True once per new minute (never in minute 0, before any readings).

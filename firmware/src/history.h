@@ -13,5 +13,7 @@ bool at(size_t newestBack, Sample& out);  // 0 = newest
 std::string describe(const Sample& s);
 /// The fridge's 24-hour low and high (lib/core sample.h), recomputed each minute.
 FridgeExtremes fridgeExtremes();
+/// The screen's sparklines: the last 24 hours of battery, inside, solar and fridge, recomputed each minute.
+Day day();
 
 }  // namespace hub::history

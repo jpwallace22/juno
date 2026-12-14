@@ -20,6 +20,7 @@
 #include "expander.h"
 #include "commands.h"
 #include "heater_page.h"
+#include "history.h"
 #include "i2c.h"
 #include "touch.h"
 #include "net.h"
@@ -178,21 +179,25 @@ void flush(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
 
 // ---- Content
 
-page::StatusBar statusBar() {
-    page::StatusBar s;
+ui::Status statusBar() {
+    ui::Status s;
     if (clock::synced()) {
         time_t t = time(nullptr);
         struct tm lt;
         localtime_r(&t, &lt);
-        char buf[16];
+        char buf[24];
         strftime(buf, sizeof buf, "%l:%M %p", &lt);
         s.clock = buf[0] == ' ' ? buf + 1 : buf;
+        strftime(buf, sizeof buf, "%a %b %e", &lt);  // "Mon Dec 14"
+        s.date = buf;
+        if (const size_t at = s.date.find("  "); at != std::string::npos) s.date.erase(at, 1);
     }
+    using L = ui::Status::Link;
 #ifdef HUB_BENCH
-    s.link = "BENCH   mock data";
+    s.link = L::bench;
 #else
-    // One word: on Wi-Fi the hub should be on the server, so the two aren't shown separately.
-    s.link = uplink::connected() ? "Online" : net::connected() ? "Connecting" : "Offline";
+    // One state: on Wi-Fi the hub should be on the server, so the two aren't shown separately.
+    s.link = uplink::connected() ? L::online : net::connected() ? L::connecting : L::offline;
 #endif
     return s;
 }
@@ -205,8 +210,9 @@ void refresh() {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
-    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching()), cmds, nowMs());
-    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching()), statusBar());
+    const Day day = history::day();
+    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
+    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.

@@ -2,6 +2,7 @@
 #include <string>
 
 #include "core_time.h"
+#include "sample.h"
 #include "van_state.h"
 
 /// What the hub's screen shows for each device, worked out from the state store. Plain data with no
@@ -9,22 +10,27 @@
 /// tile says or how it looks (stale, warning, never heard) lives here.
 namespace hub {
 
-/// How a value is coloured. The screen maps each to a colour.
-enum class Tone { normal, dim, good, warn, bad };
+/// How a value is coloured. The screen maps each to a colour; warn and bad also colour the card's edge.
+enum class Tone { normal, good, warn, bad };
 
+/// One card, in the design system's shape (docs/DESIGN.md): a value (big) with its unit (small, muted),
+/// a detail line with two ends, the reading's age by a status dot, and a meter where the reading has one.
 struct Cell {
-    std::string value;   // the big text
-    std::string detail;  // the line under it
-    Tone tone = Tone::dim;
+    std::string value;        // "99", "Standby"; "–" never heard
+    std::string unit;         // "%", "W"; empty if none
+    bool word = false;        // the value is a word, not a number (it's drawn in another font)
+    std::string left, right;  // the detail line
+    std::string age;          // "12 s", "4 min", "3 h"; empty if never heard
+    Tone tone = Tone::normal;
+    bool heard = false;
+    bool stale = false;       // missed its schedule (readings::fresh): greyed, mustard dot
+    int meter = -1;           // 0–100, or -1: no meter
 };
 
 struct Dashboard {
-    Cell battery;
-    std::string batteryVA;  // "13.29 V   -2.1 A"; empty if never heard
-    Cell inside;            // the heater's room sensor (the reading Juno shows)
-    Cell solar, heater, fridge, propane, starlink, air;
+    Cell battery, inside, solar, heater, fridge, propane, starlink, air;
+    Day day;  // the sparklines
 };
-
 
 /// The propane tank, as Juno models it (JunoKit Mopeka.Tank): a 10 lb vertical tank, straight-sided.
 /// The full mark comes from the hub's settings ("set as full"); 250 mm is Juno's estimate.
@@ -37,13 +43,15 @@ struct PropaneTank {
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
 
-/// A reading that missed its schedule (readings::fresh) is shown greyed, with its age. `watching`: the
-/// hub's mode, which sets the battery's, heater's and dish's schedules.
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false);
+/// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs. `watching`: the
+/// hub's mode, which sets the battery's, heater's and dish's schedules (readings::fresh).
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false,
+                        const Day& day = {});
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {
-    Cell inside;          // room temperature: "87°"; greyed with its age when stale
+    Cell inside;          // room temperature, as on the dashboard
+    Series insideDay;     // its sparkline
     std::string state;    // "Running", "Standby", "fault 5"; "-" if never heard
     std::string supply;   // "13.3 V", or empty
     bool known = false;   // the heater has been heard: controls mean something
@@ -51,6 +59,6 @@ struct HeaterPage {
     bool coolingDown = false;  // after "Turn off": the fan runs on for a while
     int setTemp = 0, gear = 0;
 };
-HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching = false);
+HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching = false, const Day& day = {});
 
 }  // namespace hub

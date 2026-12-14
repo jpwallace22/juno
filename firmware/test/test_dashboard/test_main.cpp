@@ -28,45 +28,49 @@ static VanState withBattery(int soc, double amps, Millis at = kNow) {
 void test_nothing_heard_shows_dashes() {
     const Dashboard d = makeDashboard(VanState{}, kNow);
     for (const Cell* c : {&d.battery, &d.inside, &d.solar, &d.heater, &d.fridge, &d.propane, &d.air}) {
-        TEST_ASSERT_EQUAL_STRING("-", c->value.c_str());
-        TEST_ASSERT_EQUAL_STRING("not heard yet", c->detail.c_str());
-        TEST_ASSERT_TRUE(c->tone == Tone::dim);
+        TEST_ASSERT_EQUAL_STRING("–", c->value.c_str());
+        TEST_ASSERT_FALSE(c->heard);
+        TEST_ASSERT_TRUE(c->age.empty() && c->left.empty() && c->right.empty());
+        TEST_ASSERT_EQUAL(-1, c->meter);
     }
     TEST_ASSERT_EQUAL_STRING("Off", d.starlink.value.c_str());
-    TEST_ASSERT_TRUE(d.batteryVA.empty());
+    TEST_ASSERT_FALSE(d.starlink.heard);
 }
 
-void test_battery_tone_and_time_left() {
-    Dashboard d = makeDashboard(withBattery(78, -4.0), kNow);
-    TEST_ASSERT_EQUAL_STRING("78%", d.battery.value.c_str());
+void test_battery_card() {
+    Dashboard d = makeDashboard(withBattery(78, -4.0), kNow + 12 * kSecond);
+    TEST_ASSERT_EQUAL_STRING("78", d.battery.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("%", d.battery.unit.c_str());
+    TEST_ASSERT_FALSE(d.battery.word);
+    TEST_ASSERT_EQUAL(78, d.battery.meter);
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
-    TEST_ASSERT_EQUAL_STRING("55 h left", d.battery.detail.c_str());  // 218.4 Ah / 4 A
-    TEST_ASSERT_EQUAL_STRING("13.21 V   -4.0 A", d.batteryVA.c_str());
+    TEST_ASSERT_EQUAL_STRING("13.21 V  -4.0 A", d.battery.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("55 h left", d.battery.right.c_str());  // 218.4 Ah / 4 A
+    TEST_ASSERT_EQUAL_STRING("12 s", d.battery.age.c_str());
+    TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(10, 0), kNow).battery.tone == Tone::bad);
     // The shared estimate (readings::batteryEta): 140 Ah to go at 12 A.
-    TEST_ASSERT_EQUAL_STRING("full in 12 h", makeDashboard(withBattery(50, 12), kNow).battery.detail.c_str());
-    TEST_ASSERT_EQUAL_STRING("steady", makeDashboard(withBattery(50, 0.1), kNow).battery.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("Full in 12 h", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("Steady", makeDashboard(withBattery(50, 0.1), kNow).battery.right.c_str());
 }
 
-// A reading that missed its schedule keeps its value but gets one tone, dim, and its age: never
-// "good" then "dim" in the same update (that flip made the old screen redraw stale tiles every second).
+// A reading that missed its schedule keeps its value and is marked stale, with its age.
 // The schedule is the hub's (readings::fresh): idle, the battery is visited every 5 min.
-void test_stale_reading_is_dim_with_its_age() {
-    const Millis now = kNow + 12 * kMinute;
-    const Dashboard d = makeDashboard(withBattery(78, -4.0), now);
-    TEST_ASSERT_EQUAL_STRING("78%", d.battery.value.c_str());
-    TEST_ASSERT_TRUE(d.battery.tone == Tone::dim);
-    TEST_ASSERT_EQUAL_STRING("12 min ago", d.battery.detail.c_str());
+void test_stale_reading_keeps_its_value_with_its_age() {
+    const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow + 12 * kMinute);
+    TEST_ASSERT_EQUAL_STRING("78", d.battery.value.c_str());
+    TEST_ASSERT_TRUE(d.battery.stale);
+    TEST_ASSERT_EQUAL_STRING("12 min", d.battery.age.c_str());
 
-    TEST_ASSERT_EQUAL_STRING("3 h ago", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("3 h", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.age.c_str());
     // Idle: 11 min is still on time. Watching (read every 5 s): 20 s is a missed read.
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.tone == Tone::good);
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 20 * kSecond, {}, true).battery.tone == Tone::dim);
+    TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.stale);
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 20 * kSecond, {}, true).battery.stale);
 }
 
-void test_heater_tones() {
+void test_heater_card() {
     VanState v;
     juno::velit::Status h;
     h.machineState = 1;  // running
@@ -75,17 +79,21 @@ void test_heater_tones() {
     v.heater = h;
     v.heaterAt = kNow;
     Dashboard d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("On", d.heater.value.c_str());
-    TEST_ASSERT_TRUE(d.heater.tone == Tone::warn);
-    TEST_ASSERT_EQUAL_STRING("Running   set 68°", d.heater.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("Running", d.heater.value.c_str());
+    TEST_ASSERT_TRUE(d.heater.word);
+    TEST_ASSERT_TRUE(d.heater.tone == Tone::normal);
+    TEST_ASSERT_EQUAL_STRING("Thermostat", d.heater.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("set 68°", d.heater.right.c_str());
 
+    v.heater->thermostatMode = false, v.heater->gear = 3;
+    TEST_ASSERT_EQUAL_STRING("gear 3", makeDashboard(v, kNow).heater.right.c_str());
     v.heater->fault = 5;
     d = makeDashboard(v, kNow);
     TEST_ASSERT_TRUE(d.heater.tone == Tone::bad);
-    TEST_ASSERT_EQUAL_STRING("fault 5", d.heater.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("Fault 5", d.heater.value.c_str());
 }
 
-void test_inside_uses_the_heaters_room_sensor_and_unit() {
+void test_inside_uses_the_heaters_room_sensor_and_its_day() {
     VanState v;
     juno::velit::Sensors s;
     s.roomTemp = 66;
@@ -94,9 +102,33 @@ void test_inside_uses_the_heaters_room_sensor_and_unit() {
     h.fahrenheit = true;
     v.heater = h;
     v.heaterAt = kNow;
-    const Dashboard d = makeDashboard(v, kNow);
+    Dashboard d = makeDashboard(v, kNow);
     TEST_ASSERT_EQUAL_STRING("66°", d.inside.value.c_str());
-    TEST_ASSERT_EQUAL_STRING("", d.inside.detail.c_str());
+    TEST_ASSERT_TRUE(d.inside.left.empty() && d.inside.right.empty());  // no history yet
+
+    Day day;
+    day.inside.lo = 61, day.inside.hi = 79;
+    d = makeDashboard(v, kNow, {}, false, day);
+    TEST_ASSERT_EQUAL_STRING("low 61°  high 79°", d.inside.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("24 h", d.inside.right.c_str());
+}
+
+void test_fridge_card() {
+    VanState v;
+    juno::bthome::Reading f;
+    f.temperatureC = 2.7;  // 36.9 °F
+    v.fridge = f;
+    v.fridgeAt = kNow;
+    Day day;
+    day.fridge.lo = 351, day.fridge.hi = 392;  // tenths
+    Dashboard d = makeDashboard(v, kNow, {}, false, day);
+    TEST_ASSERT_EQUAL_STRING("36.9°", d.fridge.value.c_str());
+    TEST_ASSERT_TRUE(d.fridge.tone == Tone::normal);
+    TEST_ASSERT_EQUAL_STRING("low 35°  high 39°", d.fridge.left.c_str());
+    v.fridge->temperatureC = 6;  // 42.8 °F: warm
+    TEST_ASSERT_TRUE(makeDashboard(v, kNow).fridge.tone == Tone::bad);
+    v.fridge->temperatureC = -2;  // freezing
+    TEST_ASSERT_TRUE(makeDashboard(v, kNow).fridge.tone == Tone::warn);
 }
 
 void test_co2_in_plain_words() {
@@ -109,9 +141,36 @@ void test_co2_in_plain_words() {
         v.air = Air{c.ppm, 22, 40};
         const Dashboard d = makeDashboard(v, kNow);
         TEST_ASSERT_EQUAL_STRING(c.word, d.air.value.c_str());
-        TEST_ASSERT_EQUAL_STRING(c.detail, d.air.detail.c_str());
+        TEST_ASSERT_TRUE(d.air.word);
+        TEST_ASSERT_EQUAL_STRING(c.detail, d.air.left.c_str());
         TEST_ASSERT_TRUE(d.air.tone == c.tone);
     }
+}
+
+// Bucketed by time over the last day, oldest first; gaps (no history yet) stay unknown.
+void test_day_series() {
+    std::vector<Sample> hist;  // newest first
+    const uint32_t now = 5000;
+    for (uint32_t m = 0; m < 120; m++) {  // the last two hours, one sample a minute
+        Sample s{};
+        s.upMin = now - m;
+        s.batterySoc = int16_t(90 - m / 30);  // 90 now, 87 two hours ago
+        s.fridgeDeciF = m == 5 ? kUnknown : 370;
+        s.solarW = kUnknown;
+        hist.push_back(s);
+    }
+    auto at = [&](size_t i, Sample& out) { return i < hist.size() ? (out = hist[i], true) : false; };
+    const Series b = daySeries(at, hist.size(), now, &Sample::batterySoc, 48);
+    TEST_ASSERT_EQUAL(48, int(b.points.size()));
+    TEST_ASSERT_EQUAL(87, b.lo);
+    TEST_ASSERT_EQUAL(90, b.hi);
+    TEST_ASSERT_EQUAL(kUnknown, b.points[0]);   // 24 h ago: before the history starts
+    TEST_ASSERT_EQUAL(kUnknown, b.points[43]);  // 2.5 h ago
+    TEST_ASSERT_EQUAL(89, b.points[46]);        // 30–60 min ago
+    TEST_ASSERT_EQUAL(90, b.points[47]);        // the last 30 min
+    const Day day = dayOf(at, hist.size(), now);
+    TEST_ASSERT_EQUAL(370, day.fridge.lo);
+    TEST_ASSERT_FALSE(day.solar.known());
 }
 
 void test_propane_as_percent_and_pounds() {
@@ -119,17 +178,19 @@ void test_propane_as_percent_and_pounds() {
     v.propaneTrustedAt = kNow;
     v.propaneTrustedMM = 165.2;  // 60 % of the way from empty (38) to full (250)
     Dashboard d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("60%", d.propane.value.c_str());
-    TEST_ASSERT_EQUAL_STRING("6.3 lb left", d.propane.detail.c_str());
-    TEST_ASSERT_TRUE(d.propane.tone == Tone::normal);
+    TEST_ASSERT_EQUAL_STRING("60", d.propane.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("%", d.propane.unit.c_str());
+    TEST_ASSERT_EQUAL(60, d.propane.meter);
+    TEST_ASSERT_EQUAL_STRING("6.3 lb", d.propane.right.c_str());
+    TEST_ASSERT_TRUE(d.propane.tone == Tone::good);
     v.propaneTrustedMM = 70;  // 15 %
     TEST_ASSERT_TRUE(makeDashboard(v, kNow).propane.tone == Tone::warn);
     v.propaneTrustedMM = 20;  // below the empty mark: 0 %, not negative
     d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("0%", d.propane.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("0", d.propane.value.c_str());
     TEST_ASSERT_TRUE(d.propane.tone == Tone::bad);
     v.propaneTrustedMM = 300;  // above the full mark: 100 %
-    TEST_ASSERT_EQUAL_STRING("100%", makeDashboard(v, kNow).propane.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("100", makeDashboard(v, kNow).propane.value.c_str());
 }
 
 void test_propane_uses_the_hubs_full_mark() {
@@ -138,12 +199,12 @@ void test_propane_uses_the_hubs_full_mark() {
     v.propaneTrustedMM = 134;  // half of a tank measured full at 230 mm
     PropaneTank tank;
     tank.fullMM = 230;
-    TEST_ASSERT_EQUAL_STRING("50%", makeDashboard(v, kNow, tank).propane.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("50", makeDashboard(v, kNow, tank).propane.value.c_str());
 }
 
 void test_heater_page() {
     TEST_ASSERT_FALSE(makeHeaterPage(VanState{}, kNow).known);
-    TEST_ASSERT_EQUAL_STRING("-", makeHeaterPage(VanState{}, kNow).state.c_str());
+    TEST_ASSERT_EQUAL_STRING("–", makeHeaterPage(VanState{}, kNow).state.c_str());
     VanState v;
     juno::velit::Status h;
     h.machineState = 1, h.thermostatMode = false, h.gear = 3, h.setTemp = 70, h.fahrenheit = true;
@@ -166,10 +227,12 @@ void test_heater_page() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
-    RUN_TEST(test_battery_tone_and_time_left);
-    RUN_TEST(test_stale_reading_is_dim_with_its_age);
-    RUN_TEST(test_heater_tones);
-    RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_unit);
+    RUN_TEST(test_battery_card);
+    RUN_TEST(test_stale_reading_keeps_its_value_with_its_age);
+    RUN_TEST(test_heater_card);
+    RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_its_day);
+    RUN_TEST(test_fridge_card);
+    RUN_TEST(test_day_series);
     RUN_TEST(test_co2_in_plain_words);
     RUN_TEST(test_propane_as_percent_and_pounds);
     RUN_TEST(test_propane_uses_the_hubs_full_mark);

@@ -175,9 +175,14 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 			return fmt.Errorf("font %s: %w", j.name, err)
 		}
 		// Waveshare build only (the other boards have no screen), with a line saying what it is.
-		body := must(os.ReadFile(file))
+		body := string(must(os.ReadFile(file)))
+		// lv_font_conv tests LV_VERSION_CHECK, which LVGL 9 no longer has, and so drops the const that
+		// LV_FONT_DECLARE (theme.h, lv_conf.h) declares.
+		name := "font_" + j.name
+		body = strings.Replace(body, "#if LV_VERSION_CHECK(8, 0, 0)\nconst lv_font_t "+name+" = {\n#else\nlv_font_t "+name+" = {\n#endif\n",
+			"const lv_font_t "+name+" = {\n", 1)
 		head := fmt.Sprintf("// %s. Generated from design/tokens.json by `task tokens:fonts`; don't edit.\n#ifdef HUB_BOARD_WAVESHARE\n", j.about)
-		check(os.WriteFile(file, append(append([]byte(head), body...), []byte("\n#endif\n")...), 0o644))
+		check(os.WriteFile(file, []byte(head+body+"\n#endif\n"), 0o644))
 		fmt.Println("tokens: font", "font_"+j.name+".c")
 	}
 	return nil

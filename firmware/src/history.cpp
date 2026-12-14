@@ -14,6 +14,7 @@ namespace hub::history {
 namespace {
 Ring<Sample> ring;
 MinuteClock minute;
+Day day24;
 std::mutex mu;
 FridgeExtremes fridge24;  // recomputed with each new minute
 
@@ -42,7 +43,14 @@ void poll() {
     }
     std::lock_guard<std::mutex> lock(mu);
     ring.push(s);
-    fridge24 = hub::fridgeExtremes([](size_t i, Sample& out) { return ring.at(i, out); }, ring.count(), s.upMin);
+    auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
+    fridge24 = hub::fridgeExtremes(at, ring.count(), s.upMin);
+    day24 = hub::dayOf(at, ring.count(), s.upMin);
+}
+
+Day day() {
+    std::lock_guard<std::mutex> lock(mu);
+    return day24;
 }
 
 FridgeExtremes fridgeExtremes() {

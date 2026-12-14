@@ -17,10 +17,9 @@
 #define LV_DEF_REFR_PERIOD 33
 #define LV_USE_LOG 0
 
-#define LV_FONT_MONTSERRAT_14 1
-#define LV_FONT_MONTSERRAT_20 1
-#define LV_FONT_MONTSERRAT_28 1
-#define LV_FONT_MONTSERRAT_48 1
-#define LV_FONT_DEFAULT &lv_font_montserrat_20
+// Fonts: Nunito and Lucide, generated from design/tokens.json (src/fonts, theme.h); none of LVGL's own.
+#define LV_FONT_MONTSERRAT_14 0
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(font_detail)
+#define LV_FONT_DEFAULT &font_detail
 
 #endif  // LV_CONF_H
