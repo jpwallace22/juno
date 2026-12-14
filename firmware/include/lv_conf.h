@@ -3,7 +3,7 @@
 #ifndef LV_CONF_H
 #define LV_CONF_H
 
-#define LV_COLOR_DEPTH 16  // RGB565, the panel's format
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565  // the panel's format
 
 // LVGL's own allocator, on one pool in PSRAM: internal RAM stays free for Wi-Fi, TLS and Bluetooth.
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN

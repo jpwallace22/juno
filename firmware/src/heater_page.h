@@ -5,7 +5,7 @@
 #include "commands.h"
 #include "dashboard.h"
 
-struct lv_obj_t;
+#include <lvgl.h>
 
 /// The heater page (tap the heater tile): the agreed layout, inside temperature and state on the
 /// left; On/Off, Thermostat/Manual, and the set temperature (thermostat) or gear (manual) on the
