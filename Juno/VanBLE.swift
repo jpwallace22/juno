@@ -362,6 +362,9 @@ final class VanBLE: NSObject {
     /// Drops pending fields the heater has confirmed; reverts everything if it never confirms.
     private func reconcileHeater() {
         guard let s = rawHeaterStatus, !heaterPending.isEmpty else { return }
+        // Through the hub: hold the last tap until every command has its answer, so the heater passing
+        // through earlier ones never shows (remoteHeaterAck then confirms or rolls back).
+        if remoteOutstanding > 0, Date.now.timeIntervalSince(heaterPending.since) <= Self.heaterConfirmTimeout { return }
         var p = heaterPending
         if p.thermostat == s.thermostatMode { p.thermostat = nil }
         if p.setTemp == s.setTemp { p.setTemp = nil }

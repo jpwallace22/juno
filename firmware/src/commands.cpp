@@ -9,14 +9,19 @@ namespace hub::commands {
 
 namespace {
 std::mutex mu;
-std::deque<std::string> queue;
+struct Queued {
+    std::string control, json;
+};
+std::deque<Queued> queue;
 Status current;
 }  // namespace
 
-void submit(const std::string& heaterJson) {
+void submit(const std::string& heaterJson, const char* control) {
     std::lock_guard<std::mutex> lock(mu);
-    queue.push_back(heaterJson);
     current.pending = true;
+    for (auto& q : queue)
+        if (q.control == control) return void(q.json = heaterJson);  // replaces a waiting one: same count
+    queue.push_back({control, heaterJson});
     current.submitted++;
 }
 
@@ -26,7 +31,7 @@ void poll(const uplink::CommandHandler& run) {
         {
             std::lock_guard<std::mutex> lock(mu);
             if (queue.empty()) return;
-            next = queue.front();
+            next = queue.front().json;
             queue.pop_front();
         }
         console.printf("screen: heater %s\n", next.c_str());

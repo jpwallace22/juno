@@ -8,8 +8,10 @@
 /// through the same handler as Juno's commands (docs/HUB-FIRST.md §3.5). Thread-safe.
 namespace hub::commands {
 
-/// Queues a heater command: the `heater` object, e.g. {"on":true,"thermostat":true}.
-void submit(const std::string& heaterJson);
+/// Queues a heater command: the `heater` object, e.g. {"on":true,"thermostat":true}. `control` names
+/// what it sets ("power", "mode", "temp", "gear"): the last tap wins, so a command for the same control
+/// still waiting in the queue is replaced, not followed (tapping Manual, Thermostat, Manual sends one).
+void submit(const std::string& heaterJson, const char* control);
 /// Call from loop(): runs what's queued, one at a time.
 void poll(const uplink::CommandHandler& run);
 

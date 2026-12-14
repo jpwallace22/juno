@@ -126,7 +126,8 @@ void onPower(lv_event_t*) {
     if (!last.known) return;
     const bool on = !showOn();
     commands::submit(!on ? R"({"on":false})"
-                         : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"));
+                         : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"),
+                     "power");
     expect.on = on, expect.onSet = true, expect.at = lv_tick_get();
     rollbackNote.clear();
 }
@@ -135,7 +136,7 @@ void onMode(lv_event_t* e) {
     if (!last.known) return;
     const bool thermostat = lv_event_get_user_data(e) != nullptr;
     if (thermostat == showThermostat()) return;
-    commands::submit(thermostat ? R"({"thermostat":true})" : R"({"thermostat":false})");
+    commands::submit(thermostat ? R"({"thermostat":true})" : R"({"thermostat":false})", "mode");
     expect.thermostat = thermostat, expect.thermostatSet = true, expect.at = lv_tick_get();
     rollbackNote.clear();
 }
@@ -154,7 +155,7 @@ void onGear(lv_event_t* e) {
     const int g = int(intptr_t(lv_event_get_user_data(e)));
     char json[24];
     snprintf(json, sizeof json, "{\"gear\":%d}", g);
-    commands::submit(json);
+    commands::submit(json, "gear");
     expect.gear = g, expect.gearSet = true, expect.at = lv_tick_get();
     rollbackNote.clear();
 }
@@ -229,23 +230,24 @@ void apply(const HeaterPage& p, const commands::Status& st, Millis now) {
     if (expect.tempSet && !expect.tempSent && tick - expect.tempPressedAt >= kTempSettle) {
         char json[24];
         snprintf(json, sizeof json, "{\"temp\":%d}", expect.temp);
-        commands::submit(json);
+        commands::submit(json, "temp");
         expect.tempSent = true;
         expect.at = tick;
     }
-    // What the heater shows is confirmed.
-    if (expect.onSet && (p.on == expect.on || (!expect.on && p.coolingDown))) expect.onSet = false;
-    if (expect.thermostatSet && p.thermostat == expect.thermostat) expect.thermostatSet = false;
-    if (expect.gearSet && p.gear == expect.gear) expect.gearSet = false;
-    if (expect.tempSet && expect.tempSent && p.setTemp == expect.temp) expect.tempSet = false;
-    // Every command has finished (and an unsent temperature isn't waiting): what's still expected
-    // didn't take. Roll it back now.
-    const bool waiting = expect.tempSet && !expect.tempSent;
+    // Your last tap shows until every command has finished: the heater passing through the earlier
+    // ones never shows. Then what the heater shows is confirmed, and anything it doesn't rolls back.
+    const bool waiting = (expect.tempSet && !expect.tempSent) || st.finished != st.submitted;
+    if (!waiting) {
+        if (expect.onSet && (p.on == expect.on || (!expect.on && p.coolingDown))) expect.onSet = false;
+        if (expect.thermostatSet && p.thermostat == expect.thermostat) expect.thermostatSet = false;
+        if (expect.gearSet && p.gear == expect.gear) expect.gearSet = false;
+        if (expect.tempSet && expect.tempSent && p.setTemp == expect.temp) expect.tempSet = false;
+    }
     const bool anything = expect.onSet || expect.thermostatSet || expect.gearSet || expect.tempSet;
-    if (anything && !waiting && st.finished == st.submitted) {
+    if (anything && !waiting) {
         rollbackNote = st.failed ? (st.why.empty() ? "no response" : st.why) : "no change";
         expect = {};
-    } else if (anything && !waiting && tick - expect.at >= kExpectFor) {
+    } else if (anything && tick - expect.at >= kExpectFor) {
         rollbackNote = "no response";
         expect = {};
     }
