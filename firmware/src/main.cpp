@@ -616,8 +616,16 @@ void setup() {
         [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
             scanPaused = true;
             NimBLEDevice::getScan()->stop();
+#ifdef HUB_BOARD_WAVESHARE
+            hub::screen::stop();  // dark until the restart (see screen::stop)
+#endif
         },
-        [] {  // it failed: carry on as before
+        [] {  // it failed: carry on as before (the screen needs a restart to come back)
+#ifdef HUB_BOARD_WAVESHARE
+            hub::console.printf("firmware: update failed; restarting to bring the screen back\n");
+            delay(200);
+            ESP.restart();
+#endif
             scanPaused = false;
             NimBLEDevice::getScan()->start(0, false, true);
         });

@@ -12,6 +12,8 @@
 namespace hub::screen {
 
 bool begin();  // false if the panel failed
+/// Stops the panel until the next boot (before an update writes flash, and at restart).
+void stop();
 std::string describe();             // console "screen": draw time, bytes copied, stack and pool use
 /// Backlight on. It goes off after 2 minutes without a touch; a touch wakes it. While awake, the
 /// screen counts as someone watching (docs/HUB-FIRST.md §2).

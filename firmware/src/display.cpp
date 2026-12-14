@@ -20,6 +20,7 @@
 #include "expander.h"
 #include "commands.h"
 #include "heater_page.h"
+#include "i2c.h"
 #include "touch.h"
 #include "net.h"
 #include "screen.h"
@@ -277,10 +278,7 @@ bool begin() {
     xTaskCreatePinnedToCore(task, "screen", 8 * 1024, nullptr, 1, &taskHandle, 1);
     // On restart, stop the panel first: with its DMA still streaming from PSRAM, a software restart
     // stalled and the chip's 1 s safety watchdog reset it instead (reason "watchdog", every update).
-    esp_register_shutdown_handler([] {
-        if (taskHandle) vTaskSuspend(taskHandle);
-        if (panelHandle) esp_lcd_panel_del(panelHandle), panelHandle = nullptr;
-    });
+    esp_register_shutdown_handler([] { stop(); });  // a backstop; updates stop it earlier
     console.printf("screen: on\n");
     return true;
 }
@@ -299,6 +297,25 @@ std::string describe() {
              taskHandle ? unsigned(uxTaskGetStackHighWaterMark(taskHandle)) : 0u, unsigned(m.used_pct),
              awake ? "awake" : "asleep");
     return buf;
+}
+
+/// Stops the panel for good (until the next boot). Updates call it before writing flash: while flash is
+/// written the panel's DMA interrupt can't run (CONFIG_LCD_RGB_ISR_IRAM_SAFE is off in the prebuilt
+/// SDK), and a panel left stuck that way sometimes hung the restart until the chip's safety watchdog
+/// reset it (2 in 6 updates logged "watchdog"). Safe to call twice.
+void stop() {
+    if (!panelHandle) return;
+    {
+        // Holding the bus: the screen task can't be paused mid-transfer with the lock (it reads touch).
+        auto l = i2c::lock();
+        if (taskHandle) {
+            esp_task_wdt_delete(taskHandle);  // a paused task can't feed the watchdog: unregister it first
+            vTaskSuspend(taskHandle);
+        }
+    }
+    expander::backlight(false);
+    esp_lcd_panel_del(panelHandle);
+    panelHandle = nullptr;
 }
 
 bool isAwake() { return awake; }

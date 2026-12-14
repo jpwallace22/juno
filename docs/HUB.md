@@ -963,6 +963,13 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   device still comes through (broadcasts decoded, battery and heater found by address and visited);
   only the battery's and heater's names, which came in scan responses, are gone from the console
   report. The fridge's % also reads low in the cold (a coin cell's voltage drops at 35 °F).
+- **2026-12-14, updates restarting as "watchdog" (fixed properly).** The shutdown handler fixed
+  `restart` but 2 in 6 updates still logged "watchdog": an update writes flash for minutes, the panel's
+  DMA interrupt can't run meanwhile (`CONFIG_LCD_RGB_ISR_IRAM_SAFE` off), and a panel left stuck that
+  way sometimes hung the restart. `screen::stop()` now runs when an update **starts** (screen dark
+  during the update; a failed update restarts to bring it back). First attempt paused the screen task
+  without unregistering it from the task watchdog, so any update over 60 s reset the hub mid-upload
+  ("task watchdog"); unregistered first, then 4 updates in a row all restarted as "software".
 - **2026-12-13, `HUB-FIRST.md` phase 3 (built, on trial): `HubLink` in Juno.** JunoKit's
   `HubProtocol.swift` has the service UUIDs and the same framing as the hub (Swift tests mirror the C++
   ones, plus a real hub `snap` decoding as the server's). `HubBLE` finds the hub's service, signs in
