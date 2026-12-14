@@ -58,6 +58,27 @@ describe("relay between hub and Juno", () => {
     hub.close();
   });
 
+  it("POST /cmd: passes a heater command to the hub and answers with its ack", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello());
+    await hub.nextOfType("welcome");
+
+    const reply = request("/cmd", { method: "POST", body: JSON.stringify({ id: "w1", heater: { temp: 150 } }) });
+    expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "w1", heater: { temp: 150 } }); // as sent: no limits
+    hub.send({ t: "ack", id: "w1", ok: true, heater: { state: 0, on: false, set: 150 } });
+    expect(await (await reply).json()).toMatchObject({ id: "w1", ok: true, heater: { set: 150 } });
+
+    expect((await request("/cmd", { method: "POST", body: "nope" })).status).toBe(400);
+    expect((await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w2" }) })).status).toBe(400);
+    hub.close();
+    await settle();
+  });
+
+  it("POST /cmd: says the van is offline when the hub isn't connected", async () => {
+    const res = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w3", heater: { on: true } }) });
+    expect(await res.json()).toMatchObject({ id: "w3", ok: false, why: "van-offline" });
+  });
+
   it("tells Juno when the hub drops, and a reconnecting hub replaces the old socket", async () => {
     const app = await connect("/app", APP);
     await app.nextOfType("state");

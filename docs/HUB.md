@@ -451,8 +451,9 @@ path `404`.
 | `GET /history` | app | `since` = Unix minute (default 0) | `rows`: history rows (§8.7) after `since`, oldest first, at most 7 days' worth |
 | `GET /events` | app | `since` = Unix seconds (default 0) | `events`: up to 500, each `boot`, `id`, `at`, `lvl`, `rule`, `text` |
 | `PUT /settings` | app | JSON object of settings (§8.8) | `v`: the new version. Stored, and sent to the hub now or on its next connect |
+| `POST /cmd` | app | `{id?, heater}` (the heater command, as over the WebSocket) | The hub's `ack` (`id`, `ok`, `why`, `heater` read back), after up to 20 s. `van-offline` at once if the hub isn't connected; `no-answer` if it doesn't answer in time. For the watch: watchOS allows no WebSockets |
 
-A non-WebSocket request to `/hub` or `/app` gets `426`; a body that isn't JSON on `/settings` gets `400`.
+A non-WebSocket request to `/hub` or `/app` gets `426`; a body that isn't JSON on `/settings` or `/cmd` (or `/cmd` without `heater`) gets `400`.
 
 ### 7.2 Durable Object `van`
 

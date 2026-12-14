@@ -214,6 +214,7 @@ limited or checked beyond what the heater itself accepts.
 | `nothing to do` | No known field in `heater` |
 | `not-authorized` **new** | BLE client sent `cmd` before a valid `hello` |
 | `van-offline` | Server only: the hub isn't connected (unchanged) |
+| `no-answer` **new** | `POST /cmd` only: the hub took the command but didn't answer within 20 s |
 
 ### 3.6 Settings (owned by the hub)
 

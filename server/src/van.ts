@@ -14,10 +14,14 @@ const KEEP_EVENTS_S = 90 * 24 * 3600;
 const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
 const MAX_HISTORY_ROWS = 7 * 24 * 60;
 const MAX_EVENTS = 500;
+const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
 export class Van extends DurableObject<Env> {
   private sql: SqlStorage;
   private lastSnapshotSave = 0;
+  /// POST /cmd requests waiting for the hub's ack, by command id (in memory: the request keeps the
+  /// object awake until it's answered).
+  private waiting = new Map<string, (ack: Record<string, unknown>) => void>();
   private lastSeenSave = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -131,6 +135,29 @@ export class Van extends DurableObject<Env> {
       return Response.json({ events });
     }
 
+    if (path === "/cmd" && request.method === "POST") {
+      // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
+      // passed to the hub exactly as sent; the reply is the hub's ack.
+      let body: { id?: unknown; heater?: unknown };
+      try {
+        body = (await request.json()) as { id?: unknown; heater?: unknown };
+      } catch {
+        return new Response("expected JSON", { status: 400 });
+      }
+      if (typeof body.heater !== "object" || body.heater === null) return new Response("expected heater", { status: 400 });
+      const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
+      if (!this.toHub({ t: "cmd", id, heater: body.heater as Record<string, unknown> })) {
+        return Response.json({ t: "ack", id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
+      }
+      const ack = await new Promise<Record<string, unknown>>((resolve) => {
+        this.waiting.set(id, resolve);
+        setTimeout(() => {
+          if (this.waiting.delete(id)) resolve({ t: "ack", id, ok: false, why: "no-answer" });
+        }, CMD_WAIT_MS);
+      });
+      return Response.json(ack);
+    }
+
     if (path === "/settings" && request.method === "PUT") {
       let body: Record<string, unknown>;
       try {
@@ -235,9 +262,15 @@ export class Van extends DurableObject<Env> {
         }
         break;
       }
-      case "ack":
+      case "ack": {
+        const waiter = this.waiting.get(msg.id);
+        if (waiter) {
+          this.waiting.delete(msg.id);
+          waiter(msg);
+        }
         this.toApps(msg);
         break;
+      }
     }
   }
 

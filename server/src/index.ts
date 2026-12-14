@@ -5,6 +5,8 @@
 //   /history      GET ?since=<minute>, app token
 //   /events       GET ?since=<unix s>, app token
 //   /settings     PUT, app token: rules etc., sent on to the hub
+//   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
+//                 watchOS doesn't allow it WebSockets)
 export { Van } from "./van";
 
 // `Env` (VAN, HUB_TOKEN, APP_TOKEN) is generated into worker-configuration.d.ts by `wrangler types`.
@@ -22,7 +24,7 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings"];
+    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd"];
     if (!known.includes(path)) return new Response("not found", { status: 404 });
 
     const expected = path === "/hub" ? env.HUB_TOKEN : env.APP_TOKEN;
