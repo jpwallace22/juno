@@ -348,7 +348,6 @@ struct FridgeDetailView: View {
 
 struct PropaneDetailView: View {
     let ble: VanBLE
-    @State private var confirmFull = false
 
     var body: some View {
         ScrollView {
@@ -362,7 +361,6 @@ struct PropaneDetailView: View {
                         Text(r.quality.stars).font(.title).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
                     }
                     level(r)
-                    fullButton()
                 }
                 .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: propaneStaleAfterSeconds)
             }
@@ -412,30 +410,6 @@ struct PropaneDetailView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
             Text(value).font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
-        }
-    }
-
-    private func fullButton() -> some View {
-        let confident = ble.propane?.levelTrusted == true && ble.propaneLevelMM != nil
-        return VStack(spacing: 8) {
-            Button { confirmFull = true } label: {
-                Text("Set current level as full")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Capsule().fill(Theme.teak.opacity(confident ? 0.2 : 0.08)))
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(confident ? Theme.teak : Theme.muted)
-            .disabled(!confident)
-            if ble.propaneFullIsMeasured {
-                Button("Reset to estimate") { ble.resetPropaneFull() }
-                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
-            }
-        }
-        .confirmationDialog("Set the current level as full?", isPresented: $confirmFull, titleVisibility: .visible) {
-            Button("Set as full") { ble.setPropaneFull() }
-        } message: {
-            Text("Only do this with a freshly filled tank.")
         }
     }
 }

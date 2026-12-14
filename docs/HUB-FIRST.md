@@ -416,8 +416,9 @@ flowchart LR
   that needs a hub flashed is announced first (§8).
 - **2026-12-13: no Bluetooth range measurement.** The van is small; everything is in range.
 - **2026-12-13: settings move to the hub in phase 2**, not phase 4. The propane full mark and sensor
-  were kept on the phone only because Juno predates the hub. "Set as full" becomes a hub action (it
-  reads the level itself), so it works from the screen too. The server keeping the hub's copy waits
+  were kept on the phone only because Juno predates the hub. **2026-12-13:** no "Set as full" button
+  anywhere: the full mark is measured once, after the next refill, and set in the hub's settings and
+  Juno's built-in value together. The server keeping the hub's copy waits
   until something reads it remotely.
 - **2026-12-13: the screen sleeps after 2 min without a touch** (a default, to become a setting). It
   must sleep: while awake it counts as watching and holds the battery and heater.

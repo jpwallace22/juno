@@ -44,29 +44,13 @@ final class VanBLE: NSObject {
     var propaneMeasuredFullMM: Double? { UserDefaults.standard.object(forKey: Self.propaneFullKey) as? Double }
     /// Called when the sensor or full mark changes, so the phone can pass them to the watch.
     @ObservationIgnored var onPropaneSettingsChanged: (() -> Void)?
-    /// 10 lb vertical tank (Flame King YSN10LB, holds 10.51 lb). The full height starts as an
-    /// estimate; "Set as full" in the propane sheet replaces it with a real reading after a refill.
+    /// 10 lb vertical tank (Flame King YSN10LB, holds 10.51 lb). The full height is an estimate until
+    /// the next refill, when it's measured once and set here and on the hub (its settings).
     private(set) var propaneTank = Mopeka.Tank(
         emptyMM: 38, fullMM: UserDefaults.standard.object(forKey: VanBLE.propaneFullKey) as? Double ?? VanBLE.propaneEstimatedFullMM,
         capacityLb: 10.5)
     static let propaneEstimatedFullMM: Double = 250
     private static let propaneFullKey = "propane.fullMM"
-    var propaneFullIsMeasured: Bool { UserDefaults.standard.object(forKey: Self.propaneFullKey) != nil }
-
-    /// Right after a refill: the current confident height becomes 100 %.
-    func setPropaneFull() {
-        guard let mm = propaneLevelMM, mm > propaneTank.emptyMM + 20 else { return }
-        propaneTank.fullMM = mm
-        if !demo { UserDefaults.standard.set(mm, forKey: Self.propaneFullKey) }
-        onPropaneSettingsChanged?()
-    }
-
-    func resetPropaneFull() {
-        propaneTank.fullMM = Self.propaneEstimatedFullMM
-        UserDefaults.standard.removeObject(forKey: Self.propaneFullKey)
-        onPropaneSettingsChanged?()
-    }
-
     /// The watch takes the sensor and full mark from the phone, so it needs no SYNC press of its own.
     func adoptPropane(sensorID: String, fullMM: Double?) {
         let d = UserDefaults.standard
