@@ -953,6 +953,16 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   the server (after `welcome` and on change); the server keeps that copy, sends it to each new Juno
   connection, and merges `PUT /settings` into it. Checked live: a new app connection gets the hub's
   settings right after `state`.
+- **2026-12-14, passive scanning: the hub was draining the sensors' coin cells.** The fridge sensor's
+  battery was dropping fast. Both coin-cell sensors (Shelly fridge, Mopeka propane) advertise as
+  `ADV_IND`, and Bluetooth requires such a device to answer every scan request with a scan response;
+  the hub scanned actively 100 % of the time (NimBLE only reports a scannable device after its scan
+  response), so every broadcast cost each sensor an extra transmission, around the clock. (The old hub
+  did the same; so did the phone while Juno was open, iOS scanning actively in the foreground; reading
+  through the hub, the phone and watch no longer scan for devices.) The hub now scans passively: every
+  device still comes through (broadcasts decoded, battery and heater found by address and visited);
+  only the battery's and heater's names, which came in scan responses, are gone from the console
+  report. The fridge's % also reads low in the cold (a coin cell's voltage drops at 35 °F).
 - **2026-12-13, `HUB-FIRST.md` phase 3 (built, on trial): `HubLink` in Juno.** JunoKit's
   `HubProtocol.swift` has the service UUIDs and the same framing as the hub (Swift tests mirror the C++
   ones, plus a real hub `snap` decoding as the server's). `HubBLE` finds the hub's service, signs in

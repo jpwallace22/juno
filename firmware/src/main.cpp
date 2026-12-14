@@ -587,7 +587,11 @@ void setup() {
 #endif
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device
-    scan->setActiveScan(true);   // scan responses carry the battery's and heater's names
+    // Passive: never ask a device for a scan response. The fridge and propane sensors (and the others)
+    // advertise as ADV_IND, and Bluetooth requires such a device to answer every scan request, so active
+    // scanning cost each coin-cell sensor an extra transmission per broadcast, around the clock. The hub
+    // finds the battery and heater by address; only their names (in scan responses) are lost.
+    scan->setActiveScan(false);
     scan->setInterval(100);
     scan->setWindow(100);        // listen 100 % of the time (Shelly speaks once a minute)
     scan->setDuplicateFilter(false);
