@@ -4,6 +4,8 @@
 #include <optional>
 
 #include "core_time.h"
+#include "dashboard.h"
+#include "readings.h"
 #include "van_state.h"
 
 /// Alert rules (docs/HUB.md §5.6). Each fires on an edge; rules only inform, never act on a device.
@@ -24,10 +26,9 @@ constexpr size_t kEventCapacity = 2000;
 struct RulesConfig {
     int batteryLowSoc = 25, batteryLowClearSoc = 30;
     Millis batteryLowFor = 5 * kMinute;
-    double fridgeWarmF = 40, fridgeWarmClearF = 38;
+    double fridgeWarmF = readings::kFridgeWarmF, fridgeWarmClearF = 38;  // the line every screen uses
     Millis fridgeWarmFor = 30 * kMinute;
     double propaneLowPct = 15;
-    double propaneEmptyMM = 38, propaneFullMM = 250;  // Juno's estimate until it sends the full mark
     Millis propaneRepeat = kDay;
     Millis silentAfter = 30 * kMinute;
 };
@@ -41,6 +42,8 @@ public:
 
     void restarted(const char* reason, Millis now);
     void evaluate(const VanState& v, Millis now);
+    /// The tank, from the hub's settings (its full mark): the same model as every screen.
+    void setPropaneTank(const PropaneTank& t) { tank_ = t; }
 
 private:
     /// "Held for a while" with a separate clear condition (hysteresis).
@@ -61,6 +64,7 @@ private:
     RulesConfig cfg_;
     Sink sink_;
     uint32_t nextID_ = 1;
+    PropaneTank tank_;
     std::optional<juno::velit::Status> lastHeater_;
     Sustained batteryLow_, fridgeWarm_;
     std::optional<Millis> propaneLowAt_;

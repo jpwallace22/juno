@@ -553,11 +553,12 @@ is missing when the hub has never had it.
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v` volts, `a` amps (+ charging), `ah` remaining, `cap` capacity Ah, `tC` cell °C, `cells` (mV each), `fault` flags, `cycles`, `health` % |
+| `battery` | `soc` %, `v` volts, `a` amps (+ charging), `ah` remaining, `cap` capacity Ah, `tC` cell °C, `cells` (mV each), `fault` flags, `cycles`, `health` %, `level` (`good` / `low` / `critical`) and `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) (new hub) |
 | `solar` | `w` PV watts, `state` charge state, `yieldWh` today, `v`, `a`, `err` charger error, `loadA` |
 | `heater` | `state` (Velit machine state), `on`, `thermo`, `set` set temp, `f` (true = °F), `gear`, `fault`, `room`, `v` supply volts, `alt` altitude |
-| `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark; new hub), `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
-| `fridge` | `f` °F, `rh` humidity %, `bat` % |
+| `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark), `level` (new hub), `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
+| `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`; new hub) |
+| *every card* | `freshS` (new hub): how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
 | `air` | *(Waveshare hub only)* `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
 | `tilt` | *(Waveshare hub only)* `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
@@ -937,6 +938,14 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   log before the restart. Reading the ROM's line on the serial port settled it.) Also: after a
   software restart the chip keeps the time, so events were stamped in UTC until Wi-Fi synced; the
   timezone is now applied at boot.
+- **2026-12-14, audit #7–9: one answer everywhere.** `lib/core/readings` holds every rule for what a
+  reading means: battery level (green from 50 %, amber below 50, red below 20) and time to full or empty
+  (Juno's formula), propane level (25 / 10 %), fridge state (warm above 40 °F, freezing below 33),
+  and each device's schedule for "fresh". The hub's screen, its alerts (the fridge line; the propane
+  alert now uses the settings tank, not its own copy) and its snapshot use it; Juno shows the snapshot's
+  `level`, `eta`, `state` and `freshS`. First attempt sent a yes/no `fresh`, which would stay "fresh"
+  forever in the server's copy while Starlink is off; it sends the schedule (`freshS`) instead and Juno
+  compares it with the reading's age.
 - **2026-12-13, `HUB-FIRST.md` phase 3 (built, on trial): `HubLink` in Juno.** JunoKit's
   `HubProtocol.swift` has the service UUIDs and the same framing as the hub (Swift tests mirror the C++
   ones, plus a real hub `snap` decoding as the server's). `HubBLE` finds the hub's service, signs in

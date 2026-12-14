@@ -19,6 +19,7 @@ static VanState withBattery(int soc, double amps, Millis at = kNow) {
     b.volts = 13.21;
     b.amps = amps;
     b.remainingAh = 280.0 * soc / 100;
+    b.capacityAh = 280;
     v.battery = b;
     v.batteryAt = at;
     return v;
@@ -44,22 +45,25 @@ void test_battery_tone_and_time_left() {
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(10, 0), kNow).battery.tone == Tone::bad);
-    TEST_ASSERT_EQUAL_STRING("charging", makeDashboard(withBattery(50, 12), kNow).battery.detail.c_str());
-    TEST_ASSERT_EQUAL_STRING("resting", makeDashboard(withBattery(50, 0.1), kNow).battery.detail.c_str());
+    // The shared estimate (readings::batteryEta): 140 Ah to go at 12 A.
+    TEST_ASSERT_EQUAL_STRING("full in 12 h", makeDashboard(withBattery(50, 12), kNow).battery.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("steady", makeDashboard(withBattery(50, 0.1), kNow).battery.detail.c_str());
 }
 
-// A stale reading keeps its value but gets one tone, dim, and its age: never "good" then "dim" in the
-// same update (that flip made the old screen redraw stale tiles every second).
+// A reading that missed its schedule keeps its value but gets one tone, dim, and its age: never
+// "good" then "dim" in the same update (that flip made the old screen redraw stale tiles every second).
+// The schedule is the hub's (readings::fresh): idle, the battery is visited every 5 min.
 void test_stale_reading_is_dim_with_its_age() {
-    const Millis now = kNow + 7 * kMinute;
+    const Millis now = kNow + 12 * kMinute;
     const Dashboard d = makeDashboard(withBattery(78, -4.0), now);
     TEST_ASSERT_EQUAL_STRING("78%", d.battery.value.c_str());
     TEST_ASSERT_TRUE(d.battery.tone == Tone::dim);
-    TEST_ASSERT_EQUAL_STRING("7 min ago", d.battery.detail.c_str());
+    TEST_ASSERT_EQUAL_STRING("12 min ago", d.battery.detail.c_str());
 
     TEST_ASSERT_EQUAL_STRING("3 h ago", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.detail.c_str());
-    // Exactly at the limit still counts as fresh.
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute).battery.tone == Tone::good);
+    // Idle: 11 min is still on time. Watching (read every 5 s): 20 s is a missed read.
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.tone == Tone::good);
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 20 * kSecond, {}, true).battery.tone == Tone::dim);
 }
 
 void test_heater_tones() {

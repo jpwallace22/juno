@@ -1,0 +1,77 @@
+// What a reading means: the one set of rules every screen and the alerts use.
+#include <unity.h>
+
+#include "readings.h"
+
+using namespace hub;
+using namespace hub::readings;
+
+void setUp() {}
+void tearDown() {}
+
+void test_battery_levels() {
+    TEST_ASSERT_TRUE(batteryLevel(100) == Level::good);
+    TEST_ASSERT_TRUE(batteryLevel(50) == Level::good);
+    TEST_ASSERT_TRUE(batteryLevel(49) == Level::low);
+    TEST_ASSERT_TRUE(batteryLevel(20) == Level::low);
+    TEST_ASSERT_TRUE(batteryLevel(19) == Level::critical);
+}
+
+void test_propane_levels() {
+    TEST_ASSERT_TRUE(propaneLevel(26) == Level::good);
+    TEST_ASSERT_TRUE(propaneLevel(25) == Level::low);
+    TEST_ASSERT_TRUE(propaneLevel(11) == Level::low);
+    TEST_ASSERT_TRUE(propaneLevel(10) == Level::critical);
+}
+
+static juno::redodo::Reading battery(int soc, double amps, double remainingAh, int capacityAh = 280) {
+    juno::redodo::Reading r;
+    r.socPercent = soc, r.amps = amps, r.remainingAh = remainingAh, r.capacityAh = capacityAh;
+    return r;
+}
+
+void test_battery_eta() {
+    BatteryEta e = batteryEta(battery(78, -4.0, 218.4));
+    TEST_ASSERT_TRUE(e.kind == BatteryEta::Kind::toEmpty);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 54.6, e.hours);
+    e = batteryEta(battery(50, 14.0, 140));
+    TEST_ASSERT_TRUE(e.kind == BatteryEta::Kind::toFull);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 10.0, e.hours);
+    TEST_ASSERT_TRUE(batteryEta(battery(100, 2.0, 280)).kind == BatteryEta::Kind::full);
+    TEST_ASSERT_TRUE(batteryEta(battery(100, 0.1, 280)).kind == BatteryEta::Kind::full);
+    TEST_ASSERT_TRUE(batteryEta(battery(70, 0.2, 196)).kind == BatteryEta::Kind::steady);
+    TEST_ASSERT_TRUE(batteryEta(battery(70, -0.29, 196)).kind == BatteryEta::Kind::steady);
+    // Remaining over capacity (a full battery reads a little high): time to empty uses capacity.
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 28.6, batteryEta(battery(100, -10.0, 290, 286)).hours);
+}
+
+void test_fridge_states() {
+    TEST_ASSERT_TRUE(fridgeState(40.0) == FridgeState::cold);
+    TEST_ASSERT_TRUE(fridgeState(40.1) == FridgeState::warm);
+    TEST_ASSERT_TRUE(fridgeState(33.0) == FridgeState::cold);
+    TEST_ASSERT_TRUE(fridgeState(32.9) == FridgeState::freezing);
+}
+
+void test_fresh_follows_the_schedule() {
+    const Millis now = 100 * kMinute;
+    // Watching: the battery is read every 5 s, so 20 s old is a missed read.
+    TEST_ASSERT_TRUE(fresh(Device::battery, now - 10 * kSecond, now, true));
+    TEST_ASSERT_FALSE(fresh(Device::battery, now - 20 * kSecond, now, true));
+    // Idle: visited every 5 min, so 6 min old is on time.
+    TEST_ASSERT_TRUE(fresh(Device::battery, now - 6 * kMinute, now, false));
+    TEST_ASSERT_FALSE(fresh(Device::battery, now - 12 * kMinute, now, false));
+    // Never heard, or a time in the future: not fresh.
+    TEST_ASSERT_FALSE(fresh(Device::fridge, 0, now, false));
+    TEST_ASSERT_FALSE(fresh(Device::fridge, now + kSecond, now, false));
+    TEST_ASSERT_TRUE(fresh(Device::fridge, now - 2 * kMinute, now, false));
+}
+
+int main(int, char**) {
+    UNITY_BEGIN();
+    RUN_TEST(test_battery_levels);
+    RUN_TEST(test_propane_levels);
+    RUN_TEST(test_battery_eta);
+    RUN_TEST(test_fridge_states);
+    RUN_TEST(test_fresh_follows_the_schedule);
+    return UNITY_END();
+}

@@ -82,9 +82,7 @@ void RulesEngine::evaluate(const VanState& v, Millis now) {
     }
 
     if (v.propaneTrustedMM) {
-        const double pct = std::max(
-            0.0, std::min(100.0, (*v.propaneTrustedMM - cfg_.propaneEmptyMM) /
-                                     (cfg_.propaneFullMM - cfg_.propaneEmptyMM) * 100));
+        const double pct = tank_.fraction(*v.propaneTrustedMM) * 100;
         if (pct < cfg_.propaneLowPct && (!propaneLowAt_ || now - *propaneLowAt_ >= cfg_.propaneRepeat)) {
             propaneLowAt_ = now;
             emit(Level::warning, "propane-low", now, "Propane low: %.0f %%", pct);

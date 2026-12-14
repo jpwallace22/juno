@@ -204,8 +204,8 @@ void refresh() {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
-    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs()), cmds, nowMs());
-    else page::apply(makeDashboard(v, nowMs(), settings::tank()), statusBar());
+    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching()), cmds, nowMs());
+    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching()), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.

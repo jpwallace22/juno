@@ -99,11 +99,11 @@ private struct BatteryPage: View {
                 Text(abs(r.amps) < 0.05 ? "No current" : String(format: "%@%.1f A", r.amps > 0 ? "+" : "", r.amps))
                     .font(.headline.monospacedDigit())
                     .padding(.top, 8)
-                Text(r.estimate.label)
+                Text((ble.batteryEstimate ?? r.estimate).label)
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated)
-            AgeLine(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected)
+            .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery))
+            AgeLine(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected, staleAfter: ble.staleAfter(.battery))
         }
         .pageTitle("Battery", Theme.forest)
     }
@@ -134,8 +134,8 @@ private struct SolarPage: View {
                         .font(.caption2).foregroundStyle(Theme.rust).multilineTextAlignment(.center)
                 }
             }
-            .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated)
-            AgeLine(updated: ble.solarUpdated, connecting: ble.bluetoothReady)
+            .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar))
+            AgeLine(updated: ble.solarUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.solar))
         }
         .pageTitle("Solar", Theme.mustard)
     }
@@ -154,10 +154,10 @@ private struct FridgePage: View {
                 Image(systemName: "refrigerator.fill").font(.title2).foregroundStyle(Theme.glacier)
                 Text(String(format: "%.0f°F", f))
                     .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                Text(fridgeLabel(f))
+                Text(ble.fridgeWord(f))
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.fridge(f).opacity(0.3)))
+                    .background(Capsule().fill(Theme.fridge(state: ble.fridgeState(f)).opacity(0.3)))
                 if let h = r.humidityPercent {
                     Text(String(format: "%.0f%% humidity", h))
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
@@ -168,8 +168,8 @@ private struct FridgePage: View {
                     Text("Sensor battery low").font(.caption2).foregroundStyle(Theme.rust)
                 }
             }
-            .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: fridgeStaleAfterSeconds)
-            AgeLine(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: fridgeStaleAfterSeconds)
+            .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge))
+            AgeLine(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
         }
         .pageTitle("Fridge", Theme.glacier)
     }
@@ -196,8 +196,8 @@ private struct PropanePage: View {
                     }
                     Text(r.quality.stars).font(.footnote).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
                 }
-                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: propaneStaleAfterSeconds)
-                AgeLine(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: propaneStaleAfterSeconds)
+                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: ble.staleAfter(.propane))
+                AgeLine(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.propane))
             } else {
                 Image(systemName: "hand.tap.fill").font(.title2).foregroundStyle(Theme.teak)
                 Text("Open Juno on your phone near the tank, or hold SYNC on the sensor.")
@@ -244,7 +244,7 @@ private struct HeaterPage: View {
                     Text(ble.heaterStateLabel ?? "")
                         .foregroundStyle(ble.heaterPending.power != nil ? Theme.apricot : .primary)
                 } else {
-                    AgeLine(updated: ble.heaterUpdated, connecting: true)
+                    AgeLine(updated: ble.heaterUpdated, connecting: true, staleAfter: ble.staleAfter(.heater))
                 }
                 Spacer()
                 if let t = ble.heaterSensors?.roomTemp {

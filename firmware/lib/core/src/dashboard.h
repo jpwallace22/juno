@@ -25,8 +25,6 @@ struct Dashboard {
     Cell solar, heater, fridge, propane, starlink, air;
 };
 
-/// Readings older than this are shown greyed, with their age.
-constexpr int64_t kDashboardStaleS = 5 * 60;
 
 /// The propane tank, as Juno models it (JunoKit Mopeka.Tank): a 10 lb vertical tank, straight-sided.
 /// The full mark comes from the hub's settings ("set as full"); 250 mm is Juno's estimate.
@@ -39,7 +37,9 @@ struct PropaneTank {
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
 
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {});
+/// A reading that missed its schedule (readings::fresh) is shown greyed, with its age. `watching`: the
+/// hub's mode, which sets the battery's, heater's and dish's schedules.
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false);
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {
@@ -51,6 +51,6 @@ struct HeaterPage {
     bool coolingDown = false;  // after "Turn off": the fan runs on for a while
     int setTemp = 0, gear = 0;
 };
-HeaterPage makeHeaterPage(const VanState& v, Millis now);
+HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching = false);
 
 }  // namespace hub

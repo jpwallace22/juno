@@ -7,6 +7,7 @@
 #include "clock.h"
 #include "console.h"
 #include "ring.h"
+#include "settings.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -45,6 +46,7 @@ void poll() {
         std::lock_guard<std::mutex> lock(stateMu);
         v = state;
     }
+    engine.setPropaneTank(settings::tank());  // the hub's full mark, like every screen
     engine.evaluate(v, now);
 }
 

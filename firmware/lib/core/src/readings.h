@@ -1,0 +1,49 @@
+#pragma once
+#include <cstdint>
+
+#include "core_time.h"
+#include "redodo.h"
+
+/// Every rule for what a reading means, in one place: the hub's screen, its alerts and its snapshot use
+/// these, and Juno (phone and watch) shows what the snapshot says. Nothing else decides "warm", "low",
+/// "old" or "time left" (docs/HUB-FIRST.md §9, #7–9). Thresholds agreed 2026-12-14.
+namespace hub::readings {
+
+// ---- Levels: green / amber / red on every screen.
+enum class Level { good, low, critical };
+const char* levelName(Level l);  // "good", "low", "critical"
+
+constexpr int kBatteryGoodPct = 50;      // green from 50 %
+constexpr int kBatteryCriticalPct = 20;  // red below 20 % (the low alert is separate: below 25 % for 5 min)
+Level batteryLevel(int socPercent);
+
+constexpr int kPropaneGoodPct = 25;      // green above 25 %
+constexpr int kPropaneCriticalPct = 10;  // red at 10 % or below
+Level propaneLevel(int percent);
+
+// ---- Battery time to full or empty at the present current (Juno's formula, now the hub's).
+struct BatteryEta {
+    enum class Kind { full, steady, toFull, toEmpty };
+    Kind kind = Kind::steady;
+    double hours = 0;  // toFull / toEmpty only
+};
+constexpr double kBatterySteadyAmps = 0.3;  // below this either way: steady
+BatteryEta batteryEta(const juno::redodo::Reading& r);
+const char* etaName(BatteryEta::Kind k);  // "full", "steady", "toFull", "toEmpty"
+
+// ---- Fridge: 40 °F is the food-safety line (the warm alert uses it too).
+enum class FridgeState { cold, warm, freezing };
+constexpr double kFridgeWarmF = 40;      // above: warm
+constexpr double kFridgeFreezingF = 33;  // below: freezing
+FridgeState fridgeState(double fahrenheit);
+const char* fridgeName(FridgeState s);  // "cold", "warm", "freezing"
+
+// ---- Fresh: the reading arrived when the hub expected it. Each device is read or heard on its own
+// schedule (the battery and heater every 5 s while watching, every 5 min idle; broadcasts every few
+// seconds to a minute), so "old" is a missed schedule, not a fixed age.
+enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt };
+/// How long a reading stays fresh: about two of its expected intervals, plus slack.
+Millis freshFor(Device d, bool watching);
+bool fresh(Device d, Millis at, Millis now, bool watching);
+
+}  // namespace hub::readings

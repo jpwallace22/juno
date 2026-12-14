@@ -101,14 +101,14 @@ struct BatteryDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 PanelHeader(title: "Battery", icon: "battery.100.bolt", tint: Theme.forest, subtitle: ble.battery.map(direction))
-                StaleNote(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected)
+                StaleNote(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected, staleAfter: ble.staleAfter(.battery))
                 let r = ble.battery ?? VanBLE.placeholderBattery
                 VStack(spacing: 14) {
                     runtime(r)
                     cells(r)
                     health(r)
                 }
-                .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated)
+                .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -121,7 +121,7 @@ struct BatteryDetailView: View {
 
     private func runtime(_ r: Redodo.Reading) -> some View {
         Section(title: "Time") {
-            Text(r.estimate.label)
+            Text((ble.batteryEstimate ?? r.estimate).label)
                 .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
             Text(abs(r.amps) < 0.05 ? "No current flowing"
                  : String(format: "at %@%.1f A (%@%.0f W)", r.amps > 0 ? "+" : "", r.amps, r.amps > 0 ? "+" : "", r.watts))
@@ -183,7 +183,7 @@ struct SolarDetailView: View {
         ScrollView {
             VStack(spacing: 14) {
                 PanelHeader(title: "Solar", icon: "sun.max.fill", tint: Theme.mustard, subtitle: ble.solar?.chargeStateName)
-                StaleNote(updated: ble.solarUpdated, connecting: ble.bluetoothReady)
+                StaleNote(updated: ble.solarUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.solar))
                 let r = ble.solar ?? VanBLE.placeholderSolar
                 VStack(spacing: 14) {
                     flow(r)
@@ -196,7 +196,7 @@ struct SolarDetailView: View {
                         ])
                     }
                 }
-                .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated)
+                .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -296,13 +296,13 @@ struct FridgeDetailView: View {
             VStack(spacing: 14) {
                 let r = ble.fridge ?? VanBLE.placeholderFridge
                 PanelHeader(title: "Fridge", icon: "refrigerator.fill", tint: Theme.glacier,
-                            subtitle: ble.fridge?.temperatureF.map(fridgeLabel))
-                StaleNote(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: fridgeStaleAfterSeconds)
+                            subtitle: ble.fridge?.temperatureF.map(ble.fridgeWord))
+                StaleNote(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     extremes(ble.fridgeHistory.extremes(now: ctx.date))
                 }
                 sensor(r)
-                    .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: fridgeStaleAfterSeconds)
+                    .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -355,14 +355,14 @@ struct PropaneDetailView: View {
                 let r = ble.propane ?? VanBLE.placeholderPropane
                 PanelHeader(title: "Propane", icon: "cylinder.fill", tint: Theme.teak,
                             subtitle: ble.propaneFraction.map { String(format: "%.0f%%", $0 * 100) })
-                StaleNote(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: propaneStaleAfterSeconds)
+                StaleNote(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.propane))
                 VStack(spacing: 14) {
                     Section(title: "Confidence") {
                         Text(r.quality.stars).font(.title).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
                     }
                     level(r)
                 }
-                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: propaneStaleAfterSeconds)
+                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: ble.staleAfter(.propane))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -425,12 +425,12 @@ struct SpaceBeamDetailView: View {
                 let s = spaceBeam.summary ?? SpaceBeam.placeholder
                 PanelHeader(title: "Space Beam", icon: "antenna.radiowaves.left.and.right", tint: Theme.dusk,
                             subtitle: spaceBeam.linkLabel ?? spaceBeam.summary?.stateName)
-                StaleNote(updated: spaceBeam.updated, connecting: false)
+                StaleNote(updated: spaceBeam.updated, connecting: false, staleAfter: spaceBeam.staleAfter)
                 VStack(spacing: 14) {
                     power(s)
                     dropouts(s)
                 }
-                .readingStyle(skeleton: spaceBeam.summary == nil, updated: spaceBeam.updated)
+                .readingStyle(skeleton: spaceBeam.summary == nil, updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter)
             }
         }
         .scrollBounceBehavior(.basedOnSize)

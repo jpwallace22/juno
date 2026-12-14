@@ -139,12 +139,17 @@ final class SpaceBeam {
     }
 
     /// The dish summary the hub sent, used when the phone can't reach the dish itself.
-    func applyRemote(_ s: Starlink.Summary, readAt: Date) {
+    func applyRemote(_ s: Starlink.Summary, readAt: Date, freshFor: TimeInterval? = nil) {
         guard link != .connected, updated.map({ readAt > $0 }) ?? true else { return }
         summary = s
         updated = readAt
         viaHub = true
+        if let freshFor { hubFreshFor = freshFor }
     }
+
+    /// How long a reading stays fresh: the hub's schedule for the dish, else the app's old window.
+    private(set) var hubFreshFor: TimeInterval?
+    var staleAfter: TimeInterval { hubFreshFor ?? staleAfterSeconds }
 
     // MARK: Last values, so the card opens with them (marked with their age) away from the van
 

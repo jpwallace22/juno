@@ -23,7 +23,26 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var fault: UInt32?
         public var cycles: Int?
         public var health: Int?
+        /// The hub's answers (firmware readings.h): "good" / "low" / "critical", and time to full or empty.
+        public var level: String?
+        public var eta: Eta?
+
+        public struct Eta: Codable, Equatable, Sendable {
+            public var k: String      // "full", "steady", "toFull", "toEmpty"
+            public var h: Double?     // hours, for toFull / toEmpty
+            public var estimate: Redodo.Reading.Estimate? {
+                switch k {
+                case "full": .full
+                case "steady": .steady
+                case "toFull": h.map { .toFull(hours: $0) }
+                case "toEmpty": h.map { .toEmpty(hours: $0) }
+                default: nil
+                }
+            }
+        }
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         public var reading: Redodo.Reading {
             Redodo.Reading(volts: v, amps: a, socPercent: soc, remainingAh: ah, capacityAh: cap,
@@ -41,6 +60,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var err: Int?
         public var loadA: Double?
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         public var reading: Victron.SolarReading {
             var r = Victron.SolarReading()
@@ -67,6 +88,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var v: Double?
         public var alt: Int?
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         public var status: Velit.Status {
             Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
@@ -85,6 +108,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         /// these; an older hub doesn't send them.
         public var pct: Int?
         public var lb: Double?
+        public var level: String?  // the hub's: "good" / "low" / "critical"
         public var q: Int
         public var tC: Int
         public var batV: Double
@@ -92,6 +116,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var ty: Double?
         public var id: String?
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         public var reading: Mopeka.Reading {
             Mopeka.Reading(sensorType: 0x0C, batteryVolts: batV, temperatureC: tC, levelMM: mm ?? 0,
@@ -101,10 +127,14 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     }
 
     public struct Fridge: Codable, Equatable, Sendable {
+        /// The hub's: "cold", "warm" (above 40 °F) or "freezing" (below 33 °F).
+        public var state: String?
         public var f: Double
         public var rh: Double?
         public var bat: Int?
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         public var reading: BTHome.Reading {
             var r = BTHome.Reading()
@@ -119,6 +149,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public struct Dish: Codable, Equatable, Sendable {
         public var summary: Starlink.Summary
         public var age: Double?
+        /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
+        public var freshS: Double?
 
         private enum Key: String, CodingKey { case age }
 

@@ -19,23 +19,25 @@ struct DashboardView: View {
                 VStack(spacing: 14) {
                     header
                     Button { panel = .battery } label: {
-                        BatteryCard(reading: ble.battery, updated: ble.batteryUpdated, link: ble.batteryLink, now: context.date,
-                                    viaHub: ble.viaHub.contains(.battery))
+                        BatteryCard(reading: ble.battery, estimate: ble.batteryEstimate, level: ble.batteryLevel,
+                                    updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery),
+                                    link: ble.batteryLink, now: context.date, viaHub: ble.viaHub.contains(.battery))
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .solar } label: {
-                        SolarCard(reading: ble.solar, updated: ble.solarUpdated, scanning: ble.bluetoothReady, now: context.date,
-                                  viaHub: ble.viaHub.contains(.solar))
+                        SolarCard(reading: ble.solar, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar),
+                                  scanning: ble.bluetoothReady, now: context.date, viaHub: ble.viaHub.contains(.solar))
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .heater } label: {
                         HeaterCard(status: ble.heaterStatus, stateLabel: ble.heaterStateLabel,
-                                   sensors: ble.heaterSensors, updated: ble.heaterUpdated,
+                                   sensors: ble.heaterSensors, updated: ble.heaterUpdated, staleAfter: ble.staleAfter(.heater),
                                    link: ble.heaterLink, now: context.date, viaHub: ble.viaHub.contains(.heater))
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .propane } label: {
                         PropaneCard(reading: ble.propane, fraction: ble.propaneFraction, pounds: ble.propanePounds,
+                                    level: ble.propaneLevel, staleAfter: ble.staleAfter(.propane),
                                     updated: ble.propaneUpdated, confidentAt: ble.propaneConfidentAt,
                                     claimed: ble.propaneClaimed, scanning: ble.bluetoothReady, now: context.date,
                                     viaHub: ble.viaHub.contains(.propane))
@@ -44,13 +46,17 @@ struct DashboardView: View {
                     .disabled(!ble.propaneClaimed)
                     Button { panel = .spaceBeam } label: {
                         SpaceBeamCard(summary: spaceBeam.summary, linkLabel: spaceBeam.linkLabel,
-                                      updated: spaceBeam.updated, now: context.date, viaHub: spaceBeam.viaHub)
+                                      updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter,
+                                      now: context.date, viaHub: spaceBeam.viaHub)
                     }
                     .buttonStyle(PressableCard())
                     .disabled(spaceBeam.summary == nil)
                     Button { panel = .fridge } label: {
-                        FridgeCard(reading: ble.fridge, updated: ble.fridgeUpdated, encrypted: ble.fridgeEncrypted,
-                                   scanning: ble.bluetoothReady, now: context.date, viaHub: ble.viaHub.contains(.fridge))
+                        FridgeCard(reading: ble.fridge, state: ble.fridge?.temperatureF.map(ble.fridgeState),
+                                   word: ble.fridge?.temperatureF.map(ble.fridgeWord),
+                                   updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge),
+                                   encrypted: ble.fridgeEncrypted, scanning: ble.bluetoothReady, now: context.date,
+                                   viaHub: ble.viaHub.contains(.fridge))
                     }
                     .buttonStyle(PressableCard())
                     .id("bottom")
@@ -165,7 +171,11 @@ private struct HubPill: View {
 
 private struct BatteryCard: View {
     let reading: Redodo.Reading?
+    /// The hub's answers (VanBLE): time to full or empty, and green / amber / red.
+    let estimate: Redodo.Reading.Estimate?
+    let level: VanBLE.HubLevel?
     let updated: Date?
+    let staleAfter: TimeInterval
     let link: VanBLE.Link
     let now: Date
     var viaHub = false
@@ -173,17 +183,17 @@ private struct BatteryCard: View {
     var body: some View {
         let r = reading ?? VanBLE.placeholderBattery
         return Card(title: "Battery", icon: "battery.100.bolt", tint: Theme.forest, updated: updated, now: now, tappable: true,
-             skeleton: reading == nil, connecting: link != .connected && !viaHub, viaHub: viaHub) {
+             staleAfter: staleAfter, skeleton: reading == nil, connecting: link != .connected && !viaHub, viaHub: viaHub) {
                 HStack(alignment: .firstTextBaseline) {
                     BigValue(value: "\(r.socPercent)", unit: "%")
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(String(format: "%.2f V", r.volts)).font(.title3.monospacedDigit().weight(.semibold))
                         Text(flowText(r)).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(flowColor(r))
-                        Text(r.estimate.label).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Text((estimate ?? r.estimate).label).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                 }
-                Meter(fraction: reading == nil ? 0 : Double(r.socPercent) / 100, color: socColor(r.socPercent))
+                Meter(fraction: reading == nil ? 0 : Double(r.socPercent) / 100, color: Theme.level(level, good: Theme.forest))
                 StatRow(items: [
                     ("Remaining", String(format: "%.0f / %d Ah", min(r.remainingAh, Double(r.capacityAh)), r.capacityAh)),
                     ("Temp", "\(fahrenheit(r.cellTempC))°F"),
@@ -200,21 +210,21 @@ private struct BatteryCard: View {
         return String(format: "%@%.1f A · %.0f W", r.amps > 0 ? "+" : "", r.amps, r.watts)
     }
     private func flowColor(_ r: Redodo.Reading) -> Color { r.amps > 0.05 ? Theme.forest : (r.amps < -0.05 ? Theme.apricot : Theme.muted) }
-    private func socColor(_ soc: Int) -> Color { soc > 50 ? Theme.forest : (soc > 20 ? Theme.mustard : Theme.rust) }
 }
 
 private struct SolarCard: View {
     let reading: Victron.SolarReading?
     let updated: Date?
+    let staleAfter: TimeInterval
     let scanning: Bool
     let now: Date
     var viaHub = false
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderSolar
-        let fresh = updated.map { now.timeIntervalSince($0) <= staleAfterSeconds } ?? false
+        let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
         return Card(title: "Solar", icon: "sun.max.fill", tint: Theme.mustard, updated: updated, now: now, tappable: true,
-             skeleton: reading == nil, connecting: scanning && !fresh && !viaHub, viaHub: viaHub) {
+             staleAfter: staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub, viaHub: viaHub) {
                 HStack(alignment: .firstTextBaseline) {
                     BigValue(value: r.pvWatts.map(String.init) ?? "—", unit: "W")
                     Spacer()
@@ -237,6 +247,7 @@ private struct HeaterCard: View {
     let stateLabel: String?
     let sensors: Velit.Sensors?
     let updated: Date?
+    let staleAfter: TimeInterval
     let link: VanBLE.Link
     let now: Date
     var viaHub = false
@@ -246,7 +257,7 @@ private struct HeaterCard: View {
         let status = status ?? (skeleton ? VanBLE.placeholderHeaterStatus : nil)
         let sensors = sensors ?? (skeleton ? VanBLE.placeholderHeaterSensors : nil)
         return Card(title: "Heater", icon: "flame.fill", tint: Theme.apricot, updated: updated, now: now, tappable: true,
-             skeleton: skeleton, connecting: link != .connected && !viaHub, viaHub: viaHub) {
+             staleAfter: staleAfter, skeleton: skeleton, connecting: link != .connected && !viaHub, viaHub: viaHub) {
             let unit = status?.unit == .celsius ? "°C" : "°F"
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: sensors?.roomTemp.map(String.init) ?? "—", unit: unit)
@@ -275,24 +286,27 @@ private struct HeaterCard: View {
 /// old after a few missed broadcasts.
 private struct FridgeCard: View {
     let reading: BTHome.Reading?
+    /// The hub's state ("cold" / "warm" / "freezing") and its word, via VanBLE.
+    let state: String?
+    let word: String?
     let updated: Date?
+    let staleAfter: TimeInterval
     let encrypted: Bool
     let scanning: Bool
     let now: Date
     var viaHub = false
-    static let staleAfter = fridgeStaleAfterSeconds
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderFridge
-        let fresh = updated.map { now.timeIntervalSince($0) <= Self.staleAfter } ?? false
+        let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
         let f = r.temperatureF
         return Card(title: "Fridge", icon: "refrigerator.fill", tint: Theme.glacier, updated: updated, now: now, tappable: true,
-                    staleAfter: Self.staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub,
+                    staleAfter: staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub,
                     viaHub: viaHub) {
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: f.map { String(format: "%.0f", $0) } ?? "—", unit: "°F")
                 Spacer()
-                if let f { Chip(text: fridgeLabel(f), color: Theme.fridge(f)) }
+                if f != nil, let word, let state { Chip(text: word, color: Theme.fridge(state: state)) }
             }
             StatRow(items: [
                 ("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
@@ -313,6 +327,8 @@ private struct PropaneCard: View {
     /// The tank's fill (0–1) and pounds left: the hub's, when it sends them (VanBLE.propaneFraction).
     let fraction: Double?
     let pounds: Double?
+    let level: VanBLE.HubLevel?
+    let staleAfter: TimeInterval
     let updated: Date?
     let confidentAt: Date?
     let claimed: Bool
@@ -325,9 +341,9 @@ private struct PropaneCard: View {
         // Never heard: a greyed placeholder fill so the layout shows.
         let fraction = reading == nil ? 0.6 : self.fraction
         let pounds = reading == nil ? 6.3 : self.pounds
-        let fresh = updated.map { now.timeIntervalSince($0) <= propaneStaleAfterSeconds } ?? false
+        let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
         return Card(title: "Propane", icon: "cylinder.fill", tint: Theme.teak, updated: updated, now: now,
-                    tappable: claimed, staleAfter: propaneStaleAfterSeconds, skeleton: reading == nil,
+                    tappable: claimed, staleAfter: staleAfter, skeleton: reading == nil,
                     connecting: claimed && scanning && !fresh && !viaHub, viaHub: viaHub) {
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: fraction.map { String(format: "%.0f", $0 * 100) } ?? "—", unit: "%")
@@ -337,7 +353,7 @@ private struct PropaneCard: View {
                         .font(.title3.monospacedDigit().weight(.semibold))
                 }
             }
-            Meter(fraction: reading == nil ? 0 : fraction ?? 0, color: color(fraction ?? 0))
+            Meter(fraction: reading == nil ? 0 : fraction ?? 0, color: Theme.level(level, good: Theme.teak))
             StatRow(items: [
                 ("Sensor", r.quality.stars),
                 ("Tank temp", "\(r.temperatureF)°F"),
@@ -357,7 +373,6 @@ private struct PropaneCard: View {
         }
     }
 
-    private func color(_ f: Double) -> Color { f > 0.25 ? Theme.teak : (f > 0.1 ? Theme.mustard : Theme.rust) }
 }
 
 /// Starlink Mini, read over the van's Wi-Fi.
@@ -366,13 +381,15 @@ private struct SpaceBeamCard: View {
     /// Set when the dish can't be reached ("No Wi-Fi", "Other Wi-Fi"); replaces its last state.
     let linkLabel: String?
     let updated: Date?
+    let staleAfter: TimeInterval
     let now: Date
     var viaHub = false
 
     var body: some View {
         let s = summary ?? SpaceBeam.placeholder
         return Card(title: "Space Beam", icon: "antenna.radiowaves.left.and.right", tint: Theme.dusk,
-                    updated: updated, now: now, tappable: summary != nil, skeleton: summary == nil, viaHub: viaHub) {
+                    updated: updated, now: now, tappable: summary != nil, staleAfter: staleAfter, skeleton: summary == nil,
+                    viaHub: viaHub) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 0) {
                     BigValue(value: s.latencyMs.map { String(format: "%.0f", $0) } ?? "—", unit: "ms")

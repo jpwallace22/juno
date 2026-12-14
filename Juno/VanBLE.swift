@@ -265,6 +265,8 @@ final class VanBLE: NSObject {
         }
         if let b = s.battery, let d = newer(VanSnapshot.readingDate(at: at, age: b.age), than: batteryUpdated) {
             battery = b.reading; batteryUpdated = d; viaHub.insert(.battery)
+            batteryHubLevel = b.level.flatMap(HubLevel.init)
+            batteryHubEstimate = b.eta?.estimate
         }
         if let o = s.solar, let d = newer(VanSnapshot.readingDate(at: at, age: o.age), than: solarUpdated) {
             solar = o.reading; solarUpdated = d; viaHub.insert(.solar)
@@ -282,9 +284,63 @@ final class VanBLE: NSObject {
             }
             propaneHubPercent = p.pct
             propaneHubPounds = p.lb
+            propaneHubLevel = p.level.flatMap(HubLevel.init)
         }
         if let f = s.fridge, let d = newer(VanSnapshot.readingDate(at: at, age: f.age), than: fridgeUpdated) {
             fridge = f.reading; fridgeUpdated = d; fridgeEncrypted = false; viaHub.insert(.fridge)
+            fridgeHubState = f.state
+        }
+        // Each reading's schedule: how long it stays fresh (the hub's, sent with every snapshot).
+        let schedule: [(Device, Double?)] = [(.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
+                                             (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
+                                             (.fridge, s.fridge?.freshS)]
+        for (device, f) in schedule { if let f { hubFreshFor[device] = f } }
+    }
+
+    // MARK: What a reading means: the hub's answer (firmware readings.h), else the app's own for a hub
+    // that doesn't send one (the old hub, or no hub). Screens ask these, never decide themselves.
+
+    enum HubLevel: String { case good, low, critical }
+    private(set) var batteryHubLevel: HubLevel?
+    private(set) var batteryHubEstimate: Redodo.Reading.Estimate?
+    private(set) var propaneHubLevel: HubLevel?
+    private(set) var fridgeHubState: String?
+    private(set) var hubFreshFor: [Device: TimeInterval] = [:]
+
+    /// How long a reading stays fresh: the hub's schedule, else the app's old fixed windows.
+    func staleAfter(_ d: Device) -> TimeInterval {
+        hubFreshFor[d] ?? (d == .fridge ? fridgeStaleAfterSeconds : d == .propane ? propaneStaleAfterSeconds : staleAfterSeconds)
+    }
+
+    var batteryEstimate: Redodo.Reading.Estimate? { batteryHubEstimate ?? battery?.estimate }
+
+    /// Green / amber / red. Fallback bands are the hub's (readings.h): 50 / 20 %.
+    var batteryLevel: HubLevel? {
+        if let l = batteryHubLevel { return l }
+        guard let soc = battery?.socPercent else { return nil }
+        return soc >= 50 ? .good : soc >= 20 ? .low : .critical
+    }
+
+    /// Fallback bands are the hub's (readings.h): above 25 % / above 10 %.
+    var propaneLevel: HubLevel? {
+        if let l = propaneHubLevel { return l }
+        guard let f = propaneFraction else { return nil }
+        let pct = Int((f * 100).rounded())
+        return pct > 25 ? .good : pct > 10 ? .low : .critical
+    }
+
+    /// "cold", "warm" or "freezing": the hub's state, else the same lines (above 40 °F, below 33 °F).
+    func fridgeState(_ f: Double) -> String {
+        if let s = fridgeHubState { return s }
+        return f > 40 ? "warm" : f < 33 ? "freezing" : "cold"
+    }
+
+    /// "Too warm", "Freezing" or "Cold".
+    func fridgeWord(_ f: Double) -> String {
+        switch fridgeState(f) {
+        case "warm": "Too warm"
+        case "freezing": "Freezing"
+        default: "Cold"
         }
     }
 

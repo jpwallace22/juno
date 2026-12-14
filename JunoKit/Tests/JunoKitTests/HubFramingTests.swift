@@ -126,3 +126,30 @@ final class HubGlanceTests: XCTestCase {
         XCTAssertNil(HubGlance(Data(b.prefix(30))))
     }
 }
+
+/// What a reading means comes from the hub (firmware readings.h): its schedule, levels, estimate and
+/// the fridge's state. An older hub sends none of them.
+final class HubMeaningTests: XCTestCase {
+    func testHubAnswersDecode() throws {
+        let json = Data(#"""
+        {"battery":{"soc":78,"v":13.2,"a":-4.4,"ah":218,"cap":280,"tC":15,"level":"good","eta":{"k":"toEmpty","h":49.5},"freshS":660,"age":3},
+         "fridge":{"f":42.1,"state":"warm","freshS":150,"age":20},
+         "propane":{"mm":120,"pct":39,"lb":4.1,"level":"good","q":3,"tC":12,"batV":2.9,"freshS":150}}
+        """#.utf8)
+        let s = try JSONDecoder().decode(VanSnapshot.self, from: json)
+        XCTAssertEqual(s.battery?.level, "good")
+        XCTAssertEqual(s.battery?.eta?.estimate, .toEmpty(hours: 49.5))
+        XCTAssertEqual(s.battery?.freshS, 660)
+        XCTAssertEqual(s.fridge?.state, "warm")
+        XCTAssertEqual(s.propane?.level, "good")
+        XCTAssertEqual(VanSnapshot.Battery.Eta(k: "full", h: nil).estimate, .full)
+        XCTAssertNil(VanSnapshot.Battery.Eta(k: "toFull", h: nil).estimate)  // hours missing: no estimate
+    }
+
+    func testOlderHubSendsNone() throws {
+        let s = try JSONDecoder().decode(VanSnapshot.self, from: Data(#"{"battery":{"soc":78,"v":13.2,"a":0,"ah":218,"cap":280,"tC":15}}"#.utf8))
+        XCTAssertNil(s.battery?.level)
+        XCTAssertNil(s.battery?.eta)
+        XCTAssertNil(s.battery?.freshS)
+    }
+}

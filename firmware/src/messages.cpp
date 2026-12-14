@@ -9,6 +9,7 @@
 #include "config.h"
 #include "history.h"
 #include "ota.h"
+#include "readings.h"
 #include "rules.h"
 #include "settings.h"
 #include "state.h"
@@ -28,6 +29,16 @@ void setHealthContext(const char* resetReason, HealthExtras extras) {
 }
 
 // ---- Snapshot: one object per card, each with its age in seconds (null = never heard).
+
+using readings::Device;
+
+/// `freshS`: how long the reading stays fresh on its schedule (readings::freshFor). Juno compares it
+/// with the reading's age, so it stays right however old the snapshot is (the server keeps the last
+/// one while Starlink is off). Every screen dims what's past it.
+static void addFresh(JsonObject o, Device d, Millis at, Millis now) {
+    (void)at, (void)now;
+    o["freshS"] = readings::freshFor(d, watching()) / kSecond;
+}
 
 static void addAge(JsonObject o, Millis at, Millis now) {
     if (at) o["age"] = ageS(at, now);
@@ -52,6 +63,14 @@ void buildSnapshot(JsonObject s) {
         b["cycles"] = v.battery->cycles;
         b["health"] = v.battery->healthPercent;
         addAge(b, v.batteryAt, now);
+        // What every screen shows (readings.h): its colour and its time to full or empty.
+        b["level"] = readings::levelName(readings::batteryLevel(v.battery->socPercent));
+        const readings::BatteryEta e = readings::batteryEta(*v.battery);
+        JsonObject eta = b["eta"].to<JsonObject>();
+        eta["k"] = readings::etaName(e.kind);
+        if (e.kind == readings::BatteryEta::Kind::toFull || e.kind == readings::BatteryEta::Kind::toEmpty)
+            eta["h"] = std::round(e.hours * 10) / 10;
+        addFresh(b, Device::battery, v.batteryAt, now);
     }
     if (v.solar) {
         JsonObject o = s["solar"].to<JsonObject>();
@@ -63,6 +82,7 @@ void buildSnapshot(JsonObject s) {
         if (v.solar->error) o["err"] = *v.solar->error;
         if (v.solar->loadAmps) o["loadA"] = *v.solar->loadAmps;
         addAge(o, v.solarAt, now);
+        addFresh(o, Device::solar, v.solarAt, now);
     }
     if (v.heater) {
         JsonObject h = s["heater"].to<JsonObject>();
@@ -77,6 +97,7 @@ void buildSnapshot(JsonObject s) {
         if (v.heaterSensors && v.heaterSensors->supplyVolts) h["v"] = *v.heaterSensors->supplyVolts;
         if (v.heaterSensors && v.heaterSensors->altitude) h["alt"] = *v.heaterSensors->altitude;
         addAge(h, v.heaterAt, now);
+        addFresh(h, Device::heater, v.heaterAt, now);
     }
     if (v.propane) {
         JsonObject p = s["propane"].to<JsonObject>();
@@ -86,6 +107,7 @@ void buildSnapshot(JsonObject s) {
             const PropaneTank tank = settings::tank();
             const double full = tank.fraction(*v.propaneTrustedMM);
             p["pct"] = int(std::lround(full * 100));
+            p["level"] = readings::levelName(readings::propaneLevel(int(std::lround(full * 100))));
             p["lb"] = std::round(full * tank.capacityLb * 10) / 10;
         }
         p["q"] = v.propane->quality;
@@ -96,13 +118,16 @@ void buildSnapshot(JsonObject s) {
         p["id"] = v.propane->sensorID;
         if (v.propaneTrustedAt) p["mmAge"] = ageS(v.propaneTrustedAt, now);
         addAge(p, v.propaneAt, now);
+        addFresh(p, Device::propane, v.propaneAt, now);
     }
     if (v.fridge && v.fridge->temperatureC) {
         JsonObject f = s["fridge"].to<JsonObject>();
         f["f"] = *v.fridge->temperatureC * 9 / 5 + 32;
+        f["state"] = readings::fridgeName(readings::fridgeState(*v.fridge->temperatureC * 9 / 5 + 32));
         if (v.fridge->humidityPercent) f["rh"] = *v.fridge->humidityPercent;
         if (v.fridge->batteryPercent) f["bat"] = *v.fridge->batteryPercent;
         addAge(f, v.fridgeAt, now);
+        addFresh(f, Device::fridge, v.fridgeAt, now);
     }
     if (v.dish) {
         // Same shape as JunoKit's Starlink.Summary (Codable), plus "age".
@@ -129,6 +154,7 @@ void buildSnapshot(JsonObject s) {
         }
         if (!x.alert.empty()) d["alert"] = x.alert;
         addAge(d, v.dishAt, now);
+        addFresh(d, Device::dish, v.dishAt, now);
     }
     // The new hub's own sensors (Waveshare build). New optional cards: the old hub never sends them,
     // and the server and Juno treat them as missing (docs/HUB-FIRST.md §8.2).
@@ -138,6 +164,7 @@ void buildSnapshot(JsonObject s) {
         o["tC"] = std::round(v.air->tempC * 10) / 10;
         o["rh"] = std::round(v.air->humidityPercent);
         addAge(o, v.airAt, now);
+        addFresh(o, Device::air, v.airAt, now);
     }
     if (v.tilt) {
         JsonObject o = s["tilt"].to<JsonObject>();
@@ -145,6 +172,7 @@ void buildSnapshot(JsonObject s) {
         o["y"] = std::round(v.tilt->y * 1000) / 1000;
         o["z"] = std::round(v.tilt->z * 1000) / 1000;
         addAge(o, v.tiltAt, now);
+        addFresh(o, Device::tilt, v.tiltAt, now);
     }
 }
 
