@@ -29,6 +29,9 @@ export type FromHub =
   | { t: "histReq"; after: number; before: number; max?: number }
   | ({ t: "event" } & HubEvent)
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
+  /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
+  /// time it changes, about once a minute. Older hubs don't send it.
+  | { t: "day"; [key: string]: unknown }
   /// The hub's settings (it owns them): sent on connect and after any change. Older hubs don't send it.
   | { t: "settings"; v: number; [key: string]: unknown };
 
@@ -48,4 +51,6 @@ export type ToApp =
   | { t: "hub"; online: boolean; lastSeen: number | null }
   | ({ t: "event"; boot: string } & HubEvent)
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null }
-  | { t: "settings"; v: number; [key: string]: unknown };
+  | { t: "settings"; v: number; [key: string]: unknown }
+  /// The hub's last `day` (kept, so a Juno that connects gets it straight away).
+  | { t: "day"; [key: string]: unknown };

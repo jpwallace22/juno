@@ -15,6 +15,7 @@ namespace {
 Ring<Sample> ring;
 MinuteClock minute;
 Day day24;
+uint32_t dayV = 0;
 std::mutex mu;
 FridgeExtremes fridge24;  // recomputed with each new minute
 
@@ -46,6 +47,7 @@ void poll() {
     auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
     fridge24 = hub::fridgeExtremes(at, ring.count(), s.upMin);
     day24 = hub::dayOf(at, ring.count(), s.upMin);
+    dayV++;
 }
 
 bool oldest(int32_t& upMin) {
@@ -67,8 +69,14 @@ size_t restoreOlder(const Sample* older, size_t n) {
         auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
         fridge24 = hub::fridgeExtremes(at, ring.count(), newest.upMin);
         day24 = hub::dayOf(at, ring.count(), newest.upMin);
+        dayV++;
     }
     return added;
+}
+
+uint32_t dayVersion() {
+    std::lock_guard<std::mutex> lock(mu);
+    return dayV;
 }
 
 Day day() {

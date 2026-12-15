@@ -191,6 +191,18 @@ void backfillHistory() {
 /// The hub owns its settings: the server gets them after `welcome` and after any change, keeps that
 /// copy and passes it to Juno (an older hub never sends them; the server doesn't need them).
 uint32_t settingsSent = UINT32_MAX;
+/// The day series (messages::buildDay): after welcome and each time it changes (about once a minute).
+uint32_t daySent = UINT32_MAX;
+void sendDay() {
+    const uint32_t v = history::dayVersion();
+    if (v == daySent || v == 0) return;
+    JsonDocument d;
+    d["t"] = "day";
+    messages::buildDay(d.as<JsonObject>());
+    sendJson(d);
+    daySent = v;
+}
+
 void sendSettings() {
     const uint32_t v = settings::version();
     if (v == settingsSent) return;
@@ -241,6 +253,7 @@ void onMessage(const char* text, size_t n) {
         console.printf("uplink: welcome (server has history to minute %lu, events to #%lu)\n",
                        (unsigned long)histUpTo, (unsigned long)eventsUpTo);
         startRestore();
+        daySent = UINT32_MAX;  // the server gets it again
     } else if (!strcmp(t, "live")) {
         liveMode = d["on"] | false;
         console.printf("uplink: live %s\n", liveMode ? "on (Juno is watching)" : "off");
@@ -330,6 +343,7 @@ void poll() {
     backfillHistory();
     sendEvents();
     sendSettings();
+    sendDay();
 
     const Millis now = nowMs();
     if (liveMode && now - lastSnap >= kSnapEvery) {

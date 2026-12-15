@@ -40,6 +40,6 @@ States: **live** (filled dot, no age); **stale** (value greyed, outlined dot, th
 1. **The hub screen (now).** Tokens file and generator; LVGL 9.2 → 9.5 or later, checked with
    `screen stress`; Nunito and the icons as LVGL fonts; card, meter and sparkline components; the
    dashboard and the heater page as mocked up. Sparklines come from the hub's 7-day history.
-2. **The phone app's cards to match. Do not start until step 1 is finished and the user has
+2. **The phone app's cards to match (built 2026-12-15).** Do not start until step 1 is finished and the user has
    signed it off on the hub.** Bring the app's cards in line with the new design (sparklines,
    meters, the card states), using the same tokens. The watch follows where it fits.

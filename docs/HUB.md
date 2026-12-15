@@ -529,6 +529,7 @@ with the firmware's tests.
 | `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg` | Reply to `hello` |
 | `settings` | `v` + settings fields (§8.8) | After `welcome` if newer than the hub's `cfg`, and on each `PUT /settings` |
 | `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last). Older hubs never ask |
+| `day` | `bucketMin`, and `battery`, `inside`, `solar`, `fridge`: each `p` (48 points, oldest first, null unknown), `lo`, `hi` | The hub's last 24 hours (its series, lows and highs) relayed to every Juno and kept; sent to each Juno on connect |
 | `live` | `on` (bool) | An app opened / 30 s after the last one closed |
 | `cmd` | `id`, `heater` (§8.9) | Relayed from Juno |
 
@@ -1069,4 +1070,9 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   runs deep in LVGL's stack). Pressed states are cheap now (a fill colour, not a whole-card fade, which
   LVGL draws off-screen). Console `screen page <name>` switches as a tap would and logs the timing.
   PSRAM: +1.5 MB for the two buffers (2.7 MB free).
+- **2026-12-15, the day series reaches Juno.** The hub's screen draws 24-hour sparklines from its own
+  history; Juno's cards now draw the same ones. The hub sends `day` (its series, lows and highs:
+  nothing is worked out elsewhere) after `welcome` and each time it changes, about once a minute, to the
+  server and to Juno over Bluetooth (after sign-in). The server keeps the latest and gives it to each
+  Juno on connect. Additive: an older hub or server just means no sparklines.
 

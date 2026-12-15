@@ -34,6 +34,13 @@ func ageText(_ age: TimeInterval) -> String {
     return "\(Int(age / 86_400)) d ago"
 }
 
+/// A stale reading's age on a card (docs/DESIGN.md): "1m" at least, then "2h", "1d". Never seconds.
+func shortAge(_ age: TimeInterval) -> String {
+    if age < 3600 { return "\(max(1, Int(age / 60)))m" }
+    if age < 86_400 { return "\(Int(age / 3600))h" }
+    return "\(Int(age / 86_400))d"
+}
+
 /// A reading older than this is shown dimmed with its age. Matches "Live" ending at a minute.
 let staleAfterSeconds: TimeInterval = 60
 

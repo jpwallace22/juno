@@ -18,6 +18,7 @@
 #include "messages.h"
 #include "rules.h"
 #include "secrets.h"
+#include "history.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -98,6 +99,15 @@ std::string settingsJson() {
     JsonDocument d;
     deserializeJson(d, settings::json());
     d["t"] = "settings";
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+std::string dayJson() {
+    JsonDocument d;
+    d["t"] = "day";
+    messages::buildDay(d.as<JsonObject>());
     std::string out;
     serializeJson(d, out);
     return out;
@@ -234,6 +244,7 @@ void poll() {
             send(handle, nextNumber(handle), welcomeJson());
             send(handle, nextNumber(handle), settingsJson());
             send(handle, nextNumber(handle), snapJson());
+            if (history::dayVersion()) send(handle, nextNumber(handle), dayJson());
         }
         if (!r.settings.empty()) {
             std::string by = "Juno (";
@@ -271,6 +282,22 @@ void poll() {
         }
         const std::string json = settingsJson();
         for (uint16_t h : to) send(h, nextNumber(h), json);
+    }
+
+    // The day series changed (each minute): every signed-in client gets it.
+    static uint32_t daySent = UINT32_MAX;
+    if (const uint32_t v = history::dayVersion(); v != daySent && v) {
+        daySent = v;
+        std::vector<uint16_t> to;
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            for (auto& c : clientList)
+                if (c.session.authed()) to.push_back(c.handle);
+        }
+        if (!to.empty()) {
+            const std::string json = dayJson();
+            for (uint16_t h : to) send(h, nextNumber(h), json);
+        }
     }
 
     // Snapshots every 5 s to each client that wants them.

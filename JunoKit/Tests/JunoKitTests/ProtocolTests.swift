@@ -57,6 +57,19 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(Velit.sensorQuery, hex("550C000000010000002D0B00009A"))
     }
 
+    /// The hub's day series: nulls stay gaps; lows and highs as sent.
+    func testDayMessage() {
+        let json = #"{"t":"day","bucketMin":30,"battery":{"p":[null,98,99],"lo":97,"hi":99},"fridge":{"p":[36.9,37.2],"lo":35.1,"hi":39.2}}"#
+        guard case .day(let d) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("not a day") }
+        XCTAssertEqual(d.bucketMin, 30)
+        XCTAssertEqual(d.battery?.p, [nil, 98, 99])
+        XCTAssertEqual(d.battery?.lo, 97)
+        XCTAssertTrue(d.battery?.drawable ?? false)
+        XCTAssertEqual(d.fridge?.hi, 39.2)
+        XCTAssertNil(d.solar)
+        XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
+    }
+
     /// Altitude is signed: below sea level comes as e.g. 0xFFCF (-49); 0xFFFF is "no reading".
     func testVelitAltitudeIsSigned() {
         func payload(_ hi: UInt8, _ lo: UInt8) -> [UInt8] {

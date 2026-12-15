@@ -21,18 +21,21 @@ struct DashboardView: View {
                     Button { panel = .battery } label: {
                         BatteryCard(reading: ble.battery, estimate: ble.batteryEstimate, level: ble.batteryLevel,
                                     updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery),
-                                    link: ble.batteryLink, now: context.date, viaHub: ble.viaHub.contains(.battery))
+                                    link: ble.batteryLink, now: context.date, viaHub: ble.viaHub.contains(.battery),
+                                    day: remote.day?.battery)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .solar } label: {
                         SolarCard(reading: ble.solar, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar),
-                                  scanning: ble.bluetoothReady, now: context.date, viaHub: ble.viaHub.contains(.solar))
+                                  scanning: ble.bluetoothReady, now: context.date, viaHub: ble.viaHub.contains(.solar),
+                                  day: remote.day?.solar)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .heater } label: {
                         HeaterCard(status: ble.heaterStatus, stateLabel: ble.heaterStateLabel,
                                    sensors: ble.heaterSensors, updated: ble.heaterUpdated, staleAfter: ble.staleAfter(.heater),
-                                   link: ble.heaterLink, now: context.date, viaHub: ble.viaHub.contains(.heater))
+                                   link: ble.heaterLink, now: context.date, viaHub: ble.viaHub.contains(.heater),
+                                   day: remote.day?.inside)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .propane } label: {
@@ -56,7 +59,7 @@ struct DashboardView: View {
                                    word: ble.fridge?.temperatureF.map(ble.fridgeWord),
                                    updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge),
                                    encrypted: ble.fridgeEncrypted, scanning: ble.bluetoothReady, now: context.date,
-                                   viaHub: ble.viaHub.contains(.fridge))
+                                   viaHub: ble.viaHub.contains(.fridge), day: remote.day?.fridge)
                     }
                     .buttonStyle(PressableCard())
                     .id("bottom")
@@ -179,22 +182,27 @@ private struct BatteryCard: View {
     let link: VanBLE.Link
     let now: Date
     var viaHub = false
+    var day: HubDay.Series? = nil
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderBattery
-        return Card(title: "Battery", icon: "battery.100.bolt", tint: Theme.forest, updated: updated, now: now, tappable: true,
-             staleAfter: staleAfter, skeleton: reading == nil, connecting: link != .connected && !viaHub, viaHub: viaHub) {
-                HStack(alignment: .firstTextBaseline) {
+        return Card(title: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, updated: updated, now: now, tappable: true,
+             staleAfter: staleAfter, skeleton: reading == nil, connecting: link != .connected && !viaHub, viaHub: viaHub,
+             alarm: level == nil || level == .good ? nil : Theme.level(level, good: Theme.forest)) {
+                HStack(alignment: .bottom) {
                     BigValue(value: "\(r.socPercent)", unit: "%")
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(String(format: "%.2f V", r.volts)).font(.title3.monospacedDigit().weight(.semibold))
-                        Text(flowText(r)).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(flowColor(r))
-                        Text((estimate ?? r.estimate).label).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                    }
+                    Sparkline(series: day, color: Theme.forest, minSpan: 10)
                 }
                 Meter(fraction: reading == nil ? 0 : Double(r.socPercent) / 100, color: Theme.level(level, good: Theme.forest))
-                StatRow(items: [
+                HStack(spacing: 14) {
+                    Text(String(format: "%.2f V", r.volts))
+                    Text(flowText(r)).foregroundStyle(flowColor(r))
+                    Spacer()
+                    Text((estimate ?? r.estimate).label).foregroundStyle(Theme.muted)
+                }
+                .font(.callout.monospacedDigit().weight(.semibold))
+                RuledStatRow(items: [
                     ("Remaining", String(format: "%.0f / %d Ah", min(r.remainingAh, Double(r.capacityAh)), r.capacityAh)),
                     ("Temp", "\(fahrenheit(r.cellTempC))°F"),
                     ("Cell Δ", "\(r.cellDeltaMillivolts) mV"),
@@ -219,18 +227,23 @@ private struct SolarCard: View {
     let scanning: Bool
     let now: Date
     var viaHub = false
+    var day: HubDay.Series? = nil
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderSolar
         let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
-        return Card(title: "Solar", icon: "sun.max.fill", tint: Theme.mustard, updated: updated, now: now, tappable: true,
-             staleAfter: staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub, viaHub: viaHub) {
-                HStack(alignment: .firstTextBaseline) {
-                    BigValue(value: r.pvWatts.map(String.init) ?? "—", unit: "W")
+        return Card(title: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, updated: updated, now: now, tappable: true,
+             staleAfter: staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub, viaHub: viaHub,
+             alarm: (r.error ?? 0) != 0 ? Theme.rust : nil) {
+                HStack(alignment: .bottom) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        BigValue(value: r.pvWatts.map(String.init) ?? "—", unit: "W")
+                        Chip(text: r.chargeStateName, color: Theme.mustard)
+                    }
                     Spacer()
-                    Chip(text: r.chargeStateName, color: Theme.mustard)
+                    Sparkline(series: day, color: Theme.mustard, minSpan: 50, fromZero: true)
                 }
-                StatRow(items: [
+                RuledStatRow(items: [
                     ("Output", r.batteryAmps.map { String(format: "%.1f A", $0) } ?? "—"),
                     ("Voltage", r.batteryVolts.map { String(format: "%.2f V", $0) } ?? "—"),
                     ("Today", r.yieldTodayWh.map { $0 >= 1000 ? String(format: "%.2f kWh", Double($0) / 1000) : "\($0) Wh" } ?? "—"),
@@ -251,27 +264,35 @@ private struct HeaterCard: View {
     let link: VanBLE.Link
     let now: Date
     var viaHub = false
+    /// Inside, over the day (the heater's room sensor).
+    var day: HubDay.Series? = nil
 
     var body: some View {
         let skeleton = status == nil && sensors == nil
         let status = status ?? (skeleton ? VanBLE.placeholderHeaterStatus : nil)
         let sensors = sensors ?? (skeleton ? VanBLE.placeholderHeaterSensors : nil)
-        return Card(title: "Heater", icon: "flame.fill", tint: Theme.apricot, updated: updated, now: now, tappable: true,
-             staleAfter: staleAfter, skeleton: skeleton, connecting: link != .connected && !viaHub, viaHub: viaHub) {
+        return Card(title: "Heater", icon: Theme.Icon.heater, tint: Theme.apricot, updated: updated, now: now, tappable: true,
+             staleAfter: staleAfter, skeleton: skeleton, connecting: link != .connected && !viaHub, viaHub: viaHub,
+             alarm: status?.faultName != nil ? Theme.rust : nil) {
             let unit = status?.unit == .celsius ? "°C" : "°F"
-            HStack(alignment: .firstTextBaseline) {
-                BigValue(value: sensors?.roomTemp.map(String.init) ?? "—", unit: unit)
-                Text("inside").font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
-                if let s = status {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Chip(text: stateLabel ?? s.stateName, color: s.isOn ? Theme.apricot : Theme.muted)
-                        Text(s.thermostatMode ? "Set \(s.setTemp)\(unit)" : "Gear \(s.gear)")
-                            .font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(Theme.muted)
-                    }
+            HStack(alignment: .bottom) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BigValue(value: sensors?.roomTemp.map(String.init) ?? "—", unit: unit)
+                    Text("inside").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
+                Spacer()
+                Sparkline(series: day, color: Theme.apricot, minSpan: 6)
             }
-            StatRow(items: [
+            if let s = status {
+                HStack(spacing: 10) {
+                    Chip(text: stateLabel ?? s.stateName, color: s.isOn ? Theme.apricot : Theme.muted)
+                    Text(s.thermostatMode ? "Set \(s.setTemp)\(unit)" : "Gear \(s.gear)")
+                    Spacer()
+                    if let lh = lowHigh(day) { Text(lh) }
+                }
+                .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            RuledStatRow(items: [
                 ("Mode", status.map { $0.thermostatMode ? "Thermostat" : "Manual" } ?? "—"),
                 ("Supply", sensors?.supplyVolts.map { String(format: "%.1f V", $0) } ?? "—"),
             ])
@@ -295,20 +316,32 @@ private struct FridgeCard: View {
     let scanning: Bool
     let now: Date
     var viaHub = false
+    var day: HubDay.Series? = nil
 
     var body: some View {
         let r = reading ?? VanBLE.placeholderFridge
         let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
         let f = r.temperatureF
-        return Card(title: "Fridge", icon: "refrigerator.fill", tint: Theme.glacier, updated: updated, now: now, tappable: true,
+        return Card(title: "Fridge", icon: Theme.Icon.fridge, tint: Theme.glacier, updated: updated, now: now, tappable: true,
                     staleAfter: staleAfter, skeleton: reading == nil, connecting: scanning && !fresh && !viaHub,
-                    viaHub: viaHub) {
-            HStack(alignment: .firstTextBaseline) {
-                BigValue(value: f.map { String(format: "%.0f", $0) } ?? "—", unit: "°F")
+                    viaHub: viaHub, alarm: state == nil || state == "cold" ? nil : Theme.fridge(state: state!)) {
+            HStack(alignment: .bottom) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    BigValue(value: f.map { String(format: "%.0f", $0) } ?? "—", unit: "°F")
+                    if f != nil, let word, let state { Chip(text: word, color: Theme.fridge(state: state)) }
+                }
                 Spacer()
-                if f != nil, let word, let state { Chip(text: word, color: Theme.fridge(state: state)) }
+                Sparkline(series: day, color: Theme.glacier, minSpan: 4)
             }
-            StatRow(items: [
+            if let lh = lowHigh(day) {
+                HStack {
+                    Text(lh)
+                    Spacer()
+                    Text("24 h")
+                }
+                .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            RuledStatRow(items: [
                 ("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
                 ("Sensor battery", r.batteryPercent.map { "\($0)%" } ?? "—"),
             ])
@@ -342,19 +375,20 @@ private struct PropaneCard: View {
         let fraction = reading == nil ? 0.6 : self.fraction
         let pounds = reading == nil ? 6.3 : self.pounds
         let fresh = updated.map { now.timeIntervalSince($0) <= staleAfter } ?? false
-        return Card(title: "Propane", icon: "cylinder.fill", tint: Theme.teak, updated: updated, now: now,
+        return Card(title: "Propane", icon: Theme.Icon.propane, tint: Theme.teak, updated: updated, now: now,
                     tappable: claimed, staleAfter: staleAfter, skeleton: reading == nil,
-                    connecting: claimed && scanning && !fresh && !viaHub, viaHub: viaHub) {
+                    connecting: claimed && scanning && !fresh && !viaHub, viaHub: viaHub,
+                    alarm: level == nil || level == .good ? nil : Theme.level(level, good: Theme.teak)) {
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: fraction.map { String(format: "%.0f", $0 * 100) } ?? "—", unit: "%")
                 Spacer()
                 if let pounds {
-                    Text(String(format: "~%.1f lb left", pounds))
+                    Text(String(format: "%.1f lb", pounds))
                         .font(.title3.monospacedDigit().weight(.semibold))
                 }
             }
             Meter(fraction: reading == nil ? 0 : fraction ?? 0, color: Theme.level(level, good: Theme.teak))
-            StatRow(items: [
+            RuledStatRow(items: [
                 ("Sensor", r.quality.stars),
                 ("Tank temp", "\(r.temperatureF)°F"),
                 ("Sensor battery", "\(r.batteryPercent)%"),
@@ -387,15 +421,11 @@ private struct SpaceBeamCard: View {
 
     var body: some View {
         let s = summary ?? SpaceBeam.placeholder
-        return Card(title: "Space Beam", icon: "antenna.radiowaves.left.and.right", tint: Theme.dusk,
+        return Card(title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
                     updated: updated, now: now, tappable: summary != nil, staleAfter: staleAfter, skeleton: summary == nil,
-                    viaHub: viaHub) {
+                    viaHub: viaHub, alarm: summary != nil && linkLabel == nil && s.state != .online ? Theme.rust : nil) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 0) {
-                    BigValue(value: s.latencyMs.map { String(format: "%.0f", $0) } ?? "—", unit: "ms")
-                    Text(s.upFraction.map { String(format: "%.1f%% up", $0 * 100) } ?? " ")
-                        .font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(Theme.muted)
-                }
+                BigValue(value: s.latencyMs.map { String(format: "%.0f", $0) } ?? "—", unit: "ms")
                 Spacer()
                 if let linkLabel {
                     Chip(text: linkLabel, color: Theme.muted)
@@ -403,9 +433,9 @@ private struct SpaceBeamCard: View {
                     Chip(text: s.stateName, color: s.state == .online ? Theme.dusk : Theme.rust)
                 }
             }
-            StatRow(items: [
+            RuledStatRow(items: [
+                ("Up", s.upFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "—"),
                 ("Obstructed", s.obstructedFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "Learning…"),
-                ("Packet loss", s.packetLoss.map { String(format: "%.1f%%", $0 * 100) } ?? "—"),
                 ("Using", s.downlinkBps.map(bitRate) ?? "—"),
             ])
             if let a = s.alert {
@@ -441,6 +471,8 @@ private struct Card<Content: View>: View {
     var connecting = false
     /// The reading came through the hub (remote), not the phone's own Bluetooth: a small globe while it's live.
     var viaHub = false
+    /// A live warning (the hub's level or state): the edge takes its colour instead of the card's.
+    var alarm: Color? = nil
     @Environment(\.cardShowsSource) private var showsSource
     @ViewBuilder let content: () -> Content
 
@@ -449,12 +481,13 @@ private struct Card<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(title, systemImage: icon)
-                    .font(.system(.headline, design: .rounded).weight(.bold))
-                    .foregroundStyle(tint)
+            // The design system's header (docs/DESIGN.md): icon and title in the card's colour; a dot in
+            // the same colour, filled while live, an outline once stale and only then the age.
+            HStack(spacing: 7) {
+                Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                Text(title.uppercased()).font(.system(size: 13, weight: .heavy, design: .rounded)).tracking(0.8)
                 Spacer()
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if viaHub && showsSource && !skeleton && !stale {   // only on live readings; an old one shows just its age
                         Image(systemName: "globe")
                             .foregroundStyle(Theme.dusk)
@@ -463,18 +496,25 @@ private struct Card<Content: View>: View {
                     if connecting && (stale || skeleton) {
                         ProgressView().controlSize(.mini).tint(Theme.muted)
                     } else if !skeleton {
-                        Circle().fill(stale ? Theme.mustard : tint).frame(width: 6, height: 6)
+                        if stale {
+                            Circle().strokeBorder(tint, lineWidth: 2).frame(width: 8, height: 8)
+                        } else {
+                            Circle().fill(tint).frame(width: 8, height: 8)
+                        }
                     }
-                    if let age, !skeleton { Text(ageText(age)) }
+                    if let age, stale, !skeleton { Text(shortAge(age)) }
                 }
-                .font(.caption.monospacedDigit().weight(.medium))
+                .font(.caption.monospacedDigit().weight(.semibold))
                 .foregroundStyle(Theme.muted)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(skeleton ? "" : stale ? "Old reading, \(age.map(shortAge) ?? "")" : "Live")
                 if tappable {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Theme.muted)
                 }
             }
+            .foregroundStyle(tint)
             content()
                 .redacted(reason: skeleton ? .placeholder : [])
                 .opacity(skeleton ? 0.5 : (stale ? 0.55 : 1))
@@ -484,11 +524,13 @@ private struct Card<Content: View>: View {
         .padding(.leading, 4)
         .background(Theme.card)
         .overlay(alignment: .leading) {
-            Rectangle().fill(tint).frame(width: 5)   // painted accent edge
+            // Painted accent edge: a live warning's colour, plain if never heard, else the card's.
+            Rectangle().fill(skeleton ? Theme.cardEdge : (alarm != nil && !stale ? alarm! : tint))
+                .frame(width: Theme.Size.accentEdge)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1)
         }
     }
 }
@@ -510,6 +552,8 @@ struct BigValue: View {
             Text(value).font(.system(size: 52, weight: .bold, design: .rounded).monospacedDigit())
             Text(unit).font(.system(.title2, design: .rounded).weight(.semibold)).foregroundStyle(Theme.muted)
         }
+        .lineLimit(1)
+        .fixedSize()  // never wraps: the sparkline beside it gives way instead
     }
 }
 
@@ -527,12 +571,62 @@ struct Meter: View {
     }
 }
 
+/// The hub's 24 hours as a line with a faint area under it (docs/DESIGN.md); unknown points leave gaps.
+/// The y range is at least `minSpan` wide so noise stays flat; `fromZero` starts it at 0 (solar).
+struct Sparkline: View {
+    let series: HubDay.Series?
+    let color: Color
+    var minSpan: Double = 1
+    var fromZero = false
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard let s = series, s.drawable else { return }
+            let known = s.p.compactMap { $0 }
+            var lo = known.min()!, hi = known.max()!
+            if fromZero { lo = min(lo, 0) }
+            if hi - lo < minSpan {
+                if !fromZero { lo -= (minSpan - (hi - lo)) / 2 }
+                hi = lo + minSpan
+            }
+            let n = s.p.count
+            let x = { (i: Int) in CGFloat(i) * size.width / CGFloat(max(1, n - 1)) }
+            let y = { (v: Double) in 1.5 + (size.height - 3) * CGFloat(1 - (v - lo) / (hi - lo)) }
+            var line = Path(), area = Path()
+            var i = 0
+            while i < n {
+                guard let v0 = s.p[i] else { i += 1; continue }
+                var run = [CGPoint(x: x(i), y: y(v0))]
+                i += 1
+                while i < n, let v = s.p[i] { run.append(CGPoint(x: x(i), y: y(v))); i += 1 }
+                guard run.count >= 2 else { continue }
+                line.addLines(run)
+                area.addLines([CGPoint(x: run[0].x, y: size.height)] + run + [CGPoint(x: run.last!.x, y: size.height)])
+                area.closeSubpath()
+            }
+            ctx.fill(area, with: .color(color.opacity(0.18)))
+            ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .frame(minWidth: 64, maxWidth: 132)  // gives way to the value and chip beside it
+        .frame(height: 46)
+        .accessibilityHidden(true)
+    }
+}
+
+/// "low 64° · high 81°" from the hub's day series; nil if it has none.
+func lowHigh(_ s: HubDay.Series?) -> String? {
+    guard let lo = s?.lo, let hi = s?.hi else { return nil }
+    return "low \(Int(lo.rounded()))° · high \(Int(hi.rounded()))°"
+}
+
 struct Chip: View {
     let text: String
     let color: Color
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(Capsule().fill(color.opacity(0.16)))
             .foregroundStyle(color)
@@ -544,6 +638,16 @@ struct Warning: View {
     var body: some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
             .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
+    }
+}
+
+/// A card's stat row, set off from what's above it by a hairline (docs/DESIGN.md mockup).
+struct RuledStatRow: View {
+    let items: [(String, String)]
+    var body: some View {
+        StatRow(items: items)
+            .padding(.top, 10)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.cardEdge).frame(height: 1) }
     }
 }
 

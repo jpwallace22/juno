@@ -205,4 +205,26 @@ void buildHealth(JsonObject h) {
     if (addHealth) addHealth(h);
 }
 
+void buildDay(JsonObject d) {
+    const Day day = history::day();
+    d["bucketMin"] = 24 * 60 / 48;
+    auto series = [&](const char* key, const Series& s, double scale) {
+        JsonObject o = d[key].to<JsonObject>();
+        JsonArray p = o["p"].to<JsonArray>();
+        for (int16_t v : s.points) {
+            if (v == kUnknown) p.add(nullptr);
+            else if (scale == 1) p.add(v);
+            else p.add(std::round(v / scale * 10) / 10);
+        }
+        if (s.known()) {
+            if (scale == 1) o["lo"] = s.lo, o["hi"] = s.hi;
+            else o["lo"] = s.lo / scale, o["hi"] = s.hi / scale;
+        }
+    };
+    series("battery", day.battery, 1);
+    series("inside", day.inside, 1);
+    series("solar", day.solar, 1);
+    series("fridge", day.fridge, 10);
+}
+
 }  // namespace hub::messages

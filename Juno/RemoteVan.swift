@@ -14,6 +14,8 @@ final class RemoteVan {
     private(set) var hubOnline: Bool?
     private(set) var lastSeen: Date?
     private(set) var health: HubHealth?
+    /// The hub's last 24 hours (the cards' sparklines, lows and highs), over Bluetooth or the server.
+    private(set) var day: HubDay?
     /// Whether the live WebSocket is open (Juno is in remote mode).
     private(set) var live = false
     /// Last time the server answered at all (nil = couldn't reach it).
@@ -201,6 +203,8 @@ final class RemoteVan {
             alerts.add([e])
         case .settings(let s):
             alerts.apply(s)
+        case .day(let d):
+            day = d
         case .other:
             break
         }
@@ -212,6 +216,13 @@ final class RemoteVan {
         hubOnline = VanBLE.demoScenario != .stale
         lastSeen = VanBLE.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
         reachedServer = .now
+        // A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
+        func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }
+        day = HubDay(
+            battery: .init(p: wave { 70 + 29 * min(1, max(0, ($0 - 0.35) * 3)) }, lo: 70, hi: 99),
+            inside: .init(p: wave { 66 + 14 * sin(.pi * $0) }, lo: 66, hi: 80),
+            solar: .init(p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200),
+            fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39))
         var h = HubHealth()
         h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
         h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52

@@ -49,6 +49,21 @@ describe("history, events and settings", () => {
     hub.close();
   });
 
+  it("keeps the hub's day series and gives it to each Juno, now and on connect", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-1"));
+    await hub.nextOfType("welcome");
+    const app = await connect("/app", APP);
+    const day = { bucketMin: 30, battery: { p: [null, 98, 99], lo: 98, hi: 99 } };
+    hub.send({ t: "day", ...day });
+    expect(await app.nextOfType("day")).toMatchObject(day);
+    app.close();
+    const later = await connect("/app", APP);
+    expect(await later.nextOfType("day")).toMatchObject(day);
+    later.close();
+    hub.close();
+  });
+
   it("keeps 30 days of history", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-1"));

@@ -197,6 +197,8 @@ export class Van extends DurableObject<Env> {
     });
     const settings = this.get<{ v: number }>("settings");
     if (settings) this.send(ws, { t: "settings", ...settings });
+    const day = this.get<Record<string, unknown>>("day");
+    if (day) this.send(ws, { t: "day", ...day });
     if (hubOnline) this.toHub({ t: "live", on: true });
     void this.ctx.storage.deleteAlarm();
   }
@@ -279,6 +281,13 @@ export class Van extends DurableObject<Env> {
           this.toApps({ t: "event", boot, id: msg.id, at: msg.at, lvl: msg.lvl, rule: msg.rule, text: msg.text });
           // Phase 9: send to APNs here.
         }
+        break;
+      }
+      case "day": {
+        // The hub's series for the sparklines: keep the latest, pass it on. Nothing worked out here.
+        const { t: _t, ...day } = msg;
+        this.put("day", day);
+        this.toApps({ t: "day", ...day });
         break;
       }
       case "settings": {

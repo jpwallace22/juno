@@ -220,6 +220,8 @@ public enum ServerMessage: Equatable, Sendable {
     case ack(HeaterAck)
     /// The hub's settings (it owns them), over Bluetooth or relayed by the server.
     case settings(HubSettings)
+    /// The hub's last 24 hours, for the cards' sparklines, over Bluetooth or relayed by the server.
+    case day(HubDay)
     case event(HubEvent)
     case other
 
@@ -298,6 +300,8 @@ public enum ServerMessage: Equatable, Sendable {
                                   lastSeen: date(e.lastSeen)))
         case "event":
             return (try? JSONDecoder().decode(HubEvent.self, from: data)).map { .event($0) } ?? .other
+        case "day":
+            return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
         default:
             return .other
         }
@@ -343,6 +347,28 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
     public func message(id: String) throws -> Data {
         struct Cmd: Encodable { var t = "cmd"; var id: String; var heater: RemoteHeaterCommand }
         return try JSONEncoder().encode(Cmd(id: id, heater: self))
+    }
+}
+
+/// The last 24 hours, as the hub works it out (its screen draws the same): one series per card,
+/// `bucketMin`-minute points oldest first (nil where unknown), and the lowest and highest single
+/// reading. Battery %, inside in the heater's unit, solar W, fridge °F. Juno draws it; it computes nothing.
+public struct HubDay: Codable, Equatable, Sendable {
+    public struct Series: Codable, Equatable, Sendable {
+        public var p: [Double?]
+        public var lo: Double?
+        public var hi: Double?
+        public init(p: [Double?], lo: Double? = nil, hi: Double? = nil) { self.p = p; self.lo = lo; self.hi = hi }
+        /// Anything to draw: at least two known points.
+        public var drawable: Bool { p.compactMap { $0 }.count >= 2 }
+    }
+    public var bucketMin: Int
+    public var battery: Series?
+    public var inside: Series?
+    public var solar: Series?
+    public var fridge: Series?
+    public init(bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil) {
+        self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar; self.fridge = fridge
     }
 }
 

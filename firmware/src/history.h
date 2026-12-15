@@ -16,6 +16,8 @@ std::string describe(const Sample& s);
 FridgeExtremes fridgeExtremes();
 /// The screen's sparklines: the last 24 hours of battery, inside, solar and fridge, recomputed each minute.
 Day day();
+/// Goes up each time day() changes (each minute, and after a restore): who sends it knows to.
+uint32_t dayVersion();
 /// The oldest minute held, as minutes since boot; false if none.
 bool oldest(int32_t& upMin);
 /// Puts rows from before what's held (oldest first) ahead of it. Returns how many were added.
