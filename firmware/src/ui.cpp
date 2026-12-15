@@ -303,7 +303,7 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
         lv_obj_set_pos(b, 4, 0);
         lv_obj_set_size(b, 200, kTop);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+        lv_obj_set_style_text_opa(b, LV_OPA_60, LV_STATE_PRESSED);  // cheap: the text dims (children inherit it)
         lv_obj_add_event_cb(b, onBack, LV_EVENT_CLICKED, nullptr);
         onBaseline(label(b, font::icon(), tint, icon::back), 8, base - 1);
         onBaseline(label(b, font::heading(), tint, back), 30, base);

@@ -412,6 +412,7 @@ void printHelp() {
 #ifdef HUB_BOARD_WAVESHARE
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
+                   "\n  screen page <name>        show a page, as a tap would (dashboard, heater)"
                    "\n  touch log on|off          print where each touch lands"
 #endif
                    );
@@ -486,6 +487,10 @@ void handleCommand(const std::string& input) {
     if (line == "clients") return void(hub::console.printf("clients: %s\n", hub::ble::describe().c_str()));
     if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));
     if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));
+    if (line.rfind("screen page ", 0) == 0) {
+        if (!hub::screen::page(line.substr(12))) hub::console.printf("screen: no page \"%s\" (dashboard, heater)\n", line.substr(12).c_str());
+        return;
+    }
     if (sscanf(line.c_str(), "screen stress %d", &n) == 1) {
         hub::screen::stress(uint32_t(n));
         hub::console.printf("screen: redrawing everything every 100 ms for %d s\n", n);

@@ -58,7 +58,7 @@ lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, int radius, const
     lv_obj_set_style_radius(b, radius, 0);
     lv_obj_set_style_bg_color(b, cardEdge(), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_opa(b, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);  // cheap: only the fill dims
     lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, data);
     lv_obj_t* l = ui::label(b, font, ink(), s);

@@ -1059,4 +1059,14 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   236 ms, steady screen cost 33 → 12 ms a second; program 2.0 → 2.4 MB of 6.25. A 64 KB data cache
   brought a full redraw to 201 ms but cost 31 KB of internal RAM (lowest free 88 → 57 KB): not taken.
   PSRAM free 6.4 → 4.2 MB (the program is mapped into it).
+- **2026-12-15, page cache: taps open pages instantly.** A tap used to repaint the whole screen (~300 ms)
+  in strips straight into the visible frame buffer: a visible wipe, with the page's numbers a second
+  stale. Now the panel keeps three frame buffers (its maximum) as a page cache: the dashboard always in
+  slot 0, other pages in slots 1–2, least recently used out. A cached page is shown at once and redrawn
+  in place with current data (identical pixels don't visibly change); an uncached one is drawn
+  off-screen and shown when finished (heater page: 159 ms), taps ignored meanwhile. Data is refreshed
+  before a page shows. Taps only ask; the screen task switches between LVGL cycles (an event callback
+  runs deep in LVGL's stack). Pressed states are cheap now (a fill colour, not a whole-card fade, which
+  LVGL draws off-screen). Console `screen page <name>` switches as a tap would and logs the timing.
+  PSRAM: +1.5 MB for the two buffers (2.7 MB free).
 

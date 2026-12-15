@@ -22,5 +22,6 @@ void sleepNow();                    // console "idle": backlight off now
 void setTouchLog(bool on);          // console "touch log on|off": print where each touch lands
 void resetStats();                  // console "screen reset"
 void stress(uint32_t seconds);      // console "screen stress <s>": redraw everything every 100 ms
+bool page(const std::string& name); // console "screen page <dashboard|heater>": as a tap would (false: no such page)
 
 }  // namespace hub::screen

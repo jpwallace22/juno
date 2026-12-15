@@ -41,25 +41,68 @@ constexpr Millis kRefreshEvery = kSecond;
 // faster (~235 ms either way, limited by text), so it isn't worth the internal RAM.
 constexpr size_t kDrawLines = 60;
 
-uint16_t* frame = nullptr;  // the panel's frame buffer (PSRAM)
 esp_lcd_panel_handle_t panelHandle = nullptr;
 TaskHandle_t taskHandle = nullptr;
 
-// Pages: the dashboard, and the heater page opened from its tile.
-lv_obj_t *dashScreen = nullptr, *heaterScreen = nullptr;
-bool onHeater = false;
+// ---- Pages and the page cache (docs/HUB.md build notes, 2026-12-15).
+// The panel keeps three frame buffers (its maximum), each holding a page's last picture. The dashboard
+// always has slot 0; other pages share slots 1 and 2, least recently used first. Opening a page whose
+// picture is cached shows it at once and redraws it in place with current data (unchanged pixels stay
+// unchanged, so only changed numbers visibly update). Opening one that isn't is drawn off-screen into a
+// free slot and shown when finished: never a top-to-bottom wipe. A new page: an entry in Page, a screen
+// in pageScreens, and its apply in refresh().
+enum Page { kDashboard, kHeater, kPages };
+constexpr int kSlots = 3;
+lv_obj_t* pageScreens[kPages] = {};
+int8_t slotOfPage[kPages] = {0, -1};    // the slot holding the page's picture, or -1
+int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
+Millis slotUsedAt[kSlots] = {};
+uint16_t* slotFrame[kSlots] = {};       // the panel's frame buffers (PSRAM)
+Page current = kDashboard;
+int visibleSlot = 0;
+uint16_t* target = nullptr;             // where LVGL's drawing goes (flush)
+volatile int pendingFlip = -1;          // a slot to show once LVGL finishes drawing into it
+int64_t switchStartUs = 0;              // when the page switch began (console log)
+const char* const kPageNames[kPages] = {"dashboard", "heater"};
 
-void showDashboard() {
-    if (!onHeater) return;
-    onHeater = false;
-    heaterpage::reset();
-    lv_screen_load(dashScreen);
+void refresh();
+
+/// Shows a slot's frame buffer: the panel switches to it (no copy) from the next frame.
+void showSlot(int slot) {
+    esp_lcd_panel_draw_bitmap(panelHandle, 0, 0, kW, kH, slotFrame[slot]);
+    visibleSlot = slot;
 }
 
-void showHeater() {
-    onHeater = true;
-    lv_screen_load(heaterScreen);
+void showPage(Page p) {
+    if (p == current) return;
+    if (current == kHeater) heaterpage::reset();
+    current = p;
+    int slot = slotOfPage[p];
+    const bool cached = slot >= 0 && pageInSlot[slot] == p;
+    if (!cached) {
+        // The least recently used of slots 1 and 2 that isn't on screen (the dashboard keeps slot 0).
+        slot = slotUsedAt[1] <= slotUsedAt[2] ? 1 : 2;
+        if (slot == visibleSlot) slot = 3 - slot;
+        if (pageInSlot[slot] >= 0) slotOfPage[pageInSlot[slot]] = -1;
+        pageInSlot[slot] = int8_t(p), slotOfPage[p] = int8_t(slot);
+    }
+    slotUsedAt[slot] = nowMs();
+    target = slotFrame[slot];
+    refresh();  // current data before anything shows
+    lv_screen_load(pageScreens[p]);
+    switchStartUs = esp_timer_get_time();
+    if (cached) {
+        showSlot(slot);
+        console.printf("screen: %s page (cached), shown at once\n", kPageNames[p]);
+    } else {
+        pendingFlip = slot;
+    }
 }
+
+// Taps ask; the screen task switches between LVGL cycles (an event callback runs deep in LVGL's stack).
+volatile int wantPage = -1;
+void showDashboard() { wantPage = kDashboard; }
+void showHeater() { wantPage = kHeater; }
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
 // someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
@@ -79,7 +122,7 @@ void wake() {
 
 void sleep(bool asked) {
     awake = false;
-    showDashboard();  // wake to the van at a glance
+    showPage(kDashboard);  // wake to the van at a glance
     expander::backlight(false);
     if (asked) console.printf("screen: asleep\n");
     else console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
@@ -103,7 +146,8 @@ void readTouch(lv_indev_t*, lv_indev_data_t* data) {
     wasDown = down;
     data->point.x = x;
     data->point.y = y;
-    data->state = down && !swallowing ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    // Not while a page is being drawn off-screen: a tap would land on a page you can't see yet.
+    data->state = down && !swallowing && pendingFlip < 0 ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 // Measurements (console "screen").
@@ -142,7 +186,7 @@ uint16_t* startPanel() {
     cfg.timings.flags.pclk_active_neg = 1;
     cfg.data_width = 16;
     cfg.bits_per_pixel = 16;
-    cfg.num_fbs = 1;
+    cfg.num_fbs = kSlots;  // the page cache (showPage)
     cfg.bounce_buffer_size_px = kW * 10;
     cfg.dma_burst_size = 64;
     cfg.hsync_gpio_num = 46;
@@ -161,19 +205,27 @@ uint16_t* startPanel() {
     }
     esp_lcd_panel_reset(panel);
     esp_lcd_panel_init(panel);
-    void* fb = nullptr;
-    esp_lcd_rgb_panel_get_frame_buffer(panel, 1, &fb);
-    return static_cast<uint16_t*>(fb);
+    void* fb[kSlots] = {};
+    esp_lcd_rgb_panel_get_frame_buffer(panel, kSlots, &fb[0], &fb[1], &fb[2]);
+    for (int i = 0; i < kSlots; i++) slotFrame[i] = static_cast<uint16_t*>(fb[i]);
+    return slotFrame[0];
 }
 
 void flush(lv_display_t* d, const lv_area_t* a, uint8_t* px) {
     const int64_t t0 = esp_timer_get_time();
     const int w = a->x2 - a->x1 + 1;
     const auto* src = reinterpret_cast<const uint16_t*>(px);
-    for (int y = a->y1; y <= a->y2; y++, src += w) memcpy(frame + y * kW + a->x1, src, w * 2);
+    for (int y = a->y1; y <= a->y2; y++, src += w) memcpy(target + y * kW + a->x1, src, w * 2);
     stats.copyUs += esp_timer_get_time() - t0;
     stats.pixels += uint64_t(w) * (a->y2 - a->y1 + 1);
     flushed = true;
+    // A page drawn off-screen: shown once its last area is in.
+    if (pendingFlip >= 0 && lv_display_flush_is_last(d)) {
+        showSlot(pendingFlip);
+        pendingFlip = -1;
+        console.printf("screen: %s page (drawn off-screen), shown after %.0f ms\n", kPageNames[current],
+                       (esp_timer_get_time() - switchStartUs) / 1000.0);
+    }
     lv_display_flush_ready(d);
 }
 
@@ -211,7 +263,7 @@ void refresh() {
         v = state;
     }
     const Day day = history::day();
-    if (onHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
+    if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 
@@ -226,6 +278,10 @@ void task(void*) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
         if (awake && (sleepRequested || now - lastTouch >= kSleepAfter)) sleep(sleepRequested);
+        if (const int p = wantPage; p >= 0) {
+            wantPage = -1;
+            showPage(Page(p));
+        }
         sleepRequested = false;
         if (!last || now - last >= kRefreshEvery) {
             last = now;
@@ -256,8 +312,8 @@ void task(void*) {
 }  // namespace
 
 bool begin() {
-    frame = startPanel();
-    if (!frame) return false;
+    target = startPanel();  // slot 0, the dashboard's, on screen first
+    if (!target) return false;
     void* draw = heap_caps_malloc(kW * kDrawLines * 2, MALLOC_CAP_SPIRAM);
     if (!draw) return void(console.printf("screen: no RAM for the draw buffer\n")), false;
 
@@ -273,15 +329,15 @@ bool begin() {
         lv_indev_set_read_cb(in, readTouch);
     }
 
-    dashScreen = lv_screen_active();
-    heaterScreen = lv_obj_create(nullptr);
-    page::build(dashScreen, [] { showHeater(); });
-    heaterpage::build(heaterScreen, [] { showDashboard(); });
+    pageScreens[kDashboard] = lv_screen_active();
+    pageScreens[kHeater] = lv_obj_create(nullptr);
+    page::build(pageScreens[kDashboard], [] { showHeater(); });
+    heaterpage::build(pageScreens[kHeater], [] { showDashboard(); });
     refresh();
     lv_timer_handler();
     expander::backlight(true);  // once there's something to see
 
-    xTaskCreatePinnedToCore(task, "screen", 8 * 1024, nullptr, 1, &taskHandle, 1);
+    xTaskCreatePinnedToCore(task, "screen", 10 * 1024, nullptr, 1, &taskHandle, 1);  // ~3 KB was left at 8
     // On restart, stop the panel first: with its DMA still streaming from PSRAM, a software restart
     // stalled and the chip's 1 s safety watchdog reset it instead (reason "watchdog", every update).
     esp_register_shutdown_handler([] { stop(); });  // a backstop; updates stop it earlier
@@ -329,6 +385,12 @@ void sleepNow() { sleepRequested = true; }
 void setTouchLog(bool on) { logTouches = on; }
 
 void resetStats() { stats = Stats{}, stats.since = nowMs(); }
+bool page(const std::string& name) {
+    for (int p = 0; p < kPages; p++)
+        if (name == kPageNames[p]) return wantPage = p, true;
+    return false;
+}
+
 void stress(uint32_t seconds) { resetStats(), stressUntil = millis() + seconds * 1000; }
 
 }  // namespace hub::screen
