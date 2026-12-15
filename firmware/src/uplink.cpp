@@ -320,6 +320,13 @@ void poll() {
     ws.loop();
     if (!open || !welcomed) return;
 
+    // History: sent on welcome (what the server lacks), then each new minute as it's recorded, so the
+    // server's copy (and what a restart restores) is never more than a minute behind.
+    if (!backfillingHistory) {
+        Sample newest;
+        if (history::at(0, newest) && clock::epochForUptime(int64_t(newest.upMin) * 60) / 60 > histUpTo)
+            backfillingHistory = true;
+    }
     backfillHistory();
     sendEvents();
     sendSettings();
