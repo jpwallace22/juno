@@ -26,6 +26,10 @@ void textColour(lv_obj_t* o, lv_color_t c);
 void bgColour(lv_obj_t* o, lv_color_t c);
 void shown(lv_obj_t* o, bool on);
 
+/// Pressing in: while pressed the object's background shrinks by `shrink` px a side, over 80 ms each
+/// way. Drawn directly (a scale would draw it off-screen first, every frame).
+void pressable(lv_obj_t* o, int shrink = 3);
+
 /// The colour of a value in `tone` (normal and good: ink).
 lv_color_t toneColour(Tone t);
 

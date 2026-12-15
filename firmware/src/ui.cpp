@@ -61,6 +61,9 @@ void drawEdge(lv_event_t* e) {
     lv_layer_t* layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(o, &a);
+    // Where the card is drawn: its coordinates, shrunk while it's pressed in (pressable).
+    const int32_t tw = lv_obj_get_style_transform_width(o, LV_PART_MAIN), th = lv_obj_get_style_transform_height(o, LV_PART_MAIN);
+    a.x1 -= tw, a.x2 += tw, a.y1 -= th, a.y2 += th;
     lv_area_t inner = {a.x1 + 1, a.y1 + 1, a.x2 - 1, a.y2 - 1};  // inside the 1 px border
     lv_area_t strip = {inner.x1, inner.y1, inner.x1 + size::accentEdge - 1, inner.y2};
     const lv_area_t old = layer->_clip_area;
@@ -121,6 +124,17 @@ void shown(lv_obj_t* o, bool on) {
     if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
     if (on) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+void pressable(lv_obj_t* o, int shrink) {
+    static const lv_style_prop_t props[] = {LV_STYLE_TRANSFORM_WIDTH, LV_STYLE_TRANSFORM_HEIGHT, LV_STYLE_PROP_INV};
+    static lv_style_transition_dsc_t ease;
+    static bool ready = false;
+    if (!ready) lv_style_transition_dsc_init(&ease, props, lv_anim_path_ease_out, 80, 0, nullptr), ready = true;
+    lv_obj_set_style_transition(o, &ease, LV_STATE_DEFAULT);
+    lv_obj_set_style_transition(o, &ease, LV_STATE_PRESSED);
+    lv_obj_set_style_transform_width(o, -shrink, LV_STATE_PRESSED);
+    lv_obj_set_style_transform_height(o, -shrink, LV_STATE_PRESSED);
 }
 
 lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::bad ? rust() : ink(); }

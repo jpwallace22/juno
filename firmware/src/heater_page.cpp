@@ -48,6 +48,43 @@ ui::Sparkline spark;
 lv_obj_t *insideAge, *insideDot, *insideValue, *insideLowHigh, *stateLabel, *supplyLabel, *note;
 lv_obj_t *power, *powerIcon, *powerLabel, *thermoBtn, *manualBtn, *tempRow, *tempLabel, *gearRow, *gears[5];
 
+// The mode switch: an apricot pill that slides behind the chosen side (Thermostat or Manual).
+lv_obj_t* modeThumb;
+int thumbX[2] = {};  // [manual, thermostat]
+int thumbSide = -1;  // where it is or is going; -1 not placed yet (or hidden)
+constexpr uint32_t kSlideMs = 180;
+
+/// The label the pill is under is dark (readable on apricot), the other ink: they swap as the pill
+/// passes the middle, not when tapped.
+void modeLabels() {
+    const bool placed = thumbSide >= 0;
+    const bool onThermostat = placed && lv_obj_get_x(modeThumb) < (thumbX[0] + thumbX[1]) / 2;
+    ui::textColour(lv_obj_get_child(thermoBtn, 0), placed && onThermostat ? background() : ink());
+    ui::textColour(lv_obj_get_child(manualBtn, 0), placed && !onThermostat ? background() : ink());
+}
+
+void slideThumb(bool thermostat, bool known) {
+    ui::shown(modeThumb, known);
+    if (!known) return thumbSide = -1, modeLabels();
+    const int side = thermostat ? 1 : 0;
+    if (side == thumbSide) return;
+    const bool first = thumbSide < 0;
+    thumbSide = side;
+    lv_anim_delete(modeThumb, nullptr);
+    if (first) return lv_obj_set_x(modeThumb, thumbX[side]), modeLabels();  // no slide on the first showing
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, modeThumb);
+    lv_anim_set_values(&a, lv_obj_get_x(modeThumb), thumbX[side]);
+    lv_anim_set_duration(&a, kSlideMs);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_exec_cb(&a, [](void* o, int32_t x) {
+        lv_obj_set_x(static_cast<lv_obj_t*>(o), x);
+        modeLabels();
+    });
+    lv_anim_start(&a);
+}
+
 /// A button: filled with cardEdge (apricot when chosen), its label centred, faded while pressed.
 lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, int radius, const char* s, const lv_font_t* font,
                  void (*onTap)(lv_event_t*), void* data = nullptr) {
@@ -59,6 +96,7 @@ lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, int radius, const
     lv_obj_set_style_bg_color(b, cardEdge(), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);  // cheap: only the fill dims
+    ui::pressable(b, w >= 200 ? 4 : 3);
     lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, data);
     lv_obj_t* l = ui::label(b, font, ink(), s);
@@ -177,8 +215,23 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
 
     lv_obj_t* mode = ui::panel(scr, kRightX, kTop + kPowerH + kG, kRightW, kModeH);
     constexpr int segW = (kRightW - 2 - 3 * 6) / 2, segH = kModeH - 2 - 12;
-    thermoBtn = button(mode, 6, 6, segW, segH, size::cardRadius - 5, "Thermostat", font::heading(), onMode, (void*)1);
-    manualBtn = button(mode, 12 + segW, 6, segW, segH, size::cardRadius - 5, "Manual", font::heading(), onMode, nullptr);
+    thumbX[1] = 6, thumbX[0] = 12 + segW;
+    modeThumb = lv_obj_create(mode);
+    lv_obj_remove_style_all(modeThumb);
+    lv_obj_clear_flag(modeThumb, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(modeThumb, thumbX[1], 6);
+    lv_obj_set_size(modeThumb, segW, segH);
+    lv_obj_set_style_radius(modeThumb, size::cardRadius - 5, 0);
+    lv_obj_set_style_bg_color(modeThumb, apricot(), 0);
+    lv_obj_set_style_bg_opa(modeThumb, LV_OPA_COVER, 0);
+    lv_obj_add_flag(modeThumb, LV_OBJ_FLAG_HIDDEN);
+    // The two sides: just labels over the card (the pill shows the choice), a faint fill while pressed.
+    thermoBtn = button(mode, thumbX[1], 6, segW, segH, size::cardRadius - 5, "Thermostat", font::heading(), onMode, (void*)1);
+    manualBtn = button(mode, thumbX[0], 6, segW, segH, size::cardRadius - 5, "Manual", font::heading(), onMode, nullptr);
+    for (lv_obj_t* b : {thermoBtn, manualBtn}) {
+        lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+    }
 
     lv_obj_t* ctl = ui::panel(scr, kRightX, kCtlY, kRightW, kCtlH);
     constexpr int innerH = kCtlH - 2, key = 112;
@@ -276,8 +329,7 @@ void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st,
     ui::shown(powerIcon, p.known && !cooling);
     chosen(power, p.known && !running && !cooling);
     const bool thermostat = showThermostat();
-    chosen(thermoBtn, p.known && thermostat, card());
-    chosen(manualBtn, p.known && !thermostat, card());
+    slideThumb(thermostat, p.known);
     ui::shown(tempRow, !p.known || thermostat);
     ui::shown(gearRow, p.known && !thermostat);
     const int gear = expect.gearSet ? expect.gear : p.gear;
