@@ -41,8 +41,7 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap) {
     // Tapping the heater card opens its page.
     lv_obj_t* h = heater.obj();
     lv_obj_add_flag(h, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(h, cardEdge(), LV_STATE_PRESSED);  // under the finger at once (a fade costs a redraw off-screen)
-    ui::pressable(h);
+    lv_obj_set_style_bg_color(h, cardEdge(), LV_STATE_PRESSED);  // under the finger at once; no press-in on cards
     lv_obj_add_event_cb(h, [](lv_event_t*) { if (heaterTap) heaterTap(); }, LV_EVENT_CLICKED, nullptr);
 }
 
