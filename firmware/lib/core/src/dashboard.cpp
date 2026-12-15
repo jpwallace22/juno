@@ -30,22 +30,22 @@ Cell never(std::string value = "–") {
     return c;
 }
 
-/// A reading's age: "now" under a minute (never seconds), then whole minutes, hours, days.
+/// A stale reading's age: whole minutes (at least 1), hours, days. Never seconds.
 std::string ageText(int64_t s) {
-    return s < 60      ? "now"
-           : s < 3600  ? fmt("%lldm", (long long)(s / 60))
+    return s < 3600    ? fmt("%lldm", (long long)std::max<int64_t>(1, s / 60))
            : s < 86400 ? fmt("%lldh", (long long)(s / 3600))
                        : fmt("%lldd", (long long)(s / 86400));
 }
 
-/// A card for a reading taken at `at`: its age, and stale once it missed its schedule (readings::fresh).
+/// A card for a reading taken at `at`: stale once it missed its schedule (readings::fresh), and then
+/// its age. On schedule there's no age: the filled dot says it's live.
 Cell cell(Device dev, Millis at, Millis now, bool watching) {
     const int64_t age = ageS(at, now);
     if (age < 0) return never();
     Cell c;
     c.heard = true;
-    c.age = ageText(age);
     c.stale = !readings::fresh(dev, at, now, watching);
+    if (c.stale) c.age = ageText(age);
     return c;
 }
 

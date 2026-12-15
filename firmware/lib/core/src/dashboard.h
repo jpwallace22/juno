@@ -20,10 +20,10 @@ struct Cell {
     std::string unit;         // "%", "W"; empty if none
     bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
-    std::string age;          // "now" (under a minute), "4m", "3h", "2d"; empty if never heard
+    std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
     bool heard = false;
-    bool stale = false;       // missed its schedule (readings::fresh): greyed, mustard dot
+    bool stale = false;       // missed its schedule (readings::fresh): greyed, outlined dot, its age
     int meter = -1;           // 0–100, or -1: no meter
 };
 

@@ -303,7 +303,7 @@ void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st,
     ui::textColour(insideValue, p.inside.heard ? ui::toneColour(p.inside.tone) : muted());
     const lv_opa_t opa = p.inside.stale ? LV_OPA_50 : LV_OPA_COVER;
     if (lv_obj_get_style_text_opa(insideValue, LV_PART_MAIN) != opa) lv_obj_set_style_text_opa(insideValue, opa, 0);
-    const bool moved = strcmp(lv_label_get_text(insideAge), p.inside.age.c_str()) != 0;
+    const bool moved = strcmp(lv_label_get_text(insideAge), p.inside.age.c_str()) != 0 || lv_obj_get_x(insideDot) == 0;
     text(insideAge, p.inside.age);
     if (moved) {  // the dot sits just left of the age's text
         lv_obj_update_layout(insideAge);
@@ -313,7 +313,7 @@ void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st,
                                                                             (lv_obj_get_height(insideAge) - 7) / 2);
     }
     ui::shown(insideDot, p.inside.heard);
-    ui::bgColour(insideDot, p.inside.stale ? mustard() : apricot());
+    ui::statusDot(insideDot, apricot(), !p.inside.stale);
     text(insideLowHigh, p.inside.left);
     spark.set(p.insideDay);
     text(stateLabel, p.state);

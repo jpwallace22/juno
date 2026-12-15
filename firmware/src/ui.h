@@ -30,6 +30,9 @@ void shown(lv_obj_t* o, bool on);
 /// way. Drawn directly (a scale would draw it off-screen first, every frame).
 void pressable(lv_obj_t* o, int shrink = 3);
 
+/// A reading's status dot, in the card's colour: filled while live, an outline once stale.
+void statusDot(lv_obj_t* dot, lv_color_t colour, bool live);
+
 /// The colour of a value in `tone` (normal and good: ink).
 lv_color_t toneColour(Tone t);
 

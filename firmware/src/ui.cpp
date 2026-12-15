@@ -137,6 +137,17 @@ void pressable(lv_obj_t* o, int shrink) {
     lv_obj_set_style_transform_height(o, -shrink, LV_STATE_PRESSED);
 }
 
+void statusDot(lv_obj_t* dot, lv_color_t colour, bool live) {
+    bgColour(dot, colour);
+    if (!lv_color_eq(lv_obj_get_style_border_color(dot, LV_PART_MAIN), colour)) lv_obj_set_style_border_color(dot, colour, 0);
+    const lv_opa_t fill = live ? LV_OPA_COVER : LV_OPA_TRANSP;
+    if (lv_obj_get_style_bg_opa(dot, LV_PART_MAIN) != fill) lv_obj_set_style_bg_opa(dot, fill, 0);
+    if (lv_obj_get_style_border_width(dot, LV_PART_MAIN) != 2) {
+        lv_obj_set_style_border_width(dot, 2, 0);  // the outline (under a fill, the same colour)
+        lv_obj_set_style_border_opa(dot, LV_OPA_COVER, 0);
+    }
+}
+
 lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::bad ? rust() : ink(); }
 
 // ---- Sparkline
@@ -270,12 +281,14 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
 
 void Card::apply(const Cell& c, const Series* day) {
     // Colours: the edge in the device's colour (a warning's while one is live; plain if never heard);
-    // the dot in the device's colour, mustard once stale; the value in its tone, faded once stale.
+    // the dot in the device's colour, filled while live and outlined once stale (with the age); the
+    // value in its tone, faded once stale.
     const bool alarm = c.heard && !c.stale && (c.tone == Tone::warn || c.tone == Tone::bad);
     edgeColour(box_, !c.heard ? cardEdge() : alarm ? toneColour(c.tone) : spec_.tint);
     shown(dot_, c.heard);
-    bgColour(dot_, c.stale ? mustard() : spec_.tint);
+    statusDot(dot_, spec_.tint, !c.stale);
     text(age_, c.age);
+    shown(age_, !c.age.empty());  // no gap beside the dot while live
 
     const lv_font_t* f = c.word ? font::word() : spec_.size == Size::hero ? font::hero() : font::value();
     if (lv_obj_get_style_text_font(value_, LV_PART_MAIN) != f) {

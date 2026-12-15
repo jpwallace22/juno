@@ -26,13 +26,14 @@ Change a value in the tokens file, never in a generated file.
 
 ## A card
 
-Icon and title in the device's colour, an accent edge, and on the right a status dot with the
-reading's age (a chevron if it opens a page). Ages are never in seconds: "now" under a minute,
-then "1m", "2h", "1d". Then the value, big, with its unit smaller and muted;
+Icon and title in the device's colour, an accent edge, and on the right a status dot (a chevron if
+it opens a page). The dot is always the card's own colour: **filled while the reading is live, an
+outline once it's stale**, and only then the reading's age beside it ("1m", "2h", "1d"; never
+seconds, never "now"). Then the value, big, with its unit smaller and muted;
 then one line of detail, a meter or a 24-hour sparkline where the data has one. Data only, no advice.
 
-States: **live**; **stale** (value greyed, mustard dot, the age); **warning** (value and edge in
-rust); **never heard** (a dash, greyed, no dot).
+States: **live** (filled dot, no age); **stale** (value greyed, outlined dot, the age); **warning**
+(value and edge in rust); **never heard** (a dash, greyed, no dot).
 
 ## Plan
 
