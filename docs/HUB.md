@@ -1053,4 +1053,10 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   own oldest row (`histReq`, 60-row pages: a page parses into ~13 KB of internal RAM) and puts it ahead
   of the live rows (lib/core `restoreOlder`, tested). Samples count minutes since boot, now signed:
   restored rows are negative. Additive: the old hub never asks.
+- **2026-12-15, compiled for speed.** The framework's defaults are for the smallest ESP32s (optimise for
+  size, a small cache), inherited, never chosen. Now (waveshare and bench only): compile for speed, code
+  and fonts run from PSRAM (octal, faster than the quad flash), 64-byte cache lines. Full redraw 307 →
+  236 ms, steady screen cost 33 → 12 ms a second; program 2.0 → 2.4 MB of 6.25. A 64 KB data cache
+  brought a full redraw to 201 ms but cost 31 KB of internal RAM (lowest free 88 → 57 KB): not taken.
+  PSRAM free 6.4 → 4.2 MB (the program is mapped into it).
 
