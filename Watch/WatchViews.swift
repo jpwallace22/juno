@@ -179,26 +179,23 @@ private struct FridgePage: View {
 
 // MARK: - Air
 
-/// The hub's CO2 sensor: the reading with the hub's word and level.
+/// The hub's CO2 sensor (approved mockup): the hub's word big, in ink (amber or red only for a
+/// warning), the ppm underneath.
 private struct AirPage: View {
     let ble: VanBLE
 
     var body: some View {
         let a = ble.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
         let level = ble.airLevel
+        let warning: Color? = level == .low ? Theme.mustard : level == .critical ? Theme.rust : nil
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 Image(systemName: Theme.Icon.air).font(.title2).foregroundStyle(Theme.muted)
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text("\(a.co2)").font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                    Text("ppm").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                if let w = a.word {
-                    Text(w)
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 3)
-                        .background(Capsule().fill((level == nil || level == .good ? Theme.forest : Theme.level(level, good: Theme.muted)).opacity(0.3)))
-                }
+                Text(a.word ?? "\(a.co2)")
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .foregroundStyle(warning ?? Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(a.co2) ppm").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
             }
             .readingStyle(skeleton: ble.air == nil, updated: ble.airUpdated, staleAfter: ble.staleAfter(.air))
             AgeLine(updated: ble.airUpdated, connecting: false, staleAfter: ble.staleAfter(.air))

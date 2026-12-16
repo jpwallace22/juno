@@ -6,7 +6,8 @@ export type Snapshot = Record<string, unknown>;
 
 /// A per-minute history row from the hub:
 /// [minute, soc, centiV, deciA, solarW, yieldDaWh, fridgeDeciF, propaneMM, heaterRoom,
-///  heaterState, heaterFlags, dishState, dishLatencyMs]; minute = Unix seconds / 60; null = unknown.
+///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm]; minute = Unix seconds / 60; null = unknown.
+///  (co2Ppm from the new hub only: older rows end at dishLatencyMs.)
 export type HistoryRow = (number | null)[];
 
 export type Level = "info" | "warning" | "urgent";

@@ -222,7 +222,8 @@ final class RemoteVan {
             battery: .init(p: wave { 70 + 29 * min(1, max(0, ($0 - 0.35) * 3)) }, lo: 70, hi: 99),
             inside: .init(p: wave { 66 + 14 * sin(.pi * $0) }, lo: 66, hi: 80),
             solar: .init(p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200),
-            fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39))
+            fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39),
+            air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340))
         var h = HubHealth()
         h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
         h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52

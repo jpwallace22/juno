@@ -28,6 +28,7 @@ struct Sample {
     uint8_t heaterFlags;     // bit 0 thermostat, bit 1 on
     uint8_t dishState;       // starlink::State; 0xFF unknown / off
     int16_t dishLatencyMs;
+    int16_t co2Ppm;          // the hub's CO2 sensor (new hub)
 };
 #pragma pack(pop)
 
@@ -91,12 +92,13 @@ Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, 
 
 /// The four day series the screen draws.
 struct Day {
-    Series battery, inside, solar, fridge;  // %, heater's unit, W, °F × 10
+    Series battery, inside, solar, fridge, air;  // %, heater's unit, W, °F × 10, CO2 ppm
 };
 template <typename At>
 Day dayOf(At at, size_t count, int32_t nowUpMin) {
     return {daySeries(at, count, nowUpMin, &Sample::batterySoc), daySeries(at, count, nowUpMin, &Sample::heaterRoom),
-            daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF)};
+            daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF),
+            daySeries(at, count, nowUpMin, &Sample::co2Ppm)};
 }
 
 /// Restoring history after a restart (from the server, which keeps every minute the hub sent): puts

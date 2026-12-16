@@ -189,6 +189,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
         c.left = fmt("%d ppm", ppm);
+        if (day.air.known()) c.right = "24 h";
     } else {
         d.air = never();
     }

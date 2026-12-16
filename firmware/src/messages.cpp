@@ -227,6 +227,7 @@ void buildDay(JsonObject d) {
     series("inside", day.inside, 1);
     series("solar", day.solar, 1);
     series("fridge", day.fridge, 10);
+    series("air", day.air, 1);  // CO2 ppm
 }
 
 }  // namespace hub::messages

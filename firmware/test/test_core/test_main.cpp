@@ -115,6 +115,10 @@ void test_history_marks_stale_readings_unknown() {
     TEST_ASSERT_NOT_EQUAL(kUnknown, fresh.fridgeDeciF);
     Sample later = takeSample(van.v, kMinute + 4 * kMinute);  // fridge 4 min old (stale after 3)
     TEST_ASSERT_EQUAL(kUnknown, later.fridgeDeciF);
+    van.v.air = Air{900, 22, 40};
+    van.v.airAt = kMinute;
+    TEST_ASSERT_EQUAL(900, takeSample(van.v, 2 * kMinute).co2Ppm);
+    TEST_ASSERT_EQUAL(kUnknown, takeSample(van.v, kMinute + 3 * kMinute).co2Ppm);  // stale after 2 min
     TEST_ASSERT_NOT_EQUAL(kUnknown, later.batterySoc);  // battery stale only after 5 min
     Sample much = takeSample(van.v, kMinute + 2 * kHour);
     TEST_ASSERT_EQUAL(kUnknown, much.batterySoc);

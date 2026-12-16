@@ -161,6 +161,7 @@ void test_day_series() {
         s.batterySoc = int16_t(90 - m / 30);  // 90 now, 87 two hours ago
         s.fridgeDeciF = m == 5 ? kUnknown : 370;
         s.solarW = kUnknown;
+        s.co2Ppm = int16_t(800 + m);
         hist.push_back(s);
     }
     auto at = [&](size_t i, Sample& out) { return i < hist.size() ? (out = hist[i], true) : false; };
@@ -175,6 +176,8 @@ void test_day_series() {
     const Day day = dayOf(at, hist.size(), now);
     TEST_ASSERT_EQUAL(370, day.fridge.lo);
     TEST_ASSERT_FALSE(day.solar.known());
+    TEST_ASSERT_EQUAL(800, day.air.lo);
+    TEST_ASSERT_EQUAL(919, day.air.hi);
 }
 
 void test_propane_as_percent_and_pounds() {

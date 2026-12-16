@@ -139,6 +139,7 @@ void onHistory(JsonObjectConst d) {
         s.propaneMM = getValue(r[7]), s.heaterRoom = getValue(r[8]);
         s.heaterState = getByte(r[9]), s.heaterFlags = getByte(r[10]), s.dishState = getByte(r[11]);
         s.dishLatencyMs = getValue(r[12]);
+        s.co2Ppm = r.size() > 13 ? getValue(r[13]) : kUnknown;
     }
     if ((d["more"] | false) && last && restoringCount < kHistoryCapacity) return requestHistory(last);
     const size_t added = history::restoreOlder(restoring, restoringCount);
@@ -183,6 +184,7 @@ void backfillHistory() {
         putByte(r, s.heaterFlags);
         putByte(r, s.dishState);
         putValue(r, s.dishLatencyMs);
+        putValue(r, s.co2Ppm);  // index 13: rows from before the CO2 sensor end at 12
         newest = minute;
     }
     if (rows.size() == 0) {

@@ -366,7 +366,8 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
 
 /// The last 24 hours, as the hub works it out (its screen draws the same): one series per card,
 /// `bucketMin`-minute points oldest first (nil where unknown), and the lowest and highest single
-/// reading. Battery %, inside in the heater's unit, solar W, fridge °F. Juno draws it; it computes nothing.
+/// reading. Battery %, inside in the heater's unit, solar W, fridge °F, air CO2 ppm. Juno draws it; it
+/// computes nothing.
 public struct HubDay: Codable, Equatable, Sendable {
     public struct Series: Codable, Equatable, Sendable {
         public var p: [Double?]
@@ -381,8 +382,11 @@ public struct HubDay: Codable, Equatable, Sendable {
     public var inside: Series?
     public var solar: Series?
     public var fridge: Series?
-    public init(bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil) {
+    public var air: Series?
+    public init(bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
+                air: Series? = nil) {
         self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar; self.fridge = fridge
+        self.air = air
     }
 }
 

@@ -36,7 +36,7 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap) {
     fridge.build(scr, x0, rowY(1), colW, rowH, {icon::fridge, "FRIDGE", glacier(), Card::Size::tile, false, true, {40, false}});
     propane.build(scr, x1, rowY(1), colW, rowH, {icon::propane, "PROPANE", teak(), Card::Size::tile, true});
     starlink.build(scr, x0, rowY(2), colW, rowH, {icon::starlink, "STARLINK", dusk()});
-    air.build(scr, x1, rowY(2), colW, rowH, {icon::air, "AIR", muted()});  // not in the app: no colour of its own
+    air.build(scr, x1, rowY(2), colW, rowH, {icon::air, "AIR", muted(), Card::Size::tile, false, true, {300, false}});
 
     // Tapping the heater card opens its page.
     lv_obj_t* h = heater.obj();
@@ -54,7 +54,7 @@ void apply(const Dashboard& d, const ui::Status& s) {
     fridge.apply(d.fridge, &d.day.fridge);
     propane.apply(d.propane);
     starlink.apply(d.starlink);
-    air.apply(d.air);
+    air.apply(d.air, &d.day.air);
 }
 
 }  // namespace hub::page

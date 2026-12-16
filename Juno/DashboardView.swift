@@ -63,7 +63,7 @@ struct DashboardView: View {
                     }
                     .buttonStyle(PressableCard())
                     AirCard(air: ble.air, level: ble.airLevel, updated: ble.airUpdated,
-                            staleAfter: ble.staleAfter(.air), now: context.date)
+                            staleAfter: ble.staleAfter(.air), now: context.date, day: remote.day?.air)
                         .id("bottom")
                 }
                 .padding(.horizontal, 16)
@@ -411,25 +411,36 @@ private struct PropaneCard: View {
 
 }
 
-/// The hub's CO2 sensor: the reading with the hub's word and level (it decides both).
+/// The hub's CO2 sensor, as the hub screen shows it (approved mockup): the hub's word big, in ink (amber
+/// or red only for a warning), its 24-hour line beside it, the ppm underneath.
 private struct AirCard: View {
     let air: VanSnapshot.Air?
     let level: VanBLE.HubLevel?
     let updated: Date?
     let staleAfter: TimeInterval
     let now: Date
+    var day: HubDay.Series? = nil
 
     var body: some View {
         let a = air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
-        let color = Theme.level(level, good: Theme.muted)
+        let warning: Color? = level == .low ? Theme.mustard : level == .critical ? Theme.rust : nil
         return Card(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, updated: updated, now: now,
-                    staleAfter: staleAfter, skeleton: air == nil, viaHub: true,
-                    alarm: level == nil || level == .good ? nil : color) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                BigValue(value: "\(a.co2)", unit: "ppm")
+                    staleAfter: staleAfter, skeleton: air == nil, viaHub: true, alarm: warning) {
+            HStack(alignment: .bottom) {
+                Text(a.word ?? "\(a.co2)")
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .foregroundStyle(warning ?? Theme.ink)
+                    .lineLimit(1)
+                    .fixedSize()
                 Spacer()
-                if let w = a.word { Chip(text: w, color: level == nil || level == .good ? Theme.forest : color) }
+                Sparkline(series: day, color: Theme.muted, minSpan: 300)
             }
+            HStack {
+                Text("\(a.co2) ppm")
+                Spacer()
+                if day?.drawable == true { Text("24 h") }
+            }
+            .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
         }
     }
 }

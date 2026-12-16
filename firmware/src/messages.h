@@ -17,7 +17,7 @@ void buildSnapshot(JsonObject s);  // one object per card, each with its age in 
 void buildHealth(JsonObject h);
 /// The `day` message's body: the last 24 hours the screen's sparklines show, for Juno to draw the same
 /// (the hub's series, lows and highs; docs/HUB.md §8). 48 half-hour points each, oldest first, null
-/// where unknown: battery %, inside (the heater's unit), solar W, fridge °F.
+/// where unknown: battery %, inside (the heater's unit), solar W, fridge °F, air (CO2 ppm).
 void buildDay(JsonObject d);
 
 }  // namespace hub::messages
