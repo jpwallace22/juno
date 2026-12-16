@@ -1,3 +1,4 @@
+#include "log.h"
 #include "ota.h"
 
 #include <ArduinoOTA.h>
@@ -35,7 +36,7 @@ std::function<void()> updateStart, updateEnd;
 void markGood(const char* why) {
     esp_ota_mark_app_valid_cancel_rollback();
     decided = true;
-    console.printf("firmware: marked good (%s)\n", why);
+    log::info("firmware: marked good (%s)", why);
 }
 }  // namespace
 
@@ -70,7 +71,7 @@ void startNetwork() {
     ArduinoOTA.setPassword(OTA_PASSWORD);
     ArduinoOTA.setMdnsEnabled(false);  // net already runs mDNS as junohub.local
     ArduinoOTA.onStart([] {
-        console.printf("firmware: update starting\n");
+        log::info("firmware: update starting");
         if (updateStart) updateStart();
     });
     ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
@@ -79,9 +80,9 @@ void startNetwork() {
         unsigned pct = total ? done * 100 / total : 0;
         if (pct >= lastPct + 10 || pct == 100) console.printf("firmware: %u %%\n", lastPct = pct);
     });
-    ArduinoOTA.onEnd([] { console.printf("firmware: update written, restarting\n"); });
+    ArduinoOTA.onEnd([] { log::info("firmware: update written, restarting"); });
     ArduinoOTA.onError([](ota_error_t e) {
-        console.printf("firmware: update failed (%d)\n", int(e));
+        log::error("firmware: update failed (%d)", int(e));
         if (updateEnd) updateEnd();
     });
     ArduinoOTA.begin();
@@ -102,7 +103,7 @@ void poll() {
     if (!wifiSeenAt || nowMs() - wifiSeenAt < kProveWithin) return;
     // On Wi-Fi for 10 min but never reached the server: this firmware is broken. Restart onto the
     // previous one.
-    console.printf("firmware: never reached the server, rolling back\n");
+    log::error("firmware: never reached the server, rolling back");
     delay(200);
     esp_ota_mark_app_invalid_rollback_and_reboot();
 }

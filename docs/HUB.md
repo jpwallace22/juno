@@ -516,6 +516,7 @@ with the firmware's tests.
 |---|---|---|
 | `hello` | `boot` (random id per hub start), `fw`, `reset` (reason), `up` (s), `cfg` (settings version), `h` (§8.6) | On every connect |
 | `hist` | `rows` (§8.7) | Backfill after `welcome`, in batches, only rows newer than the server has |
+| `log` | `lines`: [id (per boot), at, level, text] | Log lines (connections, failed visits, commands, restarts, updates, warnings), queued and sent like events. Older hubs don't send them |
 | `histReq` | `after`, `before` (epoch minutes), `max` | Once a boot after `welcome`: restoring its history (rows older than its oldest), a page at a time. Older hubs don't send it |
 | `event` | `id` (per boot), `at`, `lvl` (`info`, `warning`, `urgent`), `rule`, `text` | Queued events after `welcome`, then as they fire |
 | `beat` | `at`, `s` (§8.5), `h` | Every 15 min while connected |
@@ -526,7 +527,7 @@ with the firmware's tests.
 
 | `t` | Fields | When |
 |---|---|---|
-| `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg` | Reply to `hello` |
+| `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg`, `logsUpTo` (newest log line id held for this boot) | Reply to `hello` |
 | `settings` | `v` + settings fields (§8.8) | After `welcome` if newer than the hub's `cfg`, and on each `PUT /settings` |
 | `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last). Older hubs never ask |
 | `day` | `bucketMin`, and `battery`, `inside`, `solar`, `fridge`: each `p` (48 points, oldest first, null unknown), `lo`, `hi` | The hub's last 24 hours (its series, lows and highs) relayed to every Juno and kept; sent to each Juno on connect |
@@ -1075,4 +1076,13 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   nothing is worked out elsewhere) after `welcome` and each time it changes, about once a minute, to the
   server and to Juno over Bluetooth (after sign-in). The server keeps the latest and gives it to each
   Juno on connect. Additive: an older hub or server just means no sparklines.
+- **2026-12-16, logs and health history (observability).** Yesterday's 92-minute history gap (Starlink
+  off, then a power cut before it came back) left no trace: the console isn't kept, events are only
+  alerts, and the server kept only the latest health. Now the hub's important lines (Wi-Fi and server
+  link with how long it was down, device visits starting and stopping to fail, holds, commands, settings,
+  restarts, updates, warnings and errors) go to the console as before and to a 2,000-line PSRAM queue
+  the uplink sends like events (`log`, `logsUpTo` in `welcome`; repeating failures log on change, not
+  every read). The server keeps them with its own lines (hub and Juno connects, commands relayed and
+  their outcome, settings) for 14 days or 50,000 lines, and a hub health sample every 5 minutes.
+  `task logs -- -since 2:49pm`, `-f` to follow, `-health` for the samples.
 

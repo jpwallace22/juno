@@ -28,6 +28,8 @@ export type FromHub =
   /// up to `max` (capped). Older hubs don't send it.
   | { t: "histReq"; after: number; before: number; max?: number }
   | ({ t: "event" } & HubEvent)
+  /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first. Older hubs don't send them.
+  | { t: "log"; lines: [number, number, string, string][] }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
   /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
   /// time it changes, about once a minute. Older hubs don't send it.
@@ -38,7 +40,7 @@ export type FromHub =
 export type FromApp = { t: "cmd"; id: string; heater: Record<string, unknown> };
 
 export type ToHub =
-  | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number }
+  | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number; logsUpTo: number }
   | { t: "live"; on: boolean }
   | { t: "cmd"; id: string; heater: Record<string, unknown> }
   | { t: "settings"; v: number; [key: string]: unknown }

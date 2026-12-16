@@ -5,6 +5,8 @@
 //   /history      GET ?since=<minute>, app token
 //   /events       GET ?since=<unix s>, app token
 //   /settings     PUT, app token: rules etc., sent on to the hub
+//   /logs         GET ?since=&until=<unix s>, app token: the hub's and the server's log lines
+//   /health/history GET ?since=<unix s>, app token: hub health, a sample every 5 min
 //   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
 //                 watchOS doesn't allow it WebSockets)
 export { Van } from "./van";
@@ -24,7 +26,7 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd"];
+    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd", "/logs", "/health/history"];
     if (!known.includes(path)) return new Response("not found", { status: 404 });
 
     const expected = path === "/hub" ? env.HUB_TOKEN : env.APP_TOKEN;

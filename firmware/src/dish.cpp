@@ -1,3 +1,4 @@
+#include "log.h"
 #include "dish.h"
 
 #include <HTTPClient.h>
@@ -96,10 +97,15 @@ void poll() {
     }
     if (lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
     std::string err = read(false);
+    static std::string lastErr;  // logged when it starts or changes, and when it clears: not every minute
     if (!err.empty()) {
         lastStatus = nowMs();  // try again next minute
-        console.printf("dish: %s\n", err.c_str());
+        if (err != lastErr) log::warn("dish: %s", err.c_str());
+        else console.printf("dish: %s\n", err.c_str());
+    } else if (!lastErr.empty()) {
+        log::info("dish: reachable again");
     }
+    lastErr = err;
 }
 
 std::string describe() {

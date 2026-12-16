@@ -1,4 +1,5 @@
 #ifdef HUB_BOARD_WAVESHARE
+#include "log.h"
 #include "sensors.h"
 
 #include <Arduino.h>
@@ -62,11 +63,12 @@ bool scdRead(uint16_t cmd, uint16_t* words, int n) {
 }
 
 void scdBegin() {
-    if (!present(kSCD41)) return void(console.printf("sensors: no CO2 sensor at 0x62\n"));
+    if (!present(kSCD41)) return void(log::warn("sensors: no CO2 sensor at 0x62"));
     scdCommand(0x3F86);  // stop periodic measurement, in case it was left running
     delay(500);
     scdOK = scdCommand(0x21B1);  // start periodic measurement
-    console.printf("sensors: CO2 sensor %s\n", scdOK ? "measuring" : "didn't start");
+    if (scdOK) console.printf("sensors: CO2 sensor measuring\n");
+    else log::warn("sensors: CO2 sensor didn't start");
 }
 
 void readAir() {
@@ -101,11 +103,12 @@ bool mpuRead(uint8_t reg, uint8_t* out, int n) {
 }
 
 void mpuBegin() {
-    if (!present(kMPU)) return void(console.printf("sensors: no tilt sensor at 0x68\n"));
+    if (!present(kMPU)) return void(log::warn("sensors: no tilt sensor at 0x68"));
     mpuOK = mpuWrite(0x6B, 0x00);  // wake (it boots asleep)
     mpuWrite(0x1C, 0x00);          // ±2 g
     mpuWrite(0x1A, 0x06);          // strongest low-pass filter (~5 Hz): steadier at rest
-    console.printf("sensors: tilt sensor %s\n", mpuOK ? "on" : "didn't wake");
+    if (mpuOK) console.printf("sensors: tilt sensor on\n");
+    else log::warn("sensors: tilt sensor didn't wake");
 }
 
 void sampleTilt() {

@@ -1,3 +1,4 @@
+#include "log.h"
 #include "settings.h"
 
 #include <Preferences.h>
@@ -40,7 +41,7 @@ bool fromServer(const std::string& json) {
     if (!store.fromServer(json)) return false;
     save();
     apply();
-    console.printf("settings: v%lu from the server\n", (unsigned long)store.version());
+    log::info("settings: v%lu from the server", (unsigned long)store.version());
     return true;
 }
 
@@ -49,7 +50,7 @@ bool edit(const std::string& json, const char* by) {
     if (!store.edit(json)) return false;
     save();
     apply();
-    console.printf("settings: v%lu from %s: %s\n", (unsigned long)store.version(), by, json.c_str());
+    log::info("settings: v%lu from %s: %s", (unsigned long)store.version(), by, json.c_str());
     return true;
 }
 

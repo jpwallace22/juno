@@ -5,6 +5,7 @@
 #include <NimBLEDevice.h>
 #include <esp_system.h>
 
+#include <map>
 #include <mutex>
 #include <string>
 
@@ -22,6 +23,8 @@
 #include "uplink.h"
 #include "dish.h"
 #include "history.h"
+#include "log.h"
+#include "messages.h"
 #include "mock.h"
 #include "modes.h"
 #include "rules.h"
@@ -178,7 +181,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
 
     void onScanEnd(const NimBLEScanResults&, int reason) override {
         if (scanPaused) return;
-        hub::console.printf("scan ended (reason %d), restarting\n", reason);
+        hub::log::warn("scan ended (reason %d), restarting", reason);
         NimBLEDevice::getScan()->start(0, false, true);
     }
 } scanCallbacks;
@@ -262,7 +265,14 @@ NimBLEAddress addr(NimBLEAddress& a) {
 /// Stores a battery or heater result in the state store and the device report. `quiet`: only print
 /// failures (reads on a held link happen every 5 s).
 void store(const char* label, const char* mac, const hub::gatt::Visit& v, bool quiet = false) {
-    if (!quiet || !v.ok) hub::console.printf("%s: %s  (%lu ms)\n", label, v.text.c_str(), (unsigned long)v.ms);
+    // To the log when a device starts failing or the reason changes, and when it reads again (not every
+    // 5 s while it keeps failing); everything else to the console as before.
+    static std::map<std::string, std::string> failing;  // label -> last failure
+    std::string& last = failing[label];
+    if (!v.ok && v.text != last) hub::log::warn("%s: %s  (%lu ms)", label, v.text.c_str(), (unsigned long)v.ms);
+    else if (v.ok && !last.empty()) hub::log::info("%s: reading again (%s)", label, v.text.c_str());
+    else if (!quiet || !v.ok) hub::console.printf("%s: %s  (%lu ms)\n", label, v.text.c_str(), (unsigned long)v.ms);
+    last = v.ok ? "" : v.text;
     {
         std::lock_guard<std::mutex> lock(hub::stateMu);
         if (v.battery) hub::state.battery = v.battery, hub::state.batteryAt = hub::nowMs();
@@ -311,7 +321,8 @@ struct Held {
             pauseScan();
             const bool ok = link.open(a, why);
             resumeScan();
-            hub::console.printf("%s: %s\n", label, ok ? "holding (watching)" : ("can't hold: " + why).c_str());
+            if (ok) hub::log::info("%s: holding (watching)", label);
+            else hub::console.printf("%s: can't hold: %s\n", label, why.c_str());  // retried every few s
             if (!ok) return setText(mac, "can't hold: " + why);
             lastRead = 0;
         }
@@ -323,7 +334,7 @@ struct Held {
     void release() {
         if (!link.isOpen()) return;
         link.close();
-        hub::console.printf("%s: released\n", label);
+        hub::log::info("%s: released", label);
     }
 };
 Held heldBattery{batteryLink, "battery", BATTERY_MAC, batteryAddr};
@@ -368,7 +379,7 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
     if (d["gear"].is<int>()) frames.push_back(velit::setGear(uint8_t(d["gear"].as<int>())));
     if (frames.empty()) return r.why = "nothing to do", r;
 
-    hub::console.printf("remote: heater %s\n", json.c_str());
+    hub::log::info("remote: heater %s", json.c_str());
     hub::gatt::Visit v;
     for (const auto& f : frames) {
         v = sendHeater(f);
@@ -430,7 +441,7 @@ void handleCommand(const std::string& input) {
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
     if (line == "restart") {
-        hub::console.printf("restarting\n");
+        hub::log::info("hub: restarting (console)");
         delay(200);
         ESP.restart();
     }
@@ -581,6 +592,8 @@ void setup() {
 #else
     hub::console.printf("\nJuno Hub · reset: %s · type help\n", resetReason());
 #endif
+    if (!hub::log::begin()) hub::console.printf("log: no PSRAM (console only)\n");
+    hub::log::info("hub: started, firmware %s, reset: %s", hub::messages::kFirmware, resetReason());
     hub::ota::beginWatchdog();
     hub::settings::begin();
 
@@ -606,10 +619,10 @@ void setup() {
     hub::net::begin();
 #ifdef HUB_BOARD_WAVESHARE
     hub::sensors::begin();
-    if (!hub::screen::begin()) hub::console.printf("screen: off\n");
+    if (!hub::screen::begin()) hub::log::error("screen: off");
 #endif
-    if (!hub::history::begin()) hub::console.printf("history: no PSRAM\n");
-    if (!hub::rules::begin(resetReason())) hub::console.printf("events: no PSRAM\n");
+    if (!hub::history::begin()) hub::log::error("history: no PSRAM");
+    if (!hub::rules::begin(resetReason())) hub::log::error("events: no PSRAM");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
         std::lock_guard<std::mutex> lock(mu);
@@ -627,7 +640,7 @@ void setup() {
         },
         [] {  // it failed: carry on as before (the screen needs a restart to come back)
 #ifdef HUB_BOARD_WAVESHARE
-            hub::console.printf("firmware: update failed; restarting to bring the screen back\n");
+            hub::log::error("firmware: update failed; restarting to bring the screen back");
             delay(200);
             ESP.restart();
 #endif
@@ -655,8 +668,8 @@ static void pollModes(hub::Millis now) {
     modes.update(now, watcher);
     if (modes.changed()) {
         const bool w = modes.mode() == hub::Mode::watching;
-        hub::console.printf("mode: %s\n", w ? "watching (holding the battery and heater, reading every 5 s)"
-                                            : "idle (visiting every 5 min)");
+        hub::log::info("mode: %s", w ? "watching (holding the battery and heater, reading every 5 s)"
+                                     : "idle (visiting every 5 min)");
         if (!w) {
             heldBattery.release();
             heldHeater.release();

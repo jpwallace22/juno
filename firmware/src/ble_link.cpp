@@ -1,4 +1,5 @@
 #ifdef HUB_BOARD_WAVESHARE
+#include "log.h"
 #include "ble_link.h"
 
 #include <Arduino.h>
@@ -69,12 +70,12 @@ Client* find(uint16_t handle) {
 void send(uint16_t handle, uint8_t number, const std::string& json) {
     const uint16_t mtu = server->getPeerMTU(handle);
     const auto chunks = framing::split(number, json, mtu > 3 ? mtu - 3 : 20);
-    if (chunks.empty()) return void(console.printf("ble: message too big to send (%u bytes)\n", unsigned(json.size())));
+    if (chunks.empty()) return void(log::error("ble: message too big to send (%u bytes)", unsigned(json.size())));
     for (const auto& c : chunks) {
         // The stack queues a handful of notifications; if it's full, give it a moment.
         int tries = 0;
         while (!txChar->notify(c.data(), c.size(), handle) && ++tries < 20) delay(10);
-        if (tries >= 20) return void(console.printf("ble: notify failed, message dropped\n"));
+        if (tries >= 20) return void(log::warn("ble: notify failed, message dropped"));
     }
 }
 
@@ -134,7 +135,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
             clientList.push_back(Client{info.getConnHandle(), nowMs()});
             n = clientList.size();
         }
-        console.printf("ble: client connected (%u of %u)\n", unsigned(n), unsigned(kMaxClients));
+        log::info("ble: client connected (%u of %u)", unsigned(n), unsigned(kMaxClients));
         if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
@@ -146,7 +147,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
                     break;
                 }
         }
-        console.printf("ble: client disconnected (reason 0x%x)\n", reason);
+        log::info("ble: client disconnected (reason 0x%x)", reason);
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;
@@ -160,7 +161,7 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
         std::string msg;
         switch (c->rx.add(v.data(), v.size(), msg)) {
             case framing::Reassembler::Result::done: inbox.emplace_back(c->handle, std::move(msg)); break;
-            case framing::Reassembler::Result::dropped: console.printf("ble: bad chunk, message dropped\n"); break;
+            case framing::Reassembler::Result::dropped: log::warn("ble: bad chunk, message dropped"); break;
             default: break;
         }
     }
@@ -238,7 +239,7 @@ void poll() {
             r = c->session.onMessage(json);
             if (r.welcome) c->lastSnap = nowMs();
         }
-        if (!r.note.empty()) console.printf("ble: %s\n", r.note.c_str());
+        if (!r.note.empty()) log::info("ble: %s", r.note.c_str());
         if (!r.immediate.empty()) send(handle, nextNumber(handle), r.immediate);
         if (r.welcome) {
             send(handle, nextNumber(handle), welcomeJson());

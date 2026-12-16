@@ -1,3 +1,4 @@
+#include "log.h"
 #include "net.h"
 
 #include <ESPmDNS.h>
@@ -44,7 +45,7 @@ bool vanNetworkVisible() {
             joinSSID = WiFi.SSID(i);
             memcpy(joinBSSID, WiFi.BSSID(i), 6);
             joinChannel = WiFi.channel(i);
-            console.printf("wifi: found \"%s\" (by %s) %d dBm, ch %ld, router %s\n", joinSSID.c_str(),
+            log::info("wifi: found \"%s\" (by %s) %d dBm, ch %ld, router %s\n", joinSSID.c_str(),
                            byName ? "name" : "router address", WiFi.RSSI(i), long(joinChannel),
                            WiFi.BSSIDstr(i).c_str());
             found = true;
@@ -56,7 +57,7 @@ bool vanNetworkVisible() {
 }
 
 void onConnected() {
-    console.printf("wifi: joined, %s, %d dBm, router %s\n", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
+    log::info("wifi: joined, %s, %d dBm, router %s", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
                    WiFi.BSSIDstr().c_str());
     if (MDNS.begin(HUB_HOSTNAME)) {
         MDNS.addService("telnet", "tcp", 23);
@@ -69,7 +70,7 @@ void onConnected() {
 }
 
 void onLost() {
-    console.printf("wifi: van network gone, radio off\n");
+    log::warn("wifi: van network gone, radio off");
     console.stopNetwork();
     ota::stopNetwork();
     MDNS.end();
@@ -92,7 +93,7 @@ void poll() {
     switch (a) {
         case A::join: WiFi.begin(joinSSID.c_str(), HUB_WIFI_PASSWORD, joinChannel, joinBSSID); break;
         case A::radioOff:
-            if (wasJoining) console.printf("wifi: join failed (status %d), retry in a minute\n", int(WiFi.status()));
+            if (wasJoining) log::warn("wifi: join failed (status %d), retry in a minute", int(WiFi.status()));
             radioOff();
             break;
         case A::connected: onConnected(); break;

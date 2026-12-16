@@ -64,6 +64,40 @@ describe("history, events and settings", () => {
     hub.close();
   });
 
+  it("keeps the hub's log lines once each, with the server's own, and says how far it has", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-log"));
+    expect(await hub.nextOfType("welcome")).toMatchObject({ logsUpTo: 0 });
+    const at = Math.floor(Date.now() / 1000);
+    hub.send({ t: "log", lines: [[1, at - 5, "info", "server: connected"], [2, at - 4, "warn", "dish: unreachable"]] });
+    hub.send({ t: "log", lines: [[2, at - 4, "warn", "dish: unreachable"]] }); // a resend: kept once
+    await settle();
+    const { lines } = (await (await request(`/logs?since=${at - 60}`)).json()) as {
+      lines: { src: string; lvl: string; text: string }[];
+    };
+    const fromHub = lines.filter((l) => l.src === "hub");
+    expect(fromHub.map((l) => l.text)).toEqual(["server: connected", "dish: unreachable"]);
+    expect(lines.some((l) => l.src === "server" && l.text.startsWith("hub: hello (boot boot-log"))).toBe(true);
+    hub.close();
+    const again = await connect("/hub", HUB);
+    again.send(hello("boot-log"));
+    expect(await again.nextOfType("welcome")).toMatchObject({ logsUpTo: 2 });
+    again.close();
+  });
+
+  it("keeps a hub health sample every 5 minutes", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-h"));
+    await hub.nextOfType("welcome");
+    const at = Math.floor(Date.now() / 1000);
+    hub.send({ t: "beat", at, s: {}, h: { heapKB: 97 } });
+    hub.send({ t: "beat", at, s: {}, h: { heapKB: 95 } }); // within 5 min: not another sample
+    await settle();
+    const { samples } = (await (await request(`/health/history?since=${at - 60}`)).json()) as { samples: { h: { heapKB: number } }[] };
+    expect(samples.map((s) => s.h.heapKB)).toEqual([97]);
+    hub.close();
+  });
+
   it("keeps 30 days of history", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-1"));

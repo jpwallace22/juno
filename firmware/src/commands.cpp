@@ -1,3 +1,4 @@
+#include "log.h"
 #include "commands.h"
 
 #include <deque>
@@ -34,7 +35,7 @@ void poll(const uplink::CommandHandler& run) {
             next = queue.front().json;
             queue.pop_front();
         }
-        console.printf("screen: heater %s\n", next.c_str());
+        log::info("screen: heater %s", next.c_str());
         const uplink::CommandResult r = run(next);
         std::lock_guard<std::mutex> lock(mu);
         current.failed = !r.ok;

@@ -56,6 +56,12 @@ tasks:
 
   # ---- Hub (ESP32)
 
+  logs:
+    desc: "Hub and server log lines from the server (14 days). task logs -- -since 2:49pm | -since 3h -f | -health -since 1d"
+    dir: scripts
+    cmds:
+      - go run ./logs {{.CLI_ARGS}}
+
   tokens:
     desc: Regenerate the theme from design/tokens.json (Theme.swift token block, the hub's theme.h)
     dir: scripts

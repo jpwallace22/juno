@@ -11,6 +11,7 @@
 #include <ctime>
 #include <mutex>
 
+#include "log.h"
 #include "clock.h"
 #include "console.h"
 #include "dashboard.h"
@@ -200,7 +201,7 @@ uint16_t* startPanel() {
 
     esp_lcd_panel_handle_t& panel = panelHandle;
     if (esp_err_t err = esp_lcd_new_rgb_panel(&cfg, &panel); err != ESP_OK) {
-        console.printf("screen: panel driver failed (%s)\n", esp_err_to_name(err));
+        log::error("screen: panel driver failed (%s)", esp_err_to_name(err));
         return nullptr;
     }
     esp_lcd_panel_reset(panel);
@@ -315,7 +316,7 @@ bool begin() {
     target = startPanel();  // slot 0, the dashboard's, on screen first
     if (!target) return false;
     void* draw = heap_caps_malloc(kW * kDrawLines * 2, MALLOC_CAP_SPIRAM);
-    if (!draw) return void(console.printf("screen: no RAM for the draw buffer\n")), false;
+    if (!draw) return void(log::error("screen: no RAM for the draw buffer")), false;
 
     lv_init();
     lv_tick_set_cb([]() -> uint32_t { return millis(); });

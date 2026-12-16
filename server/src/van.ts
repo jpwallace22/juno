@@ -15,6 +15,10 @@ const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist a
 const MAX_HISTORY_ROWS = 7 * 24 * 60;
 const MAX_RESTORE_PAGE = 240; // rows per history page to the hub (it parses each in a few KB)
 const MAX_EVENTS = 500;
+const KEEP_LOGS_S = 14 * 24 * 3600; // log lines and health samples: 14 days ...
+const MAX_LOG_LINES = 50_000; // ... and at most this many lines
+const HEALTH_EVERY_S = 5 * 60;
+const MAX_LOG_READ = 5000; // lines per GET /logs
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
 export class Van extends DurableObject<Env> {
@@ -35,6 +39,11 @@ export class Van extends DurableObject<Env> {
         boot TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL,
         lvl TEXT NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL,
         PRIMARY KEY (boot, id));
+      CREATE TABLE IF NOT EXISTS logs (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, src TEXT NOT NULL,
+        boot TEXT, id INTEGER, lvl TEXT NOT NULL, text TEXT NOT NULL, UNIQUE (boot, id));
+      CREATE INDEX IF NOT EXISTS logs_at ON logs (at);
+      CREATE TABLE IF NOT EXISTS health (at INTEGER PRIMARY KEY, h TEXT NOT NULL);
     `);
   }
 
@@ -47,6 +56,17 @@ export class Van extends DurableObject<Env> {
 
   private put(key: string, value: unknown): void {
     this.sql.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, JSON.stringify(value));
+  }
+
+  /// The server's own log line (src "server"), beside the hub's.
+  private log(lvl: "info" | "warn" | "error", text: string): void {
+    this.sql.exec("INSERT INTO logs (at, src, lvl, text) VALUES (?, 'server', ?, ?)", Math.floor(Date.now() / 1000), lvl, text);
+    this.pruneLogs();
+  }
+
+  private pruneLogs(): void {
+    this.sql.exec("DELETE FROM logs WHERE at < ?", Math.floor(Date.now() / 1000) - KEEP_LOGS_S);
+    this.sql.exec("DELETE FROM logs WHERE seq <= (SELECT MAX(seq) FROM logs) - ?", MAX_LOG_LINES);
   }
 
   private sockets(role: Role): WebSocket[] {
@@ -136,6 +156,24 @@ export class Van extends DurableObject<Env> {
       return Response.json({ events });
     }
 
+    if (path === "/logs" && request.method === "GET") {
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const until = Number(url.searchParams.get("until") ?? 0) || 2 ** 31;
+      const lines = this.sql
+        .exec("SELECT at, src, boot, lvl, text FROM logs WHERE at >= ? AND at <= ? ORDER BY at, seq LIMIT ?", since, until, MAX_LOG_READ)
+        .toArray();
+      return Response.json({ lines });
+    }
+
+    if (path === "/health/history" && request.method === "GET") {
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const samples = this.sql
+        .exec<{ at: number; h: string }>("SELECT at, h FROM health WHERE at >= ? ORDER BY at", since)
+        .toArray()
+        .map((r) => ({ at: r.at, h: JSON.parse(r.h) as unknown }));
+      return Response.json({ samples });
+    }
+
     if (path === "/cmd" && request.method === "POST") {
       // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
       // passed to the hub exactly as sent; the reply is the hub's ack.
@@ -148,6 +186,7 @@ export class Van extends DurableObject<Env> {
       if (typeof body.heater !== "object" || body.heater === null) return new Response("expected heater", { status: 400 });
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
       if (!this.toHub({ t: "cmd", id, heater: body.heater as Record<string, unknown> })) {
+        this.log("warn", `command ${JSON.stringify(body.heater)} (watch): hub offline`);
         return Response.json({ t: "ack", id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
       }
       const ack = await new Promise<Record<string, unknown>>((resolve) => {
@@ -156,6 +195,7 @@ export class Van extends DurableObject<Env> {
           if (this.waiting.delete(id)) resolve({ t: "ack", id, ok: false, why: "no-answer" });
         }, CMD_WAIT_MS);
       });
+      this.log(ack.ok ? "info" : "warn", `command ${JSON.stringify(body.heater)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`);
       return Response.json(ack);
     }
 
@@ -172,6 +212,7 @@ export class Van extends DurableObject<Env> {
       const settings = { ...(this.get<Record<string, unknown>>("settings") ?? {}), ...body, v };
       this.put("settings", settings);
       this.toHub({ t: "settings", ...settings });
+      this.log("info", `settings v${v} from Juno: ${JSON.stringify(body)}`);
       return Response.json({ v });
     }
 
@@ -182,10 +223,12 @@ export class Van extends DurableObject<Env> {
     // Newest hub connection wins (a reconnect after a Starlink handover can beat the old close).
     for (const old of this.sockets("hub")) old.close(4000, "replaced");
     this.ctx.acceptWebSocket(ws, ["hub"]);
+    this.log("info", "hub connected");
   }
 
   private openApp(ws: WebSocket): void {
     this.ctx.acceptWebSocket(ws, ["app"]);
+    this.log("info", `Juno connected (${this.sockets("app").length} open)`);
     const hubOnline = this.sockets("hub").length > 0;
     this.send(ws, {
       t: "state",
@@ -227,11 +270,31 @@ export class Van extends DurableObject<Env> {
         const histUpTo = this.sql.exec<{ m: number | null }>("SELECT MAX(minute) AS m FROM history").one().m ?? 0;
         const eventsUpTo =
           this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM events WHERE boot = ?", msg.boot).one().m ?? 0;
+        const logsUpTo =
+          this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM logs WHERE boot = ?", msg.boot).one().m ?? 0;
         const cfg = this.settingsVersion();
-        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg });
+        this.log("info", `hub: hello (boot ${msg.boot}, firmware ${msg.fw}, reset ${msg.reset}, up ${msg.up} s)`);
+        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg, logsUpTo });
         if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
+        break;
+      }
+      case "log": {
+        const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+        for (const l of msg.lines ?? []) {
+          if (!Array.isArray(l) || typeof l[0] !== "number") continue;
+          const [id, at, lvl, text] = l;
+          this.sql.exec(
+            "INSERT OR IGNORE INTO logs (at, src, boot, id, lvl, text) VALUES (?, 'hub', ?, ?, ?, ?)",
+            Number(at) || Math.floor(Date.now() / 1000),
+            boot,
+            id,
+            String(lvl),
+            String(text),
+          );
+        }
+        this.pruneLogs();
         break;
       }
       case "histReq": {
@@ -317,7 +380,10 @@ export class Van extends DurableObject<Env> {
     // Passed through exactly as Juno sent it. If the van is offline, say so now rather than
     // queueing it to fire hours later.
     if (!this.toHub({ t: "cmd", id: msg.id, heater: msg.heater })) {
+      this.log("warn", `command ${JSON.stringify(msg.heater)} (Juno): hub offline`);
       this.send(ws, { t: "ack", id: msg.id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
+    } else {
+      this.log("info", `command ${JSON.stringify(msg.heater)} (Juno): sent to the hub`);
     }
   }
 
@@ -327,7 +393,16 @@ export class Van extends DurableObject<Env> {
     this.lastSnapshotSave = now;
     this.put("snapshot", s);
     this.put("snapshotAt", at);
-    if (health !== undefined) this.put("health", health);
+    if (health !== undefined) {
+      this.put("health", health);
+      // A sample every 5 minutes, kept as long as the logs, for trends (memory, signal, uptime).
+      const t = Math.floor(now / 1000);
+      const last = this.sql.exec<{ m: number | null }>("SELECT MAX(at) AS m FROM health").one().m ?? 0;
+      if (t - last >= HEALTH_EVERY_S) {
+        this.sql.exec("INSERT OR REPLACE INTO health (at, h) VALUES (?, ?)", t, JSON.stringify(health));
+        this.sql.exec("DELETE FROM health WHERE at < ?", t - KEEP_LOGS_S);
+      }
+    }
   }
 
   // ---- Disconnects and the live switch
@@ -340,11 +415,13 @@ export class Van extends DurableObject<Env> {
       // already closed
     }
     if (role === "hub") {
+      this.log(code === 4000 ? "info" : "warn", `hub disconnected (${code === 4000 ? "replaced by a reconnect" : `code ${code}`})`);
       if (this.sockets("hub").filter((s) => s !== ws).length === 0) {
         this.toApps({ t: "hub", online: false, lastSeen: this.lastSeen() });
       }
-    } else if (this.sockets("app").filter((s) => s !== ws).length === 0) {
-      await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
+    } else {
+      this.log("info", `Juno disconnected (${this.sockets("app").filter((s) => s !== ws).length} open)`);
+      if (this.sockets("app").filter((s) => s !== ws).length === 0) await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
     }
   }
 

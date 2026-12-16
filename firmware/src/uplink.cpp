@@ -1,3 +1,4 @@
+#include "log.h"
 #include "uplink.h"
 
 #include <ArduinoJson.h>
@@ -44,6 +45,10 @@ Millis lastBeat = 0, lastSnap = 0;
 // Backfill progress (set by "welcome").
 uint32_t histUpTo = 0;    // newest minute the server has
 uint32_t eventsUpTo = 0;  // newest event id (this boot) the server has
+uint32_t logsUpTo = 0;    // newest log line id (this boot) the server has
+constexpr size_t kLogsPerMessage = 20;
+Millis downSince = 0;     // when the server link was lost (0: up, or never up this boot)
+bool everConnected = false;
 bool backfillingHistory = false;
 
 // Restoring history after a restart: the server keeps every minute the hub sent, so once a boot the
@@ -137,7 +142,7 @@ void onHistory(JsonObjectConst d) {
     }
     if ((d["more"] | false) && last && restoringCount < kHistoryCapacity) return requestHistory(last);
     const size_t added = history::restoreOlder(restoring, restoringCount);
-    console.printf("uplink: restored %u minutes of history from the server\n", unsigned(added));
+    log::info("uplink: restored %u minutes of history from the server", unsigned(added));
     stopRestore();
     restored = true;
 }
@@ -213,6 +218,38 @@ void sendSettings() {
     settingsSent = v;
 }
 
+/// "92 min", "3 h 5 min", "40 s"
+std::string duration(Millis ms) {
+    char b[24];
+    const unsigned long s = ms / kSecond;
+    if (s < 60) snprintf(b, sizeof b, "%lu s", s);
+    else if (s < 3600) snprintf(b, sizeof b, "%lu min", s / 60);
+    else snprintf(b, sizeof b, "%lu h %lu min", s / 3600, s / 60 % 60);
+    return b;
+}
+
+/// Sends log lines the server doesn't have yet (this boot), oldest first, a batch per call.
+void sendLogs() {
+    const size_t total = log::count();
+    JsonDocument d;
+    d["t"] = "log";
+    JsonArray lines = d["lines"].to<JsonArray>();
+    uint32_t newest = logsUpTo;
+    for (size_t back = total; back-- > 0 && lines.size() < kLogsPerMessage;) {
+        log::Line l;
+        if (!log::at(back, l) || l.id <= logsUpTo) continue;
+        JsonArray a = lines.add<JsonArray>();
+        a.add(l.id);
+        a.add(clock::epochForUptime(l.upS));
+        a.add(log::levelName(l.level));
+        a.add(l.text);
+        newest = l.id;
+    }
+    if (lines.size() == 0) return;
+    sendJson(d);
+    logsUpTo = newest;
+}
+
 /// Sends events the server doesn't have yet (this boot), oldest first, a few per call.
 void sendEvents() {
     const size_t total = rules::count();
@@ -248,15 +285,16 @@ void onMessage(const char* text, size_t n) {
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
         eventsUpTo = d["eventsUpTo"] | 0;
+        logsUpTo = d["logsUpTo"] | 0;  // an older server doesn't say: it gets them all (and ignores them)
         welcomed = true;
         backfillingHistory = true;
-        console.printf("uplink: welcome (server has history to minute %lu, events to #%lu)\n",
+        log::info("uplink: welcome (server has history to minute %lu, events to #%lu)",
                        (unsigned long)histUpTo, (unsigned long)eventsUpTo);
         startRestore();
         daySent = UINT32_MAX;  // the server gets it again
     } else if (!strcmp(t, "live")) {
         liveMode = d["on"] | false;
-        console.printf("uplink: live %s\n", liveMode ? "on (Juno is watching)" : "off");
+        log::info("uplink: live %s", liveMode ? "on (Juno is watching)" : "off");
         if (liveMode) lastSnap = 0;
     } else if (!strcmp(t, "cmd")) {
         std::string heater;
@@ -277,11 +315,13 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
             settingsSent = UINT32_MAX;  // a new connection: send them again after welcome
             liveMode = false;
             lastBeat = 0;  // a fresh snapshot as soon as the server has welcomed us
-            console.printf("uplink: connected\n");
+            if (downSince) log::info("server: connected (unreachable for %s)", duration(nowMs() - downSince).c_str());
+            else if (!everConnected) log::info("server: connected");
+            downSince = 0, everConnected = true;
             sendHello();
             break;
         case WStype_DISCONNECTED:
-            if (open) console.printf("uplink: disconnected\n");
+            if (open) log::warn("server: disconnected"), downSince = nowMs();
             open = welcomed = liveMode = false;
             stopRestore();  // asked again on the next welcome
             break;
@@ -311,8 +351,9 @@ void start() {
 
 void stop() {
     if (!started) return;
+    if (open) log::warn("server: disconnected (no Wi-Fi)"), downSince = nowMs();
+    started = open = welcomed = liveMode = false;  // before disconnect(): its callback mustn't log again
     ws.disconnect();
-    started = open = welcomed = liveMode = false;
 }
 }  // namespace
 
@@ -342,6 +383,7 @@ void poll() {
     }
     backfillHistory();
     sendEvents();
+    sendLogs();
     sendSettings();
     sendDay();
 
