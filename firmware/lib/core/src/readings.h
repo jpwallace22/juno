@@ -21,6 +21,10 @@ constexpr int kPropaneGoodPct = 25;      // green above 25 %
 constexpr int kPropaneCriticalPct = 10;  // red at 10 % or below
 Level propaneLevel(int percent);
 
+constexpr int kAirStuffyPpm = 1000;  // CO2: amber from 1000 ppm (most find a room stuffy) ...
+constexpr int kAirBadPpm = 2000;     // ... red from 2000 (headaches, drowsiness)
+Level airLevel(int co2Ppm);
+
 // ---- Battery time to full or empty at the present current (Juno's formula, now the hub's).
 struct BatteryEta {
     enum class Kind { full, steady, toFull, toEmpty };

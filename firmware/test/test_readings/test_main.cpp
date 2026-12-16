@@ -21,6 +21,10 @@ void test_battery_levels() {
 }
 
 void test_propane_levels() {
+    TEST_ASSERT_TRUE(airLevel(999) == Level::good);
+    TEST_ASSERT_TRUE(airLevel(1000) == Level::low);
+    TEST_ASSERT_TRUE(airLevel(1999) == Level::low);
+    TEST_ASSERT_TRUE(airLevel(2000) == Level::critical);
     TEST_ASSERT_TRUE(propaneLevel(26) == Level::good);
     TEST_ASSERT_TRUE(propaneLevel(25) == Level::low);
     TEST_ASSERT_TRUE(propaneLevel(11) == Level::low);

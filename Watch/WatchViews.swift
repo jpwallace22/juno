@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// Vertical pages: Battery, Solar, Heater, Propane, Fridge. Crown or swipe to move between them.
+/// Vertical pages: Battery, Solar, Heater, Propane, Fridge, Air. Crown or swipe to move between them.
 struct WatchRootView: View {
     let ble: VanBLE
     @State private var page = WatchRootView.initialPage
@@ -23,6 +23,8 @@ struct WatchRootView: View {
                 .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
             FridgePage(ble: ble).tag(4)
                 .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
+            AirPage(ble: ble).tag(5)
+                .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
         }
         .tabViewStyle(.verticalPage)
         .prefersDefaultFocus(in: pagesFocus)
@@ -172,6 +174,36 @@ private struct FridgePage: View {
             AgeLine(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
         }
         .pageTitle("Fridge", Theme.glacier)
+    }
+}
+
+// MARK: - Air
+
+/// The hub's CO2 sensor: the reading with the hub's word and level.
+private struct AirPage: View {
+    let ble: VanBLE
+
+    var body: some View {
+        let a = ble.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
+        let level = ble.airLevel
+        VStack(spacing: 6) {
+            VStack(spacing: 6) {
+                Image(systemName: Theme.Icon.air).font(.title2).foregroundStyle(Theme.muted)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text("\(a.co2)").font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    Text("ppm").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                if let w = a.word {
+                    Text(w)
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(Capsule().fill((level == nil || level == .good ? Theme.forest : Theme.level(level, good: Theme.muted)).opacity(0.3)))
+                }
+            }
+            .readingStyle(skeleton: ble.air == nil, updated: ble.airUpdated, staleAfter: ble.staleAfter(.air))
+            AgeLine(updated: ble.airUpdated, connecting: false, staleAfter: ble.staleAfter(.air))
+        }
+        .pageTitle("Air", Theme.muted)
     }
 }
 

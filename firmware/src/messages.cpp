@@ -171,6 +171,8 @@ void buildSnapshot(JsonObject s) {
     if (v.air) {
         JsonObject o = s["air"].to<JsonObject>();
         o["co2"] = v.air->co2Ppm;
+        o["word"] = airWord(v.air->co2Ppm);  // "Fresh", "Good", "Stuffy", "Poor", "Bad" (the screen's)
+        o["level"] = readings::levelName(readings::airLevel(v.air->co2Ppm));
         o["tC"] = std::round(v.air->tempC * 10) / 10;
         o["rh"] = std::round(v.air->humidityPercent);
         addAge(o, v.airAt, now);

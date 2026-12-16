@@ -62,7 +62,9 @@ struct DashboardView: View {
                                    viaHub: ble.viaHub.contains(.fridge), day: remote.day?.fridge)
                     }
                     .buttonStyle(PressableCard())
-                    .id("bottom")
+                    AirCard(air: ble.air, level: ble.airLevel, updated: ble.airUpdated,
+                            staleAfter: ble.staleAfter(.air), now: context.date)
+                        .id("bottom")
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -407,6 +409,29 @@ private struct PropaneCard: View {
         }
     }
 
+}
+
+/// The hub's CO2 sensor: the reading with the hub's word and level (it decides both).
+private struct AirCard: View {
+    let air: VanSnapshot.Air?
+    let level: VanBLE.HubLevel?
+    let updated: Date?
+    let staleAfter: TimeInterval
+    let now: Date
+
+    var body: some View {
+        let a = air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
+        let color = Theme.level(level, good: Theme.muted)
+        return Card(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, updated: updated, now: now,
+                    staleAfter: staleAfter, skeleton: air == nil, viaHub: true,
+                    alarm: level == nil || level == .good ? nil : color) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                BigValue(value: "\(a.co2)", unit: "ppm")
+                Spacer()
+                if let w = a.word { Chip(text: w, color: level == nil || level == .good ? Theme.forest : color) }
+            }
+        }
+    }
 }
 
 /// Starlink Mini, read over the van's Wi-Fi.

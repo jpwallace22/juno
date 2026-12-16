@@ -19,6 +19,12 @@ Level batteryLevel(int soc) {
     return Level::critical;
 }
 
+Level airLevel(int ppm) {
+    if (ppm < kAirStuffyPpm) return Level::good;
+    if (ppm < kAirBadPpm) return Level::low;
+    return Level::critical;
+}
+
 Level propaneLevel(int pct) {
     if (pct > kPropaneGoodPct) return Level::good;
     if (pct > kPropaneCriticalPct) return Level::low;

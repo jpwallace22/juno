@@ -19,6 +19,10 @@ final class VanBLE: NSObject {
     /// Shelly BLU H&T in the fridge: read from its advertisements, never connected to.
     private(set) var fridge: BTHome.Reading?
     private(set) var fridgeUpdated: Date?
+    /// The hub's CO2 reading, word and level (only through the hub: the phone has no air sensor).
+    private(set) var air: VanSnapshot.Air?
+    private(set) var airUpdated: Date?
+    var airLevel: HubLevel? { air?.level.flatMap(HubLevel.init) }
     /// Its broadcasts are encrypted (a passkey was set), so they can't be read.
     private(set) var fridgeEncrypted = false
     #if os(iOS)
@@ -150,7 +154,7 @@ final class VanBLE: NSObject {
             case .stale:   // last readings from 2 h ago, devices out of range
                 applyDemo()
                 batteryUpdated = .now - 7200; heaterUpdated = .now - 7200; solarUpdated = .now - 7200
-                fridgeUpdated = .now - 7200; propaneUpdated = .now - 7200
+                fridgeUpdated = .now - 7200; propaneUpdated = .now - 7200; airUpdated = .now - 7200
                 batteryLink = .searching; heaterLink = .searching
             case .empty:   // never connected
                 batteryLink = .searching; heaterLink = .searching
@@ -171,6 +175,7 @@ final class VanBLE: NSObject {
     private func applyDemo() {
         let (b, st, se, so) = demoTick()
         fridge = demoFridge(); fridgeUpdated = .now
+        air = VanSnapshot.Air(co2: 860, word: "Good", level: "good"); airUpdated = .now
         propane = demoPropane(); propaneLevelMM = propane?.levelMM; propaneUpdated = .now; propaneClaimed = true
         propaneConfidentAt = .now
         battery = b; batteryUpdated = .now; batteryLink = .connected
@@ -231,7 +236,7 @@ final class VanBLE: NSObject {
 
     // MARK: Readings from the hub (via the Juno server)
 
-    enum Device: String, CaseIterable { case battery, solar, heater, propane, fridge }
+    enum Device: String, CaseIterable { case battery, solar, heater, propane, fridge, air }
 
     /// Cards currently showing a reading that came through the hub rather than the phone's own Bluetooth.
     private(set) var viaHub: Set<Device> = []
@@ -295,10 +300,13 @@ final class VanBLE: NSObject {
             fridgeHub24 = f.lo.flatMap { lo in f.hi.map { hi in (date(lo), date(hi)) } }
             #endif
         }
+        if let a = s.air, let d = newer(VanSnapshot.readingDate(at: at, age: a.age), than: airUpdated) {
+            air = a; airUpdated = d; viaHub.insert(.air)
+        }
         // Each reading's schedule: how long it stays fresh (the hub's, sent with every snapshot).
         let schedule: [(Device, Double?)] = [(.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
                                              (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
-                                             (.fridge, s.fridge?.freshS)]
+                                             (.fridge, s.fridge?.freshS), (.air, s.air?.freshS)]
         for (device, f) in schedule { if let f { hubFreshFor[device] = f } }
     }
 

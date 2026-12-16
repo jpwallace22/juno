@@ -186,7 +186,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         Cell& c = d.air = cell(Device::air, v.airAt, now, watching);
         c.word = true;
         c.value = airWord(ppm);
-        c.tone = ppm >= 2000 ? Tone::bad : ppm >= 1000 ? Tone::warn : Tone::normal;
+        const readings::Level l = readings::airLevel(ppm);
+        c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
         c.left = fmt("%d ppm", ppm);
     } else {
         d.air = never();

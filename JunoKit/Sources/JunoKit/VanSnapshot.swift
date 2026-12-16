@@ -11,6 +11,20 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public var propane: Propane?
     public var fridge: Fridge?
     public var starlink: Dish?
+    /// The hub's CO2 sensor (the new hub only).
+    public var air: Air?
+
+    public struct Air: Codable, Equatable, Sendable {
+        public var co2: Int
+        /// The hub's words and level: "Fresh", "Good", "Stuffy", "Poor", "Bad"; "good", "low", "critical".
+        public var word: String?
+        public var level: String?
+        public var age: Double?
+        public var freshS: Double?
+        public init(co2: Int, word: String? = nil, level: String? = nil, age: Double? = nil, freshS: Double? = nil) {
+            self.co2 = co2; self.word = word; self.level = level; self.age = age; self.freshS = freshS
+        }
+    }
 
     public struct Battery: Codable, Equatable, Sendable {
         public var soc: Int
