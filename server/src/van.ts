@@ -415,7 +415,10 @@ export class Van extends DurableObject<Env> {
       // already closed
     }
     if (role === "hub") {
-      this.log(code === 4000 ? "info" : "warn", `hub disconnected (${code === 4000 ? "replaced by a reconnect" : `code ${code}`})`);
+      // A newer connection already open: this is the old one closing (after a restart or a handover).
+      const newer = this.sockets("hub").some((s) => s !== ws);
+      if (newer || code === 4000) this.log("info", `previous hub connection closed (code ${code})`);
+      else this.log("warn", `hub disconnected (code ${code})`);
       if (this.sockets("hub").filter((s) => s !== ws).length === 0) {
         this.toApps({ t: "hub", online: false, lastSeen: this.lastSeen() });
       }

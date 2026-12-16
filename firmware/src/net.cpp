@@ -45,7 +45,7 @@ bool vanNetworkVisible() {
             joinSSID = WiFi.SSID(i);
             memcpy(joinBSSID, WiFi.BSSID(i), 6);
             joinChannel = WiFi.channel(i);
-            log::info("wifi: found \"%s\" (by %s) %d dBm, ch %ld, router %s\n", joinSSID.c_str(),
+            log::info("wifi: found \"%s\" (by %s) %d dBm, ch %ld, router %s", joinSSID.c_str(),
                            byName ? "name" : "router address", WiFi.RSSI(i), long(joinChannel),
                            WiFi.BSSIDstr(i).c_str());
             found = true;
