@@ -62,8 +62,6 @@ Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) h
   (Starlink was off): "… (at 2:49 PM)".
 - A tap opens Juno on that device's details.
 - No action buttons (a faulting heater turns itself off).
-- **[decide]** App badge: the red number iOS can put on an app's icon on the home screen, like Mail's
-  unread count. Proposed: none, since the cards already show what's wrong right now.
 
 ## 7. In the van, away, offline
 
