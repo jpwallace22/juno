@@ -1085,4 +1085,11 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   every read). The server keeps them with its own lines (hub and Juno connects, commands relayed and
   their outcome, settings) for 14 days or 50,000 lines, and a hub health sample every 5 minutes.
   `task logs -- -since 2:49pm`, `-f` to follow, `-health` for the samples.
+- **2026-12-17, Workers can reach Apple's push service (checked before building push).** Apple's push
+  service accepts only HTTP/2, and Cloudflare doesn't document what protocol a Worker's outgoing
+  `fetch()` uses (reports conflict; local `wrangler dev` can't). Test: a fake push (invalid token) to
+  Apple's sandbox. From the Mac, curl over HTTP/2 got `403 InvalidProviderToken` and over HTTP/1.1 no
+  answer. From a Worker running on Cloudflare's network (`wrangler dev --remote`, a temporary preview,
+  nothing deployed) it got `403 InvalidProviderToken` three times out of three: Apple understood it, so
+  the server can send pushes itself. (This should have been checked when choosing Cloudflare.)
 
