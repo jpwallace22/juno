@@ -6,6 +6,22 @@ Settled already: a Worker can send to Apple's push service (HUB.md build notes, 
 Bluetooth backup is possible with iOS's limits (PRD §7). One phone uses the Bluetooth backup, which the
 hub's current two Juno connections (phone and watch) already allow.
 
+## 0. Built to grow
+
+More devices, services and notifications are coming, and existing ones will change. So:
+
+- **A notification is one entry in the hub's problem catalogue:** its key, title, level, what a tap
+  opens, its offline rule, a reminder interval if any, and its detector. Detectors are assembled from
+  shared building blocks ("above X for Y minutes, clears below Z", "not heard for N minutes", "true in
+  the history for the last N hours", "once"), so most new notifications are a single entry.
+- **The server and the app know no notification by name.** The server carries what the hub sends
+  (title, text, level, tap target) and keys its ledger, badge and settings by the problem's key. The app
+  opens the tap target and builds its switches from the catalogue the hub publishes. A new notification
+  is a hub change only.
+- **A new device or service** adds its readings to the hub's state and its problems to the catalogue;
+  nothing downstream changes.
+- Editing a notification (a threshold, a level, its words) is editing its entry.
+
 ## 1. Hub: problems
 
 The core change. Today the hub's rules emit one-off events. Notifications need **problems**: something
