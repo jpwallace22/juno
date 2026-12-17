@@ -57,8 +57,6 @@ flowchart LR
 - **Starlink is off most of the time**, so the hub works offline: it records per-minute history, queues
   alerts and logs, and catches the server up when it reconnects. After a restart it pulls its history
   back from the server (which keeps 30 days).
-- **Until 2026-12-20** Juno can still read the devices itself (a switch in the Hub sheet), the way it
-  worked before the hub. That code is removed then ([`docs/HUB-FIRST.md`](docs/HUB-FIRST.md) phase 6).
 - **Next:** push notifications, once the paid Apple Developer Program is active
   ([`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md)).
 
@@ -154,7 +152,6 @@ Run `task` with no arguments to list them all.
 | `hub:build` | Build the firmware |
 | `hub:test` | Native tests on the Mac: decoders, the screen's view model, weeks of simulated running |
 | `hub:update` | Update the hub over the van Wi-Fi (the Mac on the Starlink Wi-Fi) |
-| `hub:update-old` | Update the old dev-board hub the same way, if it's ever back in service |
 | `hub:flash` | Flash over USB, when an update over Wi-Fi isn't possible |
 | `hub:console` | The hub's console over Wi-Fi (`help` lists its commands) |
 | `hub:monitor` | The hub's console over USB (press RESET first if it shows nothing) |
@@ -192,7 +189,7 @@ Run `task` with no arguments to list them all.
 | Document | What |
 |---|---|
 | [`docs/HUB.md`](docs/HUB.md) | The hub and server as built: architecture, firmware, server API, message reference, budgets, failure modes, build notes |
-| [`docs/HUB-FIRST.md`](docs/HUB-FIRST.md) | The plan that made the hub the single source of truth, its phases, and the audit of what clients may hold |
+| [`docs/HUB-FIRST.md`](docs/HUB-FIRST.md) | The hub as the single source of truth, and what clients may and may not hold |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | The design system: tokens, the card, its states |
 | [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md) | Push notifications: every notification, its level, and how it behaves in the van, away and offline |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | The device protocols, and how each was confirmed on the real hardware |
