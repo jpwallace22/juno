@@ -5,6 +5,7 @@ import JunoKit
 
 @main
 struct JunoApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var ble = VanBLE()
     @State private var spaceBeam = SpaceBeam()
     @State private var remote = RemoteVan()
@@ -15,7 +16,12 @@ struct JunoApp: App {
         WindowGroup {
             DashboardView(ble: ble, spaceBeam: spaceBeam, remote: remote, hubLink: hubLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active { startAll() } else if phase == .background { stopAll() }
+                    if phase == .active {
+                        startAll()
+                        Notifications.shared.opened()  // this phone's badge to zero
+                    } else if phase == .background {
+                        stopAll()
+                    }
                 }
                 .onChange(of: hubLink.enabled) { _, _ in
                     // The Hub sheet's switch: restart everything the other way.
@@ -42,6 +48,8 @@ struct JunoApp: App {
                 }
                 .onChange(of: remote.live, initial: true) { _, _ in routeHeater() }
                 .onAppear {
+                    Notifications.shared.server = remote
+                    if !RemoteVan.useDemo { Notifications.shared.start() }
                     remote.onSnapshot = { [ble, spaceBeam] snapshot, at in
                         ble.applyRemote(snapshot, at: at)
                         if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {

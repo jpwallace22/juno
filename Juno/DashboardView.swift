@@ -81,6 +81,14 @@ struct DashboardView: View {
         .background(Theme.background.ignoresSafeArea())
         .foregroundStyle(Theme.ink)
         .tint(Theme.forest)
+        // A tapped notification opens its device (the hub's tap target; unknown ones just open Juno).
+        .onChange(of: Notifications.shared.opening, initial: true) { _, tap in
+            guard let tap else { return }
+            Notifications.shared.opening = nil
+            let panels: [String: Panel] = ["battery": .battery, "solar": .solar, "heater": .heater, "fridge": .fridge,
+                                           "propane": .propane, "starlink": .spaceBeam, "hub": .hub]
+            if let p = panels[tap] { panel = p }
+        }
         .sheet(item: $panel) { p in
             switch p {
             case .battery: BatteryDetailView(ble: ble)

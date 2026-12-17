@@ -94,6 +94,16 @@ final class RemoteVan {
         session.dataTask(with: r).resume()
     }
 
+    /// A JSON POST to the server, fire and forget (push registration, "seen").
+    func post(_ path: String, _ body: [String: Any]) {
+        guard !demo, let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        var r = request(path)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = data
+        session.dataTask(with: r).resume()
+    }
+
     /// Sends a heater command; false if the live connection isn't up.
     @discardableResult
     func send(_ command: Velit.Command) -> Bool {
