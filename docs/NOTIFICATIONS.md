@@ -75,8 +75,12 @@ Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) h
   happening (the fridge is still warm), saying when it started. One that came and went stays in the logs.
   Some future notifications may need a different rule (e.g. "the fridge averaged below 34 °F for 24
   hours" would still be worth knowing); each says so when it's added.
-- **In the van with Starlink off**: Juno shows the notification itself, from the hub over Bluetooth, the
-  same text and level. Never twice when Starlink comes back.
+- **Push through the server is the primary path.** It works in the van and away, whenever Starlink is on.
+- **Bluetooth is the backup, best effort**, for the van with Starlink off: Juno, kept connected to the hub
+  in the background, shows the notification itself, with the same text and level. It works while Juno is
+  running or in the background; not after you swipe Juno away, restart the phone, or toggle Bluetooth,
+  until Juno is opened again (iOS's rules). A phone already told over Bluetooth isn't pushed the same
+  problem again when Starlink comes back. Music to a Bluetooth speaker is unaffected.
 
 ## 8. Settings
 
