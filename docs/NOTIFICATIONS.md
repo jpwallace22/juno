@@ -46,8 +46,13 @@ through Focus). Critical Alerts (through silent mode) are out of scope: they nee
 | 12 | Fridge sensor silent | Not heard for 30 min | "Fridge sensor not heard for 30 min" | Silent | "Fridge sensor back" | Fridge |
 | 13 | Hub crashed | A restart that wasn't planned | "Hub restarted after a crash (watchdog)" | Silent | — | Hub |
 | 14 | Test | The Hub sheet's test button | "Test notification from Juno" | Normal | — | Hub |
+| 15 | Battery not full (new) | Hasn't reached 100 % in 3 days | "Battery hasn't been full in 3 days (best 92 %)" | Normal | "Battery full again" | Battery |
+| 16 | Starlink on long (new) | On for more than 24 hours straight | "Starlink on for 24 h" | Normal | "Starlink off" | Space Beam |
+| 17 | Van cold (new) | Inside below 38 °F | "Van cold: 37 °F inside" | Normal | "Van warm again: 41 °F" | Heater |
 
-New (3, 7) means a new hub rule, so the cards show it too. Never notified: heater on/off, planned
+New (3, 7, 15–17) means a new hub rule, so the cards show it too. Each notifies once per episode: the
+battery once until it's full again, Starlink once per time it's switched on, the van once until it's
+back above 40 °F. Never notified: heater on/off, planned
 restarts (updates, power on).
 
 ## 5. Quiet hours
