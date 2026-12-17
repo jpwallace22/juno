@@ -195,7 +195,7 @@ tasks:
   # ---- Bluetooth probe (Mac)
 
   probe:
-    desc: "Read-only Bluetooth probe: task probe -- scan | victron | battery | heater"
+    desc: "Read-only Bluetooth probe: task probe -- scan | victron | battery | heater | hub"
     dir: scripts
     cmds:
       - go run . {{.CLI_ARGS}}
