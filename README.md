@@ -26,7 +26,7 @@ flowchart LR
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
     DISH[Starlink Mini]
-    HUB["ESP32-S3 hub + 7&quot; screen<br/>readings · history · alerts · logs"]
+    HUB["ESP32-S3 hub + 7-inch screen<br/>readings · history · alerts · logs"]
     PHONE[Juno on iPhone]
     WATCH[Juno on Apple Watch]
   end
