@@ -50,6 +50,7 @@ uint32_t eventsUpTo = 0;  // newest event id (this boot) the server has
 uint32_t logsUpTo = 0;    // newest log line id (this boot) the server has
 uint32_t problemsUpTo = 0;  // newest problem change id (this boot) the server has
 bool kindsSent = false;     // the catalogue, once per connection
+volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kProblemsPerMessage = 10;
 constexpr uint32_t kLateAfterS = 10 * 60;  // a change sent later than this says when it happened
 constexpr size_t kLogsPerMessage = 20;
@@ -457,6 +458,13 @@ void poll() {
     sendLogs();
     sendProblemKinds();
     sendProblems();
+    if (testWanted) {
+        testWanted = false;
+        JsonDocument d;
+        d["t"] = "notifyTest";
+        sendJson(d);
+        log::info("notifications: test asked for from the hub screen");
+    }
     sendSettings();
     sendDay();
 
@@ -486,6 +494,12 @@ void poll() {
 }
 
 bool connected() { return open && welcomed; }
+
+bool requestTestNotification() {
+    if (!connected()) return false;
+    testWanted = true;
+    return true;
+}
 const char* bootId() { return boot; }
 uint32_t settingsVersion() { return settings::version(); }
 bool live() { return connected() && liveMode; }

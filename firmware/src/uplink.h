@@ -26,6 +26,9 @@ using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extras);
 void poll();  // call from loop()
 bool connected();
+/// The hub screen's "Send test notification": asks the server to send one to every phone. False if
+/// the server isn't connected.
+bool requestTestNotification();
 const char* bootId();        // random per boot (16 hex characters)
 uint32_t settingsVersion();  // the settings version the hub holds
 bool live();  // Juno is watching (snapshots every 5 s; visits more often)

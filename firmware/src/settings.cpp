@@ -1,6 +1,7 @@
 #include "log.h"
 #include "settings.h"
 
+#include <ArduinoJson.h>
 #include <Preferences.h>
 
 #include <algorithm>
@@ -52,6 +53,28 @@ bool edit(const std::string& json, const char* by) {
     apply();
     log::info("settings: v%lu from %s: %s", (unsigned long)store.version(), by, json.c_str());
     return true;
+}
+
+std::set<std::string> notifyOff() {
+    std::lock_guard<std::mutex> lock(mu);
+    std::set<std::string> off;
+    JsonDocument d;
+    if (deserializeJson(d, store.json())) return off;
+    for (JsonPair p : d["notify"].as<JsonObject>())
+        if (!p.value().as<bool>()) off.insert(p.key().c_str());
+    return off;
+}
+
+void setNotify(const std::string& key, bool on, const char* by) {
+    std::set<std::string> off = notifyOff();
+    if (on) off.erase(key);
+    else off.insert(key);
+    JsonDocument d;
+    JsonObject m = d["notify"].to<JsonObject>();
+    for (const auto& k : off) m[k] = false;
+    std::string json;
+    serializeJson(d, json);
+    edit(json, by);
 }
 
 uint32_t version() {

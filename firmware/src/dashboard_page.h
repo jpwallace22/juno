@@ -11,7 +11,7 @@
 /// Dashboard view model, touching only what changed. Screen task only.
 namespace hub::page {
 
-void build(lv_obj_t* screen, std::function<void()> onHeaterTap);
+void build(lv_obj_t* screen, std::function<void()> onHeaterTap, std::function<void()> onBellTap);
 void apply(const Dashboard& d, const ui::Status& s);
 
 }  // namespace hub::page

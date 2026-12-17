@@ -78,6 +78,13 @@ void poll() {
                   (unsigned long)c.episode);
 }
 
+std::vector<Entry> entries() {
+    std::lock_guard<std::mutex> lock(mu);
+    std::vector<Entry> out;
+    for (const auto& k : tracker.kinds()) out.push_back({k.key, k.group, k.groupTitle, k.name});
+    return out;
+}
+
 void catalogue(JsonArray out) {
     std::lock_guard<std::mutex> lock(mu);
     for (const auto& k : tracker.kinds()) {

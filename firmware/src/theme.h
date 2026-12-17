@@ -71,4 +71,5 @@ constexpr const char power[] = "\xEE\x85\x80";  // Lucide power
 constexpr const char minus[] = "\xEE\x84\x9C";  // Lucide minus
 constexpr const char plus[] = "\xEE\x84\xBD";  // Lucide plus
 constexpr const char warning[] = "\xEE\x86\x93";  // Lucide triangle-alert
+constexpr const char notifications[] = "\xEE\x81\x99";  // Lucide bell
 }  // namespace hub::theme::icon

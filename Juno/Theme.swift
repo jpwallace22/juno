@@ -49,6 +49,7 @@ enum Theme {
         static let minus = "minus"
         static let plus = "plus"
         static let warning = "exclamationmark.triangle.fill"
+        static let notifications = "bell"
     }
     // END tokens
 

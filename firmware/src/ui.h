@@ -33,6 +33,9 @@ void pressable(lv_obj_t* o, int shrink = 3);
 /// A reading's status dot, in the card's colour: filled while live, an outline once stale.
 void statusDot(lv_obj_t* dot, lv_color_t colour, bool live);
 
+/// A device's colour by its id (the hub's notification groups): the cards' tints.
+lv_color_t deviceColour(const std::string& id);
+
 /// The colour of a value in `tone` (normal and good: ink).
 lv_color_t toneColour(Tone t);
 
@@ -93,7 +96,9 @@ struct Status {
 class StatusBar {
 public:
     /// `back`: a page's title, drawn as a back button in `tint` that calls `onBack`; null for the dashboard.
-    void build(lv_obj_t* parent, const char* back = nullptr, lv_color_t tint = {}, lv_event_cb_t onBack = nullptr);
+    /// `onBell`: the dashboard's bell (the notifications page), after the link.
+    void build(lv_obj_t* parent, const char* back = nullptr, lv_color_t tint = {}, lv_event_cb_t onBack = nullptr,
+               lv_event_cb_t onBell = nullptr);
     void apply(const Status& s);
 
 private:

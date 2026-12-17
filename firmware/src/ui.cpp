@@ -148,6 +148,16 @@ void statusDot(lv_obj_t* dot, lv_color_t colour, bool live) {
     }
 }
 
+lv_color_t deviceColour(const std::string& id) {
+    if (id == "battery" || id == "hub") return forest();
+    if (id == "solar") return mustard();
+    if (id == "heater") return apricot();
+    if (id == "fridge") return glacier();
+    if (id == "propane") return teak();
+    if (id == "starlink") return dusk();
+    return muted();  // air
+}
+
 lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::bad ? rust() : ink(); }
 
 // ---- Sparkline
@@ -322,7 +332,7 @@ void Card::apply(const Cell& c, const Series* day) {
 
 // ---- Status bar
 
-void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack) {
+void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onBell) {
     const int base = 32;
     if (back) {
         // A back button the height of a touch target: the chevron and the page's name.
@@ -343,6 +353,15 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
     if (back) clock_ = label(right, font::heading(), ink(), "");
     icon_ = label(right, font::icon(), muted(), icon::offline);
     if (!back) link_ = label(right, font::detail(), muted(), "");
+    if (onBell) {
+        // A touch target around the bell (44 px), muted like the status around it.
+        lv_obj_t* b = plain(right);
+        lv_obj_set_size(b, 44, 44);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_text_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+        lv_obj_add_event_cb(b, onBell, LV_EVENT_CLICKED, nullptr);
+        lv_obj_center(label(b, font::icon(), muted(), icon::notifications));
+    }
     lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -18, back ? 7 : 13);
 }
 

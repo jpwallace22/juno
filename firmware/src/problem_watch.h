@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <ArduinoJson.h>
 
@@ -29,6 +30,12 @@ bool at(size_t newestBack, Queued& out);  // 0 = newest
 /// Console (testing on demand): "problems" lists the active ones; "problem raise|clear|release <key>";
 /// "problem kinds" lists the catalogue. Returns false if it isn't a problem command.
 bool handleCommand(const std::string& line);
+
+/// The catalogue as the hub screen's notification page lists it.
+struct Entry {
+    std::string key, group, groupTitle, name;
+};
+std::vector<Entry> entries();
 
 /// The catalogue, for the notification switches (Juno, the hub screen): each kind's key, title, level, tap
 /// target, and its place in the settings (group, groupTitle, name).
