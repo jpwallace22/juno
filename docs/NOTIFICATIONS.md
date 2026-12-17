@@ -1,6 +1,6 @@
 # Notifications: product requirements
 
-Status: **draft for review** (2026-12-17). Decisions marked **[decide]** need the owner's answer.
+Status: **agreed** (2026-12-17). Built once the paid Apple Developer Program is active.
 Needs the paid Apple Developer Program (docs/HUB.md §11).
 
 ## 1. Why
@@ -50,8 +50,6 @@ through Focus). Critical Alerts (through silent mode) are out of scope: they nee
 New (3, 7) means a new hub rule, so the cards show it too. Never notified: heater on/off, planned
 restarts (updates, power on).
 
-**[decide]** Hub unreachable for 2 h (opt-in; Starlink off is normal): add it?
-
 ## 5. Quiet hours
 
 Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) handle it.
@@ -63,7 +61,7 @@ Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) h
 - A tap opens Juno on that device's details.
 - No action buttons (a faulting heater turns itself off).
 - **App badge**: Juno's home-screen icon shows the number of notifications you haven't seen yet. Opening
-  Juno clears it; a recovery updating its notification doesn't add to it. Same on every phone.
+  Juno on that phone clears that phone's badge; a recovery updating its notification doesn't add to it.
 
 ## 7. In the van, away, offline
 
@@ -96,4 +94,4 @@ A switch per problem in §4. Thresholds stay the hub's.
    came and went doesn't.
 5. In the van with Starlink off, a problem notifies over Bluetooth, and doesn't again when Starlink returns.
 6. The test button works end to end.
-7. Two notifications put "2" on Juno's icon; opening Juno clears it.
+7. Two notifications put "2" on Juno's icon; opening Juno on one phone clears that phone's badge only.
