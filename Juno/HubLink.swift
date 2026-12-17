@@ -56,7 +56,7 @@ final class HubLink {
     }
 
     /// A settings change, by whichever way is up (the server merges it into the hub's copy away).
-    func sendSettings(_ fields: [String: Double], viaServer remote: RemoteVan) {
+    func sendSettings(_ fields: [String: Any], viaServer remote: RemoteVan) {
         if way == .bluetooth, bluetooth.sendSettings(fields) { return }
         remote.putSettings(fields)
     }

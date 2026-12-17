@@ -236,6 +236,8 @@ public enum ServerMessage: Equatable, Sendable {
     case settings(HubSettings)
     /// The hub's last 24 hours, for the cards' sparklines, over Bluetooth or relayed by the server.
     case day(HubDay)
+    /// The hub's notification catalogue (the switches in the Hub sheet).
+    case problemKinds([ProblemKind])
     case event(HubEvent)
     case other
 
@@ -316,6 +318,9 @@ public enum ServerMessage: Equatable, Sendable {
             return (try? JSONDecoder().decode(HubEvent.self, from: data)).map { .event($0) } ?? .other
         case "day":
             return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
+        case "problemKinds":
+            struct Kinds: Decodable { var kinds: [ProblemKind] }
+            return (try? JSONDecoder().decode(Kinds.self, from: data)).map { .problemKinds($0.kinds) } ?? .other
         default:
             return .other
         }
@@ -393,7 +398,24 @@ public struct HubDay: Codable, Equatable, Sendable {
 /// The hub's settings as Juno uses them (the hub keeps more; unknown fields are ignored here).
 public struct HubSettings: Codable, Equatable, Sendable {
     public var v: Int
-    /// Alerts up to these Unix times are read / cleared: the hub keeps them, so every device agrees.
-    public var alertsReadAt: Double?
-    public var alertsClearedAt: Double?
+    /// Notifications switched off, by key (absent or true: on). The hub keeps them; every phone agrees.
+    public var notify: [String: Bool]?
+}
+
+/// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS-PLAN.md §0):
+/// Juno lists them as the hub sends them, grouped, knowing none by name.
+public struct ProblemKind: Codable, Equatable, Sendable, Identifiable {
+    public var key: String
+    public var title: String
+    public var level: String
+    public var tap: String
+    public var group: String?
+    public var groupTitle: String?
+    public var name: String?
+    public var id: String { key }
+    public init(key: String, title: String, level: String, tap: String, group: String? = nil, groupTitle: String? = nil,
+                name: String? = nil) {
+        self.key = key; self.title = title; self.level = level; self.tap = tap
+        self.group = group; self.groupTitle = groupTitle; self.name = name
+    }
 }

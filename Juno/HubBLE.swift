@@ -59,7 +59,7 @@ final class HubBLE: NSObject {
 
     /// Edits the hub's settings; false if not signed in.
     @discardableResult
-    func sendSettings(_ fields: [String: Double]) -> Bool {
+    func sendSettings(_ fields: [String: Any]) -> Bool {
         guard state == .signedIn else { return false }
         var msg: [String: Any] = fields
         msg["t"] = "settings"

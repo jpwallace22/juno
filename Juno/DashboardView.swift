@@ -97,7 +97,12 @@ struct DashboardView: View {
             case .fridge: FridgeDetailView(ble: ble)
             case .propane: PropaneDetailView(ble: ble)
             case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam)
-            case .hub: HubDetailView(remote: remote, ble: ble, hubLink: hubLink)
+            case .hub:
+                // A stack, for the notification pages; the sheet keeps its own header.
+                NavigationStack {
+                    HubDetailView(remote: remote, ble: ble, hubLink: hubLink).toolbar(.hidden, for: .navigationBar)
+                }
+                .tint(Theme.forest)
             }
         }
         #if DEBUG
@@ -137,7 +142,7 @@ struct DashboardView: View {
 // MARK: - Hub pill
 
 /// Header status for the hub: green when online, yellow when something needs a look, grey when
-/// offline (normal while Starlink is off), plus unread alerts. Reading through the hub, it also shows
+/// offline (normal while Starlink is off). Reading through the hub, it also shows
 /// the way: radio waves for Bluetooth in the van, a globe for the server. (The old way, each card shows
 /// its own source.)
 private struct HubPill: View {
@@ -160,15 +165,6 @@ private struct HubPill: View {
                 Image(systemName: hubLink.way == .bluetooth ? "dot.radiowaves.left.and.right" : "globe")
                     .foregroundStyle(Theme.dusk)
                     .accessibilityLabel(hubLink.way == .bluetooth ? "Via Bluetooth" : "Via the server")
-            }
-            if remote.alerts.unread > 0 {
-                Text("\(remote.alerts.unread)")
-                    .font(.caption2.weight(.bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(remote.alerts.unreadUrgent ? Theme.rust : Theme.mustard, in: Capsule())
-                    .accessibilityLabel("\(remote.alerts.unread) new alerts")
             }
         }
         .font(.footnote.weight(.semibold))

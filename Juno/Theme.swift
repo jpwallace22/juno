@@ -52,6 +52,19 @@ enum Theme {
     }
     // END tokens
 
+    /// A device's colour by its id (the hub's notification groups, tap targets): the cards' tints.
+    static func device(_ id: String) -> Color {
+        switch id {
+        case "battery", "hub": forest
+        case "solar": mustard
+        case "heater": apricot
+        case "fridge": glacier
+        case "propane": teak
+        case "starlink": dusk
+        default: muted  // air
+        }
+    }
+
     /// The fridge chip, by the hub's state (VanBLE.fridgeState).
     static func fridge(state: String) -> Color { state == "warm" ? rust : (state == "freezing" ? mustard : glacier) }
 }

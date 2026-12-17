@@ -486,7 +486,6 @@ struct HubDetailView: View {
     let remote: RemoteVan
     let ble: VanBLE
     @Bindable var hubLink: HubLink
-    @State private var alertsOpen = ProcessInfo.processInfo.arguments.contains("-alertsOpen")  // debug screenshots
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -507,62 +506,12 @@ struct HubDetailView: View {
                             .font(.subheadline).foregroundStyle(Theme.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    alerts(now: ctx.date)
+                    NotificationsSection(remote: remote)
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
         }
         .panelStyle(full: true)
-    }
-
-    /// Collapsed by default; opening it marks the alerts read.
-    private func alerts(now: Date) -> some View {
-        let items = Array(remote.alerts.items.prefix(30))
-        let unread = remote.alerts.unread
-        return VStack(alignment: .leading, spacing: 10) {
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { alertsOpen.toggle() }
-                if alertsOpen { remote.alerts.markRead() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text("Alerts").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                    if unread > 0 {
-                        Text("\(unread) new")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(remote.alerts.unreadUrgent ? Theme.rust : Theme.mustard, in: Capsule())
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.muted)
-                        .rotationEffect(.degrees(alertsOpen ? 90 : 0))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if alertsOpen {
-                if items.isEmpty {
-                    Text("None").font(.subheadline).foregroundStyle(Theme.muted)
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(items) { AlertLine(item: $0, now: now) }
-                    }
-                    Button("Clear") {
-                        withAnimation(.easeOut(duration: 0.2)) { remote.alerts.clear() }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.rust)
-                    .padding(.top, 4)
-                }
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
     }
 
     private func statusText(now: Date) -> String {
@@ -665,38 +614,98 @@ private struct SignalLine: View {
     }
 }
 
-private struct AlertLine: View {
-    let item: Alerts.Item
-    let now: Date
+// MARK: - Notifications
 
-    private var icon: (String, Color) {
-        switch item.level {
-        case .urgent: ("exclamationmark.octagon.fill", Theme.rust)
-        case .warning: ("exclamationmark.triangle.fill", Theme.mustard)
-        case .info: ("circle.fill", Theme.muted)
-        }
-    }
+/// The Hub sheet's Notifications section (approved mockup): one row per device, its status, and a page of
+/// its switches. Built from the hub's catalogue, so a notification added on the hub appears here.
+private struct NotificationsSection: View {
+    let remote: RemoteVan
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: icon.0)
-                .font(item.level == .info ? .system(size: 6) : .footnote)
-                .foregroundStyle(icon.1)
-                .frame(width: 16)
-            Text(item.text)
-                .font(.subheadline.weight(item.level == .info ? .regular : .semibold))
-                .foregroundStyle(item.level == .urgent ? Theme.rust : Theme.ink)
-            Spacer(minLength: 8)
-            Text(when).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+        Section(title: "Notifications") {
+            if remote.problemKinds.isEmpty {
+                Text("The hub hasn't sent its notifications yet.").font(.subheadline).foregroundStyle(Theme.muted)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(groups(remote.problemKinds).enumerated()), id: \.element.id) { i, g in
+                        NavigationLink {
+                            NotificationGroupView(remote: remote, group: g)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle().fill(Theme.device(g.id)).frame(width: 10, height: 10)
+                                Text(g.title).font(.body.weight(.semibold))
+                                Spacer()
+                                Text(status(g)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                            }
+                            .frame(minHeight: 50)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.cardEdge).frame(height: 1) } }
+                    }
+                }
+            }
+            Button { remote.sendTestNotification() } label: {
+                Text("Send test notification").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .background(Theme.cardEdge, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
-    /// "14:08" today, "Yesterday", then "Mon", then "Dec 2".
-    private var when: String {
-        let cal = Calendar.current
-        if cal.isDateInToday(item.date) { return item.date.formatted(date: .omitted, time: .shortened) }
-        if cal.isDateInYesterday(item.date) { return "Yesterday" }
-        if now.timeIntervalSince(item.date) < 6 * 86_400 { return item.date.formatted(.dateTime.weekday(.abbreviated)) }
-        return item.date.formatted(.dateTime.month(.abbreviated).day())
+    private func status(_ g: NotificationGroup) -> String {
+        let on = g.kinds.filter { !remote.notifyOff.contains($0.key) }.count
+        return on == g.kinds.count ? "All on" : "\(on) of \(g.kinds.count)"
+    }
+}
+
+/// A device's notifications in the hub's catalogue, in its order.
+struct NotificationGroup: Identifiable {
+    let id: String
+    let title: String
+    let kinds: [ProblemKind]
+}
+
+func groups(_ kinds: [ProblemKind]) -> [NotificationGroup] {
+    var out: [NotificationGroup] = []
+    for k in kinds {
+        let id = k.group ?? k.key
+        if let i = out.firstIndex(where: { $0.id == id }) {
+            out[i] = NotificationGroup(id: id, title: out[i].title, kinds: out[i].kinds + [k])
+        } else {
+            out.append(NotificationGroup(id: id, title: k.groupTitle ?? k.title, kinds: [k]))
+        }
+    }
+    return out
+}
+
+/// One device's switches (approved mockup): a name and a switch per notification.
+private struct NotificationGroupView: View {
+    let remote: RemoteVan
+    let group: NotificationGroup
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(group.kinds.enumerated()), id: \.element.id) { i, k in
+                    Toggle(k.name ?? k.title, isOn: Binding(
+                        get: { !remote.notifyOff.contains(k.key) },
+                        set: { remote.setNotify(k.key, on: $0) }))
+                        .font(.body.weight(.semibold))
+                        .tint(Theme.forest)
+                        .frame(minHeight: 52)
+                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.cardEdge).frame(height: 1) } }
+                }
+            }
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+            .padding(20)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .foregroundStyle(Theme.ink)
+        .navigationTitle("\(group.title) notifications")
+        .navigationBarTitleDisplayMode(.large)
     }
 }

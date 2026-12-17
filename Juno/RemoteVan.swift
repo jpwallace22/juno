@@ -21,7 +21,12 @@ final class RemoteVan {
     /// Last time the server answered at all (nil = couldn't reach it).
     private(set) var reachedServer: Date?
 
-    let alerts: Alerts
+    /// The hub's notification catalogue and which are switched off (its settings), for the Hub sheet.
+    private(set) var problemKinds: [ProblemKind] = []
+    private(set) var notifyOff: Set<String> = []
+
+    /// Sends a settings edit to the hub, by whichever way is up (set by JunoApp).
+    @ObservationIgnored var sendSettings: (([String: Any]) -> Void)?
 
     @ObservationIgnored var onSnapshot: ((VanSnapshot, Date) -> Void)?
     @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
@@ -51,7 +56,6 @@ final class RemoteVan {
 
     init(demo: Bool = RemoteVan.useDemo) {
         self.demo = demo
-        alerts = demo ? Alerts.demo() : Alerts()
         if demo { applyDemo() }
     }
 
@@ -86,7 +90,7 @@ final class RemoteVan {
     }
 
     /// Edits the hub's settings through the server (merged into the hub's copy, then sent to the hub).
-    func putSettings(_ fields: [String: Double]) {
+    func putSettings(_ fields: [String: Any]) {
         guard !demo, let body = try? JSONSerialization.data(withJSONObject: fields) else { return }
         var r = request("/settings")
         r.httpMethod = "PUT"
@@ -133,21 +137,31 @@ final class RemoteVan {
             lastSeen = s.lastSeen.map { Date(timeIntervalSince1970: $0) } ?? lastSeen
             if let h = s.health { health = h }
             if let snap = s.snapshot, let at = s.at { onSnapshot?(snap, Date(timeIntervalSince1970: at)) }
-            await fetchAlerts()
+            if problemKinds.isEmpty { await fetchProblemKinds() }
         } catch {
             // No internet: keep what we had; the hub card shows how old it is.
         }
     }
 
-    /// New alerts since the newest one held (the last 30 days the first time).
+    /// The catalogue from the server's copy, when neither the hub nor the live view has sent it yet.
     @MainActor
-    private func fetchAlerts() async {
-        let since = Int(alerts.newestAt ?? Date.now.addingTimeInterval(-30 * 86_400).timeIntervalSince1970)
-        guard let (data, response) = try? await session.data(for: request("/events?since=\(since)")),
+    private func fetchProblemKinds() async {
+        struct Problems: Decodable { var kinds: [ProblemKind] }
+        guard let (data, response) = try? await session.data(for: request("/problems")),
               (response as? HTTPURLResponse)?.statusCode == 200,
-              let list = try? JSONDecoder().decode(ServerMessage.EventList.self, from: data) else { return }
-        alerts.add(list.events)
+              let p = try? JSONDecoder().decode(Problems.self, from: data), !p.kinds.isEmpty else { return }
+        problemKinds = p.kinds
     }
+
+    /// A notification switched on or off: shown at once, saved in the hub's settings (the whole map, which
+    /// replaces the hub's), and confirmed when the hub's settings come back.
+    func setNotify(_ key: String, on: Bool) {
+        if on { notifyOff.remove(key) } else { notifyOff.insert(key) }
+        sendSettings?(["notify": Dictionary(uniqueKeysWithValues: notifyOff.map { ($0, false) })])
+    }
+
+    /// Sends a test notification to every phone (the server's).
+    func sendTestNotification() { post("/notify/test", [:]) }
 
     private func connect() {
         var r = request("/app")
@@ -209,10 +223,12 @@ final class RemoteVan {
             if let s = a.lastSeen { lastSeen = s }
             if a.why == "van-offline" { hubOnline = false }
             onAck?(a)
-        case .event(let e):
-            alerts.add([e])
+        case .event:
+            break  // alerts now arrive as notifications; the hub's events are in the logs
         case .settings(let s):
-            alerts.apply(s)
+            notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)
+        case .problemKinds(let k):
+            problemKinds = k
         case .day(let d):
             day = d
         case .other:
@@ -223,6 +239,21 @@ final class RemoteVan {
     // MARK: Demo (simulator screenshots)
 
     private func applyDemo() {
+        // The hub's catalogue, as it sends it (firmware problem_catalog.cpp), one switched off.
+        let k = { (key: String, group: String, groupTitle: String, name: String) in
+            ProblemKind(key: key, title: groupTitle, level: "normal", tap: group, group: group, groupTitle: groupTitle, name: name)
+        }
+        problemKinds = [
+            k("battery-critical", "battery", "Battery", "Critical"), k("battery-low", "battery", "Battery", "Low"),
+            k("battery-not-full", "battery", "Battery", "Not full in 3 days"), k("silent-battery", "battery", "Battery", "Not heard"),
+            k("heater-co", "heater", "Heater", "CO fault"), k("heater-fault", "heater", "Heater", "Fault"),
+            k("silent-heater", "heater", "Heater", "Not heard"), k("fridge-warm", "fridge", "Fridge", "Warm"),
+            k("silent-fridge", "fridge", "Fridge", "Sensor not heard"), k("propane-low", "propane", "Propane", "Low"),
+            k("silent-propane", "propane", "Propane", "Sensor not heard"), k("silent-solar", "solar", "Solar", "Not heard"),
+            k("air-bad", "air", "Air", "Bad"), k("van-cold", "air", "Air", "Cold"),
+            k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),
+        ]
+        notifyOff = ["silent-propane"]
         hubOnline = VanBLE.demoScenario != .stale
         lastSeen = VanBLE.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
         reachedServer = .now
