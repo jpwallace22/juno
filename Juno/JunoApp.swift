@@ -18,9 +18,18 @@ struct JunoApp: App {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active {
                         startAll()
+                        hubLink.foreground()
                         Notifications.shared.opened()  // this phone's badge to zero
                     } else if phase == .background {
-                        stopAll()
+                        if hubLink.enabled {
+                            // Keep the hub's Bluetooth link (the notification backup); everything else stops.
+                            ble.stop()
+                            spaceBeam.stop()
+                            remote.stop()
+                            hubLink.background()
+                        } else {
+                            stopAll()
+                        }
                     }
                 }
                 .onChange(of: hubLink.enabled) { _, _ in
@@ -49,6 +58,8 @@ struct JunoApp: App {
                 .onChange(of: remote.live, initial: true) { _, _ in routeHeater() }
                 .onAppear {
                     Notifications.shared.server = remote
+                    hubLink.bluetooth.install = Notifications.shared.install
+                    Notifications.shared.onShownLocally = { [hubLink] episode in hubLink.bluetooth.sendTold(episode: episode) }
                     if !RemoteVan.useDemo { Notifications.shared.start() }
                     remote.onSnapshot = { [ble, spaceBeam] snapshot, at in
                         ble.applyRemote(snapshot, at: at)

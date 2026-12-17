@@ -31,6 +31,7 @@ targets:
           NSAllowsLocalNetworking: true   # the dish only speaks plain HTTP on the local network
         UILaunchScreen: {}
         UIRequiresFullScreen: true
+        UIBackgroundModes: [bluetooth-central]   # the hub link stays for the notification backup
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
     settings:
       base:

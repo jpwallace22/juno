@@ -26,6 +26,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         return id
     }()
     @ObservationIgnored weak var server: RemoteVan?
+    /// Called once this phone has shown a problem itself (the Bluetooth backup): Juno tells the hub.
+    @ObservationIgnored var onShownLocally: ((Int) -> Void)?
     @ObservationIgnored private var started = false
 
     /// Once per launch: be the notification delegate, ask permission, register with Apple.
@@ -51,8 +53,37 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         print("notifications: not registered (\(error.localizedDescription))")
     }
 
+    /// The Bluetooth backup (docs/NOTIFICATIONS-PLAN.md §5): a problem the hub sent this phone itself while
+    /// Starlink was off, shown as the push would show it (same name, so either replaces the other).
+    func showLocally(boot: String, _ c: ProblemNotice) {
+        let content = UNMutableNotificationContent()
+        content.title = c.title
+        content.body = c.late.map { "\(c.text) (at \($0))" } ?? c.text
+        content.threadIdentifier = c.key
+        content.userInfo = ["tap": c.tap, "key": c.key]
+        let isNew = c.type != "cleared"
+        if isNew && c.level != "silent" { content.sound = .default }
+        content.interruptionLevel = !isNew || c.level == "silent" ? .passive : c.level == "timeSensitive" ? .timeSensitive : .active
+        if isNew {
+            localBadge += 1
+            content.badge = NSNumber(value: localBadge)
+        }
+        let request = UNNotificationRequest(identifier: c.identifier(boot: boot), content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { [weak self] error in
+            guard error == nil, isNew else { return }
+            Task { @MainActor in self?.onShownLocally?(c.episode) }
+        }
+    }
+
+    /// The badge's count for notifications shown here (the server keeps its own for pushes).
+    @ObservationIgnored private var localBadge: Int {
+        get { UserDefaults.standard.integer(forKey: "notifications.localBadge") }
+        set { UserDefaults.standard.set(newValue, forKey: "notifications.localBadge") }
+    }
+
     /// Juno opened: this phone's badge back to zero, here and on the server.
     func opened() {
+        localBadge = 0
         UNUserNotificationCenter.current().setBadgeCount(0)
         server?.post("/devices/seen", ["install": install])
     }

@@ -16,6 +16,9 @@ final class HubBLE: NSObject {
     private(set) var lastHeard: Date?
 
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
+    /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
+    /// phone showed a problem itself.
+    @ObservationIgnored var install: String?
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var hub: CBPeripheral?
@@ -36,7 +39,12 @@ final class HubBLE: NSObject {
 
     func start() {
         wanted = true
-        if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
+        // State restoration: iOS keeps the link to the hub for Juno in the background and relaunches it for
+        // the hub's messages (the Bluetooth backup for notifications, docs/NOTIFICATIONS-PLAN.md §5).
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: .main,
+                                       options: [CBCentralManagerOptionRestoreIdentifierKey: "juno.hub"])
+        }
         else { scan() }
     }
 
@@ -55,6 +63,18 @@ final class HubBLE: NSObject {
         guard state == .signedIn, let data = try? command.remote.message(id: UUID().uuidString) else { return false }
         write(data)
         return true
+    }
+
+    /// Snapshots every 5 s while Juno is on screen; off in the background (only problems matter there).
+    func setLive(_ on: Bool) {
+        guard state == .signedIn else { return }
+        write(HubMessage.live(on))
+    }
+
+    /// Tells the hub this phone showed a problem episode itself.
+    func sendTold(episode: Int) {
+        guard state == .signedIn else { return }
+        write(HubMessage.told(episode: episode))
     }
 
     /// Edits the hub's settings; false if not signed in.
@@ -93,6 +113,20 @@ final class HubBLE: NSObject {
 }
 
 extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
+    /// Relaunched by iOS for the hub (state restoration): pick the link back up.
+    func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
+        guard let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first else { return }
+        wanted = true
+        hub = p
+        p.delegate = self
+        if p.state == .connected {
+            state = .connecting
+            p.discoverServices([serviceID])
+        } else {
+            central.connect(p)
+        }
+    }
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn { scan() } else { state = .off }
     }
@@ -130,7 +164,8 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, c.isNotifying else { return }
         write(HubMessage.hello(token: Secrets.serverAppToken, client: client,
-                               app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"))
+                               app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
+                               install: install))
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {

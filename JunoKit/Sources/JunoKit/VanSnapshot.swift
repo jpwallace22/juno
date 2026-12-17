@@ -238,6 +238,8 @@ public enum ServerMessage: Equatable, Sendable {
     case day(HubDay)
     /// The hub's notification catalogue (the switches in the Hub sheet).
     case problemKinds([ProblemKind])
+    /// Problems the hub sends the phone itself while Starlink is off (the Bluetooth backup), with its boot id.
+    case problems(boot: String, [ProblemNotice])
     case event(HubEvent)
     case other
 
@@ -318,6 +320,9 @@ public enum ServerMessage: Equatable, Sendable {
             return (try? JSONDecoder().decode(HubEvent.self, from: data)).map { .event($0) } ?? .other
         case "day":
             return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
+        case "problems":
+            struct Problems: Decodable { var boot: String; var changes: [ProblemNotice] }
+            return (try? JSONDecoder().decode(Problems.self, from: data)).map { .problems(boot: $0.boot, $0.changes) } ?? .other
         case "problemKinds":
             struct Kinds: Decodable { var kinds: [ProblemKind] }
             return (try? JSONDecoder().decode(Kinds.self, from: data)).map { .problemKinds($0.kinds) } ?? .other
@@ -400,6 +405,20 @@ public struct HubSettings: Codable, Equatable, Sendable {
     public var v: Int
     /// Notifications switched off, by key (absent or true: on). The hub keeps them; every phone agrees.
     public var notify: [String: Bool]?
+}
+
+/// One problem change, as the hub words it (docs/NOTIFICATIONS-PLAN.md): Juno shows it as is.
+public struct ProblemNotice: Codable, Equatable, Sendable {
+    public var episode: Int
+    public var type: String  // "started", "cleared", "reminder"
+    public var key: String
+    public var title: String
+    public var tap: String
+    public var level: String  // "silent", "normal", "timeSensitive"
+    public var text: String
+    public var late: String?
+    /// The notification's name: the same as the push's, so either replaces the other.
+    public func identifier(boot: String) -> String { "\(key).\(boot).\(episode)" }
 }
 
 /// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS-PLAN.md §0):

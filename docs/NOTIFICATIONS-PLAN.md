@@ -107,6 +107,21 @@ that starts, is still happening, and clears.
 
 Each stage is committed and on the hub (or deployed) before the next. Hub↔server changes are additive.
 
+## Status (2026-12-17)
+
+Stages 1–4 built and tested on the Mac (hub native tests, server tests against a fake Apple, JunoKit,
+the app builds); nothing installed or deployed yet. To switch it on, with the paid account and the Mac
+on the van Wi-Fi:
+
+1. App: add the push capability (`aps-environment`) and Time Sensitive Notifications in project.yml.
+2. Apple: create the push key; Worker secrets `APNS_KEY` (the .p8), `APNS_KEY_ID`, `APNS_TEAM_ID`,
+   `APNS_TOPIC` (`com.justinwallace.juno`).
+3. Deploy the server, update the hub, deploy the app; tap Allow on the phone.
+4. The PRD's "Done when", one by one (console `problem raise <key>` drives each).
+
+Known gap: the badge counts pushes on the server and Bluetooth-shown ones on the phone separately;
+both reset when Juno opens.
+
 ## 8. Still to confirm while building
 
 - Whether the time-sensitive level needs anything beyond the paid account's capability.

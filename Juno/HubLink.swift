@@ -37,6 +37,11 @@ final class HubLink {
         way = .searching
     }
 
+    /// Juno in the background: the Bluetooth link stays (the notification backup) but stops snapshots.
+    func background() { bluetooth.setLive(false) }
+    /// Back on screen: snapshots again.
+    func foreground() { bluetooth.setLive(true) }
+
     /// Called every couple of seconds: which way to read the van now. True if the server's live view
     /// is wanted.
     func update(now: Date = .now) -> Bool {

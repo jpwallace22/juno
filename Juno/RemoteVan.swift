@@ -229,6 +229,8 @@ final class RemoteVan {
             notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)
         case .problemKinds(let k):
             problemKinds = k
+        case let .problems(boot, changes):  // from the hub over Bluetooth, Starlink off
+            Task { @MainActor in for c in changes { Notifications.shared.showLocally(boot: boot, c) } }
         case .day(let d):
             day = d
         case .other:

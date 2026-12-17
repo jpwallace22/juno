@@ -67,8 +67,22 @@ public enum HubFraming {
 /// The messages Juno sends the hub over Bluetooth (the rest are the server's: `ServerMessage`).
 public enum HubMessage {
     /// Signs in (the same app token the server checks) and starts the snapshot stream.
-    public static func hello(token: String, client: String, app: String) -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["t": "hello", "token": token, "client": client, "app": app])) ?? Data()
+    /// `install`: the phone's install of Juno (its push registration), so the hub can tell the server
+    /// which phone showed a problem itself over Bluetooth.
+    public static func hello(token: String, client: String, app: String, install: String? = nil) -> Data {
+        var m: [String: Any] = ["t": "hello", "token": token, "client": client, "app": app]
+        if let install { m["install"] = install }
+        return (try? JSONSerialization.data(withJSONObject: m)) ?? Data()
+    }
+
+    /// The phone showed this problem episode itself (the Bluetooth backup).
+    public static func told(episode: Int) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["t": "told", "episode": episode])) ?? Data()
+    }
+
+    /// Snapshots every 5 s (foreground) or not (background, where only problems matter).
+    public static func live(_ on: Bool) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["t": "live", "on": on])) ?? Data()
     }
 
     /// The message type of a decoded JSON message, e.g. "welcome" or "settings".

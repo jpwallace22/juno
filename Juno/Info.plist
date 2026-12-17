@@ -29,6 +29,10 @@
 	<string>Juno reads your van's battery, solar and heater over Bluetooth.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Juno reads your Starlink dish's status over the van's Wi-Fi.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiresFullScreen</key>

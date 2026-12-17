@@ -57,6 +57,16 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(Velit.sensorQuery, hex("550C000000010000002D0B00009A"))
     }
 
+    /// The Bluetooth backup: problems from the hub, named as the push names them; hello with the install.
+    func testProblemsOverBluetooth() {
+        let json = #"{"t":"problems","boot":"b1","changes":[{"id":3,"episode":2,"type":"started","key":"fridge-warm","title":"Fridge","tap":"fridge","level":"normal","text":"Fridge warm: 42.1 °F for 30 min","at":0,"late":"2:49 PM"}]}"#
+        guard case .problems(let boot, let c) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("not problems") }
+        XCTAssertEqual(c.first?.identifier(boot: boot), "fridge-warm.b1.2")
+        XCTAssertEqual(c.first?.late, "2:49 PM")
+        let hello = try? JSONSerialization.jsonObject(with: HubMessage.hello(token: "t", client: "phone", app: "1", install: "abc")) as? [String: Any]
+        XCTAssertEqual(hello?["install"] as? String, "abc")
+    }
+
     /// The notification catalogue and the switches in the hub's settings.
     func testProblemKindsAndNotifySettings() {
         let json = #"{"t":"problemKinds","kinds":[{"key":"battery-low","title":"Battery","level":"timeSensitive","tap":"battery","group":"battery","groupTitle":"Battery","name":"Low"}]}"#
