@@ -1,45 +1,53 @@
 # Juno design system
 
 One set of design tokens for every screen Juno has: the iPhone app, the watch and the hub's
-touchscreen. Platforms use the same theming within reason; nobody picks colours or sizes on the fly
-in a screen's code. Approved mockups (2026-12-14):
-[Juno hub screen](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk) (dashboard, heater page and the
-token sheet).
+touchscreen, with the same theming within reason. Nobody picks colours or sizes on the fly in a screen's
+code.
+
+**Approved mockups:** [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk):
+[hub dashboard](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Main),
+[hub heater page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Heater),
+[phone cards, dark](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Phone) and
+[light](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneLight),
+[watch Air page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Watch),
+[token sheet](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Tokens).
+New UI is mocked up there and approved before it's built; a thing already designed on one screen is
+copied exactly to the others.
 
 ## Tokens
 
-The source is `design/tokens.json`. Each platform's theme file is generated from it (`task tokens`)
-and committed: `Juno/ThemeTokens.swift` for the app and watch, `firmware/src/theme.h` for the hub.
-Change a value in the tokens file, never in a generated file.
+The source is `design/tokens.json`. `task tokens` writes the token block in `Juno/Theme.swift` (app and
+watch) and `firmware/src/theme.h` (hub); `task tokens:fonts` also builds the hub's fonts. Change a value
+in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
-  colours: forest (battery, good), mustard (solar, stale), apricot (heater, inside), glacier (fridge),
-  teak (propane), dusk (Starlink), rust (faults, warnings). Light and dark values; the watch and the
-  hub use dark.
-- **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's
-  licence keeps SF fonts on Apple hardware). Scale on the hub: hero 88, value 40, word 34, body 18,
-  detail 15, title 13 (capitals, spaced). Heavy weights; numbers in tabular figures.
-- **Shape and space.** Card radius 20, accent edge 5, card gap 10, screen margin 12, card padding
-  14–16, meters 8 high and capsule-shaped, touch targets at least 64.
-- **Icons.** SF Symbols in the app; Lucide line icons on the hub (open licence), each device's in its
-  own colour.
+  colours: forest (battery), mustard (solar; warnings), apricot (heater, inside), glacier (fridge), teak
+  (propane), dusk (Starlink), muted (air), rust (critical, faults). Light and dark values; the watch and
+  the hub use dark.
+- **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
+  keeps SF fonts on Apple hardware). Hub scale: hero 88, value 40, word 34, heading 24, body 18, detail
+  15, title 13 (capitals, spaced). Heavy weights; numbers in tabular figures.
+- **Shape and space.** Card radius 20, accent edge 5, card gap 10, screen margin 12, card padding 16,
+  meters 8 high and capsule-shaped, touch targets at least 64.
+- **Icons.** SF Symbols in the app; Lucide line icons on the hub, mapped one-to-one in the tokens, each
+  in its device's colour.
 
 ## A card
 
-Icon and title in the device's colour, an accent edge, and on the right a status dot (a chevron if
-it opens a page). The dot is always the card's own colour: **filled while the reading is live, an
-outline once it's stale**, and only then the reading's age beside it ("1m", "2h", "1d"; never
-seconds, never "now"). Then the value, big, with its unit smaller and muted;
-then one line of detail, a meter or a 24-hour sparkline where the data has one. Data only, no advice.
+- **Header:** icon and title (capitals) in the device's colour, an accent edge, and on the right a dot
+  in the same colour (a chevron if it opens a page).
+- **Value:** big, its unit smaller and muted. Some cards lead with a word instead (air: "Good"; the
+  heater's state), and the number goes on the detail line.
+- **Detail:** one line (lows and highs with "24 h", a reading's other numbers), a meter, and a 24-hour
+  sparkline where the hub has the series. On the phone, a stat row below a hairline.
+- **Data only:** no advice, no filler.
 
-States: **live** (filled dot, no age); **stale** (value greyed, outlined dot, the age); **warning**
-(value and edge in rust); **never heard** (a dash, greyed, no dot).
+**States:**
 
-## Plan
-
-1. **The hub screen (now).** Tokens file and generator; LVGL 9.2 → 9.5 or later, checked with
-   `screen stress`; Nunito and the icons as LVGL fonts; card, meter and sparkline components; the
-   dashboard and the heater page as mocked up. Sparklines come from the hub's 7-day history.
-2. **The phone app's cards to match (built 2026-12-15).** Do not start until step 1 is finished and the user has
-   signed it off on the hub.** Bring the app's cards in line with the new design (sparklines,
-   meters, the card states), using the same tokens. The watch follows where it fits.
+| State | Looks like |
+|---|---|
+| Live | Filled dot, no age |
+| Stale | Value faded, outlined dot, its age beside it ("1m", "2h", "1d"; never seconds) |
+| Warning | Value and edge amber (mustard) |
+| Critical | Value and edge rust |
+| Never heard | A dash, greyed, no dot |
