@@ -19,15 +19,18 @@ public:
         std::string settings;      // a settings edit to apply (the message as sent), or empty
         std::string immediate;     // a message to send now (e.g. a refused `cmd`'s ack), or empty
         std::string note;          // for the console: what happened, or empty
+        long told = -1;            // the phone showed this problem episode itself (Bluetooth backup), or -1
     };
     Reply onMessage(const std::string& json);
 
     bool authed() const { return authed_; }
     bool live() const { return authed_ && live_; }  // wants snapshots every 5 s
     const std::string& client() const { return client_; }
+    /// The phone's install of Juno (its push registration), from `hello`; empty for the watch.
+    const std::string& install() const { return install_; }
 
 private:
-    std::string token_, client_;
+    std::string token_, client_, install_;
     bool authed_ = false, live_ = false;
 };
 

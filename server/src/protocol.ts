@@ -58,6 +58,8 @@ export type FromHub =
   | { t: "problemKinds"; kinds: ProblemKind[] }
   /// The hub screen's "Send test notification".
   | { t: "notifyTest" }
+  /// Phones that showed these problem episodes themselves over Bluetooth (Starlink was off).
+  | { t: "told"; items: { episode: number; install: string }[] }
   /// Problem changes (docs/NOTIFICATIONS-PLAN.md): started, cleared, reminder. The hub's words and level.
   | { t: "problems"; changes: ProblemChange[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first. Older hubs don't send them.

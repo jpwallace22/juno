@@ -52,7 +52,6 @@ uint32_t problemsUpTo = 0;  // newest problem change id (this boot) the server h
 bool kindsSent = false;     // the catalogue, once per connection
 volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kProblemsPerMessage = 10;
-constexpr uint32_t kLateAfterS = 10 * 60;  // a change sent later than this says when it happened
 constexpr size_t kLogsPerMessage = 20;
 Millis downSince = 0;     // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
@@ -247,6 +246,21 @@ void sendProblemKinds() {
     kindsSent = true;
 }
 
+/// Episodes the phone showed itself over Bluetooth while the server was out of reach.
+void sendTold() {
+    const auto told = problems::takeTold();
+    if (told.empty()) return;
+    JsonDocument d;
+    d["t"] = "told";
+    JsonArray items = d["items"].to<JsonArray>();
+    for (const auto& t : told) {
+        JsonObject o = items.add<JsonObject>();
+        o["episode"] = t.episode;
+        o["install"] = t.install;
+    }
+    sendJson(d);
+}
+
 /// Sends problem changes the server doesn't have yet (this boot), oldest first. Catch-up rule
 /// (docs/NOTIFICATIONS.md §7): an episode that started and cleared while unsent (Starlink was off) is
 /// logs only; one still active is sent, saying when it started if that was a while ago.
@@ -264,7 +278,6 @@ void sendProblems() {
     d["t"] = "problems";
     JsonArray changes = d["changes"].to<JsonArray>();
     uint32_t newest = problemsUpTo;
-    const uint32_t nowS = uint32_t(nowMs() / kSecond);
     for (size_t i = 0; i < unsent.size(); i++) {
         const problems::Queued& q = unsent[i];
         if (changes.size() >= kProblemsPerMessage) break;
@@ -274,25 +287,7 @@ void sendProblems() {
                 log::info("problem %s came and went while offline: logs only", q.key);
             continue;
         }
-        JsonObject c = changes.add<JsonObject>();
-        c["id"] = q.id;
-        c["episode"] = q.episode;
-        c["type"] = changeTypeName(ProblemChange::Type(q.type));
-        c["key"] = q.key;
-        c["title"] = q.title;
-        c["tap"] = q.tap;
-        c["level"] = notifyLevelName(NotifyLevel(q.level));
-        c["text"] = q.text;
-        const uint32_t at = clock::epochForUptime(q.upS);
-        c["at"] = at;
-        if (nowS - q.upS > kLateAfterS && at) {  // the van's own time of day: "2:49 PM"
-            char t[16];
-            const time_t tt = at;
-            struct tm lt;
-            localtime_r(&tt, &lt);
-            strftime(t, sizeof t, "%l:%M %p", &lt);
-            c["late"] = t[0] == ' ' ? t + 1 : t;
-        }
+        problems::toJson(q, changes.add<JsonObject>());
     }
     if (changes.size()) sendJson(d);
     problemsUpTo = newest;
@@ -457,6 +452,7 @@ void poll() {
     sendEvents();
     sendLogs();
     sendProblemKinds();
+    sendTold();  // before the problems: a phone already told over Bluetooth isn't pushed them
     sendProblems();
     if (testWanted) {
         testWanted = false;
@@ -494,6 +490,8 @@ void poll() {
 }
 
 bool connected() { return open && welcomed; }
+
+uint32_t problemsSentUpTo() { return problemsUpTo; }
 
 bool requestTestNotification() {
     if (!connected()) return false;

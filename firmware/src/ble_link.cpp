@@ -7,6 +7,7 @@
 #include <NimBLEDevice.h>
 
 #include <deque>
+#include <algorithm>
 #include <mutex>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "secrets.h"
 #include "history.h"
 #include "problem_watch.h"
+#include "problems.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -50,6 +52,7 @@ struct Client {
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
+    uint32_t problemsUpTo = 0;  // the newest problem change this client has (the Bluetooth backup)
 };
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
@@ -113,6 +116,46 @@ std::string dayJson() {
     std::string out;
     serializeJson(d, out);
     return out;
+}
+
+/// The Bluetooth backup (docs/NOTIFICATIONS-PLAN.md §5): while the server is out of reach (Starlink off),
+/// problem changes it doesn't have go to the signed-in phone, which shows them itself and says so
+/// (`told`). Only the phone (the watch mirrors its notifications); with the offline catch-up rule; with
+/// the hub's boot id, so the phone names the notification as the push would.
+void sendProblemBackup() {
+    if (uplink::connected()) return;  // push handles it
+    std::vector<std::pair<uint16_t, uint32_t>> phones;  // handle, problems it has
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (auto& c : clientList)
+            if (c.session.authed() && c.session.client() == "phone") phones.push_back({c.handle, c.problemsUpTo});
+    }
+    for (auto [handle, upTo] : phones) {
+        const uint32_t from = std::max(upTo, uplink::problemsSentUpTo());
+        std::vector<problems::Queued> unsent;  // oldest first
+        for (size_t back = problems::count(); back-- > 0;) {
+            problems::Queued q;
+            if (problems::at(back, q) && q.id > from) unsent.push_back(q);
+        }
+        if (unsent.empty()) continue;
+        std::vector<Unsent> pending;
+        for (const auto& q : unsent) pending.push_back({q.episode, ProblemChange::Type(q.type)});
+        const std::vector<bool> keep = catchUp(pending);
+        JsonDocument d;
+        d["t"] = "problems";
+        d["boot"] = uplink::bootId();
+        JsonArray changes = d["changes"].to<JsonArray>();
+        for (size_t i = 0; i < unsent.size(); i++)
+            if (keep[i]) problems::toJson(unsent[i], changes.add<JsonObject>());
+        if (changes.size()) {
+            std::string out;
+            serializeJson(d, out);
+            send(handle, nextNumber(handle), out);
+            log::info("ble: %u problem change(s) to the phone (Starlink off)", unsigned(changes.size()));
+        }
+        std::lock_guard<std::mutex> lock(mu);
+        if (Client* c = find(handle)) c->problemsUpTo = unsent.back().id;
+    }
 }
 
 std::string problemKindsJson() {
@@ -266,6 +309,14 @@ void poll() {
             }
             settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
         }
+        if (r.told >= 0) {
+            std::string install;
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                if (Client* c = find(handle)) install = c->session.install();
+            }
+            problems::told(uint32_t(r.told), install);
+        }
         if (r.runCommand) {
             const uplink::CommandResult res =
                 handleCommand ? handleCommand(r.heater) : uplink::CommandResult{false, "no handler", ""};
@@ -295,6 +346,8 @@ void poll() {
         const std::string json = settingsJson();
         for (uint16_t h : to) send(h, nextNumber(h), json);
     }
+
+    sendProblemBackup();
 
     // The day series changed (each minute): every signed-in client gets it.
     static uint32_t daySent = UINT32_MAX;

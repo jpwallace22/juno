@@ -180,6 +180,16 @@ void test_garbage_is_harmless() {
     TEST_ASSERT_FALSE(s.live());
 }
 
+// The Bluetooth backup: the phone names its install in hello, and reports the episodes it showed.
+void test_install_and_told() {
+    LinkSession s("tok");
+    TEST_ASSERT_EQUAL(-1, s.onMessage(R"({"t":"told","episode":3})").told);  // before hello: ignored
+    s.onMessage(R"({"t":"hello","token":"tok","client":"phone","install":"abc-123"})");
+    TEST_ASSERT_EQUAL_STRING("abc-123", s.install().c_str());
+    TEST_ASSERT_EQUAL(3, s.onMessage(R"({"t":"told","episode":3})").told);
+    TEST_ASSERT_EQUAL(-1, s.onMessage(R"({"t":"told"})").told);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_split_and_join_at_common_mtus);
@@ -194,5 +204,6 @@ int main(int, char**) {
     RUN_TEST(test_hello_then_live_and_commands);
     RUN_TEST(test_settings_need_hello);
     RUN_TEST(test_garbage_is_harmless);
+    RUN_TEST(test_install_and_told);
     return UNITY_END();
 }

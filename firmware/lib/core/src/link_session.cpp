@@ -24,6 +24,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
         if (!sameToken(d["token"] | "", token_)) return r.note = "hello with a wrong token", r;
         authed_ = live_ = true;
         client_ = d["client"] | "app";
+        install_ = d["install"] | "";
         r.welcome = true;
         r.note = "hello from " + client_;
         return r;
@@ -55,6 +56,11 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
     }
     if (t == "settings") {
         r.settings = json;
+        return r;
+    }
+    if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS-PLAN.md §5)
+        if (!d["episode"].is<long>()) return r.note = "told without an episode", r;
+        r.told = d["episode"].as<long>();
         return r;
     }
     // `hist` arrives with a later phase (HUB-FIRST §5).

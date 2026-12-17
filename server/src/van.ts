@@ -58,6 +58,8 @@ export class Van extends DurableObject<Env> {
         open INTEGER NOT NULL, notified INTEGER NOT NULL, startedAt INTEGER NOT NULL,
         PRIMARY KEY (boot, episode));
       CREATE TABLE IF NOT EXISTS told (collapse TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY (collapse, install));
+      CREATE TABLE IF NOT EXISTS toldOverBluetooth (
+        boot TEXT NOT NULL, episode INTEGER NOT NULL, install TEXT NOT NULL, PRIMARY KEY (boot, episode, install));
     `);
   }
 
@@ -403,6 +405,19 @@ export class Van extends DurableObject<Env> {
         this.put("problemKinds", msg.kinds);
         this.toApps({ t: "problemKinds", kinds: msg.kinds });
         break;
+      case "told": {
+        // Phones that showed a problem themselves over Bluetooth while Starlink was off (sent before
+        // the problems, so the push skips them). The episode may not be known here yet.
+        const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+        for (const t of msg.items ?? []) {
+          if (typeof t?.episode !== "number" || typeof t.install !== "string") continue;
+          this.sql.exec("INSERT OR IGNORE INTO toldOverBluetooth (boot, episode, install) VALUES (?, ?, ?)", boot, t.episode, t.install);
+          const row = this.sql.exec<{ collapse: string }>("SELECT collapse FROM episodes WHERE boot = ? AND episode = ?", boot, t.episode).toArray()[0];
+          if (row) this.sql.exec("INSERT OR IGNORE INTO told (collapse, install) VALUES (?, ?)", row.collapse, t.install);
+          this.log("info", `problem episode ${t.episode}: phone ${t.install.slice(0, 8)} told over Bluetooth`);
+        }
+        break;
+      }
       case "notifyTest":
         // The hub screen's "Send test notification".
         await this.sendTo(this.devices(), this.testNotice(), true);
@@ -520,6 +535,13 @@ export class Van extends DurableObject<Env> {
         "INSERT INTO episodes (boot, episode, key, collapse, open, notified, startedAt) VALUES (?, ?, ?, ?, 1, 0, ?)",
         boot, c.episode, c.key, collapse, c.at,
       );
+      // Phones that already showed it over Bluetooth (told before the problem itself arrived).
+      this.sql.exec(
+        "INSERT OR IGNORE INTO told (collapse, install) SELECT ?, install FROM toldOverBluetooth WHERE boot = ? AND episode = ?",
+        collapse, boot, c.episode,
+      );
+      if (this.sql.exec("SELECT 1 FROM told WHERE collapse = ?", collapse).toArray().length)
+        this.sql.exec("UPDATE episodes SET notified = 1 WHERE boot = ? AND episode = ?", boot, c.episode);
       if (!notify) return this.log("info", `problem ${c.key}: started (notifications off for it)`);
       const sent = await this.sendTo(this.untold(collapse), notice(collapse), true);
       if (sent) this.sql.exec("UPDATE episodes SET notified = 1 WHERE boot = ? AND episode = ?", boot, c.episode);

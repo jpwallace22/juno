@@ -5,6 +5,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "clock.h"
 #include "console.h"
 #include "history.h"
 #include "log.h"
@@ -97,6 +98,46 @@ void catalogue(JsonArray out) {
         o["groupTitle"] = k.groupTitle;
         o["name"] = k.name;
     }
+}
+
+namespace {
+std::vector<Told> toldQueue;  // under mu
+constexpr size_t kMaxTold = 200;
+}
+
+void toJson(const Queued& q, JsonObject c) {
+    c["id"] = q.id;
+    c["episode"] = q.episode;
+    c["type"] = changeTypeName(ProblemChange::Type(q.type));
+    c["key"] = q.key;
+    c["title"] = q.title;
+    c["tap"] = q.tap;
+    c["level"] = notifyLevelName(NotifyLevel(q.level));
+    c["text"] = q.text;
+    const uint32_t at = clock::epochForUptime(q.upS);
+    c["at"] = at;
+    constexpr uint32_t kLateAfterS = 10 * 60;
+    if (at && uint32_t(nowMs() / kSecond) - q.upS > kLateAfterS) {
+        char t[16];
+        const time_t tt = at;
+        struct tm lt;
+        localtime_r(&tt, &lt);
+        strftime(t, sizeof t, "%l:%M %p", &lt);
+        c["late"] = t[0] == ' ' ? t + 1 : t;
+    }
+}
+
+void told(uint32_t episode, const std::string& install) {
+    if (install.empty()) return;
+    std::lock_guard<std::mutex> lock(mu);
+    if (toldQueue.size() < kMaxTold) toldQueue.push_back({episode, install});
+}
+
+std::vector<Told> takeTold() {
+    std::lock_guard<std::mutex> lock(mu);
+    std::vector<Told> out;
+    out.swap(toldQueue);
+    return out;
 }
 
 size_t count() {

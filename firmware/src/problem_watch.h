@@ -27,6 +27,20 @@ struct Queued {
 size_t count();
 bool at(size_t newestBack, Queued& out);  // 0 = newest
 
+/// One change as the senders send it (the uplink to the server, Bluetooth to the phone): the hub's
+/// words, level and tap target, its time, and `late` (the van's time of day) if it's being sent over
+/// 10 minutes after it happened.
+void toJson(const Queued& q, JsonObject out);
+
+/// The phone showed this episode itself (the Bluetooth backup): the server is told, so it won't push the
+/// same problem to that phone when Starlink returns.
+struct Told {
+    uint32_t episode;
+    std::string install;
+};
+void told(uint32_t episode, const std::string& install);
+std::vector<Told> takeTold();  // and forgets them (the uplink sends them)
+
 /// Console (testing on demand): "problems" lists the active ones; "problem raise|clear|release <key>";
 /// "problem kinds" lists the catalogue. Returns false if it isn't a problem command.
 bool handleCommand(const std::string& line);

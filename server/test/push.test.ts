@@ -182,6 +182,28 @@ describe("push: hub to phones, against a fake Apple", () => {
     hub.close();
   });
 
+  it("skips a phone already told over Bluetooth, and still updates it when the problem clears", async () => {
+    await register("phone-ble", "d".repeat(64));
+    await register("phone-other", "e".repeat(64));
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-b1"));
+    await hub.nextOfType("welcome");
+    // Starlink was off: the phone showed episode 1 itself; now the hub catches the server up.
+    hub.send({ t: "told", items: [{ episode: 1, install: "phone-ble" }] });
+    hub.send({ t: "problems", changes: [change(1, 1, "started", { key: "fridge-warm-ble" })] });
+    await settle();
+    const started = sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
+    expect(started).toContain("e".repeat(64));
+    expect(started).not.toContain("d".repeat(64));
+    sent = [];
+    hub.send({ t: "problems", changes: [change(2, 1, "cleared", { key: "fridge-warm-ble" })] });
+    await settle();
+    const cleared = sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
+    expect(cleared).toEqual(expect.arrayContaining(["d".repeat(64), "e".repeat(64)])); // the Bluetooth one too
+    expect(sent[0].collapse).toBe("fridge-warm-ble.boot-b1.1"); // the name the phone gave its own
+    hub.close();
+  });
+
   it("refuses a malformed registration", async () => {
     expect((await request("/devices", { method: "POST", body: JSON.stringify({ install: "x", token: "not hex" }) })).status).toBe(400);
   });
