@@ -203,6 +203,18 @@ void test_van_cold_any_unit() {
     TEST_ASSERT_EQUAL_STRING("Van cold: 36 °F inside", c[0].text.c_str());
 }
 
+// Offline catch-up: an episode that came and went while unsent isn't sent; one still active is; a clear
+// whose start was already sent is.
+void test_catch_up() {
+    using T = Type;
+    const auto send = catchUp({{1, T::started}, {2, T::started}, {1, T::cleared}, {3, T::cleared}, {2, T::reminder}});
+    TEST_ASSERT_FALSE(send[0]);  // episode 1 started ...
+    TEST_ASSERT_TRUE(send[1]);   // episode 2 still active
+    TEST_ASSERT_FALSE(send[2]);  // ... and cleared while offline
+    TEST_ASSERT_TRUE(send[3]);   // episode 3's start went out earlier: its clear goes
+    TEST_ASSERT_TRUE(send[4]);
+}
+
 // The catalogue: every notification in the PRD, keys unique, levels as agreed.
 void test_catalogue() {
     Sim s;
@@ -241,6 +253,7 @@ int main(int, char**) {
     RUN_TEST(test_battery_not_full_in_3_days);
     RUN_TEST(test_starlink_on_long);
     RUN_TEST(test_van_cold_any_unit);
+    RUN_TEST(test_catch_up);
     RUN_TEST(test_catalogue);
     return UNITY_END();
 }

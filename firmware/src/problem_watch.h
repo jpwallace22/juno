@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <string>
 
+#include <ArduinoJson.h>
+
 /// Runs the problem catalogue (lib/core problems, problem_catalog) on the hub: checks every 5 s, logs each
 /// change, and queues it (PSRAM) for the server and Juno to deliver as notifications
 /// (docs/NOTIFICATIONS-PLAN.md). Thread-safe.
@@ -27,5 +29,8 @@ bool at(size_t newestBack, Queued& out);  // 0 = newest
 /// Console (testing on demand): "problems" lists the active ones; "problem raise|clear|release <key>";
 /// "problem kinds" lists the catalogue. Returns false if it isn't a problem command.
 bool handleCommand(const std::string& line);
+
+/// The catalogue, for Juno's notification switches: each kind's key, title, level and tap target.
+void catalogue(JsonArray out);
 
 }  // namespace hub::problems

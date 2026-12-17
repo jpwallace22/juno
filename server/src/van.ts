@@ -1,9 +1,10 @@
 // The van's Durable Object: holds the hub's and Juno's WebSockets (hibernatable), the latest
 // snapshot, per-minute history, events and settings (SQLite). It relays; it makes no device
 // decisions and never changes a command.
+import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
 import { DurableObject } from "cloudflare:workers";
 
-import type { FromApp, FromHub, HistoryRow, Snapshot, ToApp, ToHub } from "./protocol";
+import type { FromApp, FromHub, HistoryRow, ProblemChange, Snapshot, ToApp, ToHub } from "./protocol";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -21,6 +22,9 @@ const HEALTH_EVERY_S = 5 * 60;
 const MAX_LOG_READ = 5000; // lines per GET /logs
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
+/// A phone with Juno, registered for push.
+type Phone = { install: string; token: string; env: PushEnv; badge: number };
+
 export class Van extends DurableObject<Env> {
   private sql: SqlStorage;
   private lastSnapshotSave = 0;
@@ -28,6 +32,8 @@ export class Van extends DurableObject<Env> {
   /// object awake until it's answered).
   private waiting = new Map<string, (ack: Record<string, unknown>) => void>();
   private lastSeenSave = 0;
+  /// Apple's sign-in token, reused for 50 minutes (Apple limits how often a new one is made).
+  private pushToken: { token: string; at: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -44,6 +50,14 @@ export class Van extends DurableObject<Env> {
         boot TEXT, id INTEGER, lvl TEXT NOT NULL, text TEXT NOT NULL, UNIQUE (boot, id));
       CREATE INDEX IF NOT EXISTS logs_at ON logs (at);
       CREATE TABLE IF NOT EXISTS health (at INTEGER PRIMARY KEY, h TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS devices (
+        install TEXT PRIMARY KEY, token TEXT NOT NULL, env TEXT NOT NULL,
+        badge INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL, lastOk INTEGER);
+      CREATE TABLE IF NOT EXISTS episodes (
+        boot TEXT NOT NULL, episode INTEGER NOT NULL, key TEXT NOT NULL, collapse TEXT NOT NULL,
+        open INTEGER NOT NULL, notified INTEGER NOT NULL, startedAt INTEGER NOT NULL,
+        PRIMARY KEY (boot, episode));
+      CREATE TABLE IF NOT EXISTS told (collapse TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY (collapse, install));
     `);
   }
 
@@ -199,6 +213,50 @@ export class Van extends DurableObject<Env> {
       return Response.json(ack);
     }
 
+    if (path === "/devices" && request.method === "POST") {
+      // A phone with Juno: its push token, registered (again) on every launch.
+      const b = (await request.json().catch(() => null)) as { install?: unknown; token?: unknown; env?: unknown } | null;
+      if (!b || typeof b.install !== "string" || typeof b.token !== "string" || !b.install || !/^[0-9a-f]{16,200}$/i.test(b.token))
+        return new Response("expected install, token", { status: 400 });
+      const env = b.env === "production" ? "production" : "sandbox";
+      const known = this.sql.exec("SELECT 1 FROM devices WHERE install = ?", b.install).toArray().length > 0;
+      this.sql.exec(
+        "INSERT INTO devices (install, token, env, added) VALUES (?, ?, ?, ?) ON CONFLICT (install) DO UPDATE SET token = excluded.token, env = excluded.env",
+        b.install,
+        b.token,
+        env,
+        Math.floor(Date.now() / 1000),
+      );
+      if (!known) this.log("info", `push: phone ${b.install.slice(0, 8)} registered (${env})`);
+      return Response.json({ ok: true });
+    }
+
+    if (path === "/devices/seen" && request.method === "POST") {
+      // Juno opened on this phone: its badge back to zero (each phone's own).
+      const b = (await request.json().catch(() => null)) as { install?: unknown } | null;
+      if (!b || typeof b.install !== "string") return new Response("expected install", { status: 400 });
+      this.sql.exec("UPDATE devices SET badge = 0 WHERE install = ?", b.install);
+      return Response.json({ ok: true });
+    }
+
+    if (path === "/notify/test" && request.method === "POST") {
+      const sent = await this.sendTo(this.devices(), {
+        title: "Juno",
+        body: "Test notification from Juno",
+        level: "normal",
+        tap: "hub",
+        key: "test",
+        collapse: `test.${Date.now()}`,
+      }, true);
+      return Response.json({ sent });
+    }
+
+    if (path === "/problems" && request.method === "GET") {
+      // The catalogue (for Juno's switches) and what's open now.
+      const open = this.sql.exec("SELECT key, startedAt FROM episodes WHERE open = 1 ORDER BY startedAt").toArray();
+      return Response.json({ kinds: this.get("problemKinds") ?? [], open });
+    }
+
     if (path === "/settings" && request.method === "PUT") {
       let body: Record<string, unknown>;
       try {
@@ -256,11 +314,11 @@ export class Van extends DurableObject<Env> {
     } catch {
       return; // not JSON: ignore
     }
-    if (role === "hub") this.fromHub(ws, msg as FromHub);
+    if (role === "hub") await this.fromHub(ws, msg as FromHub);
     else this.fromApp(ws, msg as FromApp);
   }
 
-  private fromHub(ws: WebSocket, msg: FromHub): void {
+  private async fromHub(ws: WebSocket, msg: FromHub): Promise<void> {
     this.seen(msg.t === "hello");
     switch (msg.t) {
       case "hello": {
@@ -274,7 +332,8 @@ export class Van extends DurableObject<Env> {
           this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM logs WHERE boot = ?", msg.boot).one().m ?? 0;
         const cfg = this.settingsVersion();
         this.log("info", `hub: hello (boot ${msg.boot}, firmware ${msg.fw}, reset ${msg.reset}, up ${msg.up} s)`);
-        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg, logsUpTo });
+        const problemsUpTo = this.get<number>(`problemsUpTo:${msg.boot}`) ?? 0;
+        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg, logsUpTo, problemsUpTo });
         if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
@@ -346,6 +405,14 @@ export class Van extends DurableObject<Env> {
         }
         break;
       }
+      case "problemKinds":
+        this.put("problemKinds", msg.kinds);
+        break;
+      case "problems": {
+        const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+        for (const c of msg.changes ?? []) await this.problemChange(boot, c);
+        break;
+      }
       case "day": {
         // The hub's series for the sparklines: keep the latest, pass it on. Nothing worked out here.
         const { t: _t, ...day } = msg;
@@ -403,6 +470,122 @@ export class Van extends DurableObject<Env> {
         this.sql.exec("DELETE FROM health WHERE at < ?", t - KEEP_LOGS_S);
       }
     }
+  }
+
+  // ---- Notifications (docs/NOTIFICATIONS-PLAN.md §3). Nothing here knows a problem by name: the hub
+  // sends its title, words, level and tap target; this keeps the ledger (never twice) and the badges.
+
+  private devices(): Phone[] {
+    return this.sql.exec("SELECT install, token, env, badge FROM devices").toArray() as unknown as Phone[];
+  }
+
+  private async problemChange(boot: string, c: ProblemChange): Promise<void> {
+    if (typeof c?.episode !== "number" || typeof c.key !== "string") return;
+    const upTo = this.get<number>(`problemsUpTo:${boot}`) ?? 0;
+    if (c.id > upTo) this.put(`problemsUpTo:${boot}`, c.id);
+    const notify = (this.get<{ notify?: Record<string, boolean> }>("settings")?.notify ?? {})[c.key] !== false;
+    const body = c.late ? `${c.text} (at ${c.late})` : c.text;
+    const row = this.sql
+      .exec<{ collapse: string; open: number; notified: number }>(
+        "SELECT collapse, open, notified FROM episodes WHERE boot = ? AND episode = ?",
+        boot,
+        c.episode,
+      )
+      .toArray()[0];
+    const notice = (collapse: string): Notice => ({ title: c.title, body, level: c.level, tap: c.tap, key: c.key, collapse });
+
+    if (c.type === "started") {
+      if (row) return; // a resend
+      // Still open from before the hub restarted: the same problem continuing, not a new one.
+      const prior = this.sql
+        .exec<{ boot: string; episode: number; collapse: string; notified: number }>(
+          "SELECT boot, episode, collapse, notified FROM episodes WHERE key = ? AND open = 1",
+          c.key,
+        )
+        .toArray()[0];
+      if (prior) {
+        this.sql.exec("UPDATE episodes SET open = 0 WHERE boot = ? AND episode = ?", prior.boot, prior.episode);
+        this.sql.exec(
+          "INSERT INTO episodes (boot, episode, key, collapse, open, notified, startedAt) VALUES (?, ?, ?, ?, 1, ?, ?)",
+          boot, c.episode, c.key, prior.collapse, prior.notified, c.at,
+        );
+        this.log("info", `problem ${c.key}: continues after a hub restart (not notified again)`);
+        return;
+      }
+      const collapse = `${c.key}.${boot}.${c.episode}`;
+      this.sql.exec(
+        "INSERT INTO episodes (boot, episode, key, collapse, open, notified, startedAt) VALUES (?, ?, ?, ?, 1, 0, ?)",
+        boot, c.episode, c.key, collapse, c.at,
+      );
+      if (!notify) return this.log("info", `problem ${c.key}: started (notifications off for it)`);
+      const sent = await this.sendTo(this.untold(collapse), notice(collapse), true);
+      if (sent) this.sql.exec("UPDATE episodes SET notified = 1 WHERE boot = ? AND episode = ?", boot, c.episode);
+      return;
+    }
+    if (!row || !row.open) return; // unknown, or already over
+    if (c.type === "reminder") {
+      if (notify) await this.sendTo(this.devices(), notice(row.collapse), true);
+      return;
+    }
+    // cleared: the same notification, updated quietly, on the phones that were told
+    this.sql.exec("UPDATE episodes SET open = 0 WHERE boot = ? AND episode = ?", boot, c.episode);
+    if (!row.notified) return;
+    const told = this.sql
+      .exec<{ install: string }>("SELECT install FROM told WHERE collapse = ?", row.collapse)
+      .toArray()
+      .map((r) => r.install);
+    await this.sendTo(this.devices().filter((d) => told.includes(d.install)), { ...notice(row.collapse), quiet: true }, false);
+  }
+
+  /// Phones not yet told about this episode (over Bluetooth, or a push already).
+  private untold(collapse: string) {
+    const told = new Set(
+      this.sql.exec<{ install: string }>("SELECT install FROM told WHERE collapse = ?", collapse).toArray().map((r) => r.install),
+    );
+    return this.devices().filter((d) => !told.has(d.install));
+  }
+
+  /// Sends to each phone; returns how many Apple accepted. `count`: a new notification (the badge goes
+  /// up); an update (a clear) leaves it.
+  private async sendTo(
+    devices: Phone[],
+    n: Notice,
+    count: boolean,
+  ): Promise<number> {
+    if (devices.length === 0) return 0;
+    const cfg = pushConfig(this.env as unknown as Record<string, unknown>);
+    if (!cfg) {
+      this.log("warn", `push: not set up (no Apple key): "${n.body}" not sent`);
+      return 0;
+    }
+    const nowS = Math.floor(Date.now() / 1000);
+    if (!this.pushToken || nowS - this.pushToken.at > 50 * 60) this.pushToken = { token: await signToken(cfg, nowS), at: nowS };
+    let sent = 0;
+    for (const d of devices) {
+      const badge = count ? d.badge + 1 : undefined;
+      const { url, init } = pushRequest(cfg, d.env, d.token, { ...n, badge }, this.pushToken.token);
+      let o: Outcome;
+      try {
+        const res = await fetch(url, init);
+        o = outcome(res.status, await res.text());
+      } catch (e) {
+        o = { kind: "failed", reason: String(e) };
+      }
+      const who = d.install.slice(0, 8);
+      if (o.kind === "ok") {
+        sent++;
+        this.sql.exec("INSERT OR IGNORE INTO told (collapse, install) VALUES (?, ?)", n.collapse, d.install);
+        this.sql.exec("UPDATE devices SET lastOk = ?, badge = ? WHERE install = ?", nowS, badge ?? d.badge, d.install);
+        this.log("info", `push to ${who}: "${n.body}"${n.quiet ? " (update)" : ""}`);
+      } else if (o.kind === "gone") {
+        this.sql.exec("DELETE FROM devices WHERE install = ?", d.install);
+        this.sql.exec("DELETE FROM told WHERE install = ?", d.install);
+        this.log("info", `push: phone ${who} gone (${o.reason}), removed`);
+      } else {
+        this.log("warn", `push to ${who} failed: ${o.reason}`);
+      }
+    }
+    return sent;
   }
 
   // ---- Disconnects and the live switch

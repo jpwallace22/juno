@@ -69,6 +69,19 @@ std::vector<ProblemTracker::Active> ProblemTracker::active() const {
     return out;
 }
 
+std::vector<bool> catchUp(const std::vector<Unsent>& unsent) {
+    std::vector<uint32_t> started, over;
+    for (const auto& u : unsent) {
+        if (u.type == ProblemChange::Type::started) started.push_back(u.episode);
+        if (u.type == ProblemChange::Type::cleared &&
+            std::find(started.begin(), started.end(), u.episode) != started.end())
+            over.push_back(u.episode);
+    }
+    std::vector<bool> send;
+    for (const auto& u : unsent) send.push_back(std::find(over.begin(), over.end(), u.episode) == over.end());
+    return send;
+}
+
 // ---- Building blocks
 
 Detector threshold(Reading value, bool below, double on, double off, Millis forMs, Words text, Words clearText) {

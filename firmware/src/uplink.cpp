@@ -1,4 +1,6 @@
 #include "log.h"
+#include "problem_watch.h"
+#include "problems.h"
 #include "uplink.h"
 
 #include <ArduinoJson.h>
@@ -46,6 +48,10 @@ Millis lastBeat = 0, lastSnap = 0;
 uint32_t histUpTo = 0;    // newest minute the server has
 uint32_t eventsUpTo = 0;  // newest event id (this boot) the server has
 uint32_t logsUpTo = 0;    // newest log line id (this boot) the server has
+uint32_t problemsUpTo = 0;  // newest problem change id (this boot) the server has
+bool kindsSent = false;     // the catalogue, once per connection
+constexpr size_t kProblemsPerMessage = 10;
+constexpr uint32_t kLateAfterS = 10 * 60;  // a change sent later than this says when it happened
 constexpr size_t kLogsPerMessage = 20;
 Millis downSince = 0;     // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
@@ -230,6 +236,67 @@ std::string duration(Millis ms) {
     return b;
 }
 
+/// The problem catalogue (Juno builds its notification switches from it), once per connection.
+void sendProblemKinds() {
+    if (kindsSent) return;
+    JsonDocument d;
+    d["t"] = "problemKinds";
+    problems::catalogue(d["kinds"].to<JsonArray>());
+    sendJson(d);
+    kindsSent = true;
+}
+
+/// Sends problem changes the server doesn't have yet (this boot), oldest first. Catch-up rule
+/// (docs/NOTIFICATIONS.md §7): an episode that started and cleared while unsent (Starlink was off) is
+/// logs only; one still active is sent, saying when it started if that was a while ago.
+void sendProblems() {
+    std::vector<problems::Queued> unsent;  // oldest first
+    for (size_t back = problems::count(); back-- > 0;) {
+        problems::Queued q;
+        if (problems::at(back, q) && q.id > problemsUpTo) unsent.push_back(q);
+    }
+    if (unsent.empty()) return;
+    std::vector<Unsent> pending;
+    for (const auto& q : unsent) pending.push_back({q.episode, ProblemChange::Type(q.type)});
+    const std::vector<bool> send = catchUp(pending);
+    JsonDocument d;
+    d["t"] = "problems";
+    JsonArray changes = d["changes"].to<JsonArray>();
+    uint32_t newest = problemsUpTo;
+    const uint32_t nowS = uint32_t(nowMs() / kSecond);
+    for (size_t i = 0; i < unsent.size(); i++) {
+        const problems::Queued& q = unsent[i];
+        if (changes.size() >= kProblemsPerMessage) break;
+        newest = q.id;
+        if (!send[i]) {
+            if (q.type == uint8_t(ProblemChange::Type::cleared))
+                log::info("problem %s came and went while offline: logs only", q.key);
+            continue;
+        }
+        JsonObject c = changes.add<JsonObject>();
+        c["id"] = q.id;
+        c["episode"] = q.episode;
+        c["type"] = changeTypeName(ProblemChange::Type(q.type));
+        c["key"] = q.key;
+        c["title"] = q.title;
+        c["tap"] = q.tap;
+        c["level"] = notifyLevelName(NotifyLevel(q.level));
+        c["text"] = q.text;
+        const uint32_t at = clock::epochForUptime(q.upS);
+        c["at"] = at;
+        if (nowS - q.upS > kLateAfterS && at) {  // the van's own time of day: "2:49 PM"
+            char t[16];
+            const time_t tt = at;
+            struct tm lt;
+            localtime_r(&tt, &lt);
+            strftime(t, sizeof t, "%l:%M %p", &lt);
+            c["late"] = t[0] == ' ' ? t + 1 : t;
+        }
+    }
+    if (changes.size()) sendJson(d);
+    problemsUpTo = newest;
+}
+
 /// Sends log lines the server doesn't have yet (this boot), oldest first, a batch per call.
 void sendLogs() {
     const size_t total = log::count();
@@ -287,7 +354,9 @@ void onMessage(const char* text, size_t n) {
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
         eventsUpTo = d["eventsUpTo"] | 0;
-        logsUpTo = d["logsUpTo"] | 0;  // an older server doesn't say: it gets them all (and ignores them)
+        logsUpTo = d["logsUpTo"] | 0;
+        problemsUpTo = d["problemsUpTo"] | 0;
+        kindsSent = false;  // an older server doesn't say: it gets them all (and ignores them)
         welcomed = true;
         backfillingHistory = true;
         log::info("uplink: welcome (server has history to minute %lu, events to #%lu)",
@@ -386,6 +455,8 @@ void poll() {
     backfillHistory();
     sendEvents();
     sendLogs();
+    sendProblemKinds();
+    sendProblems();
     sendSettings();
     sendDay();
 

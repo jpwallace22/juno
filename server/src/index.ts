@@ -5,6 +5,10 @@
 //   /history      GET ?since=<minute>, app token
 //   /events       GET ?since=<unix s>, app token
 //   /settings     PUT, app token: rules etc., sent on to the hub
+//   /devices      POST {install, token, env}, app token: a phone registering for push
+//   /devices/seen POST {install}, app token: Juno opened on that phone (its badge to zero)
+//   /notify/test  POST, app token: a test notification to every phone
+//   /problems     GET, app token: the hub's notification catalogue and the problems open now
 //   /logs         GET ?since=&until=<unix s>, app token: the hub's and the server's log lines
 //   /health/history GET ?since=<unix s>, app token: hub health, a sample every 5 min
 //   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
@@ -26,7 +30,8 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd", "/logs", "/health/history"];
+    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd", "/logs", "/health/history",
+      "/devices", "/devices/seen", "/notify/test", "/problems"];
     if (!known.includes(path)) return new Response("not found", { status: 404 });
 
     const expected = path === "/hub" ? env.HUB_TOKEN : env.APP_TOKEN;

@@ -108,6 +108,15 @@ private:
     uint32_t nextEpisode_ = 1;
 };
 
+/// The offline catch-up rule (docs/NOTIFICATIONS.md §7): of the changes not yet sent (oldest first),
+/// which to send. An episode that both started and cleared while unsent came and went: none of its
+/// changes are sent (they're in the logs). Everything else goes.
+struct Unsent {
+    uint32_t episode;
+    ProblemChange::Type type;
+};
+std::vector<bool> catchUp(const std::vector<Unsent>& unsent);
+
 // ---- Building blocks for detectors. Each returns a Detector with its own memory.
 
 /// A reading the detector watches; nullopt when it isn't known (the detector then keeps its state).

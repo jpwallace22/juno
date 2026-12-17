@@ -12,6 +12,20 @@ export type HistoryRow = (number | null)[];
 
 export type Level = "info" | "warning" | "urgent";
 
+/// One change to a problem, as the hub sends it. `late`: the van's time it happened, when it's sent late.
+export interface ProblemChange {
+  id: number; // per hub boot
+  episode: number; // per hub boot: one start-to-clear
+  type: "started" | "cleared" | "reminder";
+  key: string;
+  title: string;
+  tap: string;
+  level: "silent" | "normal" | "timeSensitive";
+  text: string;
+  at: number;
+  late?: string;
+}
+
 export interface HubEvent {
   id: number; // per hub boot
   at: number;
@@ -29,6 +43,10 @@ export type FromHub =
   /// up to `max` (capped). Older hubs don't send it.
   | { t: "histReq"; after: number; before: number; max?: number }
   | ({ t: "event" } & HubEvent)
+  /// The problem catalogue (Juno's notification switches), once per connection.
+  | { t: "problemKinds"; kinds: { key: string; title: string; level: string; tap: string }[] }
+  /// Problem changes (docs/NOTIFICATIONS-PLAN.md): started, cleared, reminder. The hub's words and level.
+  | { t: "problems"; changes: ProblemChange[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first. Older hubs don't send them.
   | { t: "log"; lines: [number, number, string, string][] }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
@@ -41,7 +59,7 @@ export type FromHub =
 export type FromApp = { t: "cmd"; id: string; heater: Record<string, unknown> };
 
 export type ToHub =
-  | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number; logsUpTo: number }
+  | { t: "welcome"; histUpTo: number; eventsUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number }
   | { t: "live"; on: boolean }
   | { t: "cmd"; id: string; heater: Record<string, unknown> }
   | { t: "settings"; v: number; [key: string]: unknown }

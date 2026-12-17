@@ -516,6 +516,8 @@ with the firmware's tests.
 |---|---|---|
 | `hello` | `boot` (random id per hub start), `fw`, `reset` (reason), `up` (s), `cfg` (settings version), `h` (§8.6) | On every connect |
 | `hist` | `rows` (§8.7) | Backfill after `welcome`, in batches, only rows newer than the server has |
+| `problems` | `changes`: id, episode, type (started, cleared, reminder), key, title, tap, level, text, at, `late` | Problem changes for notifications (docs/NOTIFICATIONS-PLAN.md), queued and sent like events; an episode that came and went while offline isn't sent |
+| `problemKinds` | `kinds`: key, title, level, tap | The notification catalogue, once per connection (Juno's switches) |
 | `log` | `lines`: [id (per boot), at, level, text] | Log lines (connections, failed visits, commands, restarts, updates, warnings), queued and sent like events. Older hubs don't send them |
 | `histReq` | `after`, `before` (epoch minutes), `max` | Once a boot after `welcome`: restoring its history (rows older than its oldest), a page at a time. Older hubs don't send it |
 | `event` | `id` (per boot), `at`, `lvl` (`info`, `warning`, `urgent`), `rule`, `text` | Queued events after `welcome`, then as they fire |
@@ -527,7 +529,7 @@ with the firmware's tests.
 
 | `t` | Fields | When |
 |---|---|---|
-| `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg`, `logsUpTo` (newest log line id held for this boot) | Reply to `hello` |
+| `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg`, `logsUpTo` (newest log line id held for this boot), `problemsUpTo` (newest problem change id held for this boot) | Reply to `hello` |
 | `settings` | `v` + settings fields (§8.8) | After `welcome` if newer than the hub's `cfg`, and on each `PUT /settings` |
 | `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last). Older hubs never ask |
 | `day` | `bucketMin`, and `battery`, `inside`, `solar`, `fridge`: each `p` (48 points, oldest first, null unknown), `lo`, `hi` | The hub's last 24 hours (its series, lows and highs) relayed to every Juno and kept; sent to each Juno on connect |

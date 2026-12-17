@@ -78,6 +78,17 @@ void poll() {
                   (unsigned long)c.episode);
 }
 
+void catalogue(JsonArray out) {
+    std::lock_guard<std::mutex> lock(mu);
+    for (const auto& k : tracker.kinds()) {
+        JsonObject o = out.add<JsonObject>();
+        o["key"] = k.key;
+        o["title"] = k.title;
+        o["level"] = notifyLevelName(k.level);
+        o["tap"] = k.tap;
+    }
+}
+
 size_t count() {
     std::lock_guard<std::mutex> lock(mu);
     return queue.count();
