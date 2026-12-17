@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 
 import { outcome, pushConfig, pushRequest, signToken } from "../src/push";
-import { HUB, connect, hello, request, settle } from "./helpers";
+import { APP, HUB, connect, hello, request, settle } from "./helpers";
 
 const cfg = pushConfig(env as unknown as Record<string, unknown>)!;
 const TOKEN_A = "a".repeat(64), TOKEN_B = "b".repeat(64);
@@ -172,6 +172,13 @@ describe("push: hub to phones, against a fake Apple", () => {
     await settle();
     const p = (await (await request("/problems")).json()) as { kinds: { key: string }[] };
     expect(p.kinds.map((k) => k.key)).toContain("fridge-warm");
+    const app = await connect("/app", APP);
+    expect(await app.nextOfType("problemKinds")).toMatchObject({ kinds: [{ key: "fridge-warm" }] });
+    app.close();
+    sent = [];
+    hub.send({ t: "notifyTest" }); // the hub screen's button
+    await settle();
+    expect(sent.some((s) => s.body.aps.alert.body === "Test notification from Juno")).toBe(true);
     hub.close();
   });
 

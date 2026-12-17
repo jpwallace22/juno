@@ -12,6 +12,17 @@ export type HistoryRow = (number | null)[];
 
 export type Level = "info" | "warning" | "urgent";
 
+/// One notification in the hub's catalogue, and where its switch sits.
+export interface ProblemKind {
+  key: string;
+  title: string;
+  level: string;
+  tap: string;
+  group?: string;
+  groupTitle?: string;
+  name?: string;
+}
+
 /// One change to a problem, as the hub sends it. `late`: the van's time it happened, when it's sent late.
 export interface ProblemChange {
   id: number; // per hub boot
@@ -43,8 +54,10 @@ export type FromHub =
   /// up to `max` (capped). Older hubs don't send it.
   | { t: "histReq"; after: number; before: number; max?: number }
   | ({ t: "event" } & HubEvent)
-  /// The problem catalogue (Juno's notification switches), once per connection.
-  | { t: "problemKinds"; kinds: { key: string; title: string; level: string; tap: string }[] }
+  /// The problem catalogue (the notification switches), once per connection.
+  | { t: "problemKinds"; kinds: ProblemKind[] }
+  /// The hub screen's "Send test notification".
+  | { t: "notifyTest" }
   /// Problem changes (docs/NOTIFICATIONS-PLAN.md): started, cleared, reminder. The hub's words and level.
   | { t: "problems"; changes: ProblemChange[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first. Older hubs don't send them.
@@ -74,4 +87,6 @@ export type ToApp =
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null }
   | { t: "settings"; v: number; [key: string]: unknown }
   /// The hub's last `day` (kept, so a Juno that connects gets it straight away).
-  | { t: "day"; [key: string]: unknown };
+  | { t: "day"; [key: string]: unknown }
+  /// The hub's notification catalogue (kept, sent on connect): Juno builds its switches from it.
+  | { t: "problemKinds"; kinds: ProblemKind[] };

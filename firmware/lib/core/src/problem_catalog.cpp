@@ -54,79 +54,92 @@ constexpr const char* kUnplannedResets[] = {"crash", "task watchdog", "interrupt
 }  // namespace
 
 void addProblemCatalog(ProblemTracker& t, const char* resetReason) {
-    // Heater faults. Fault 14 (CO) on its own, so it can be time-sensitive and switched separately.
-    t.add({"heater-co", "Heater", "heater", N::timeSensitive, 0, false,
-           whenever([](const ProblemInputs& in) -> std::optional<std::string> {
-               if (in.v.heater && in.v.heater->fault == 14) return std::string("Heater: fault 14, CO exceeded");
-               return std::nullopt;
-           }, "Heater: fault cleared")});
-    t.add({"heater-fault", "Heater", "heater", N::timeSensitive, 0, false,
-           whenever([](const ProblemInputs& in) -> std::optional<std::string> {
-               if (in.v.heater && in.v.heater->fault && in.v.heater->fault != 14) return fmt("Heater: fault %d", in.v.heater->fault);
-               return std::nullopt;
-           }, "Heater: fault cleared")});
+    // One entry per notification, in the order Juno and the hub screen list them: grouped by device.
+    // add(key, title, tap, group, groupTitle, name, level, detector, reminder, instant)
+    auto add = [&t](const char* key, const char* title, const char* tap, const char* group, const char* groupTitle,
+                    const char* name, NotifyLevel level, Detector detect, Millis remind = 0, bool instant = false) {
+        ProblemKind k;
+        k.key = key, k.title = title, k.tap = tap, k.group = group, k.groupTitle = groupTitle, k.name = name;
+        k.level = level, k.remindEvery = remind, k.instant = instant, k.detect = std::move(detect);
+        t.add(std::move(k));
+    };
+    auto silent = [](Millis VanState::*at, const char* who) {
+        return silentFor([at](const ProblemInputs& in) { return in.v.*at; }, 30 * kMinute,
+                         std::string(who) + " not heard for 30 min", std::string(who) + " back");
+    };
 
     // Battery.
-    t.add({"battery-critical", "Battery", "battery", N::timeSensitive, 0, false,
-           threshold(batterySoc, true, 20, 22, kMinute,
-                     [](double v) { return fmt("Battery critical: %.0f %%", v); },
-                     [](double v) { return fmt("Battery back to %.0f %%", v); })});
-    t.add({"battery-low", "Battery", "battery", N::timeSensitive, 0, false,
-           threshold(batterySoc, true, 25, 30, 5 * kMinute,
-                     [](double v) { return fmt("Battery low: %.0f %%", v); },
-                     [](double v) { return fmt("Battery back to %.0f %%", v); })});
-    t.add({"battery-not-full", "Battery", "battery", N::normal, 0, false,
-           [](const ProblemInputs& in) -> Check {
-               // Over the last 3 days of history (which survives restarts); only once there are 3 days.
-               const auto best = bestOver(in.history, &Sample::batterySoc, 3 * 24 * 60);
-               if (!best || *best >= 100) return {false, "", "Battery full again"};
-               return {true, fmt("Battery hasn't been full in 3 days (best %d %%)", *best), ""};
-           }});
+    add("battery-critical", "Battery", "battery", "battery", "Battery", "Critical", N::timeSensitive,
+        threshold(batterySoc, true, 20, 22, kMinute, [](double v) { return fmt("Battery critical: %.0f %%", v); },
+                  [](double v) { return fmt("Battery back to %.0f %%", v); }));
+    add("battery-low", "Battery", "battery", "battery", "Battery", "Low", N::timeSensitive,
+        threshold(batterySoc, true, 25, 30, 5 * kMinute, [](double v) { return fmt("Battery low: %.0f %%", v); },
+                  [](double v) { return fmt("Battery back to %.0f %%", v); }));
+    add("battery-not-full", "Battery", "battery", "battery", "Battery", "Not full in 3 days", N::normal,
+        [](const ProblemInputs& in) -> Check {
+            // Over the last 3 days of history (which survives restarts); only once there are 3 days.
+            const auto best = bestOver(in.history, &Sample::batterySoc, 3 * 24 * 60);
+            if (!best || *best >= 100) return {false, "", "Battery full again"};
+            return {true, fmt("Battery hasn't been full in 3 days (best %d %%)", *best), ""};
+        });
+    add("silent-battery", "Battery", "battery", "battery", "Battery", "Not heard", N::silent,
+        silent(&VanState::batteryAt, "Battery"));
 
-    // Fridge, propane, air, inside.
-    t.add({"fridge-warm", "Fridge", "fridge", N::normal, 0, false,
-           threshold(fridgeF, false, readings::kFridgeWarmF, 38, 30 * kMinute,
-                     [](double v) { return fmt("Fridge warm: %.1f °F for 30 min", v); },
-                     [](double v) { return fmt("Fridge cold again: %.0f °F", v); })});
-    t.add({"propane-low", "Propane", "propane", N::normal, kDay, false,
-           threshold(propanePct, true, 15, 20, kMinute,
-                     [](double v) { return fmt("Propane low: %.0f %%", v); },
-                     [](double v) { return fmt("Propane refilled: %.0f %%", v); })});
-    t.add({"air-bad", "Air", "air", N::normal, 0, false,
-           threshold(co2, false, readings::kAirBadPpm - 1, 1800, 10 * kMinute,
-                     [](double v) { return fmt("Air bad: %.0f ppm for 10 min", v); },
-                     [](double v) { return fmt("Air good again: %.0f ppm", v); })});
-    t.add({"van-cold", "Van", "heater", N::normal, 0, false,
-           threshold(insideF, true, 38, 40, 10 * kMinute,
-                     [](double v) { return fmt("Van cold: %.0f °F inside", v); },
-                     [](double v) { return fmt("Van warm again: %.0f °F", v); })});
+    // Heater. Fault 14 (CO) on its own, so it can be switched separately.
+    add("heater-co", "Heater", "heater", "heater", "Heater", "CO fault", N::timeSensitive,
+        whenever([](const ProblemInputs& in) -> std::optional<std::string> {
+            if (in.v.heater && in.v.heater->fault == 14) return std::string("Heater: fault 14, CO exceeded");
+            return std::nullopt;
+        }, "Heater: fault cleared"));
+    add("heater-fault", "Heater", "heater", "heater", "Heater", "Fault", N::timeSensitive,
+        whenever([](const ProblemInputs& in) -> std::optional<std::string> {
+            if (in.v.heater && in.v.heater->fault && in.v.heater->fault != 14) return fmt("Heater: fault %d", in.v.heater->fault);
+            return std::nullopt;
+        }, "Heater: fault cleared"));
+    add("silent-heater", "Heater", "heater", "heater", "Heater", "Not heard", N::silent,
+        silent(&VanState::heaterAt, "Heater"));
 
-    // Starlink left on: known in the history every few minutes for a whole day.
-    t.add({"starlink-on-long", "Starlink", "starlink", N::normal, 0, false,
-           [](const ProblemInputs& in) -> Check {
-               if (knownThroughout(in.history, &Sample::dishState, 24 * 60, 5))
-                   return {true, "Starlink on for 24 h", ""};
-               return {false, "", "Starlink off"};
-           }});
+    // Fridge.
+    add("fridge-warm", "Fridge", "fridge", "fridge", "Fridge", "Warm", N::normal,
+        threshold(fridgeF, false, readings::kFridgeWarmF, 38, 30 * kMinute,
+                  [](double v) { return fmt("Fridge warm: %.1f °F for 30 min", v); },
+                  [](double v) { return fmt("Fridge cold again: %.0f °F", v); }));
+    add("silent-fridge", "Fridge", "fridge", "fridge", "Fridge", "Sensor not heard", N::silent,
+        silent(&VanState::fridgeAt, "Fridge sensor"));
 
-    // Devices gone quiet.
-    struct Silent { const char* key; const char* title; const char* tap; Millis VanState::*at; };
-    for (const Silent& s : {Silent{"silent-battery", "Battery", "battery", &VanState::batteryAt},
-                            Silent{"silent-solar", "Solar charger", "solar", &VanState::solarAt},
-                            Silent{"silent-heater", "Heater", "heater", &VanState::heaterAt},
-                            Silent{"silent-propane", "Propane sensor", "propane", &VanState::propaneAt},
-                            Silent{"silent-fridge", "Fridge sensor", "fridge", &VanState::fridgeAt}}) {
-        const Millis VanState::*at = s.at;
-        t.add({s.key, s.title, s.tap, N::silent, 0, false,
-               silentFor([at](const ProblemInputs& in) { return in.v.*at; }, 30 * kMinute,
-                         std::string(s.title) + " not heard for 30 min", std::string(s.title) + " back")});
-    }
+    // Propane: reminds daily while low.
+    add("propane-low", "Propane", "propane", "propane", "Propane", "Low", N::normal,
+        threshold(propanePct, true, 15, 20, kMinute, [](double v) { return fmt("Propane low: %.0f %%", v); },
+                  [](double v) { return fmt("Propane refilled: %.0f %%", v); }),
+        kDay);
+    add("silent-propane", "Propane", "propane", "propane", "Propane", "Sensor not heard", N::silent,
+        silent(&VanState::propaneAt, "Propane sensor"));
+
+    // Solar.
+    add("silent-solar", "Solar", "solar", "solar", "Solar", "Not heard", N::silent,
+        silent(&VanState::solarAt, "Solar charger"));
+
+    // Air: the air in the van, CO2 and the cold.
+    add("air-bad", "Air", "air", "air", "Air", "Bad", N::normal,
+        threshold(co2, false, readings::kAirBadPpm - 1, 1800, 10 * kMinute,
+                  [](double v) { return fmt("Air bad: %.0f ppm for 10 min", v); },
+                  [](double v) { return fmt("Air good again: %.0f ppm", v); }));
+    add("van-cold", "Van", "heater", "air", "Air", "Cold", N::normal,
+        threshold(insideF, true, 38, 40, 10 * kMinute, [](double v) { return fmt("Van cold: %.0f °F inside", v); },
+                  [](double v) { return fmt("Van warm again: %.0f °F", v); }));
+
+    // Space Beam (Starlink) left on: known in the history every few minutes for a whole day.
+    add("starlink-on-long", "Space Beam", "starlink", "starlink", "Space Beam", "On for 24 h", N::normal,
+        [](const ProblemInputs& in) -> Check {
+            if (knownThroughout(in.history, &Sample::dishState, 24 * 60, 5)) return {true, "Space Beam on for 24 h", ""};
+            return {false, "", "Space Beam off"};
+        });
 
     // The hub itself: a restart it didn't choose.
     bool unplanned = false;
     for (const char* r : kUnplannedResets) unplanned |= std::strcmp(resetReason, r) == 0;
-    t.add({"hub-crash", "Hub", "hub", N::silent, 0, true,
-           once(unplanned, fmt("Hub restarted after a crash (%s)", resetReason))});
+    add("hub-crash", "Hub", "hub", "hub", "Hub", "Crashed", N::silent,
+        once(unplanned, fmt("Hub restarted after a crash (%s)", resetReason)), 0, true);
 }
 
 }  // namespace hub

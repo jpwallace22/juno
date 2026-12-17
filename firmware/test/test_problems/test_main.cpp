@@ -1,6 +1,7 @@
 // Problems (docs/NOTIFICATIONS-PLAN.md §1): start to clear, never twice, in simulated time.
 #include <unity.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -239,6 +240,21 @@ void test_catalogue() {
     TEST_ASSERT_TRUE(level("van-cold") == NotifyLevel::normal);
     TEST_ASSERT_TRUE(level("silent-fridge") == NotifyLevel::silent);
     TEST_ASSERT_TRUE(level("hub-crash") == NotifyLevel::silent);
+    // Every entry has its place in the settings: a group, its title and its own name; groups contiguous
+    // (listed in catalogue order), and cold van under Air, Starlink as Space Beam.
+    std::vector<std::string> groups;
+    for (const auto& k : s.t.kinds()) {
+        TEST_ASSERT_FALSE_MESSAGE(k.group.empty() || k.groupTitle.empty() || k.name.empty(), k.key.c_str());
+        if (groups.empty() || groups.back() != k.group) {
+            TEST_ASSERT_TRUE_MESSAGE(std::find(groups.begin(), groups.end(), k.group) == groups.end(), k.group.c_str());
+            groups.push_back(k.group);
+        }
+    }
+    TEST_ASSERT_EQUAL(8, int(groups.size()));
+    for (const auto& k : s.t.kinds()) {
+        if (k.key == "van-cold") TEST_ASSERT_EQUAL_STRING("air", k.group.c_str());
+        if (k.key == "starlink-on-long") TEST_ASSERT_EQUAL_STRING("Space Beam", k.groupTitle.c_str());
+    }
 }
 
 int main(int, char**) {

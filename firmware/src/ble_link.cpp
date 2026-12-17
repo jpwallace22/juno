@@ -20,6 +20,7 @@
 #include "rules.h"
 #include "secrets.h"
 #include "history.h"
+#include "problem_watch.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -109,6 +110,15 @@ std::string dayJson() {
     JsonDocument d;
     d["t"] = "day";
     messages::buildDay(d.as<JsonObject>());
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+std::string problemKindsJson() {
+    JsonDocument d;
+    d["t"] = "problemKinds";
+    problems::catalogue(d["kinds"].to<JsonArray>());
     std::string out;
     serializeJson(d, out);
     return out;
@@ -246,6 +256,7 @@ void poll() {
             send(handle, nextNumber(handle), settingsJson());
             send(handle, nextNumber(handle), snapJson());
             if (history::dayVersion()) send(handle, nextNumber(handle), dayJson());
+            send(handle, nextNumber(handle), problemKindsJson());
         }
         if (!r.settings.empty()) {
             std::string by = "Juno (";

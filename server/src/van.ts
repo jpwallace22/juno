@@ -4,7 +4,7 @@
 import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
 import { DurableObject } from "cloudflare:workers";
 
-import type { FromApp, FromHub, HistoryRow, ProblemChange, Snapshot, ToApp, ToHub } from "./protocol";
+import type { FromApp, FromHub, HistoryRow, ProblemChange, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -240,15 +240,7 @@ export class Van extends DurableObject<Env> {
     }
 
     if (path === "/notify/test" && request.method === "POST") {
-      const sent = await this.sendTo(this.devices(), {
-        title: "Juno",
-        body: "Test notification from Juno",
-        level: "normal",
-        tap: "hub",
-        key: "test",
-        collapse: `test.${Date.now()}`,
-      }, true);
-      return Response.json({ sent });
+      return Response.json({ sent: await this.sendTo(this.devices(), this.testNotice(), true) });
     }
 
     if (path === "/problems" && request.method === "GET") {
@@ -300,6 +292,8 @@ export class Van extends DurableObject<Env> {
     if (settings) this.send(ws, { t: "settings", ...settings });
     const day = this.get<Record<string, unknown>>("day");
     if (day) this.send(ws, { t: "day", ...day });
+    const kinds = this.get<ProblemKind[]>("problemKinds");
+    if (kinds) this.send(ws, { t: "problemKinds", kinds });
     if (hubOnline) this.toHub({ t: "live", on: true });
     void this.ctx.storage.deleteAlarm();
   }
@@ -407,6 +401,11 @@ export class Van extends DurableObject<Env> {
       }
       case "problemKinds":
         this.put("problemKinds", msg.kinds);
+        this.toApps({ t: "problemKinds", kinds: msg.kinds });
+        break;
+      case "notifyTest":
+        // The hub screen's "Send test notification".
+        await this.sendTo(this.devices(), this.testNotice(), true);
         break;
       case "problems": {
         const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
@@ -474,6 +473,10 @@ export class Van extends DurableObject<Env> {
 
   // ---- Notifications (docs/NOTIFICATIONS-PLAN.md §3). Nothing here knows a problem by name: the hub
   // sends its title, words, level and tap target; this keeps the ledger (never twice) and the badges.
+
+  private testNotice(): Notice {
+    return { title: "Juno", body: "Test notification from Juno", level: "normal", tap: "hub", key: "test", collapse: `test.${Date.now()}` };
+  }
 
   private devices(): Phone[] {
     return this.sql.exec("SELECT install, token, env, badge FROM devices").toArray() as unknown as Phone[];

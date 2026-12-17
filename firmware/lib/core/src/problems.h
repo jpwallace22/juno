@@ -55,6 +55,9 @@ struct ProblemKind {
     std::string key;    // "fridge-warm"
     std::string title;  // "Fridge" (the notification's title)
     std::string tap;    // what a tap opens: a device ("fridge", "battery", "hub")
+    // Where its switch sits (Juno's and the hub screen's notification settings): a group (a device id,
+    // which also picks its colour), the group's title, and the switch's own name within it.
+    std::string group, groupTitle, name;  // "battery", "Battery", "Low"
     NotifyLevel level = NotifyLevel::normal;
     Millis remindEvery = 0;  // repeat while active (propane low: daily); 0 never
     bool instant = false;    // happens and is over (a crash): no clear

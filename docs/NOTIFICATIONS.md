@@ -47,7 +47,7 @@ through Focus). Critical Alerts (through silent mode) are out of scope: they nee
 | 13 | Hub crashed | A restart that wasn't planned | "Hub restarted after a crash (watchdog)" | Silent | — | Hub |
 | 14 | Test | The Hub sheet's test button | "Test notification from Juno" | Normal | — | Hub |
 | 15 | Battery not full (new) | Hasn't reached 100 % in 3 days | "Battery hasn't been full in 3 days (best 92 %)" | Normal | "Battery full again" | Battery |
-| 16 | Starlink on long (new) | On for more than 24 hours straight | "Starlink on for 24 h" | Normal | "Starlink off" | Space Beam |
+| 16 | Space Beam on long (new) | On for more than 24 hours straight | "Space Beam on for 24 h" | Normal | "Space Beam off" | Space Beam |
 | 17 | Van cold (new) | Inside below 38 °F | "Van cold: 37 °F inside" | Normal | "Van warm again: 41 °F" | Heater |
 
 New (3, 7, 15–17) means a new hub rule, so the cards show it too. Each notifies once per episode: the
@@ -84,7 +84,9 @@ Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) h
 
 ## 8. Settings
 
-A switch per problem in §4. Thresholds stay the hub's.
+A switch per notification, grouped by device (Battery, Heater, Fridge, Propane, Solar, Air, Space Beam,
+Hub; van cold sits under Air), in Juno's Hub sheet and on the hub screen (bell icon), both editing the
+same settings on the hub. Thresholds stay the hub's.
 
 ## 9. Also
 

@@ -86,6 +86,9 @@ void catalogue(JsonArray out) {
         o["title"] = k.title;
         o["level"] = notifyLevelName(k.level);
         o["tap"] = k.tap;
+        o["group"] = k.group;
+        o["groupTitle"] = k.groupTitle;
+        o["name"] = k.name;
     }
 }
 

@@ -30,7 +30,8 @@ bool at(size_t newestBack, Queued& out);  // 0 = newest
 /// "problem kinds" lists the catalogue. Returns false if it isn't a problem command.
 bool handleCommand(const std::string& line);
 
-/// The catalogue, for Juno's notification switches: each kind's key, title, level and tap target.
+/// The catalogue, for the notification switches (Juno, the hub screen): each kind's key, title, level, tap
+/// target, and its place in the settings (group, groupTitle, name).
 void catalogue(JsonArray out);
 
 }  // namespace hub::problems
