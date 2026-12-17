@@ -20,29 +20,41 @@ notification you learn to ignore is worse than none.
 
 ## 3. Who
 
-The owner, on iPhone and Apple Watch (the watch mirrors iPhone notifications, buttons included).
-**[decide]** Plan for a second person's phone later?
+**Every phone with Juno installed** gets every notification, with no limit on how many. Each Apple
+Watch gets them through its paired iPhone (iOS mirrors notifications, buttons included). Settings are
+the van's, shared by every phone.
 
-## 4. What notifies, and how loudly
+## 4. Every notification
 
 Levels: **silent** (Notification Centre only), **normal** (sound and banner), **time-sensitive** (breaks
-through Focus). Critical Alerts (through silent mode) are out of scope: they need Apple's special approval.
+through Focus). Critical Alerts (through silent mode) are out of scope: they need Apple's special
+approval. "Clears" is the same notification updated, not a new one.
 
-| Problem | When | Level |
-|---|---|---|
-| Heater fault 14 (CO) | The heater reports it | **Time-sensitive** |
-| Other heater faults | A new fault | Normal |
-| Battery low | Below 25 % for 5 min | Normal |
-| Fridge warm | Above 40 °F for 30 min | Normal |
-| Propane low | Below 15 %, at most once a day | Silent **[decide: or normal]** |
-| A device silent | Not heard for 30 min | Silent |
-| Hub crashed (not a planned restart) | Each time | Silent |
+| # | Notification | Example | Level | Clears (updates it to) | Tap opens |
+|---|---|---|---|---|---|
+| 1 | Heater CO fault | "Heater: fault 14, CO exceeded" | **Time-sensitive** | "Heater: fault cleared" | Heater |
+| 2 | Heater fault | "Heater: fault 5" | Normal | "Heater: fault cleared" | Heater |
+| 3 | Battery low | "Battery low: 24 %" (below 25 % for 5 min) | Normal | "Battery back to 30 %" | Battery |
+| 4 | Fridge warm | "Fridge warm: 42.1 °F for 30 min" (above 40 °F) | Normal | "Fridge cold again: 38 °F" | Fridge |
+| 5 | Propane low | "Propane low: 14 %" (below 15 %, at most once a day) | Silent **[decide: or normal]** | "Propane refilled: 100 %" | Propane |
+| 6 | Battery silent | "Battery not heard for 30 min" | Silent | "Battery back" | Battery |
+| 7 | Solar silent | "Solar charger not heard for 30 min" | Silent | "Solar charger back" | Solar |
+| 8 | Heater silent | "Heater not heard for 30 min" | Silent | "Heater back" | Heater |
+| 9 | Propane sensor silent | "Propane sensor not heard for 30 min" | Silent | "Propane sensor back" | Propane |
+| 10 | Fridge sensor silent | "Fridge sensor not heard for 30 min" | Silent | "Fridge sensor back" | Fridge |
+| 11 | Hub crashed | "Hub restarted after a crash (watchdog)" | Silent | — | Hub |
+| 12 | Test | "Test notification from Juno" (the Hub sheet's button) | Normal | — | Hub |
 
-Not notified: heater on/off, planned restarts, devices coming back (recoveries update their original
-notification instead). **[decide]** Heater on/off while you're away from the van?
+**[decide]** Proposed additions (each a new hub rule, so the cards show it too):
 
-**[decide]** New problems worth adding: air bad (CO2 2000+ for 10 min), battery critical (below 20 %),
-hub unreachable for 2 h (opt-in; Starlink off is normal).
+| # | Notification | Example | Level | Clears | Tap opens |
+|---|---|---|---|---|---|
+| 13 | Air bad | "Air bad: 2140 ppm for 10 min" (CO2 2000+) | Normal | "Air good again: 820 ppm" | Air |
+| 14 | Battery critical | "Battery critical: 19 %" (below 20 %) | Time-sensitive | "Battery back to 21 %" | Battery |
+| 15 | Hub unreachable (opt-in) | "Hub offline for 2 h" | Silent | "Hub back online" | Hub |
+| 16 | Heater changed while you're away | "Heater turned off" | Silent | — | Heater |
+
+Never notified: heater on/off from your own taps, planned restarts (updates, power on).
 
 ## 5. Quiet hours
 
@@ -55,7 +67,7 @@ warm and battery low **[decide]**; time-sensitive always sounds.
   (Starlink was off): "… (at 2:49 PM)".
 - A tap opens Juno on that device's details.
 - Heater faults have a **Turn heater off** button (lock screen and watch). **[decide]** Any others?
-- No app badge (the cards show what's wrong now) **[decide]**.
+- **[decide]** No red number on Juno's app icon (the cards already show what's wrong now).
 
 ## 7. In the van, away, offline
 
@@ -66,7 +78,8 @@ warm and battery low **[decide]**; time-sensitive always sounds.
 
 ## 8. Settings
 
-A switch per problem in §4, and quiet hours. Thresholds stay the hub's.
+A switch per notification in §4, and quiet hours: the van's settings, the same on every phone.
+Thresholds stay the hub's.
 
 ## 9. Also
 
@@ -77,7 +90,8 @@ A switch per problem in §4, and quiet hours. Thresholds stay the hub's.
 
 ## 10. Done when
 
-1. A real "fridge warm" reaches the lock screen within 30 s with Juno closed, away from the van.
+1. A real "fridge warm" reaches the lock screen of every phone with Juno, within 30 s, with Juno closed,
+   away from the van.
 2. Its recovery updates that notification; a tap opens the fridge.
 3. Quiet hours hush a normal one; a time-sensitive one still sounds.
 4. After an hour with Starlink off, a queued problem arrives saying when it happened.
