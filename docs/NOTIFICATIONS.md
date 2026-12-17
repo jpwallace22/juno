@@ -62,6 +62,8 @@ Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) h
   (Starlink was off): "… (at 2:49 PM)".
 - A tap opens Juno on that device's details.
 - No action buttons (a faulting heater turns itself off).
+- **App badge**: Juno's home-screen icon shows the number of notifications you haven't seen yet. Opening
+  Juno clears it; a recovery updating its notification doesn't add to it. Same on every phone.
 
 ## 7. In the van, away, offline
 
@@ -94,3 +96,4 @@ A switch per problem in §4. Thresholds stay the hub's.
    came and went doesn't.
 5. In the van with Starlink off, a problem notifies over Bluetooth, and doesn't again when Starlink returns.
 6. The test button works end to end.
+7. Two notifications put "2" on Juno's icon; opening Juno clears it.
