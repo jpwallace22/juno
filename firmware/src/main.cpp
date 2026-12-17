@@ -27,6 +27,7 @@
 #include "messages.h"
 #include "mock.h"
 #include "modes.h"
+#include "problem_watch.h"
 #include "rules.h"
 #include "state.h"
 #include "mopeka.h"
@@ -419,7 +420,9 @@ void printHelp() {
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
-                   "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)"
+                   "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
+                   "  problems                  active problems (problem kinds: the catalogue)\n"
+                   "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
 #ifdef HUB_BOARD_WAVESHARE
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
@@ -438,6 +441,7 @@ void handleCommand(const std::string& input) {
     int n = 0;
     std::vector<uint8_t> frame;
     if (line == "help") return printHelp();
+    if (hub::problems::handleCommand(line)) return;
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
     if (line == "restart") {
@@ -623,6 +627,7 @@ void setup() {
 #endif
     if (!hub::history::begin()) hub::log::error("history: no PSRAM");
     if (!hub::rules::begin(resetReason())) hub::log::error("events: no PSRAM");
+    if (!hub::problems::begin(resetReason())) hub::log::error("problems: no PSRAM");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
         std::lock_guard<std::mutex> lock(mu);
@@ -706,6 +711,7 @@ void loop() {
 #endif
     hub::history::poll();
     hub::rules::poll();
+    hub::problems::poll();
     hub::uplink::poll();
 #ifdef HUB_BOARD_WAVESHARE
     hub::sensors::poll();

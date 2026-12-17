@@ -429,6 +429,9 @@ flowchart LR
 
 ## 8. Development rule: keep the old hub usable
 
+**Ended 2026-12-17: the old hub is retired.** Only the Waveshare hub is supported; this section is kept
+as a record.
+
 **This is not a feature.** Juno is built for one hub. This section is a rule for the development
 period only. While the new hub (Waveshare 7″) is built and proven, the old hub (the ESP32-S3 dev board
 in the van today) is the fallback, and you can swap back to it at any time. The rule **ends when the

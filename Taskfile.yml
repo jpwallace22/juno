@@ -92,12 +92,6 @@ tasks:
     cmds:
       - pio run -e waveshare-ota -t upload
 
-  hub:update-old:
-    desc: Update the old hub (dev board) over the van Wi-Fi, if it's ever back in service
-    dir: firmware
-    cmds:
-      - pio run -e hub-ota -t upload
-
   hub:flash:
     desc: Flash the hub over USB (only if it can't be updated over Wi-Fi)
     dir: firmware

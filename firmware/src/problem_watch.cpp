@@ -1,0 +1,121 @@
+#include "problem_watch.h"
+
+#include <Arduino.h>
+
+#include <cstring>
+#include <mutex>
+
+#include "console.h"
+#include "history.h"
+#include "log.h"
+#include "problem_catalog.h"
+#include "ring.h"
+#include "settings.h"
+#include "state.h"
+#include "uptime.h"
+
+namespace hub::problems {
+
+namespace {
+constexpr Millis kCheckEvery = 5 * kSecond;
+constexpr size_t kCapacity = 500;
+
+ProblemTracker tracker;
+Ring<Queued> queue;
+std::mutex mu;  // the tracker and the queue
+uint32_t nextId = 1;
+Millis lastCheck = 0;
+
+void copy(char* to, size_t n, const std::string& from) {
+    std::strncpy(to, from.c_str(), n - 1);
+    to[n - 1] = 0;
+}
+
+void record(const ProblemChange& c) {
+    Queued q{};
+    q.id = nextId++;
+    q.upS = uint32_t(c.at / kSecond);
+    q.episode = c.episode;
+    q.type = uint8_t(c.type);
+    q.level = uint8_t(c.kind->level);
+    copy(q.key, sizeof q.key, c.kind->key);
+    copy(q.title, sizeof q.title, c.kind->title);
+    copy(q.tap, sizeof q.tap, c.kind->tap);
+    copy(q.text, sizeof q.text, c.text);
+    queue.push(q);
+}
+}  // namespace
+
+bool begin(const char* resetReason) {
+    auto* storage = static_cast<Queued*>(ps_malloc(kCapacity * sizeof(Queued)));
+    if (!storage) return false;
+    std::lock_guard<std::mutex> lock(mu);
+    queue.attach(storage, kCapacity);
+    addProblemCatalog(tracker, resetReason);
+    return true;
+}
+
+void poll() {
+    const Millis now = nowMs();
+    if (lastCheck && now - lastCheck < kCheckEvery) return;
+    lastCheck = now;
+    VanState v;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        v = state;
+    }
+    const HistoryView h{[](size_t i, Sample& s) { return history::at(i, s); }, history::count(),
+                        int32_t(now / kMinute)};
+    std::vector<ProblemChange> changes;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (!queue.ready()) return;
+        changes = tracker.update({v, now, settings::tank(), h});
+        for (const auto& c : changes) record(c);
+    }
+    for (const auto& c : changes)
+        log::info("problem %s: %s (%s, episode %lu)", changeTypeName(c.type), c.text.c_str(), c.kind->key.c_str(),
+                  (unsigned long)c.episode);
+}
+
+size_t count() {
+    std::lock_guard<std::mutex> lock(mu);
+    return queue.count();
+}
+
+bool at(size_t back, Queued& out) {
+    std::lock_guard<std::mutex> lock(mu);
+    return queue.at(back, out);
+}
+
+bool handleCommand(const std::string& line) {
+    std::lock_guard<std::mutex> lock(mu);
+    if (line == "problems") {
+        const auto a = tracker.active();
+        console.printf("problems: %u active\n", unsigned(a.size()));
+        for (const auto& p : a)
+            console.printf("  %-18s episode %lu, %lu min: %s\n", p.kind->key.c_str(), (unsigned long)p.episode,
+                           (unsigned long)((nowMs() - p.since) / kMinute), p.text.c_str());
+        return true;
+    }
+    if (line == "problem kinds") {
+        for (const auto& k : tracker.kinds())
+            console.printf("  %-18s %-14s %-8s tap %s\n", k.key.c_str(), notifyLevelName(k.level), k.title.c_str(),
+                           k.tap.c_str());
+        return true;
+    }
+    for (const char* verb : {"raise", "clear", "release"}) {
+        const std::string prefix = std::string("problem ") + verb + " ";
+        if (line.rfind(prefix, 0) != 0) continue;
+        const std::string key = line.substr(prefix.size());
+        const bool ok = std::strcmp(verb, "release") == 0 ? tracker.release(key)
+                                                          : tracker.force(key, std::strcmp(verb, "raise") == 0);
+        console.printf(ok ? "problem %s: %s (takes effect within 5 s)\n" : "problem: no \"%s\" (problem kinds)\n",
+                       ok ? verb : key.c_str(), key.c_str());
+        lastCheck = 0;  // check now
+        return true;
+    }
+    return false;
+}
+
+}  // namespace hub::problems
