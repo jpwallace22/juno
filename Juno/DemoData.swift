@@ -15,7 +15,8 @@ extension Van {
         #endif
     }()
 
-    /// DEBUG launch arguments `-demoStale` / `-demoEmpty` show the out-of-range and never-seen states.
+    /// DEBUG launch arguments `-demoStale` / `-demoEmpty` show the out-of-range and never-seen states;
+    /// `-demoWarnings` the warnings.
     enum DemoScenario { case live, stale, empty }
     static let demoScenario: DemoScenario = {
         let args = ProcessInfo.processInfo.arguments
@@ -48,6 +49,12 @@ extension Van {
         s.heater?.room? += Int.random(in: -1...1)
         s.fridge?.f += Double.random(in: -0.3...0.3)
         if !heater { s.heater = nil }
+        if ProcessInfo.processInfo.arguments.contains("-demoWarnings") {  // each warning, as the hub words them
+            s.battery?.warn = "BMS fault 0x00000004"
+            s.solar?.warn = "Charger error 2: Battery voltage too high"
+            s.heater?.fault = 14
+            s.heater?.warn = "Fault 14: CO exceeded"
+        }
         return s
     }
 

@@ -164,11 +164,11 @@ struct BatteryDetailView: View {
                 ("BMS temp", "\(fahrenheit(r.mosfetTempC))°F"),
             ])
             Divider().overlay(Theme.cardEdge)
-            if r.faultFlags == 0 {
+            if let w = van.batteryWarning {
+                Warning(text: w)
+            } else {
                 Label("Protection: all clear", systemImage: "checkmark.shield.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.forest)
-            } else {
-                Warning(text: String(format: "Protection active (code 0x%08X)", r.faultFlags))
             }
         }
     }
@@ -240,9 +240,7 @@ struct SolarDetailView: View {
             if let s = r.chargeState, let d = Victron.chargeStateDescriptions[s] {
                 Text(d).font(.subheadline).foregroundStyle(Theme.ink)
             }
-            if let e = r.error, e != 0 {
-                Warning(text: Victron.errorDescriptions[e] ?? "Charger error \(e)")
-            }
+            if let w = van.solarWarning { Warning(text: w) }
         }
     }
 }
@@ -356,7 +354,7 @@ struct PropaneDetailView: View {
                 StaleNote(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
                 VStack(spacing: 14) {
                     Section(title: "Confidence") {
-                        Text(r.quality.stars).font(.title).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
+                        Text(r.quality.stars).font(.title).foregroundStyle(Theme.teak)
                     }
                     level(r)
                 }
@@ -424,6 +422,7 @@ struct SpaceBeamDetailView: View {
                 PanelHeader(title: "Space Beam", icon: "antenna.radiowaves.left.and.right", tint: Theme.dusk,
                             subtitle: spaceBeam.summary?.stateName)
                 StaleNote(updated: spaceBeam.updated, connecting: false, staleAfter: spaceBeam.staleAfter)
+                if let w = spaceBeam.warning { Warning(text: w) }
                 VStack(spacing: 14) {
                     power(s)
                     dropouts(s)

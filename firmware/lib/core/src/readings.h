@@ -1,8 +1,13 @@
 #pragma once
 #include <cstdint>
 
+#include <string>
+
 #include "core_time.h"
 #include "redodo.h"
+#include "starlink.h"
+#include "velit.h"
+#include "victron.h"
 
 /// Every rule for what a reading means, in one place: the hub's screen, its notifications and its snapshot use
 /// these, and Juno (phone and watch) shows what the snapshot says. Nothing else decides "warm", "low",
@@ -49,5 +54,12 @@ enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt };
 /// How long a reading stays fresh: about two of its expected intervals, plus slack.
 Millis freshFor(Device d, bool watching);
 bool fresh(Device d, Millis at, Millis now, bool watching);
+
+// ---- Warnings: a fault the device itself reports, as one short line on every screen (the hub's tile,
+// Juno's card, the watch). Empty: none. No warnings for the sensors' own state (agreed 2026-12-18).
+std::string batteryWarning(const juno::redodo::Reading& r);  // "BMS fault 0x00000004"
+std::string solarWarning(const juno::victron::Solar& s);     // "Charger error 2: Battery voltage too high"
+std::string heaterWarning(const juno::velit::Status& h);     // "Fault 14: CO exceeded"
+std::string dishWarning(const juno::starlink::Summary& s);   // the dish's own alert: "Update pending"
 
 }  // namespace hub::readings

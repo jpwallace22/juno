@@ -54,5 +54,6 @@ struct Sensors {
 std::optional<Status> parseStatus(const std::vector<uint8_t>& p);
 std::optional<Sensors> parseSensors(const std::vector<uint8_t>& p, bool fahrenheit);
 const char* stateName(int state);
+const char* faultName(int fault);  // nullptr for an unknown code
 
 }  // namespace juno::velit

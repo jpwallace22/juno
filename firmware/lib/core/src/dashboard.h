@@ -20,6 +20,7 @@ struct Cell {
     std::string unit;         // "%", "W"; empty if none
     bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
+    std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
     bool heard = false;

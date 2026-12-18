@@ -9,6 +9,8 @@ import JunoKit
 final class SpaceBeam {
     private(set) var summary: Starlink.Summary?
     private(set) var updated: Date?
+    /// The dish's own alert, worded by the hub (nil: none).
+    private(set) var warning: String?
     /// How long a reading stays fresh: the hub's schedule for the dish.
     private(set) var hubFreshFor: TimeInterval?
     var staleAfter: TimeInterval { hubFreshFor ?? staleAfterSeconds }
@@ -16,17 +18,20 @@ final class SpaceBeam {
     init(demo: Bool = Van.isSimulator) {
         guard demo else { return }
         switch Van.demoScenario {
-        case .live: summary = Self.demoSummary; updated = .now
+        case .live:
+            summary = Self.demoSummary; updated = .now
+            if ProcessInfo.processInfo.arguments.contains("-demoWarnings") { warning = "Update pending" }
         case .stale: summary = Self.demoSummary; updated = .now - 7200
         case .empty: break
         }
     }
 
     /// The dish summary in the hub's snapshot.
-    func apply(_ s: Starlink.Summary, readAt: Date, freshFor: TimeInterval? = nil) {
+    func apply(_ s: Starlink.Summary, readAt: Date, freshFor: TimeInterval? = nil, warning: String? = nil) {
         guard updated.map({ readAt > $0 }) ?? true else { return }
         summary = s
         updated = readAt
+        self.warning = warning
         if let freshFor { hubFreshFor = freshFor }
     }
 

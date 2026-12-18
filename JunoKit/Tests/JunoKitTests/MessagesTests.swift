@@ -37,4 +37,16 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(d.solar)
         XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
     }
+
+    /// Warnings come worded from the hub, on each card that has one; the dish keeps its schedule too.
+    func testWarnings() throws {
+        let json = #"{"battery":{"soc":80,"v":13.1,"a":-1,"ah":200,"cap":280,"tC":15,"warn":"BMS fault 0x00000004"},"heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"gear":3,"fault":14,"warn":"Fault 14: CO exceeded"},"starlink":{"state":"online","dishUptimeS":60,"dropouts":[],"alert":"Update pending","warn":"Update pending","age":2,"freshS":30}}"#
+        let s = try JSONDecoder().decode(VanSnapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(s.battery?.warn, "BMS fault 0x00000004")
+        XCTAssertEqual(s.heater?.warn, "Fault 14: CO exceeded")
+        XCTAssertNil(s.solar?.warn)
+        XCTAssertEqual(s.starlink?.warn, "Update pending")
+        XCTAssertEqual(s.starlink?.freshS, 30)
+        XCTAssertEqual(s.starlink?.age, 2)
+    }
 }

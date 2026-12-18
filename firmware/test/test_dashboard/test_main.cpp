@@ -94,7 +94,8 @@ void test_heater_card() {
     v.heater->fault = 5;
     d = makeDashboard(v, kNow);
     TEST_ASSERT_TRUE(d.heater.tone == Tone::bad);
-    TEST_ASSERT_EQUAL_STRING("Fault 5", d.heater.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("Running", d.heater.value.c_str());  // the state; the fault is the warning
+    TEST_ASSERT_EQUAL_STRING("Fault 5: Ignition sensor", d.heater.warning.c_str());
 }
 
 void test_inside_uses_the_heaters_room_sensor_and_its_day() {

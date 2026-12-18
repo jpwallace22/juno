@@ -274,7 +274,19 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     lv_obj_set_width(right_, w - padL - padR);
     lv_obj_set_style_text_align(right_, LV_TEXT_ALIGN_RIGHT, 0);
     // A tile with a meter has the meter at the bottom and its one detail (right) on the value's line.
-    onBaseline(right_, padL, spec.meter && !hero ? valueBase_ : detailBase);
+    rightOnValueLine_ = spec.meter && !hero;
+    onBaseline(right_, padL, rightOnValueLine_ ? valueBase_ : detailBase);
+
+    // A warning (a fault the device reports) takes the detail line's place: the triangle and the hub's
+    // words, in the warning colour; cut short with "…" if it doesn't fit (docs/DESIGN.md).
+    warnIcon_ = label(box_, font::icon(), rust(), icon::warning);
+    onBaseline(warnIcon_, padL - 1, detailBase + 3);
+    warnText_ = label(box_, detailFont, rust());
+    lv_label_set_long_mode(warnText_, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(warnText_, w - padL - padR - 24);
+    onBaseline(warnText_, padL + 23, detailBase);
+    shown(warnIcon_, false);
+    shown(warnText_, false);
 
     if (spec.meter) {
         meterW_ = w - padL - padR;
@@ -289,11 +301,15 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
 }
 
 void Card::apply(const Cell& c, const Series* day) {
-    // Colours: the edge in the device's colour (a warning's while one is live; plain if never heard);
-    // the dot in the device's colour, filled while live and outlined once stale (with the age); the
-    // value in its tone, faded once stale.
-    const bool alarm = c.heard && !c.stale && (c.tone == Tone::warn || c.tone == Tone::bad);
-    edgeColour(box_, !c.heard ? cardEdge() : alarm ? toneColour(c.tone) : spec_.tint);
+    // Colours: the edge in the device's colour (red while a warning is live, else the level's colour
+    // while it's low or bad; plain if never heard); the dot in the device's colour, filled while live and
+    // outlined once stale (with the age); the value in its tone, faded once stale.
+    const bool live = c.heard && !c.stale;
+    const bool alarm = live && (c.tone == Tone::warn || c.tone == Tone::bad);
+    edgeColour(box_, !c.heard                       ? cardEdge()
+                     : live && !c.warning.empty() ? rust()
+                     : alarm                      ? toneColour(c.tone)
+                                                  : spec_.tint);
     shown(dot_, c.heard);
     statusDot(dot_, spec_.tint, !c.stale);
     text(age_, c.age);
@@ -320,6 +336,12 @@ void Card::apply(const Cell& c, const Series* day) {
     }
     text(left_, c.left);
     text(right_, c.right);
+    const bool warned = !c.warning.empty();
+    text(warnText_, c.warning);
+    shown(warnIcon_, warned);
+    shown(warnText_, warned);
+    shown(left_, !warned);
+    shown(right_, !warned || rightOnValueLine_);
 
     if (meterFill_) {
         const int fw = c.meter < 0 ? 0 : meterW_ * std::min(c.meter, 100) / 100;

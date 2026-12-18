@@ -35,7 +35,5 @@ public enum Mopeka {
         /// CR2032 scale, as in ESPHome.
         public var batteryPercent: Int { Int(max(0, min(100, (batteryVolts - 2.2) / 0.65 * 100))) }
         public var temperatureF: Int { Int((Double(temperatureC) * 9 / 5 + 32).rounded()) }
-        /// Below medium quality the level isn't trustworthy (sensor not seated, or tank nearly empty).
-        public var levelTrusted: Bool { quality >= .medium }
     }
 }

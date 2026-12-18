@@ -20,17 +20,17 @@ struct DashboardView: View {
                     header
                     Button { panel = .battery } label: {
                         BatteryCard(reading: van.battery, estimate: van.batteryEstimate, level: van.batteryLevel,
-                                    updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery),
-                                    now: context.date, day: remote.day?.battery)
+                                    warning: van.batteryWarning, updated: van.batteryUpdated,
+                                    staleAfter: van.staleAfter(.battery), now: context.date, day: remote.day?.battery)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .solar } label: {
-                        SolarCard(reading: van.solar, updated: van.solarUpdated, staleAfter: van.staleAfter(.solar),
-                                  now: context.date, day: remote.day?.solar)
+                        SolarCard(reading: van.solar, warning: van.solarWarning, updated: van.solarUpdated,
+                                  staleAfter: van.staleAfter(.solar), now: context.date, day: remote.day?.solar)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .heater } label: {
-                        HeaterCard(status: van.heaterStatus, stateLabel: van.heaterStateLabel,
+                        HeaterCard(status: van.heaterStatus, stateLabel: van.heaterStateLabel, warning: van.heaterWarning,
                                    sensors: van.heaterSensors, updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater),
                                    now: context.date, day: remote.day?.inside)
                     }
@@ -38,12 +38,12 @@ struct DashboardView: View {
                     Button { panel = .propane } label: {
                         PropaneCard(reading: van.propane, fraction: van.propaneFraction, pounds: van.propanePounds,
                                     level: van.propaneLevel, staleAfter: van.staleAfter(.propane),
-                                    updated: van.propaneUpdated, confidentAt: van.propaneConfidentAt, now: context.date)
+                                    updated: van.propaneUpdated, now: context.date)
                     }
                     .buttonStyle(PressableCard())
                     .disabled(van.propane == nil)
                     Button { panel = .spaceBeam } label: {
-                        SpaceBeamCard(summary: spaceBeam.summary, updated: spaceBeam.updated,
+                        SpaceBeamCard(summary: spaceBeam.summary, warning: spaceBeam.warning, updated: spaceBeam.updated,
                                       staleAfter: spaceBeam.staleAfter, now: context.date)
                     }
                     .buttonStyle(PressableCard())
@@ -168,6 +168,8 @@ private struct BatteryCard: View {
     /// The hub's answers (Van): time to full or empty, and green / amber / red.
     let estimate: Redodo.Reading.Estimate?
     let level: Van.HubLevel?
+    /// A fault the battery reports, worded by the hub.
+    let warning: String?
     let updated: Date?
     let staleAfter: TimeInterval
     let now: Date
@@ -177,7 +179,7 @@ private struct BatteryCard: View {
         let r = reading ?? Van.placeholderBattery
         return Card(title: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, updated: updated, now: now, tappable: true,
              staleAfter: staleAfter, skeleton: reading == nil, connecting: reading == nil,
-             alarm: level == nil || level == .good ? nil : Theme.level(level, good: Theme.forest)) {
+             alarm: warning != nil ? Theme.rust : level == nil || level == .good ? nil : Theme.level(level, good: Theme.forest)) {
                 HStack(alignment: .bottom) {
                     BigValue(value: "\(r.socPercent)", unit: "%")
                     Spacer()
@@ -196,9 +198,7 @@ private struct BatteryCard: View {
                     ("Temp", "\(fahrenheit(r.cellTempC))°F"),
                     ("Cell Δ", "\(r.cellDeltaMillivolts) mV"),
                 ])
-                if r.faultFlags != 0 {
-                    Warning(text: String(format: "BMS fault 0x%08X", r.faultFlags))
-                }
+                if let warning { Warning(text: warning) }
         }
     }
 
@@ -211,6 +211,8 @@ private struct BatteryCard: View {
 
 private struct SolarCard: View {
     let reading: Victron.SolarReading?
+    /// A fault the charger reports, worded by the hub.
+    let warning: String?
     let updated: Date?
     let staleAfter: TimeInterval
     let now: Date
@@ -220,7 +222,7 @@ private struct SolarCard: View {
         let r = reading ?? Van.placeholderSolar
         return Card(title: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, updated: updated, now: now, tappable: true,
              staleAfter: staleAfter, skeleton: reading == nil, connecting: reading == nil,
-             alarm: (r.error ?? 0) != 0 ? Theme.rust : nil) {
+             alarm: warning != nil ? Theme.rust : nil) {
                 HStack(alignment: .bottom) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         BigValue(value: r.pvWatts.map(String.init) ?? "—", unit: "W")
@@ -234,9 +236,7 @@ private struct SolarCard: View {
                     ("Voltage", r.batteryVolts.map { String(format: "%.2f V", $0) } ?? "—"),
                     ("Today", r.yieldTodayWh.map { $0 >= 1000 ? String(format: "%.2f kWh", Double($0) / 1000) : "\($0) Wh" } ?? "—"),
                 ])
-                if let e = r.error, e != 0 {
-                    Warning(text: "Charger error \(e)")
-                }
+                if let warning { Warning(text: warning) }
         }
     }
 }
@@ -244,6 +244,8 @@ private struct SolarCard: View {
 private struct HeaterCard: View {
     let status: Velit.Status?
     let stateLabel: String?
+    /// The heater's fault, worded by the hub.
+    let warning: String?
     let sensors: Velit.Sensors?
     let updated: Date?
     let staleAfter: TimeInterval
@@ -257,7 +259,7 @@ private struct HeaterCard: View {
         let sensors = sensors ?? (skeleton ? Van.placeholderHeaterSensors : nil)
         return Card(title: "Heater", icon: Theme.Icon.heater, tint: Theme.apricot, updated: updated, now: now, tappable: true,
              staleAfter: staleAfter, skeleton: skeleton, connecting: skeleton,
-             alarm: status?.faultName != nil ? Theme.rust : nil) {
+             alarm: warning != nil ? Theme.rust : nil) {
             let unit = status?.unit == .celsius ? "°C" : "°F"
             HStack(alignment: .bottom) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -280,9 +282,7 @@ private struct HeaterCard: View {
                 ("Mode", status.map { $0.thermostatMode ? "Thermostat" : "Manual" } ?? "—"),
                 ("Supply", sensors?.supplyVolts.map { String(format: "%.1f V", $0) } ?? "—"),
             ])
-            if let f = status?.faultName {
-                Warning(text: f)
-            }
+            if let warning { Warning(text: warning) }
         }
     }
 }
@@ -325,9 +325,6 @@ private struct FridgeCard: View {
                 ("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
                 ("Sensor battery", r.batteryPercent.map { "\($0)%" } ?? "—"),
             ])
-            if let b = r.batteryPercent, b <= 15 {
-                Warning(text: "Sensor battery low")
-            }
         }
     }
 }
@@ -341,7 +338,6 @@ private struct PropaneCard: View {
     let level: Van.HubLevel?
     let staleAfter: TimeInterval
     let updated: Date?
-    let confidentAt: Date?
     let now: Date
 
     var body: some View {
@@ -367,12 +363,6 @@ private struct PropaneCard: View {
                 ("Tank temp", "\(r.temperatureF)°F"),
                 ("Sensor battery", "\(r.batteryPercent)%"),
             ])
-            if reading != nil, !r.levelTrusted {
-                Label(confidentAt.map { "Sensor unsure. Showing its last confident reading, from \($0.formatted(date: .omitted, time: .shortened))." }
-                      ?? "Sensor unsure, so no level yet. Press SYNC on it to help it lock on.",
-                      systemImage: "questionmark.circle.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.mustard)
-            }
         }
     }
 
@@ -415,6 +405,8 @@ private struct AirCard: View {
 /// Starlink Mini, as the hub reads it.
 private struct SpaceBeamCard: View {
     let summary: Starlink.Summary?
+    /// The dish's own alert, worded by the hub.
+    let warning: String?
     let updated: Date?
     let staleAfter: TimeInterval
     let now: Date
@@ -423,7 +415,7 @@ private struct SpaceBeamCard: View {
         let s = summary ?? SpaceBeam.placeholder
         return Card(title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
                     updated: updated, now: now, tappable: summary != nil, staleAfter: staleAfter, skeleton: summary == nil,
-                    alarm: summary != nil && s.state != .online ? Theme.rust : nil) {
+                    alarm: summary != nil && (warning != nil || s.state != .online) ? Theme.rust : nil) {
             HStack(alignment: .firstTextBaseline) {
                 BigValue(value: s.latencyMs.map { String(format: "%.0f", $0) } ?? "—", unit: "ms")
                 Spacer()
@@ -434,9 +426,7 @@ private struct SpaceBeamCard: View {
                 ("Obstructed", s.obstructedFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "Learning…"),
                 ("Using", s.downlinkBps.map(bitRate) ?? "—"),
             ])
-            if let a = s.alert {
-                Warning(text: a)
-            }
+            if let warning { Warning(text: warning) }
         }
     }
 

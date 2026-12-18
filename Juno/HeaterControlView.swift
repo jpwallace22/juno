@@ -33,7 +33,7 @@ struct HeaterControlView: View {
             .disabled(!connected)
             .redacted(reason: status == nil ? .placeholder : [])
             .opacity(connected ? 1 : 0.45)
-            if let f = status?.faultName {
+            if let f = van.heaterWarning {
                 Label(f, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
             }

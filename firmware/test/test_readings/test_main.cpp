@@ -93,6 +93,29 @@ void test_fridge_extremes_over_24_hours() {
     TEST_ASSERT_FALSE(fridgeExtremes(at, 0, 3000).low.known());
 }
 
+// Warnings: a fault the device reports, worded once for every screen; none for a healthy device.
+void test_warnings() {
+    juno::redodo::Reading b;
+    TEST_ASSERT_EQUAL_STRING("", batteryWarning(b).c_str());
+    b.faultFlags = 4;
+    TEST_ASSERT_EQUAL_STRING("BMS fault 0x00000004", batteryWarning(b).c_str());
+    juno::victron::Solar s;
+    TEST_ASSERT_EQUAL_STRING("", solarWarning(s).c_str());
+    s.error = 0;
+    TEST_ASSERT_EQUAL_STRING("", solarWarning(s).c_str());
+    s.error = 2;
+    TEST_ASSERT_EQUAL_STRING("Charger error 2: Battery voltage too high", solarWarning(s).c_str());
+    juno::velit::Status h;
+    TEST_ASSERT_EQUAL_STRING("", heaterWarning(h).c_str());
+    h.fault = 14;
+    TEST_ASSERT_EQUAL_STRING("Fault 14: CO exceeded", heaterWarning(h).c_str());
+    h.fault = 99;
+    TEST_ASSERT_EQUAL_STRING("Fault 99", heaterWarning(h).c_str());
+    juno::starlink::Summary d;
+    d.alert = "Update pending";
+    TEST_ASSERT_EQUAL_STRING("Update pending", dishWarning(d).c_str());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_battery_levels);
@@ -101,5 +124,6 @@ int main(int, char**) {
     RUN_TEST(test_fridge_states);
     RUN_TEST(test_fresh_follows_the_schedule);
     RUN_TEST(test_fridge_extremes_over_24_hours);
+    RUN_TEST(test_warnings);
     return UNITY_END();
 }

@@ -20,20 +20,22 @@ final class Van {
     /// The hub's answers (firmware readings.h): time to full or empty, and green / amber / red.
     private(set) var batteryEstimate: Redodo.Reading.Estimate?
     private(set) var batteryLevel: HubLevel?
+    /// Each card's warning: a fault the device reports, worded by the hub (nil: none).
+    private(set) var batteryWarning: String?
 
     private(set) var solar: Victron.SolarReading?
     private(set) var solarUpdated: Date?
+    private(set) var solarWarning: String?
 
     /// Last status the heater actually reported.
     private(set) var rawHeaterStatus: Velit.Status?
     private(set) var heaterSensors: Velit.Sensors?
     private(set) var heaterUpdated: Date?
+    private(set) var heaterWarning: String?
 
     /// Mopeka Pro Check under the propane tank.
     private(set) var propane: Mopeka.Reading?
     private(set) var propaneUpdated: Date?
-    /// When the sensor last gave a confident (2–3 star) reading: the time the level is from.
-    private(set) var propaneConfidentAt: Date?
     /// The tank's fill (0–1), pounds left and level, all the hub's (from its full mark).
     private(set) var propaneFraction: Double?
     private(set) var propanePounds: Double?
@@ -84,17 +86,17 @@ final class Van {
             battery = b.reading; batteryUpdated = d
             batteryLevel = b.level.flatMap(HubLevel.init)
             batteryEstimate = b.eta?.estimate
+            batteryWarning = b.warn
         }
         if let o = s.solar, let d = newer(VanSnapshot.readingDate(at: at, age: o.age), than: solarUpdated) {
-            solar = o.reading; solarUpdated = d
+            solar = o.reading; solarUpdated = d; solarWarning = o.warn
         }
         if let h = s.heater, let d = newer(VanSnapshot.readingDate(at: at, age: h.age), than: heaterUpdated) {
-            rawHeaterStatus = h.status; heaterSensors = h.sensors; heaterUpdated = d
+            rawHeaterStatus = h.status; heaterSensors = h.sensors; heaterUpdated = d; heaterWarning = h.warn
             reconcileHeater()
         }
         if let p = s.propane, let d = newer(VanSnapshot.readingDate(at: at, age: p.age), than: propaneUpdated) {
             propane = p.reading; propaneUpdated = d
-            if p.mm != nil, let c = VanSnapshot.readingDate(at: at, age: p.mmAge) { propaneConfidentAt = c }
             propaneFraction = p.pct.map { Double($0) / 100 }
             propanePounds = p.lb
             propaneLevel = p.level.flatMap(HubLevel.init)

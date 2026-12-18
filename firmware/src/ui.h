@@ -82,7 +82,9 @@ private:
     Spec spec_{};
     int w_ = 0;
     lv_obj_t *box_ = nullptr, *dot_ = nullptr, *age_ = nullptr, *value_ = nullptr,
-             *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr, *meterFill_ = nullptr;
+             *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr, *meterFill_ = nullptr,
+             *warnIcon_ = nullptr, *warnText_ = nullptr;
+    bool rightOnValueLine_ = false;  // a meter tile's one detail sits on the value's line
     int meterW_ = 0, valueX_ = 0, valueBase_ = 0;
     Sparkline spark_;
 };

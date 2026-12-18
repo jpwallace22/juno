@@ -37,11 +37,4 @@ public enum Victron {
         245: "The charger is starting up.",
         252: "Charging is controlled by another device.",
     ]
-
-    /// Common charger error codes (Victron MPPT error list).
-    public static let errorDescriptions: [Int: String] = [
-        2: "Battery voltage too high", 17: "Charger too hot", 18: "Charger over-current",
-        20: "Bulk time limit reached", 26: "Terminals overheated", 33: "Solar voltage too high",
-        34: "Solar current too high", 38: "Input shutdown (battery over-voltage)", 39: "Input shutdown",
-    ]
 }

@@ -61,4 +61,25 @@ const char* stateName(int state) {
     }
 }
 
+const char* faultName(int fault) {
+    switch (fault) {
+        case 1: return "Ignition failure";
+        case 2: return "Flame out";
+        case 3: return "Voltage";
+        case 4: return "Heat exchanger temp";
+        case 5: return "Ignition sensor";
+        case 6: return "Outlet sensor";
+        case 7: return "Fuel pump";
+        case 8: return "Fan";
+        case 9: return "Inlet sensor";
+        case 10: return "Glow plug";
+        case 11: return "Ambient temp";
+        case 12: return "Altitude";
+        case 13: return "Fan blockage";
+        case 14: return "CO exceeded";
+        case 15: return "LIN comm";
+        default: return nullptr;
+    }
+}
+
 }  // namespace juno::velit

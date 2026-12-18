@@ -31,6 +31,11 @@ void setHealthContext(const char* resetReason, HealthExtras extras) {
 
 using readings::Device;
 
+/// The card's warning (readings.h), when it has one: every screen shows this line as it is.
+static void addWarning(JsonObject o, const std::string& w) {
+    if (!w.empty()) o["warn"] = w;
+}
+
 /// `freshS`: how long the reading stays fresh on its schedule (readings::freshFor). Juno compares it
 /// with the reading's age, so it stays right however old the snapshot is (the server keeps the last
 /// one while Starlink is off). Every screen dims what's past it.
@@ -70,6 +75,7 @@ void buildSnapshot(JsonObject s) {
         if (e.kind == readings::BatteryEta::Kind::toFull || e.kind == readings::BatteryEta::Kind::toEmpty)
             eta["h"] = std::round(e.hours * 10) / 10;
         addFresh(b, Device::battery, v.batteryAt, now);
+        addWarning(b, readings::batteryWarning(*v.battery));
     }
     if (v.solar) {
         JsonObject o = s["solar"].to<JsonObject>();
@@ -82,6 +88,7 @@ void buildSnapshot(JsonObject s) {
         if (v.solar->loadAmps) o["loadA"] = *v.solar->loadAmps;
         addAge(o, v.solarAt, now);
         addFresh(o, Device::solar, v.solarAt, now);
+        addWarning(o, readings::solarWarning(*v.solar));
     }
     if (v.heater) {
         JsonObject h = s["heater"].to<JsonObject>();
@@ -97,6 +104,7 @@ void buildSnapshot(JsonObject s) {
         if (v.heaterSensors && v.heaterSensors->altitude) h["alt"] = *v.heaterSensors->altitude;
         addAge(h, v.heaterAt, now);
         addFresh(h, Device::heater, v.heaterAt, now);
+        addWarning(h, readings::heaterWarning(*v.heater));
     }
     if (v.propane) {
         JsonObject p = s["propane"].to<JsonObject>();
@@ -162,6 +170,7 @@ void buildSnapshot(JsonObject s) {
             j["seconds"] = o.seconds;
         }
         if (!x.alert.empty()) d["alert"] = x.alert;
+        addWarning(d, readings::dishWarning(x));
         addAge(d, v.dishAt, now);
         addFresh(d, Device::dish, v.dishAt, now);
     }

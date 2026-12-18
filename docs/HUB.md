@@ -531,6 +531,7 @@ is missing when the hub has never had it.
 | `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark), `level`, `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
 | `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`), `lo` / `hi` (24 h low and high: `f`, `agoS`) |
 | *every card* | `freshS`: how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
+| `battery`, `solar`, `heater`, `starlink` | `warn`: a fault the device reports, worded by the hub (readings.h), e.g. "Fault 14: CO exceeded"; absent when none. Every screen shows it as is |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
 | `air` | `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |

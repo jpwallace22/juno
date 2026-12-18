@@ -57,6 +57,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var age: Double?
         /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
         public var freshS: Double?
+        /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
+        public var warn: String?
 
         public var reading: Redodo.Reading {
             Redodo.Reading(volts: v, amps: a, socPercent: soc, remainingAh: ah, capacityAh: cap,
@@ -76,6 +78,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var age: Double?
         /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
         public var freshS: Double?
+        /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
+        public var warn: String?
 
         public var reading: Victron.SolarReading {
             var r = Victron.SolarReading()
@@ -104,6 +108,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var age: Double?
         /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
         public var freshS: Double?
+        /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
+        public var warn: String?
 
         public var status: Velit.Status {
             Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
@@ -171,18 +177,25 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var age: Double?
         /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.
         public var freshS: Double?
+        /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
+        public var warn: String?
 
-        private enum Key: String, CodingKey { case age }
+        private enum Key: String, CodingKey { case age, freshS, warn }
 
         public init(from decoder: Decoder) throws {
             summary = try Starlink.Summary(from: decoder)
-            age = try decoder.container(keyedBy: Key.self).decodeIfPresent(Double.self, forKey: .age)
+            let c = try decoder.container(keyedBy: Key.self)
+            age = try c.decodeIfPresent(Double.self, forKey: .age)
+            freshS = try c.decodeIfPresent(Double.self, forKey: .freshS)
+            warn = try c.decodeIfPresent(String.self, forKey: .warn)
         }
 
         public func encode(to encoder: Encoder) throws {
             try summary.encode(to: encoder)
             var c = encoder.container(keyedBy: Key.self)
             try c.encodeIfPresent(age, forKey: .age)
+            try c.encodeIfPresent(freshS, forKey: .freshS)
+            try c.encodeIfPresent(warn, forKey: .warn)
         }
     }
 }

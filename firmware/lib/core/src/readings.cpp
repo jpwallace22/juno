@@ -1,6 +1,7 @@
 #include "readings.h"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace hub::readings {
 
@@ -94,5 +95,44 @@ Millis freshFor(Device d, bool watching) {
 bool fresh(Device d, Millis at, Millis now, bool watching) {
     return at && now >= at && now - at <= freshFor(d, watching);
 }
+
+// ---- Warnings
+
+std::string batteryWarning(const juno::redodo::Reading& r) {
+    if (!r.faultFlags) return "";
+    char buf[32];
+    snprintf(buf, sizeof buf, "BMS fault 0x%08X", unsigned(r.faultFlags));
+    return buf;
+}
+
+/// Common charger error codes (Victron MPPT error list).
+static const char* chargerErrorName(int e) {
+    switch (e) {
+        case 2: return "Battery voltage too high";
+        case 17: return "Charger too hot";
+        case 18: return "Charger over-current";
+        case 20: return "Bulk time limit reached";
+        case 26: return "Terminals overheated";
+        case 33: return "Solar voltage too high";
+        case 34: return "Solar current too high";
+        case 38: return "Input shutdown (battery over-voltage)";
+        case 39: return "Input shutdown";
+        default: return nullptr;
+    }
+}
+
+std::string solarWarning(const juno::victron::Solar& s) {
+    if (!s.error || !*s.error) return "";
+    const char* name = chargerErrorName(*s.error);
+    return "Charger error " + std::to_string(*s.error) + (name ? std::string(": ") + name : "");
+}
+
+std::string heaterWarning(const juno::velit::Status& h) {
+    if (!h.fault) return "";
+    const char* name = juno::velit::faultName(h.fault);
+    return "Fault " + std::to_string(h.fault) + (name ? std::string(": ") + name : "");
+}
+
+std::string dishWarning(const juno::starlink::Summary& s) { return s.alert; }
 
 }  // namespace hub::readings

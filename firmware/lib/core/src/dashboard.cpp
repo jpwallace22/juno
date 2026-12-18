@@ -108,6 +108,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
                   : e.kind == K::toFull ? fmt("Full in %.0f h", e.hours)
                   : e.kind == K::full   ? "Full"
                                         : "Steady";
+        c.warning = readings::batteryWarning(b);
     } else {
         d.battery = never();
     }
@@ -128,6 +129,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.left = s.chargeState ? victron::chargeStateName(*s.chargeState) : "";
         const double wh = s.yieldWh.value_or(0);
         c.right = wh < 1000 ? fmt("%.0f Wh today", wh) : fmt("%.1f kWh today", wh / 1000);
+        c.warning = readings::solarWarning(s);
     } else {
         d.solar = never();
     }
@@ -136,8 +138,9 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         const auto& h = *v.heater;
         Cell& c = d.heater = cell(Device::heater, v.heaterAt, now, watching);
         c.word = true;
-        c.value = h.fault ? fmt("Fault %d", h.fault) : velit::stateName(h.machineState);
+        c.value = velit::stateName(h.machineState);
         c.tone = h.fault ? Tone::bad : Tone::normal;
+        c.warning = readings::heaterWarning(h);  // the fault, on the warning line
         c.left = h.thermostatMode ? "Thermostat" : "Manual";
         c.right = h.thermostatMode ? fmt("set %d°", h.setTemp) : fmt("gear %d", h.gear);
     } else {
@@ -176,6 +179,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.tone = s.state == starlink::State::online ? Tone::normal : Tone::warn;
         if (s.latencyMs) c.left = fmt("%.0f ms", *s.latencyMs);
         if (s.powerNowW) c.right = fmt("%.0f W", *s.powerNowW);
+        c.warning = readings::dishWarning(s);
     } else {
         d.starlink = never("Off");
         d.starlink.word = true;

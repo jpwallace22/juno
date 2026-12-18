@@ -40,6 +40,10 @@ in the tokens file, never in a generated file.
   heater's state), and the number goes on the detail line.
 - **Detail:** one line (lows and highs with "24 h", a reading's other numbers), a meter, and a 24-hour
   sparkline where the hub has the series. On the phone, a stat row below a hairline.
+- **Fault line:** when the device itself reports a fault (battery protection, a charger error, a heater
+  fault, the dish's own alert), a warning triangle and the hub's words, in rust, take the detail line's
+  place on the hub (cut short with "…"); on the phone it's a line at the bottom of the card. The hub words
+  it (`readings.h`); no screen decides one. No fault lines for the sensors' own state.
 - **Data only:** no advice, no filler.
 
 **States:**
@@ -50,4 +54,5 @@ in the tokens file, never in a generated file.
 | Stale | Value faded, outlined dot, its age beside it ("1m", "2h", "1d"; never seconds) |
 | Warning | Value and edge amber (mustard) |
 | Critical | Value and edge rust |
+| Fault | Edge rust, the fault line (above) |
 | Never heard | A dash, greyed, no dot |

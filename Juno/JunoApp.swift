@@ -45,7 +45,7 @@ struct JunoApp: App {
                     remote.onSnapshot = { [van, spaceBeam] snapshot, at in
                         van.apply(snapshot, at: at)
                         if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
-                            spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS)
+                            spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
                         }
                     }
                     remote.onAck = { [van] ack in van.heaterAck(ack) }

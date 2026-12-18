@@ -131,8 +131,8 @@ private struct SolarPage: View {
                     Text(wh >= 1000 ? String(format: "%.2f kWh today", Double(wh) / 1000) : "\(wh) Wh today")
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                if let e = r.error, e != 0 {
-                    Text(Victron.errorDescriptions[e] ?? "Charger error \(e)")
+                if let w = van.solarWarning {
+                    Text(w)
                         .font(.caption2).foregroundStyle(Theme.rust).multilineTextAlignment(.center)
                 }
             }
@@ -163,9 +163,6 @@ private struct FridgePage: View {
                 if let h = r.humidityPercent {
                     Text(String(format: "%.0f%% humidity", h))
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                if let b = r.batteryPercent, b <= 15 {
-                    Text("Sensor battery low").font(.caption2).foregroundStyle(Theme.rust)
                 }
             }
             .readingStyle(skeleton: van.fridge == nil, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge))
@@ -220,7 +217,7 @@ private struct PropanePage: View {
                     Text(String(format: "~%.1f lb left", pounds))
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                Text(r.quality.stars).font(.footnote).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
+                Text(r.quality.stars).font(.footnote).foregroundStyle(Theme.teak)
             }
             .readingStyle(skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
             AgeLine(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
@@ -281,7 +278,7 @@ private struct HeaterPage: View {
             .disabled(!connected)
             .redacted(reason: status == nil ? .placeholder : [])
             .opacity(connected ? 1 : 0.45)
-            if connected, let note = s.faultName ?? van.heaterNotice {
+            if connected, let note = van.heaterWarning ?? van.heaterNotice {
                 Text(note).font(.caption2).foregroundStyle(Theme.rust)
             }
         }
