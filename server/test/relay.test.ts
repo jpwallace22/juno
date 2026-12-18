@@ -21,7 +21,7 @@ describe("relay between hub and Juno", () => {
   it("passes snapshots, commands and acks through, and switches live on and off", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());
-    expect(await hub.nextOfType("welcome")).toMatchObject({ histUpTo: 0, eventsUpTo: 0, cfg: 0 });
+    expect(await hub.nextOfType("welcome")).toMatchObject({ histUpTo: 0, cfg: 0 });
 
     // Heartbeat while nobody is watching is stored for /snapshot.
     hub.send({ t: "beat", at: 1_765_000_000, s: snapshot, h: { heapLowKB: 140 } });

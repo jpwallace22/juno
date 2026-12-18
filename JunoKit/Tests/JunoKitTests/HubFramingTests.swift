@@ -97,7 +97,7 @@ final class HubGlanceTests: XCTestCase {
         u16(18, 383); u16(20, 0)
         b[22] = 60; u16(23, 0)
         u16(25, 240); u16(27, 0)
-        b[29] = 3; b[30] = 0b11
+        b[30] = 0b11  // b[29] reserved
         return Data(b)
     }
 
@@ -113,7 +113,6 @@ final class HubGlanceTests: XCTestCase {
         XCTAssertEqual(g.fridgeF, 38.3)
         XCTAssertEqual(g.propanePercent, 60)
         XCTAssertEqual(g.solarW, 240)
-        XCTAssertEqual(g.unreadAlerts, 3)
         XCTAssertTrue(g.serverConnected && g.watching)
     }
 

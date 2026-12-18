@@ -28,7 +28,6 @@
 #include "mock.h"
 #include "modes.h"
 #include "problem_watch.h"
-#include "rules.h"
 #include "state.h"
 #include "mopeka.h"
 #include "redodo.h"
@@ -408,7 +407,6 @@ void printHelp() {
                    "  heater gear <n>           set gear (manual mode)\n"
                    "  dish                      read Starlink now\n"
                    "  history [n]               last n per-minute samples (default 10)\n"
-                   "  events [n]                last n alerts (default 10)\n"
                    "  log gatt on|off           show each GATT step\n"
                    "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
                    "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
@@ -512,17 +510,6 @@ void handleCommand(const std::string& input) {
         hub::console.printf("dish: %s\n", hub::dish::readNow().c_str());
         return;
     }
-    if (line.rfind("events", 0) == 0) {
-        int want = 10;
-        sscanf(line.c_str(), "events %d", &want);
-        const size_t total = hub::rules::count();
-        hub::console.printf("events: %u (newest last)\n", unsigned(total));
-        for (int i = std::min<int>(want, int(total)) - 1; i >= 0; i--) {
-            hub::Event e;
-            if (hub::rules::at(size_t(i), e)) hub::console.printf("  %s\n", hub::rules::describe(e).c_str());
-        }
-        return;
-    }
     if (line.rfind("history", 0) == 0) {
         int want = 10;
         sscanf(line.c_str(), "history %d", &want);
@@ -612,7 +599,6 @@ void setup() {
     hub::sensors::begin();
     if (!hub::screen::begin()) hub::log::error("screen: off");
     if (!hub::history::begin()) hub::log::error("history: no PSRAM");
-    if (!hub::rules::begin(resetReason())) hub::log::error("events: no PSRAM");
     if (!hub::problems::begin(resetReason())) hub::log::error("problems: no PSRAM");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
@@ -690,7 +676,6 @@ void loop() {
     hub::dish::poll();
 #endif
     hub::history::poll();
-    hub::rules::poll();
     hub::problems::poll();
     hub::uplink::poll();
     hub::sensors::poll();

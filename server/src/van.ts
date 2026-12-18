@@ -1,5 +1,5 @@
 // The van's Durable Object: holds the hub's and Juno's WebSockets (hibernatable), the latest
-// snapshot, per-minute history, events and settings (SQLite). It relays; it makes no device
+// snapshot, per-minute history, settings, problems and logs (SQLite). It relays; it makes no device
 // decisions and never changes a command.
 import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
 import { DurableObject } from "cloudflare:workers";
@@ -11,11 +11,9 @@ type HubAttachment = { boot?: string };
 
 const LIVE_OFF_DELAY_MS = 30_000; // after the last app leaves
 const KEEP_HISTORY_MIN = 30 * 24 * 60;
-const KEEP_EVENTS_S = 90 * 24 * 3600;
 const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
 const MAX_HISTORY_ROWS = 7 * 24 * 60;
 const MAX_RESTORE_PAGE = 240; // rows per history page to the hub (it parses each in a few KB)
-const MAX_EVENTS = 500;
 const KEEP_LOGS_S = 14 * 24 * 3600; // log lines and health samples: 14 days ...
 const MAX_LOG_LINES = 50_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
@@ -41,10 +39,7 @@ export class Van extends DurableObject<Env> {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS history (minute INTEGER PRIMARY KEY, row TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS events (
-        boot TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL,
-        lvl TEXT NOT NULL, rule TEXT NOT NULL, text TEXT NOT NULL,
-        PRIMARY KEY (boot, id));
+      DROP TABLE IF EXISTS events; -- the hub's old alerts, replaced by notifications (2026-12-18)
       CREATE TABLE IF NOT EXISTS logs (
         seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, src TEXT NOT NULL,
         boot TEXT, id INTEGER, lvl TEXT NOT NULL, text TEXT NOT NULL, UNIQUE (boot, id));
@@ -162,14 +157,6 @@ export class Van extends DurableObject<Env> {
         .toArray()
         .map((r) => JSON.parse(r.row) as HistoryRow);
       return Response.json({ rows });
-    }
-
-    if (path === "/events" && request.method === "GET") {
-      const since = Number(url.searchParams.get("since") ?? 0) || 0;
-      const events = this.sql
-        .exec("SELECT boot, id, at, lvl, rule, text FROM events WHERE at > ? ORDER BY at, boot, id LIMIT ?", since, MAX_EVENTS)
-        .toArray();
-      return Response.json({ events });
     }
 
     if (path === "/logs" && request.method === "GET") {
@@ -322,14 +309,12 @@ export class Van extends DurableObject<Env> {
         this.put("hub", { boot: msg.boot, fw: msg.fw, reset: msg.reset, up: msg.up });
         if (msg.h !== undefined) this.put("health", msg.h);
         const histUpTo = this.sql.exec<{ m: number | null }>("SELECT MAX(minute) AS m FROM history").one().m ?? 0;
-        const eventsUpTo =
-          this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM events WHERE boot = ?", msg.boot).one().m ?? 0;
         const logsUpTo =
           this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM logs WHERE boot = ?", msg.boot).one().m ?? 0;
         const cfg = this.settingsVersion();
         this.log("info", `hub: hello (boot ${msg.boot}, firmware ${msg.fw}, reset ${msg.reset}, up ${msg.up} s)`);
         const problemsUpTo = this.get<number>(`problemsUpTo:${msg.boot}`) ?? 0;
-        this.send(ws, { t: "welcome", histUpTo, eventsUpTo, cfg, logsUpTo, problemsUpTo });
+        this.send(ws, { t: "welcome", histUpTo, cfg, logsUpTo, problemsUpTo });
         if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
@@ -381,24 +366,6 @@ export class Van extends DurableObject<Env> {
         }
         const newest = this.sql.exec<{ m: number | null }>("SELECT MAX(minute) AS m FROM history").one().m ?? 0;
         this.sql.exec("DELETE FROM history WHERE minute < ?", newest - KEEP_HISTORY_MIN);
-        break;
-      }
-      case "event": {
-        const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
-        const inserted = this.sql.exec(
-          "INSERT OR IGNORE INTO events (boot, id, at, lvl, rule, text) VALUES (?, ?, ?, ?, ?, ?)",
-          boot,
-          msg.id,
-          msg.at,
-          msg.lvl,
-          msg.rule,
-          msg.text,
-        ).rowsWritten;
-        this.sql.exec("DELETE FROM events WHERE at < ?", Math.floor(Date.now() / 1000) - KEEP_EVENTS_S);
-        if (inserted) {
-          this.toApps({ t: "event", boot, id: msg.id, at: msg.at, lvl: msg.lvl, rule: msg.rule, text: msg.text });
-          // Phase 9: send to APNs here.
-        }
         break;
       }
       case "problemKinds":

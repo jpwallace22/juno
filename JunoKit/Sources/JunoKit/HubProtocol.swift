@@ -108,7 +108,6 @@ public struct HubGlance: Equatable, Sendable {
     public var fridgeF: Double?, fridgeAge: TimeInterval?
     public var propanePercent: Int?, propaneAge: TimeInterval?
     public var solarW: Int?, solarAge: TimeInterval?
-    public var unreadAlerts: Int
     public var serverConnected: Bool, watching: Bool
 
     public init?(_ data: Data) {
@@ -128,7 +127,7 @@ public struct HubGlance: Equatable, Sendable {
         fridgeAge = age(20); fridgeF = fridgeAge.map { _ in Double(i16(18)) / 10 }
         propaneAge = age(23); propanePercent = propaneAge.map { _ in Int(b[22]) }
         solarAge = age(27); solarW = solarAge.map { _ in u16(25) }
-        unreadAlerts = Int(b[29])
+        // b[29] reserved (was the old alerts' unread count)
         serverConnected = b[30] & 1 != 0
         watching = b[30] & 2 != 0
     }

@@ -108,7 +108,7 @@ void test_glance_layout() {
     s.pvW = 240;
     v.solar = s, v.solarAt = now;
 
-    const auto b = encodeGlance(v, now, 1'765'000'000u, {true, true, 3});
+    const auto b = encodeGlance(v, now, 1'765'000'000u, {true, true});
     TEST_ASSERT_EQUAL(1, b[0]);
     TEST_ASSERT_EQUAL_UINT32(1'765'000'000u, b[1] | b[2] << 8 | b[3] << 16 | uint32_t(b[4]) << 24);
     TEST_ASSERT_EQUAL(78, b[5]);
@@ -122,7 +122,7 @@ void test_glance_layout() {
     TEST_ASSERT_EQUAL(383, int16_t(u16(b, 18)));
     TEST_ASSERT_EQUAL(60, b[22]);
     TEST_ASSERT_EQUAL(240, u16(b, 25));
-    TEST_ASSERT_EQUAL(3, b[29]);
+    TEST_ASSERT_EQUAL(0, b[29]);  // reserved
     TEST_ASSERT_EQUAL(0b11, b[30]);
 }
 

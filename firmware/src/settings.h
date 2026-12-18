@@ -20,8 +20,6 @@ uint32_t version();
 std::string json();  // the whole object, with `v`
 PropaneTank tank();  // with the full mark, if set
 std::string propaneSensor();
-/// Alerts up to this Unix time are read (the later of "read" and "cleared"); 0 if never.
-uint32_t alertsReadAt();
 /// Notifications switched off, by key (the `notify` map; absent or true: on).
 std::set<std::string> notifyOff();
 /// Switches one notification on or off (the whole map is saved, as Juno does). `by`: for the log.

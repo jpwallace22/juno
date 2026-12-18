@@ -3,7 +3,6 @@
 //   /app          WebSocket, app token
 //   /snapshot     GET, app token: latest snapshot + last seen (widgets, complication)
 //   /history      GET ?since=<minute>, app token
-//   /events       GET ?since=<unix s>, app token
 //   /settings     PUT, app token: rules etc., sent on to the hub
 //   /devices      POST {install, token, env}, app token: a phone registering for push
 //   /devices/seen POST {install}, app token: Juno opened on that phone (its badge to zero)
@@ -30,7 +29,7 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const known = ["/hub", "/app", "/snapshot", "/history", "/events", "/settings", "/cmd", "/logs", "/health/history",
+    const known = ["/hub", "/app", "/snapshot", "/history", "/settings", "/cmd", "/logs", "/health/history",
       "/devices", "/devices/seen", "/notify/test", "/problems"];
     if (!known.includes(path)) return new Response("not found", { status: 404 });
 

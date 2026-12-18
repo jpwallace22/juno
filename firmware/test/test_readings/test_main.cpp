@@ -1,4 +1,4 @@
-// What a reading means: the one set of rules every screen and the alerts use.
+// What a reading means: the one set of rules every screen and the notifications use.
 #include <unity.h>
 
 #include "readings.h"

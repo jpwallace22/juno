@@ -4,7 +4,7 @@ import { APP, HUB, connect, hello, request, settle } from "./helpers";
 
 const row = (minute: number, soc: number) => [minute, soc, 1360, 118, 212, 64, 365, 131, 72, 0, 1, 0, 46];
 
-describe("history, events and settings", () => {
+describe("history and settings", () => {
   it("stores backfilled history and reports how far it has, so the hub only sends what's missing", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-1"));
@@ -109,38 +109,6 @@ describe("history, events and settings", () => {
     expect(rows.map((r) => r[0])).not.toContain(newest - 31 * 24 * 60);
     expect(rows.map((r) => r[0])).toContain(newest - 29 * 24 * 60);
     hub.close();
-  });
-
-  it("stores each event once per hub boot, relays new ones, and reports how far it has", async () => {
-    const app = await connect("/app", APP);
-    await app.nextOfType("state");
-    const hub = await connect("/hub", HUB);
-    hub.send(hello("boot-7"));
-    await hub.nextOfType("welcome");
-
-    const now = Math.floor(Date.now() / 1000);
-    const e1 = { t: "event", id: 1, at: now - 60, lvl: "info", rule: "hub-restart", text: "Hub restarted (power on)" };
-    const e2 = { t: "event", id: 2, at: now, lvl: "urgent", rule: "heater-fault", text: "Heater fault 14: CO exceeded" };
-    hub.send(e1);
-    hub.send(e2);
-    hub.send(e2); // resent after a dropped connection
-    expect(await app.nextOfType("event")).toMatchObject({ boot: "boot-7", id: 1 });
-    expect(await app.nextOfType("event")).toMatchObject({ id: 2, lvl: "urgent" });
-    expect(await app.quiet()).toBe(true); // the duplicate isn't relayed again
-
-    const { events } = (await (await request("/events?since=0")).json()) as { events: Record<string, unknown>[] };
-    expect(events.map((e) => e.id)).toEqual([1, 2]);
-
-    hub.close();
-    const again = await connect("/hub", HUB);
-    again.send(hello("boot-7"));
-    expect(await again.nextOfType("welcome")).toMatchObject({ eventsUpTo: 2 });
-    again.close();
-    const newBoot = await connect("/hub", HUB);
-    newBoot.send(hello("boot-8")); // after a reboot the hub's ids start again
-    expect(await newBoot.nextOfType("welcome")).toMatchObject({ eventsUpTo: 0 });
-    newBoot.close();
-    app.close();
   });
 
   it("sends settings to a connected hub, and to a hub that reconnects with an older version", async () => {

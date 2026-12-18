@@ -10,7 +10,6 @@
 #include "history.h"
 #include "ota.h"
 #include "readings.h"
-#include "rules.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -196,7 +195,6 @@ void buildHealth(JsonObject h) {
     h["psramKB"] = ESP.getFreePsram() / 1024;
     h["chipC"] = std::round(temperatureRead());
     h["history"] = history::count();
-    h["events"] = rules::count();
     h["wifi"] = WiFi.RSSI();
     h["confirmed"] = !ota::pendingVerify();
 #ifdef HUB_BENCH

@@ -37,19 +37,12 @@ void test_server_copy_only_when_newer() {
     s.edit(R"({"propaneFullMM":232})");  // v2
     TEST_ASSERT_FALSE(s.fromServer(R"({"t":"settings","v":2,"propaneFullMM":100})"));
     TEST_ASSERT_EQUAL_DOUBLE(232, s.propaneFullMM(250));
-    TEST_ASSERT_TRUE(s.fromServer(R"({"t":"settings","v":5,"tz":"MST7MDT","rules":{"batteryLow":{"on":true}}})"));
+    TEST_ASSERT_TRUE(s.fromServer(R"({"t":"settings","v":5,"tz":"MST7MDT","future":{"batteryLow":{"on":true}}})"));
     TEST_ASSERT_EQUAL(5, s.version());
     TEST_ASSERT_EQUAL_STRING("MST7MDT", s.tz().c_str());
     TEST_ASSERT_EQUAL_DOUBLE(250, s.propaneFullMM(250));  // the server's copy is the whole object
     TEST_ASSERT_TRUE(s.json().find("\"t\"") == std::string::npos);
     TEST_ASSERT_TRUE(s.json().find("batteryLow") != std::string::npos);  // unknown fields kept
-}
-
-void test_alert_read_state() {
-    SettingsStore s;
-    TEST_ASSERT_EQUAL_DOUBLE(0, s.number("alertsReadAt", 0));
-    s.edit(R"({"alertsReadAt":1765000500})");
-    TEST_ASSERT_EQUAL_DOUBLE(1765000500, s.number("alertsReadAt", 0));
 }
 
 void test_load_and_bad_values() {
@@ -66,7 +59,6 @@ int main(int, char**) {
     RUN_TEST(test_defaults);
     RUN_TEST(test_edit_merges_and_bumps_the_version);
     RUN_TEST(test_server_copy_only_when_newer);
-    RUN_TEST(test_alert_read_state);
     RUN_TEST(test_load_and_bad_values);
     return UNITY_END();
 }

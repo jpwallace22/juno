@@ -16,7 +16,6 @@ constexpr size_t kGlanceSize = 31;
 struct GlanceFlags {
     bool serverConnected = false;
     bool watching = false;
-    uint8_t unreadAlerts = 0;  // 0 until alerts have a read state (a later phase)
 };
 
 std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uint32_t unixNow, GlanceFlags f,

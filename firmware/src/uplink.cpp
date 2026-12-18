@@ -16,7 +16,6 @@
 #include "net.h"
 #include "ota.h"
 #include <WiFi.h>
-#include "rules.h"
 #include "config.h"
 #include "messages.h"
 #include "server_roots.h"
@@ -35,18 +34,16 @@ namespace {
 constexpr Millis kBeatEvery = 15 * kMinute;
 constexpr Millis kSnapEvery = 5 * kSecond;
 constexpr size_t kRowsPerMessage = 60;
-constexpr size_t kEventsPerPoll = 20;
 
 WebSocketsClient ws;
 CommandHandler handleCommand;
 const char* reset = "?";
-char boot[17];  // random per boot, so the server knows event ids restarted
+char boot[17];  // random per boot, so the server knows problem episodes and log ids restarted
 bool started = false, open = false, welcomed = false, liveMode = false;
 Millis lastBeat = 0, lastSnap = 0;
 
 // Backfill progress (set by "welcome").
 uint32_t histUpTo = 0;    // newest minute the server has
-uint32_t eventsUpTo = 0;  // newest event id (this boot) the server has
 uint32_t logsUpTo = 0;    // newest log line id (this boot) the server has
 uint32_t problemsUpTo = 0;  // newest problem change id (this boot) the server has
 bool kindsSent = false;     // the catalogue, once per connection
@@ -202,7 +199,7 @@ void backfillHistory() {
 }
 
 /// The hub owns its settings: the server gets them after `welcome` and after any change, keeps that
-/// copy and passes it to Juno (an older hub never sends them; the server doesn't need them).
+/// copy and passes it to Juno.
 uint32_t settingsSent = UINT32_MAX;
 /// The day series (messages::buildDay): after welcome and each time it changes (about once a minute).
 uint32_t daySent = UINT32_MAX;
@@ -315,26 +312,6 @@ void sendLogs() {
     logsUpTo = newest;
 }
 
-/// Sends events the server doesn't have yet (this boot), oldest first, a few per call.
-void sendEvents() {
-    const size_t total = rules::count();
-    size_t sent = 0;
-    for (size_t back = total; back-- > 0 && sent < kEventsPerPoll;) {
-        Event e;
-        if (!rules::at(back, e) || e.id <= eventsUpTo) continue;
-        JsonDocument d;
-        d["t"] = "event";
-        d["id"] = e.id;
-        d["at"] = clock::epochForUptime(e.upS);
-        d["lvl"] = e.level == Level::urgent ? "urgent" : e.level == Level::warning ? "warning" : "info";
-        d["rule"] = e.rule;
-        d["text"] = e.text;
-        sendJson(d);
-        eventsUpTo = e.id;
-        sent++;
-    }
-}
-
 // ---- Messages from the server
 
 void applySettings(JsonObject s) {
@@ -349,14 +326,12 @@ void onMessage(const char* text, size_t n) {
     const char* t = d["t"] | "";
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
-        eventsUpTo = d["eventsUpTo"] | 0;
         logsUpTo = d["logsUpTo"] | 0;
         problemsUpTo = d["problemsUpTo"] | 0;
-        kindsSent = false;  // an older server doesn't say: it gets them all (and ignores them)
+        kindsSent = false;  // the catalogue again, on every connection
         welcomed = true;
         backfillingHistory = true;
-        log::info("uplink: welcome (server has history to minute %lu, events to #%lu)",
-                       (unsigned long)histUpTo, (unsigned long)eventsUpTo);
+        log::info("uplink: welcome (server has history to minute %lu)", (unsigned long)histUpTo);
         startRestore();
         daySent = UINT32_MAX;  // the server gets it again
     } else if (!strcmp(t, "live")) {
@@ -432,7 +407,7 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
 }
 
 void poll() {
-    // Needs the van Wi-Fi and a synced clock (history and events carry real times).
+    // Needs the van Wi-Fi and a synced clock (history carries real times).
     if (!net::connected() || !clock::synced()) {
         stop();
         return;
@@ -449,7 +424,6 @@ void poll() {
             backfillingHistory = true;
     }
     backfillHistory();
-    sendEvents();
     sendLogs();
     sendProblemKinds();
     sendTold();  // before the problems: a phone already told over Bluetooth isn't pushed them

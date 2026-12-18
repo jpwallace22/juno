@@ -223,8 +223,6 @@ final class RemoteVan {
             if let s = a.lastSeen { lastSeen = s }
             if a.why == "van-offline" { hubOnline = false }
             onAck?(a)
-        case .event:
-            break  // alerts now arrive as notifications; the hub's events are in the logs
         case .settings(let s):
             notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)
         case .problemKinds(let k):
@@ -270,7 +268,7 @@ final class RemoteVan {
         var h = HubHealth()
         h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
         h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52
-        h.history = 192; h.events = 3; h.wifi = -62
+        h.history = 192; h.wifi = -62
         h.rssi = ["battery": -70, "solar": -59, "heater": -68, "propane": -67, "fridge": -63]
         health = h
     }

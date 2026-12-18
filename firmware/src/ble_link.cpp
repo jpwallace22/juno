@@ -17,7 +17,6 @@
 #include "glance.h"
 #include "link_session.h"
 #include "messages.h"
-#include "rules.h"
 #include "secrets.h"
 #include "history.h"
 #include "problem_watch.h"
@@ -229,16 +228,6 @@ class GlanceCallbacks : public NimBLECharacteristicCallbacks {
         GlanceFlags f;
         f.serverConnected = uplink::connected();
         f.watching = hub::watching();
-        // Unread: alerts newer than Juno's "read up to" (the hub's settings).
-        const uint32_t readAt = settings::alertsReadAt();
-        unsigned unread = 0;
-        Event e;
-        for (size_t i = 0; i < rules::count() && rules::at(i, e); i++) {
-            const uint32_t at = clock::epochForUptime(e.upS);
-            if (at && at <= readAt) break;  // newest first: the rest are read too
-            unread++;  // every alert, as Juno counts them
-        }
-        f.unreadAlerts = uint8_t(std::min(unread, 255u));
         const auto b = encodeGlance(v, nowMs(), clock::synced() ? uint32_t(time(nullptr)) : 0, f, settings::tank());
         ch->setValue(b.data(), b.size());
     }

@@ -94,11 +94,6 @@ PropaneTank tank() {
     return t;
 }
 
-uint32_t alertsReadAt() {
-    std::lock_guard<std::mutex> lock(mu);
-    return uint32_t(std::max(store.number("alertsReadAt", 0), store.number("alertsClearedAt", 0)));
-}
-
 std::string propaneSensor() {
     std::lock_guard<std::mutex> lock(mu);
     return store.propaneSensor();

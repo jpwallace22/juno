@@ -206,9 +206,8 @@ public struct HubHealth: Codable, Equatable, Sendable {
     public var heapLowKB: Int?
     public var psramKB: Int?
     public var chipC: Double?
-    /// Minutes of history and alerts it's holding.
+    /// Minutes of history it's holding.
     public var history: Int?
-    public var events: Int?
     /// Wi-Fi signal (dBm).
     public var wifi: Int?
     /// False while a new firmware hasn't yet proven itself (it rolls back if it can't).
@@ -239,7 +238,6 @@ public enum ServerMessage: Equatable, Sendable {
     case problemKinds([ProblemKind])
     /// Problems the hub sends the phone itself while Starlink is off (the Bluetooth backup), with its boot id.
     case problems(boot: String, [ProblemNotice])
-    case event(HubEvent)
     case other
 
     public struct HeaterAck: Equatable, Sendable {
@@ -263,24 +261,6 @@ public enum ServerMessage: Equatable, Sendable {
         public var set: Int
         public var gear: Int
         public var fault: Int
-    }
-
-    public struct HubEvent: Codable, Equatable, Sendable {
-        public var boot: String
-        public var id: Int
-        public var at: Double
-        public var lvl: String
-        public var rule: String
-        public var text: String
-
-        public init(boot: String, id: Int, at: Double, lvl: String, rule: String, text: String) {
-            self.boot = boot; self.id = id; self.at = at; self.lvl = lvl; self.rule = rule; self.text = text
-        }
-    }
-
-    /// `GET /events`
-    public struct EventList: Codable, Sendable {
-        public var events: [HubEvent]
     }
 
     public static func decode(_ data: Data) -> ServerMessage {
@@ -315,8 +295,6 @@ public enum ServerMessage: Equatable, Sendable {
         case "ack":
             return .ack(HeaterAck(id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater,
                                   lastSeen: date(e.lastSeen)))
-        case "event":
-            return (try? JSONDecoder().decode(HubEvent.self, from: data)).map { .event($0) } ?? .other
         case "day":
             return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
         case "problems":
