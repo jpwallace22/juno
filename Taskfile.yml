@@ -49,7 +49,7 @@ tasks:
       - ./deploy.sh {{.CLI_ARGS}}
 
   kit:test:
-    desc: JunoKit tests (device decoders, shared vectors, hub snapshot)
+    desc: JunoKit tests (the hub's messages and snapshot)
     dir: JunoKit
     cmds:
       - swift test

@@ -51,7 +51,7 @@ final class RemoteVan {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-liveHub") { return false }
         #endif
-        return VanBLE.isSimulator
+        return Van.isSimulator
     }
 
     init(demo: Bool = RemoteVan.useDemo) {
@@ -256,8 +256,8 @@ final class RemoteVan {
             k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),
         ]
         notifyOff = ["silent-propane"]
-        hubOnline = VanBLE.demoScenario != .stale
-        lastSeen = VanBLE.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
+        hubOnline = Van.demoScenario != .stale
+        lastSeen = Van.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
         reachedServer = .now
         // A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
         func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }

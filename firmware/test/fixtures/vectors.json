@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared device test vectors: JunoKit (Swift) and the hub firmware (C++) both test against this file. Real captures from the van unless marked synthetic.",
+  "_comment": "Device test vectors for the hub firmware's decoders (test/test_decoders). Real captures from the van unless marked synthetic.",
   "redodo": [
     {
       "frame": "000065019355AA007338000002370000C50DC40DB70DC20D0000000000000000000000000000000000000000000000000000000011001100000000000000FF6FFF6F000048000100040000000000000000000000000000000000640068000000120000004915000099",

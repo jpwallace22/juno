@@ -66,7 +66,7 @@ enum Theme {
         }
     }
 
-    /// The fridge chip, by the hub's state (VanBLE.fridgeState).
+    /// The fridge chip, by the hub's state (Van.fridgeState).
     static func fridge(state: String) -> Color { state == "warm" ? rust : (state == "freezing" ? mustard : glacier) }
 }
 

@@ -71,7 +71,7 @@ final class GlanceBackground: NSObject {
     /// Reads the hub's glance (or the server's snapshot), records it for the complication, and calls
     /// `done` within about `readTimeout` + the server's answer.
     func readOnce(done: @escaping () -> Void) {
-        guard !VanBLE.isSimulator, WKApplication.shared().applicationState != .active else { return done() }
+        guard !Van.isSimulator, WKApplication.shared().applicationState != .active else { return done() }
         finish()
         completion = done
         attempt += 1

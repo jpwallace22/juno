@@ -4,23 +4,16 @@ import Observation
 import JunoKit
 #endif
 
-/// Juno reading the van through the hub (docs/HUB-FIRST.md §4, phase 3): Bluetooth to the hub in the
-/// van, the server away from it. Behind a switch in the Hub sheet while it's proven; when on, the
-/// phone stops talking to the devices itself (it would fight the hub for the battery and heater).
+/// How Juno reaches the hub: Bluetooth in the van, the server away from it.
 @Observable
 final class HubLink {
     enum Way: Equatable { case searching, bluetooth, server }
 
-    /// The switch (kept across launches).
-    var enabled: Bool = UserDefaults.standard.bool(forKey: HubLink.enabledKey) {
-        didSet { UserDefaults.standard.set(enabled, forKey: Self.enabledKey) }
-    }
     private(set) var way: Way = .searching
 
     let bluetooth = HubBLE()
     @ObservationIgnored private var searchingSince = Date.now
 
-    private static let enabledKey = "hubLink.enabled"
     /// No hub over Bluetooth this soon after starting: use the server.
     private static let findWithin: TimeInterval = 5
     /// Nothing from the hub over Bluetooth for this long: use the server until it's back.

@@ -25,10 +25,7 @@ targets:
       path: Juno/Info.plist
       properties:
         CFBundleDisplayName: Juno
-        NSBluetoothAlwaysUsageDescription: Juno reads your van's battery, solar and heater over Bluetooth.
-        NSLocalNetworkUsageDescription: Juno reads your Starlink dish's status over the van's Wi-Fi.
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true   # the dish only speaks plain HTTP on the local network
+        NSBluetoothAlwaysUsageDescription: Juno talks to your van's hub over Bluetooth.
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIBackgroundModes: [bluetooth-central]   # the hub link stays for the notification backup
@@ -51,7 +48,7 @@ targets:
       - path: Watch
       - path: Shared
       - path: JunoKit/Sources/JunoKit
-      - Juno/VanBLE.swift
+      - Juno/Van.swift
       - Juno/HubBLE.swift
       - Juno/DemoData.swift
       - Juno/Secrets.swift
@@ -65,7 +62,7 @@ targets:
         CFBundleDisplayName: Juno
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.justinwallace.juno
-        NSBluetoothAlwaysUsageDescription: Juno reads your van's battery, solar and heater over Bluetooth.
+        NSBluetoothAlwaysUsageDescription: Juno talks to your van's hub over Bluetooth.
         UIBackgroundModes: [bluetooth-central]
     entitlements:
       path: Watch/JunoWatch.entitlements

@@ -1,10 +1,7 @@
 import Foundation
 
-/// Mopeka Pro Check propane level sensor. It never connects: each BLE advertisement carries the
-/// reading as manufacturer data under Nordic's company ID (0x0059).
-/// Format and LPG coefficients follow ESPHome's `mopeka_pro_check` component.
+/// The propane sensor's reading (Mopeka Pro Check), as the hub reads it and sends it.
 public enum Mopeka {
-    public static let companyID: UInt16 = 0x0059
 
     public enum Quality: Int, Sendable, Comparable {
         case zero, low, medium, high
@@ -40,45 +37,5 @@ public enum Mopeka {
         public var temperatureF: Int { Int((Double(temperatureC) * 9 / 5 + 32).rounded()) }
         /// Below medium quality the level isn't trustworthy (sensor not seated, or tank nearly empty).
         public var levelTrusted: Bool { quality >= .medium }
-    }
-
-    /// Pro Check (0x03), Lippert (0x06), Pro Plus (0x08), Pro Check Universal (0x0C, the van's): all bottom-up LPG.
-    static let lpgTypes: Set<UInt8> = [0x03, 0x06, 0x08, 0x0C]
-    static let lpgCoefficients = (0.573045, -0.002822, -0.00000535)
-
-    /// `manufacturerData` as CoreBluetooth gives it: 2-byte company ID (little-endian), then 10 bytes.
-    public static func decode(manufacturerData m: Data) -> Reading? {
-        let b = [UInt8](m)
-        guard b.count == 12, UInt16(b[0]) | UInt16(b[1]) << 8 == companyID else { return nil }
-        return decode(payload: Array(b[2...]))
-    }
-
-    public static func decode(payload p: [UInt8]) -> Reading? {
-        guard p.count == 10, lpgTypes.contains(p[0]) else { return nil }
-        let rawTemp = Double(p[2] & 0x7F)
-        let rawLevel = Double((Int(p[4]) << 8 | Int(p[3])) & 0x3FFF)
-        let c = lpgCoefficients
-        return Reading(
-            sensorType: p[0],
-            batteryVolts: Double(p[1] & 0x7F) / 32,
-            temperatureC: Int(p[2] & 0x7F) - 40,
-            levelMM: rawLevel * (c.0 + c.1 * rawTemp + c.2 * rawTemp * rawTemp),
-            quality: Quality(rawValue: Int(p[4] >> 6)) ?? .zero,
-            syncPressed: p[2] & 0x80 != 0,
-            sensorID: p[5...7].map { String(format: "%02X", $0) }.joined(),
-            tiltX: Double(Int8(bitPattern: p[8])) / 1024,
-            tiltY: Double(Int8(bitPattern: p[9])) / 1024)
-    }
-
-    /// Turns liquid height into a fill level for one tank (treated as straight-sided).
-    public struct Tank: Sendable {
-        public var emptyMM: Double
-        public var fullMM: Double
-        public var capacityLb: Double
-        public init(emptyMM: Double, fullMM: Double, capacityLb: Double) {
-            self.emptyMM = emptyMM; self.fullMM = fullMM; self.capacityLb = capacityLb
-        }
-        public func fraction(_ mm: Double) -> Double { max(0, min(1, (mm - emptyMM) / (fullMM - emptyMM))) }
-        public func pounds(_ mm: Double) -> Double { fraction(mm) * capacityLb }
     }
 }

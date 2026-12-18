@@ -1,5 +1,4 @@
-// Decoder tests against JunoKit's shared vectors (JunoKit/Tests/JunoKitTests/Fixtures/vectors.json).
-// The Swift side checks the same file in VectorsTests.swift.
+// Decoder tests against real captures from the van (test/fixtures/vectors.json).
 #include <ArduinoJson.h>
 #include <unity.h>
 

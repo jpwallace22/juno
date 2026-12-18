@@ -2,8 +2,8 @@ import Foundation
 
 /// What the hub sends through the Juno server (docs/HUB.md §8): one object per card, each with its
 /// age in seconds. Built by the hub's firmware (`firmware/src/uplink.cpp`); the field names are short
-/// because they travel over Starlink. `reading` turns each into the same type the local
-/// Bluetooth path produces, so the cards don't care where a reading came from.
+/// because they travel over Starlink. `reading` turns each into the device's reading type
+/// (JunoKit's Redodo, Velit, Victron, Mopeka, BTHome), which the screens show.
 public struct VanSnapshot: Codable, Equatable, Sendable {
     public var battery: Battery?
     public var solar: Solar?
@@ -118,8 +118,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         /// Latest trusted (≥ 2 stars) level, and how old it is.
         public var mm: Double?
         public var mmAge: Double?
-        /// The tank's fill (%) and pounds left, worked out on the hub from its full mark. Juno shows
-        /// these; an older hub doesn't send them.
+        /// The tank's fill (%) and pounds left, worked out on the hub from its full mark.
         public var pct: Int?
         public var lb: Double?
         public var level: String?  // the hub's: "good" / "low" / "critical"

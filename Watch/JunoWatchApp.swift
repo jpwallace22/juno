@@ -4,26 +4,26 @@ import WatchKit
 @main
 struct JunoWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
-    @State private var ble = VanBLE()  // holds the readings; filled from the hub, never from the devices
+    @State private var van = Van()  // the readings, from the hub
     @State private var hub = WatchHub()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            WatchRootView(ble: ble)
+            WatchRootView(van: van)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
                     case .active:
                         GlanceBackground.shared.appBecameActive()
-                        hub.start(ble)
+                        hub.start(van)
                     case .background:
                         hub.stop()
                         GlanceBackground.shared.appWentToBackground(hubHeard: hub.bluetooth.lastHeard)
                     default: break
                     }
                 }
-                .onChange(of: ble.batteryUpdated) { _, _ in
-                    if let b = ble.battery { SnapshotStore.record(percent: b.socPercent, amps: b.amps) }
+                .onChange(of: van.batteryUpdated) { _, _ in
+                    if let b = van.battery { SnapshotStore.record(percent: b.socPercent, amps: b.amps) }
                 }
         }
     }

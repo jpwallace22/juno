@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Vertical pages: Battery, Solar, Heater, Propane, Fridge, Air. Crown or swipe to move between them.
 struct WatchRootView: View {
-    let ble: VanBLE
+    let van: Van
     @State private var page = WatchRootView.initialPage
     /// Focus scope for the pages: the heater hands the crown back here when it's done editing.
     @Namespace private var pagesFocus
@@ -13,17 +13,17 @@ struct WatchRootView: View {
     var body: some View {
         NavigationStack {
         TabView(selection: $page) {
-            BatteryPage(ble: ble).tag(0)
+            BatteryPage(van: van).tag(0)
                 .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
-            SolarPage(ble: ble).tag(1)
+            SolarPage(van: van).tag(1)
                 .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
-            HeaterPage(ble: ble, pagesFocus: pagesFocus).tag(2)
+            HeaterPage(van: van, pagesFocus: pagesFocus).tag(2)
                 .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
-            PropanePage(ble: ble).tag(3)
+            PropanePage(van: van).tag(3)
                 .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
-            FridgePage(ble: ble).tag(4)
+            FridgePage(van: van).tag(4)
                 .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
-            AirPage(ble: ble).tag(5)
+            AirPage(van: van).tag(5)
                 .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
         }
         .tabViewStyle(.verticalPage)
@@ -77,17 +77,17 @@ private extension View {
 // MARK: - Battery
 
 private struct BatteryPage: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
-        let r = ble.battery ?? VanBLE.placeholderBattery
+        let r = van.battery ?? Van.placeholderBattery
         let tint = r.socPercent < 20 ? Theme.rust : Theme.forest
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 ZStack {
                     Circle().stroke(tint.opacity(0.25), lineWidth: 10)
                     Circle()
-                        .trim(from: 0, to: ble.battery == nil ? 0 : CGFloat(min(max(r.socPercent, 0), 100)) / 100)
+                        .trim(from: 0, to: van.battery == nil ? 0 : CGFloat(min(max(r.socPercent, 0), 100)) / 100)
                         .stroke(tint, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
@@ -101,11 +101,11 @@ private struct BatteryPage: View {
                 Text(abs(r.amps) < 0.05 ? "No current" : String(format: "%@%.1f A", r.amps > 0 ? "+" : "", r.amps))
                     .font(.headline.monospacedDigit())
                     .padding(.top, 8)
-                Text((ble.batteryEstimate ?? r.estimate).label)
+                Text(van.batteryEstimate?.label ?? "")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery))
-            AgeLine(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected, staleAfter: ble.staleAfter(.battery))
+            .readingStyle(skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
+            AgeLine(updated: van.batteryUpdated, connecting: true, staleAfter: van.staleAfter(.battery))
         }
         .pageTitle("Battery", Theme.forest)
     }
@@ -114,10 +114,10 @@ private struct BatteryPage: View {
 // MARK: - Solar
 
 private struct SolarPage: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
-        let r = ble.solar ?? VanBLE.placeholderSolar
+        let r = van.solar ?? Van.placeholderSolar
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 Image(systemName: "sun.max.fill").font(.title2).foregroundStyle(Theme.mustard)
@@ -136,8 +136,8 @@ private struct SolarPage: View {
                         .font(.caption2).foregroundStyle(Theme.rust).multilineTextAlignment(.center)
                 }
             }
-            .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar))
-            AgeLine(updated: ble.solarUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.solar))
+            .readingStyle(skeleton: van.solar == nil, updated: van.solarUpdated, staleAfter: van.staleAfter(.solar))
+            AgeLine(updated: van.solarUpdated, connecting: true, staleAfter: van.staleAfter(.solar))
         }
         .pageTitle("Solar", Theme.mustard)
     }
@@ -146,32 +146,30 @@ private struct SolarPage: View {
 // MARK: - Fridge
 
 private struct FridgePage: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
-        let r = ble.fridge ?? VanBLE.placeholderFridge
+        let r = van.fridge ?? Van.placeholderFridge
         let f = r.temperatureF ?? 0
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 Image(systemName: "refrigerator.fill").font(.title2).foregroundStyle(Theme.glacier)
                 Text(String(format: "%.0f°F", f))
                     .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                Text(ble.fridgeWord(f))
+                Text(van.fridgeWord ?? "Cold")
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.fridge(state: ble.fridgeState(f)).opacity(0.3)))
+                    .background(Capsule().fill(Theme.fridge(state: van.fridgeState ?? "cold").opacity(0.3)))
                 if let h = r.humidityPercent {
                     Text(String(format: "%.0f%% humidity", h))
                         .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                if ble.fridgeEncrypted {
-                    Text("Sensor is encrypted").font(.caption2).foregroundStyle(Theme.rust)
-                } else if let b = r.batteryPercent, b <= 15 {
+                if let b = r.batteryPercent, b <= 15 {
                     Text("Sensor battery low").font(.caption2).foregroundStyle(Theme.rust)
                 }
             }
-            .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge))
-            AgeLine(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
+            .readingStyle(skeleton: van.fridge == nil, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge))
+            AgeLine(updated: van.fridgeUpdated, connecting: true, staleAfter: van.staleAfter(.fridge))
         }
         .pageTitle("Fridge", Theme.glacier)
     }
@@ -182,11 +180,11 @@ private struct FridgePage: View {
 /// The hub's CO2 sensor (approved mockup): the hub's word big, in ink (amber or red only for a
 /// warning), the ppm underneath.
 private struct AirPage: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
-        let a = ble.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
-        let level = ble.airLevel
+        let a = van.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
+        let level = van.airLevel
         let warning: Color? = level == .low ? Theme.mustard : level == .critical ? Theme.rust : nil
         VStack(spacing: 6) {
             VStack(spacing: 6) {
@@ -197,8 +195,8 @@ private struct AirPage: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text("\(a.co2) ppm").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
             }
-            .readingStyle(skeleton: ble.air == nil, updated: ble.airUpdated, staleAfter: ble.staleAfter(.air))
-            AgeLine(updated: ble.airUpdated, connecting: false, staleAfter: ble.staleAfter(.air))
+            .readingStyle(skeleton: van.air == nil, updated: van.airUpdated, staleAfter: van.staleAfter(.air))
+            AgeLine(updated: van.airUpdated, connecting: false, staleAfter: van.staleAfter(.air))
         }
         .pageTitle("Air", Theme.muted)
     }
@@ -207,31 +205,25 @@ private struct AirPage: View {
 // MARK: - Propane
 
 private struct PropanePage: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
-        let r = ble.propane ?? VanBLE.placeholderPropane
-        let fraction = ble.propane == nil ? 0.6 : ble.propaneFraction  // the hub's, when it sends one
-        let pounds = ble.propane == nil ? 6.3 : ble.propanePounds
+        let r = van.propane ?? Van.placeholderPropane
+        let fraction = van.propane == nil ? 0.6 : van.propaneFraction  // the hub's
+        let pounds = van.propane == nil ? 6.3 : van.propanePounds
         VStack(spacing: 6) {
-            if ble.propaneClaimed {
-                VStack(spacing: 6) {
-                    Image(systemName: "cylinder.fill").font(.title2).foregroundStyle(Theme.teak)
-                    Text(fraction.map { String(format: "%.0f%%", $0 * 100) } ?? "—")
-                        .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                    if let pounds {
-                        Text(String(format: "~%.1f lb left", pounds))
-                            .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    Text(r.quality.stars).font(.footnote).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
+            VStack(spacing: 6) {
+                Image(systemName: "cylinder.fill").font(.title2).foregroundStyle(Theme.teak)
+                Text(fraction.map { String(format: "%.0f%%", $0 * 100) } ?? "—")
+                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                if let pounds {
+                    Text(String(format: "~%.1f lb left", pounds))
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: ble.staleAfter(.propane))
-                AgeLine(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.propane))
-            } else {
-                Image(systemName: "hand.tap.fill").font(.title2).foregroundStyle(Theme.teak)
-                Text("Open Juno on your phone near the tank, or hold SYNC on the sensor.")
-                    .font(.footnote).multilineTextAlignment(.center)
+                Text(r.quality.stars).font(.footnote).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
             }
+            .readingStyle(skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
+            AgeLine(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
         }
         .pageTitle("Propane", Theme.teak)
     }
@@ -240,7 +232,7 @@ private struct PropanePage: View {
 // MARK: - Heater
 
 private struct HeaterPage: View {
-    let ble: VanBLE
+    let van: Van
     let pagesFocus: Namespace.ID
     @Environment(\.resetFocus) private var resetFocus
 
@@ -253,11 +245,11 @@ private struct HeaterPage: View {
     @State private var editTimeout: Task<Void, Never>?
     @FocusState private var crownFocused: Bool
 
-    private var status: Velit.Status? { ble.heaterStatus }
+    private var status: Velit.Status? { van.heaterStatus }
 
     var body: some View {
         // Until the heater answers, its last-known settings are shown greyed out and can't be changed.
-        controls(status ?? VanBLE.placeholderHeaterStatus)
+        controls(status ?? Van.placeholderHeaterStatus)
         .pageTitle("Heater", Theme.apricot)
         .onChange(of: status?.setTemp) { _, _ in clearDraftIfConfirmed() }
         .onChange(of: status?.gear) { _, _ in clearDraftIfConfirmed() }
@@ -265,18 +257,18 @@ private struct HeaterPage: View {
     }
 
     private func controls(_ s: Velit.Status) -> some View {
-        // Reachable: the watch's own link (old) or the hub's (the hub holds the heater).
-        let connected = (ble.heaterLink == .connected || ble.heaterRemote) && status != nil
+        // Reachable through the hub (it holds the heater).
+        let connected = van.heaterControllable && status != nil
         return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 if connected {
-                    Text(ble.heaterStateLabel ?? "")
-                        .foregroundStyle(ble.heaterPending.power != nil ? Theme.apricot : .primary)
+                    Text(van.heaterStateLabel ?? "")
+                        .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : .primary)
                 } else {
-                    AgeLine(updated: ble.heaterUpdated, connecting: true, staleAfter: ble.staleAfter(.heater))
+                    AgeLine(updated: van.heaterUpdated, connecting: true, staleAfter: van.staleAfter(.heater))
                 }
                 Spacer()
-                if let t = ble.heaterSensors?.roomTemp {
+                if let t = van.heaterSensors?.roomTemp {
                     Text("\(t)° inside").foregroundStyle(.secondary)
                 }
             }
@@ -289,7 +281,7 @@ private struct HeaterPage: View {
             .disabled(!connected)
             .redacted(reason: status == nil ? .placeholder : [])
             .opacity(connected ? 1 : 0.45)
-            if connected, let note = s.faultName ?? ble.heaterNotice {
+            if connected, let note = s.faultName ?? van.heaterNotice {
                 Text(note).font(.caption2).foregroundStyle(Theme.rust)
             }
         }
@@ -297,9 +289,9 @@ private struct HeaterPage: View {
     }
 
     private func powerButton(_ s: Velit.Status) -> some View {
-        let coolingDown = s.machineState == 2 && ble.heaterPending.power == nil
+        let coolingDown = s.machineState == 2 && van.heaterPending.power == nil
         return Button {
-            ble.heater(s.isOn ? .turnOff : .turnOn(thermostat: s.thermostatMode))
+            van.heater(s.isOn ? .turnOff : .turnOn(thermostat: s.thermostatMode))
         } label: {
             Label(coolingDown ? "Cooling down" : (s.isOn ? "Turn off" : "Turn on"), systemImage: "power")
                 .font(.headline)
@@ -314,8 +306,8 @@ private struct HeaterPage: View {
 
     private func modeButtons(_ s: Velit.Status) -> some View {
         HStack(spacing: 6) {
-            modeButton("Thermo", selected: s.thermostatMode) { ble.heater(.setMode(thermostat: true)) }
-            modeButton("Manual", selected: !s.thermostatMode) { ble.heater(.setMode(thermostat: false)) }
+            modeButton("Thermo", selected: s.thermostatMode) { van.heater(.setMode(thermostat: true)) }
+            modeButton("Manual", selected: !s.thermostatMode) { van.heater(.setMode(thermostat: false)) }
         }
     }
 
@@ -417,7 +409,7 @@ private struct HeaterPage: View {
         sendTask = Task {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            ble.heater(s.thermostatMode ? .setTemp(next, s.unit) : .setGear(next))
+            van.heater(s.thermostatMode ? .setTemp(next, s.unit) : .setGear(next))
         }
     }
 
@@ -446,5 +438,5 @@ private extension View {
 }
 
 #Preview {
-    WatchRootView(ble: VanBLE(demo: true))
+    WatchRootView(van: Van(demo: true))
 }

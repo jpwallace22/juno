@@ -41,17 +41,8 @@ func shortAge(_ age: TimeInterval) -> String {
     return "\(Int(age / 86_400))d"
 }
 
-/// A reading older than this is shown dimmed with its age. Matches "Live" ending at a minute.
+/// Until the hub has sent a reading's schedule: older than this, it's shown dimmed with its age.
 let staleAfterSeconds: TimeInterval = 60
-
-/// Fridge sensor broadcasts once a minute, so its reading counts as old only after a few misses.
-let fridgeStaleAfterSeconds: TimeInterval = 150
-
-/// 40 °F is the food-safety line for a fridge.
-func fridgeLabel(_ f: Double) -> String { f > 40 ? "Too warm" : (f < 33 ? "Freezing" : "Cold") }
-
-/// The propane sensor is read from its broadcasts too; allow a few missed ones before calling it old.
-let propaneStaleAfterSeconds: TimeInterval = 150
 
 extension Mopeka.Quality {
     /// Mopeka's 0–3 "stars": how confident the sensor is in its echo and how well it's seated.
@@ -68,8 +59,8 @@ func durationText(_ t: TimeInterval) -> String {
 }
 
 extension Theme {
-    /// Green / amber / red by the hub's level (VanBLE.batteryLevel, propaneLevel); `good` is the card's own.
-    static func level(_ l: VanBLE.HubLevel?, good: Color) -> Color {
+    /// Green / amber / red by the hub's level (Van.batteryLevel, propaneLevel); `good` is the card's own.
+    static func level(_ l: Van.HubLevel?, good: Color) -> Color {
         switch l {
         case .low: mustard
         case .critical: rust

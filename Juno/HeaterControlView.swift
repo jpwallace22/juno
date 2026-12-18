@@ -5,26 +5,26 @@ import SwiftUI
 
 /// Sheet shown when the heater card is tapped.
 struct HeaterControlView: View {
-    let ble: VanBLE
+    let van: Van
 
     /// Target shown while the user is tapping −/+; sent after a short pause.
     @State private var draftTemp: Int?
     @State private var sendTask: Task<Void, Never>?
 
-    private var status: Velit.Status? { ble.heaterStatus }
+    private var status: Velit.Status? { van.heaterStatus }
     private var unit: Velit.Unit { status?.unit ?? .fahrenheit }
     private var unitLabel: String { unit == .celsius ? "°C" : "°F" }
     /// Controls work when the phone has the heater, or through the hub when Juno is remote.
-    private var connected: Bool { ble.heaterControllable && status != nil }
+    private var connected: Bool { van.heaterControllable && status != nil }
 
     var body: some View {
         VStack(spacing: 20) {
             header
             if !connected {
-                StaleNote(updated: ble.heaterUpdated, connecting: true)
+                StaleNote(updated: van.heaterUpdated, connecting: true)
             }
             // Until the heater answers, its last-known settings are shown greyed out and can't be changed.
-            let s = status ?? VanBLE.placeholderHeaterStatus
+            let s = status ?? Van.placeholderHeaterStatus
             VStack(spacing: 20) {
                 powerButton(s)
                 modePicker(s)
@@ -37,7 +37,7 @@ struct HeaterControlView: View {
                 Label(f, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
             }
-            if let n = ble.heaterNotice {
+            if let n = van.heaterNotice {
                 Label(n, systemImage: "exclamationmark.circle")
                     .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
             }
@@ -58,19 +58,15 @@ struct HeaterControlView: View {
             Label("Heater", systemImage: "flame.fill")
                 .font(.system(.title3, design: .rounded).weight(.bold))
                 .foregroundStyle(Theme.apricot)
-            if let label = ble.heaterStateLabel {
+            if let label = van.heaterStateLabel {
                 Text("· \(label)").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ble.heaterPending.power != nil ? Theme.apricot : Theme.muted)
+                    .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : Theme.muted)
             }
-            if ble.heaterCommandPending {
+            if van.heaterCommandPending {
                 ProgressView().controlSize(.small).tint(Theme.apricot)
             }
             Spacer()
-            if ble.heaterRemote {
-                Image(systemName: "globe").font(.subheadline).foregroundStyle(Theme.dusk)
-                    .accessibilityLabel("Remote")
-            }
-            if let t = ble.heaterSensors?.roomTemp {
+            if let t = van.heaterSensors?.roomTemp {
                 Text("\(t)\(unitLabel) inside").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
             }
         }
@@ -80,10 +76,10 @@ struct HeaterControlView: View {
 
     private func powerButton(_ s: Velit.Status) -> some View {
         let running = s.isOn
-        let coolingDown = s.machineState == 2 && ble.heaterPending.power == nil
+        let coolingDown = s.machineState == 2 && van.heaterPending.power == nil
         let title = coolingDown ? "Cooling down…" : (running ? "Turn off" : "Turn on")
         return Button {
-            ble.heater(running ? .turnOff : .turnOn(thermostat: s.thermostatMode))
+            van.heater(running ? .turnOff : .turnOn(thermostat: s.thermostatMode))
         } label: {
             HStack {
                 Image(systemName: "power")
@@ -112,7 +108,7 @@ struct HeaterControlView: View {
     private func modePicker(_ s: Velit.Status) -> some View {
         Picker("Mode", selection: Binding(
             get: { s.thermostatMode },
-            set: { ble.heater(.setMode(thermostat: $0)) }
+            set: { van.heater(.setMode(thermostat: $0)) }
         )) {
             Text("Thermostat").tag(true)
             Text("Manual").tag(false)
@@ -149,7 +145,7 @@ struct HeaterControlView: View {
         sendTask = Task {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
-            ble.heater(.setTemp(next, unit))
+            van.heater(.setTemp(next, unit))
         }
     }
 
@@ -160,7 +156,7 @@ struct HeaterControlView: View {
             Text("Fan level").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
                 ForEach(1...5, id: \.self) { g in
-                    Button { ble.heater(.setGear(g)) } label: {
+                    Button { van.heater(.setGear(g)) } label: {
                         Text("\(g)")
                             .font(.system(.title3, design: .rounded).weight(.bold))
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -197,5 +193,5 @@ struct HeaterControlView: View {
 }
 
 #Preview {
-    Color.clear.sheet(isPresented: .constant(true)) { HeaterControlView(ble: VanBLE(demo: true)) }
+    Color.clear.sheet(isPresented: .constant(true)) { HeaterControlView(van: Van(demo: true)) }
 }

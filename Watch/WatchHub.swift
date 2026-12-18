@@ -7,7 +7,7 @@ import JunoKit
 /// The watch reading the van through the hub (docs/HUB-FIRST.md §4, phase 5): Bluetooth to the hub in
 /// the van, so it works with the phone away; the server away from the van, by polling `/snapshot`
 /// every 5 s while open, with heater commands by `POST /cmd` (watchOS allows apps no WebSockets).
-/// Readings go into the watch's VanBLE through `applyRemote`, the same path the phone uses; the watch
+/// Readings go into the watch's Van through `apply`, the same path the phone uses; the watch
 /// no longer talks to the devices itself.
 @Observable
 final class WatchHub {
@@ -15,7 +15,7 @@ final class WatchHub {
     private(set) var way: Way = .searching
 
     let bluetooth = HubBLE(client: "watch")
-    @ObservationIgnored private weak var ble: VanBLE?
+    @ObservationIgnored private weak var van: Van?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var searchingSince = Date.now
 
@@ -30,10 +30,10 @@ final class WatchHub {
         return URLSession(configuration: c)
     }()
 
-    func start(_ ble: VanBLE) {
-        self.ble = ble
+    func start(_ van: Van) {
+        self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
-        ble.remoteHeater = { [weak self] command in self?.send(command) }
+        van.remoteHeater = { [weak self] command in self?.send(command) }
         searchingSince = .now
         way = .searching
         bluetooth.start()
@@ -65,13 +65,13 @@ final class WatchHub {
               (response as? HTTPURLResponse)?.statusCode == 200,
               let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
               let snapshot = s.snapshot, let at = s.at else { return }
-        ble?.applyRemote(snapshot, at: Date(timeIntervalSince1970: at))
+        van?.apply(snapshot, at: Date(timeIntervalSince1970: at))
     }
 
     private func handle(_ m: ServerMessage) {
         switch m {
-        case let .snap(at, snapshot, _): ble?.applyRemote(snapshot, at: at)
-        case .ack(let a): ble?.remoteHeaterAck(a)
+        case let .snap(at, snapshot, _): van?.apply(snapshot, at: at)
+        case .ack(let a): van?.heaterAck(a)
         default: break
         }
     }
@@ -87,9 +87,9 @@ final class WatchHub {
             guard let self else { return }
             let reply = try? await session.data(for: r)
             if let data = reply?.0, case .ack(let a) = ServerMessage.decode(data) {
-                ble?.remoteHeaterAck(a)
+                van?.heaterAck(a)
             } else {
-                ble?.remoteHeaterAck(.init(id: "", ok: false, why: "no-answer", heater: nil, lastSeen: nil))
+                van?.heaterAck(.init(id: "", ok: false, why: "no-answer", heater: nil, lastSeen: nil))
             }
         }
     }

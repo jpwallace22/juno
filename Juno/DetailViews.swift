@@ -95,20 +95,20 @@ private extension View {
 // MARK: - Battery
 
 struct BatteryDetailView: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                PanelHeader(title: "Battery", icon: "battery.100.bolt", tint: Theme.forest, subtitle: ble.battery.map(direction))
-                StaleNote(updated: ble.batteryUpdated, connecting: ble.batteryLink != .connected, staleAfter: ble.staleAfter(.battery))
-                let r = ble.battery ?? VanBLE.placeholderBattery
+                PanelHeader(title: "Battery", icon: "battery.100.bolt", tint: Theme.forest, subtitle: van.battery.map(direction))
+                StaleNote(updated: van.batteryUpdated, connecting: true, staleAfter: van.staleAfter(.battery))
+                let r = van.battery ?? Van.placeholderBattery
                 VStack(spacing: 14) {
                     runtime(r)
                     cells(r)
                     health(r)
                 }
-                .readingStyle(skeleton: ble.battery == nil, updated: ble.batteryUpdated, staleAfter: ble.staleAfter(.battery))
+                .readingStyle(skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -121,7 +121,7 @@ struct BatteryDetailView: View {
 
     private func runtime(_ r: Redodo.Reading) -> some View {
         Section(title: "Time") {
-            Text((ble.batteryEstimate ?? r.estimate).label)
+            Text(van.batteryEstimate?.label ?? "—")
                 .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
             Text(abs(r.amps) < 0.05 ? "No current flowing"
                  : String(format: "at %@%.1f A (%@%.0f W)", r.amps > 0 ? "+" : "", r.amps, r.amps > 0 ? "+" : "", r.watts))
@@ -177,14 +177,14 @@ struct BatteryDetailView: View {
 // MARK: - Solar
 
 struct SolarDetailView: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                PanelHeader(title: "Solar", icon: "sun.max.fill", tint: Theme.mustard, subtitle: ble.solar?.chargeStateName)
-                StaleNote(updated: ble.solarUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.solar))
-                let r = ble.solar ?? VanBLE.placeholderSolar
+                PanelHeader(title: "Solar", icon: "sun.max.fill", tint: Theme.mustard, subtitle: van.solar?.chargeStateName)
+                StaleNote(updated: van.solarUpdated, connecting: true, staleAfter: van.staleAfter(.solar))
+                let r = van.solar ?? Van.placeholderSolar
                 VStack(spacing: 14) {
                     flow(r)
                     stage(r)
@@ -196,7 +196,7 @@ struct SolarDetailView: View {
                         ])
                     }
                 }
-                .readingStyle(skeleton: ble.solar == nil, updated: ble.solarUpdated, staleAfter: ble.staleAfter(.solar))
+                .readingStyle(skeleton: van.solar == nil, updated: van.solarUpdated, staleAfter: van.staleAfter(.solar))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -206,7 +206,7 @@ struct SolarDetailView: View {
     /// Solar → van ← / → battery. Van use is inferred: charger output − battery charge.
     private func flow(_ r: Victron.SolarReading) -> some View {
         let solarW = (r.batteryVolts ?? 0) * (r.batteryAmps ?? 0)
-        let batteryW = ble.battery?.watts
+        let batteryW = van.battery?.watts
         let vanW = batteryW.map { max(solarW - $0, 0) }
         return Section(title: "Power flow") {
             HStack(alignment: .center, spacing: 6) {
@@ -279,37 +279,35 @@ private struct FlowArrow: View {
 }
 
 #Preview("Battery") {
-    Color.clear.sheet(isPresented: .constant(true)) { BatteryDetailView(ble: VanBLE(demo: true)) }
+    Color.clear.sheet(isPresented: .constant(true)) { BatteryDetailView(van: Van(demo: true)) }
 }
 
 #Preview("Solar") {
-    Color.clear.sheet(isPresented: .constant(true)) { SolarDetailView(ble: VanBLE(demo: true)) }
+    Color.clear.sheet(isPresented: .constant(true)) { SolarDetailView(van: Van(demo: true)) }
 }
 
 // MARK: - Fridge
 
 struct FridgeDetailView: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                let r = ble.fridge ?? VanBLE.placeholderFridge
+                let r = van.fridge ?? Van.placeholderFridge
                 PanelHeader(title: "Fridge", icon: "refrigerator.fill", tint: Theme.glacier,
-                            subtitle: ble.fridge?.temperatureF.map(ble.fridgeWord))
-                StaleNote(updated: ble.fridgeUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.fridge))
-                TimelineView(.periodic(from: .now, by: 60)) { ctx in
-                    extremes(ble.fridgeExtremes(now: ctx.date))
-                }
+                            subtitle: van.fridge == nil ? nil : van.fridgeWord)
+                StaleNote(updated: van.fridgeUpdated, connecting: true, staleAfter: van.staleAfter(.fridge))
+                extremes(van.fridge24)
                 sensor(r)
-                    .readingStyle(skeleton: ble.fridge == nil, updated: ble.fridgeUpdated, staleAfter: ble.staleAfter(.fridge))
+                    .readingStyle(skeleton: van.fridge == nil, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
         .panelStyle()
     }
 
-    private func extremes(_ e: (low: FridgeHistory.Extreme, high: FridgeHistory.Extreme)?) -> some View {
+    private func extremes(_ e: (low: Van.Extreme, high: Van.Extreme)?) -> some View {
         Section(title: "Last 24 hours") {
             HStack(spacing: 10) {
                 stat("Low", e?.low)
@@ -321,7 +319,7 @@ struct FridgeDetailView: View {
         }
     }
 
-    private func stat(_ title: String, _ x: FridgeHistory.Extreme?) -> some View {
+    private func stat(_ title: String, _ x: Van.Extreme?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             Text(x.map { String(format: "%.0f°F", $0.tempF) } ?? "—")
@@ -347,22 +345,22 @@ struct FridgeDetailView: View {
 // MARK: - Propane
 
 struct PropaneDetailView: View {
-    let ble: VanBLE
+    let van: Van
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                let r = ble.propane ?? VanBLE.placeholderPropane
+                let r = van.propane ?? Van.placeholderPropane
                 PanelHeader(title: "Propane", icon: "cylinder.fill", tint: Theme.teak,
-                            subtitle: ble.propaneFraction.map { String(format: "%.0f%%", $0 * 100) })
-                StaleNote(updated: ble.propaneUpdated, connecting: ble.bluetoothReady, staleAfter: ble.staleAfter(.propane))
+                            subtitle: van.propaneFraction.map { String(format: "%.0f%%", $0 * 100) })
+                StaleNote(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
                 VStack(spacing: 14) {
                     Section(title: "Confidence") {
                         Text(r.quality.stars).font(.title).foregroundStyle(r.levelTrusted ? Theme.teak : Theme.mustard)
                     }
                     level(r)
                 }
-                .readingStyle(skeleton: ble.propane == nil, updated: ble.propaneUpdated, staleAfter: ble.staleAfter(.propane))
+                .readingStyle(skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -424,7 +422,7 @@ struct SpaceBeamDetailView: View {
             VStack(spacing: 14) {
                 let s = spaceBeam.summary ?? SpaceBeam.placeholder
                 PanelHeader(title: "Space Beam", icon: "antenna.radiowaves.left.and.right", tint: Theme.dusk,
-                            subtitle: spaceBeam.linkLabel ?? spaceBeam.summary?.stateName)
+                            subtitle: spaceBeam.summary?.stateName)
                 StaleNote(updated: spaceBeam.updated, connecting: false, staleAfter: spaceBeam.staleAfter)
                 VStack(spacing: 14) {
                     power(s)
@@ -484,8 +482,8 @@ struct SpaceBeamDetailView: View {
 /// The ESP32 hub in the van, as the Juno server last heard it (docs/HUB.md).
 struct HubDetailView: View {
     let remote: RemoteVan
-    let ble: VanBLE
-    @Bindable var hubLink: HubLink
+    let van: Van
+    let hubLink: HubLink
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -526,14 +524,9 @@ struct HubDetailView: View {
         Section(title: "Connection") {
             StatRow(items: [
                 ("Last heard", remote.lastSeen.map { ageText(now.timeIntervalSince($0)) } ?? "—"),
-                ("Juno", hubLink.enabled ? hubLink.label
-                    : remote.live ? "Remote" : (ble.lastLocalAt.map { now.timeIntervalSince($0) < 10 } == true ? "Bluetooth" : "—")),
+                ("Juno", hubLink.label),
                 ("Hub Wi-Fi", remote.hubOnline == false ? "Off" : (remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—")),
             ])
-            // Phase 3 of docs/HUB-FIRST.md, on trial: off is the old way (the phone reads each device).
-            Toggle("Read the van through the hub", isOn: $hubLink.enabled)
-                .font(.subheadline)
-                .tint(Theme.forest)
         }
     }
 

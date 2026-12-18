@@ -20,15 +20,8 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Juno reads your van's battery, solar and heater over Bluetooth.</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Juno reads your Starlink dish's status over the van's Wi-Fi.</string>
+	<string>Juno talks to your van's hub over Bluetooth.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
