@@ -33,6 +33,11 @@ targets:
         UIRequiresFullScreen: true
         UIBackgroundModes: [bluetooth-central]   # the hub link stays for the notification backup
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    entitlements:
+      path: Juno/Juno.entitlements
+      properties:
+        aps-environment: development                                # push; Xcode installs use Apple's sandbox
+        com.apple.developer.usernotifications.time-sensitive: true  # "Time Sensitive" level (PRD)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.justinwallace.juno
