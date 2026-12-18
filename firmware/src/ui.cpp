@@ -362,7 +362,11 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
         lv_obj_add_event_cb(b, onBell, LV_EVENT_CLICKED, nullptr);
         lv_obj_center(label(b, font::icon(), muted(), icon::notifications));
     }
-    lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -18, back ? 7 : 13);
+    // Centred where the row sat before the bell: its 44 px touch target makes the row taller, and the row
+    // centres its items, so the top moves up by the extra height's half to keep them level with the clock.
+    const int textH = std::max(font::icon()->line_height, (back ? font::heading() : font::detail())->line_height);
+    const int rowH = onBell ? std::max(textH, 44) : textH;
+    lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -18, (back ? 7 : 13) + textH / 2 - rowH / 2);
 }
 
 void StatusBar::apply(const Status& s) {
