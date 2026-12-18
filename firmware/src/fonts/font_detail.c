@@ -1,5 +1,4 @@
 // Nunito 700, 15 px, text glyphs: a card's detail line. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 15 px
  * Bpp: 4
@@ -1215,4 +1214,3 @@ const lv_font_t font_detail = {
 #endif /*#if FONT_DETAIL*/
 
 
-#endif

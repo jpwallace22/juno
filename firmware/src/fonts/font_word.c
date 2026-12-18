@@ -1,5 +1,4 @@
 // Nunito 900, 34 px, text glyphs: a card's word (Standby, Online), big buttons. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 34 px
  * Bpp: 4
@@ -3077,4 +3076,3 @@ const lv_font_t font_word = {
 #endif /*#if FONT_WORD*/
 
 
-#endif

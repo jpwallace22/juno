@@ -1,5 +1,4 @@
 // Lucide icons, 18 px: card titles, status bar. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 18 px
  * Bpp: 4
@@ -401,4 +400,3 @@ const lv_font_t font_icon = {
 #endif /*#if FONT_ICON*/
 
 
-#endif

@@ -1,5 +1,4 @@
 // Nunito 900, 40 px, digits glyphs: a card's number. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 40 px
  * Bpp: 4
@@ -763,4 +762,3 @@ const lv_font_t font_value = {
 #endif /*#if FONT_VALUE*/
 
 
-#endif

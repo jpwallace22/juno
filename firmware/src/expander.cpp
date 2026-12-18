@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "expander.h"
 
 #include <Arduino.h>
@@ -40,4 +39,3 @@ void releaseLcdReset() { set(LCD_RST, true); }
 void backlight(bool on) { set(BL, on); }
 
 }  // namespace hub::expander
-#endif

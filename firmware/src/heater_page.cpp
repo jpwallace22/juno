@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "heater_page.h"
 
 #include <lvgl.h>
@@ -346,4 +345,3 @@ void reset() {
 }
 
 }  // namespace hub::heaterpage
-#endif

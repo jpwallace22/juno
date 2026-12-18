@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "dashboard_page.h"
 
 #include "theme.h"
@@ -59,4 +58,3 @@ void apply(const Dashboard& d, const ui::Status& s) {
 }
 
 }  // namespace hub::page
-#endif

@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "ui.h"
 
 #include <algorithm>
@@ -387,4 +386,3 @@ void StatusBar::apply(const Status& s) {
 }
 
 }  // namespace hub::ui
-#endif

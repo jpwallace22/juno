@@ -1,5 +1,4 @@
 // Nunito 800, 13 px, text glyphs: card titles (capitals), ages. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 13 px
  * Bpp: 4
@@ -1117,4 +1116,3 @@ const lv_font_t font_title = {
 #endif /*#if FONT_TITLE*/
 
 
-#endif

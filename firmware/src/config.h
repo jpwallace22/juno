@@ -17,8 +17,3 @@
 #define HUB_HOSTNAME "junohub"
 #endif
 
-#ifdef HUB_BOARD_WAVESHARE
-#define HUB_BOARD "waveshare"
-#else
-#define HUB_BOARD "devkit"
-#endif

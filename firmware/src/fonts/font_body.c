@@ -1,5 +1,4 @@
 // Nunito 800, 18 px, text glyphs: secondary readings. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 18 px
  * Bpp: 4
@@ -1404,4 +1403,3 @@ const lv_font_t font_body = {
 #endif /*#if FONT_BODY*/
 
 
-#endif

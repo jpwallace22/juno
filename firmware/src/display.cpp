@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 // The screen's display layer: the RGB panel, LVGL, and the screen task. What's on the screen is the
 // dashboard view model (lib/core/dashboard) applied by the page (dashboard_page). Nothing outside the
 // screen task touches LVGL.
@@ -400,4 +399,3 @@ bool page(const std::string& name) {
 void stress(uint32_t seconds) { resetStats(), stressUntil = millis() + seconds * 1000; }
 
 }  // namespace hub::screen
-#endif

@@ -1,5 +1,4 @@
 // Nunito 900, 88 px, digits glyphs: the biggest numbers (battery, inside, set temperature). Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 88 px
  * Bpp: 4
@@ -2890,4 +2889,3 @@ const lv_font_t font_hero = {
 #endif /*#if FONT_HERO*/
 
 
-#endif

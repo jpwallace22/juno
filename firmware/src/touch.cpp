@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "touch.h"
 
 #include <Arduino.h>
@@ -73,4 +72,3 @@ bool read(int& x, int& y) {
 }
 
 }  // namespace hub::touch
-#endif

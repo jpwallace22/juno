@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "log.h"
 #include "sensors.h"
 
@@ -162,4 +161,3 @@ std::string describe() {
 }
 
 }  // namespace hub::sensors
-#endif

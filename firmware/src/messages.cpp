@@ -166,8 +166,7 @@ void buildSnapshot(JsonObject s) {
         addAge(d, v.dishAt, now);
         addFresh(d, Device::dish, v.dishAt, now);
     }
-    // The new hub's own sensors (Waveshare build). New optional cards: the old hub never sends them,
-    // and the server and Juno treat them as missing (docs/HUB-FIRST.md §8.2).
+    // The hub's own sensors (CO2 and tilt, on the board's I2C socket): absent until they've read.
     if (v.air) {
         JsonObject o = s["air"].to<JsonObject>();
         o["co2"] = v.air->co2Ppm;
@@ -200,7 +199,6 @@ void buildHealth(JsonObject h) {
     h["events"] = rules::count();
     h["wifi"] = WiFi.RSSI();
     h["confirmed"] = !ota::pendingVerify();
-    h["board"] = HUB_BOARD;  // which hub this is, while there are two (docs/HUB-FIRST.md §8)
 #ifdef HUB_BENCH
     h["bench"] = true;  // mock van data
 #endif

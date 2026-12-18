@@ -1,5 +1,4 @@
 // Lucide icons, 36 px: buttons. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 36 px
  * Bpp: 4
@@ -1034,4 +1033,3 @@ const lv_font_t font_iconLarge = {
 #endif /*#if FONT_ICONLARGE*/
 
 
-#endif

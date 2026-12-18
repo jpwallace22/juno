@@ -211,11 +211,11 @@ void printReport() {
                   (unsigned long)(ESP.getFreeHeap() / 1024),
                   (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                   (unsigned long)(ESP.getFreePsram() / 1024), (unsigned long)(ESP.getPsramSize() / 1024),
-                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (std::string(HUB_BOARD)
+                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (std::string(
 #ifdef HUB_BENCH
-                                                        + " BENCH (mock van data)"
+                                                        "BENCH (mock van data) · "
 #endif
-                                                        + " · " + hub::net::status() + " · " + hub::uplink::status() +
+                                                        ) + hub::net::status() + " · " + hub::uplink::status() +
                                                         (hub::ota::pendingVerify() ? " · new firmware unconfirmed" : "")
 #ifdef HUB_TEST_BAD_SERVER
                                                         + " · ROLLBACK TEST BUILD"
@@ -228,9 +228,7 @@ void printReport() {
         hub::console.printf("dish     %s  (%s, history %u min)\n", hub::dish::describe().c_str(), clk,
                             unsigned(hub::history::count()));
     }
-#ifdef HUB_BOARD_WAVESHARE
     hub::console.printf("sensors  %s\n", hub::sensors::describe().c_str());
-#endif
 #ifdef HUB_BENCH
     hub::console.printf("%s\n", hub::mock::describe().c_str());
 #endif
@@ -423,12 +421,10 @@ void printHelp() {
                    "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
                    "  problems                  active problems (problem kinds: the catalogue)\n"
                    "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
-#ifdef HUB_BOARD_WAVESHARE
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
                    "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications)"
                    "\n  touch log on|off          print where each touch lands"
-#endif
                    );
 }
 
@@ -453,19 +449,15 @@ void handleCommand(const std::string& input) {
         const bool w = modes.mode() == hub::Mode::watching;
         std::string who;
         if (hub::uplink::live()) who += " server-live";
-#ifdef HUB_BOARD_WAVESHARE
         if (hub::ble::watching()) who += " bluetooth-client";
         if (hub::screen::isAwake()) who += " screen";
-#endif
         hub::console.printf("mode: %s%s; watchers:%s; battery %s, heater %s\n", w ? "watching" : "idle",
                             w && modes.inGrace() ? " (grace)" : "", who.empty() ? " none" : who.c_str(),
                             batteryLink.isOpen() ? "held" : "free", heaterLink.isOpen() ? "held" : "free");
         return;
     }
     if (line == "idle") {
-#ifdef HUB_BOARD_WAVESHARE
         hub::screen::sleepNow();
-#endif
         skipGrace = true;  // once nobody is watching (the screen goes off on its own task)
         hub::console.printf("idle: screen off, grace skipped (a Juno client or the server's live view still counts)\n");
         return;
@@ -494,7 +486,6 @@ void handleCommand(const std::string& input) {
         hub::settings::edit(std::string("{\"propaneSensor\":\"") + id + "\"}", "console");
         return;
     }
-#ifdef HUB_BOARD_WAVESHARE
     if (line == "touch log on" || line == "touch log off") {
         hub::screen::setTouchLog(line.back() == 'n');
         return void(hub::console.printf("touch log %s\n", line.back() == 'n' ? "on" : "off"));
@@ -511,7 +502,6 @@ void handleCommand(const std::string& input) {
         hub::console.printf("screen: redrawing everything every 100 ms for %d s\n", n);
         return;
     }
-#endif
     if (line == "test watchdog") {
         hub::console.printf("blocking the loop for 70 s; the watchdog should restart the hub at 60 s\n");
         delay(70'000);
@@ -602,11 +592,9 @@ void setup() {
     hub::settings::begin();
 
     NimBLEDevice::init(HUB_HOSTNAME);
-#ifdef HUB_BOARD_WAVESHARE
     // Juno's in-van link, same command handler as the server's. Its GATT service has to be
     // registered before scanning starts (NimBLE asserts in ble_svc_gap_init otherwise).
     hub::ble::begin(remoteHeater);
-#endif
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device
     // Passive: never ask a device for a scan response. The fridge and propane sensors (and the others)
@@ -621,10 +609,8 @@ void setup() {
     scan->start(0, false, true);  // forever
     hub::console.printf("Scanning. Hub BLE address %s\n", NimBLEDevice::getAddress().toString().c_str());
     hub::net::begin();
-#ifdef HUB_BOARD_WAVESHARE
     hub::sensors::begin();
     if (!hub::screen::begin()) hub::log::error("screen: off");
-#endif
     if (!hub::history::begin()) hub::log::error("history: no PSRAM");
     if (!hub::rules::begin(resetReason())) hub::log::error("events: no PSRAM");
     if (!hub::problems::begin(resetReason())) hub::log::error("problems: no PSRAM");
@@ -639,16 +625,12 @@ void setup() {
         [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
             scanPaused = true;
             NimBLEDevice::getScan()->stop();
-#ifdef HUB_BOARD_WAVESHARE
             hub::screen::stop();  // dark until the restart (see screen::stop)
-#endif
         },
         [] {  // it failed: carry on as before (the screen needs a restart to come back)
-#ifdef HUB_BOARD_WAVESHARE
             hub::log::error("firmware: update failed; restarting to bring the screen back");
             delay(200);
             ESP.restart();
-#endif
             scanPaused = false;
             NimBLEDevice::getScan()->start(0, false, true);
         });
@@ -663,9 +645,7 @@ static void pollModes(hub::Millis now) {
     static hub::Millis lastVisit = 0;
     static bool firstVisit = true;
     bool watcher = hub::uplink::live();
-#ifdef HUB_BOARD_WAVESHARE
     watcher = watcher || hub::ble::watching() || hub::screen::isAwake();
-#endif
     if (skipGrace && !watcher) {
         skipGrace = false;
         modes.endGrace();
@@ -713,11 +693,9 @@ void loop() {
     hub::rules::poll();
     hub::problems::poll();
     hub::uplink::poll();
-#ifdef HUB_BOARD_WAVESHARE
     hub::sensors::poll();
     hub::ble::poll();
     hub::commands::poll(remoteHeater);  // from the hub's own screen
-#endif
 #ifdef HUB_BENCH
     hub::mock::poll();  // in place of the devices
 #endif

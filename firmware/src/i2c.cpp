@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "i2c.h"
 
 #include <Wire.h>
@@ -20,4 +19,3 @@ void begin() {
 std::unique_lock<std::recursive_mutex> lock() { return std::unique_lock<std::recursive_mutex>(mu); }
 
 }  // namespace hub::i2c
-#endif

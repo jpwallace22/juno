@@ -1,5 +1,4 @@
 // Nunito 900, 24 px, text glyphs: the clock, page titles, switches. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
-#ifdef HUB_BOARD_WAVESHARE
 /*******************************************************************************
  * Size: 24 px
  * Bpp: 4
@@ -1915,4 +1914,3 @@ const lv_font_t font_heading = {
 #endif /*#if FONT_HEADING*/
 
 
-#endif

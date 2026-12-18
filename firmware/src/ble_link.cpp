@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "log.h"
 #include "ble_link.h"
 
@@ -412,4 +411,3 @@ std::string describe() {
 }
 
 }  // namespace hub::ble
-#endif

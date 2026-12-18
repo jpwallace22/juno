@@ -1,4 +1,3 @@
-#ifdef HUB_BOARD_WAVESHARE
 #include "notifications_page.h"
 
 #include <algorithm>
@@ -212,4 +211,3 @@ void render() {
 }  // namespace
 
 }  // namespace hub::notifypage
-#endif
