@@ -138,10 +138,12 @@ void test_force_and_release() {
     TEST_ASSERT_TRUE(s.t.force("fridge-warm", true));
     auto c = s.run(1, "fridge-warm");
     TEST_ASSERT_TRUE(c.size() == 1 && c[0].type == Type::started);
-    TEST_ASSERT_EQUAL_STRING("Fridge: test", c[0].text.c_str());
+    TEST_ASSERT_EQUAL_STRING("Fridge warm: 42.3 °F for 30 min", c[0].text.c_str());  // the real wording
     s.t.force("fridge-warm", false);
     c = s.run(1, "fridge-warm");
     TEST_ASSERT_TRUE(c.size() == 1 && c[0].type == Type::cleared);
+    TEST_ASSERT_EQUAL_STRING("Fridge cold again: 37 °F", c[0].text.c_str());
+    for (const auto& k : s.t.kinds()) TEST_ASSERT_FALSE_MESSAGE(k.example.empty(), k.key.c_str());  // every one
     TEST_ASSERT_TRUE(s.t.release("fridge-warm"));
     TEST_ASSERT_EQUAL(0, int(s.run(5, "fridge-warm").size()));  // no fridge reading: nothing
 }

@@ -62,6 +62,9 @@ struct ProblemKind {
     Millis remindEvery = 0;  // repeat while active (propane low: daily); 0 never
     bool instant = false;    // happens and is over (a crash): no clear
     Detector detect;
+    // What it says, with made-up readings, for a test raised on demand (console `problem raise`): the
+    // real wording, so a test shows exactly what the notification looks like.
+    std::string example, exampleClear;
 };
 
 /// A change to report: a problem started, cleared, or is due a reminder. `episode` names one

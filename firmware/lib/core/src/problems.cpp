@@ -27,8 +27,8 @@ std::vector<ProblemChange> ProblemTracker::update(const ProblemInputs& in) {
         Check c = k.detect ? k.detect(in) : Check{};  // always asked, so its memory stays current
         if (s.forced) {
             c.active = *s.forced;
-            c.text = k.title + ": test";
-            c.clearText = k.title + ": test cleared";
+            c.text = k.example.empty() ? k.title + ": test" : k.example;
+            c.clearText = k.exampleClear.empty() ? k.title + ": test cleared" : k.exampleClear;
         }
         if (c.active && !s.active) {
             const uint32_t episode = nextEpisode_++;
