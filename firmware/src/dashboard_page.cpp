@@ -35,7 +35,7 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void(
     heater.build(scr, x1, rowY(0), colW, rowH, {icon::heater, "HEATER", apricot(), Card::Size::tile, false, false, {}, true});
     fridge.build(scr, x0, rowY(1), colW, rowH, {icon::fridge, "FRIDGE", glacier(), Card::Size::tile, false, true, {40, false}});
     propane.build(scr, x1, rowY(1), colW, rowH, {icon::propane, "PROPANE", teak(), Card::Size::tile, true});
-    starlink.build(scr, x0, rowY(2), colW, rowH, {icon::starlink, "STARLINK", dusk()});
+    starlink.build(scr, x0, rowY(2), colW, rowH, {icon::starlink, "SPACE BEAM", dusk()});
     air.build(scr, x1, rowY(2), colW, rowH, {icon::air, "AIR", muted(), Card::Size::tile, false, true, {300, false}});
 
     // Tapping the heater card opens its page.
