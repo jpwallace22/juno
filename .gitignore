@@ -33,3 +33,4 @@ firmware/.dummy/
 firmware/managed_components/
 firmware/sdkconfig.*
 firmware/dependencies.lock
+server/apns.local.p8
