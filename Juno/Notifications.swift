@@ -90,15 +90,22 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
+    // The completion-handler forms, finished on the main thread: with the async forms Swift finishes them
+    // off it, and UIKit aborts the app on a tapped notification (crash 2026-12-18).
+
     /// While Juno is open: still show it (the card shows it too, but the notification is the record).
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
-        async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { completionHandler([.banner, .list, .sound]) }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let tap = response.notification.request.content.userInfo["tap"] as? String
-        await MainActor.run { self.opening = tap }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.opening = tap }
+            completionHandler()
+        }
     }
 }
 
