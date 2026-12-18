@@ -63,13 +63,18 @@ lv_obj_t* box(lv_obj_t* parent) {
     return o;
 }
 
+void render();
+
+// Taps redraw at once (the screen's own refresh is once a second, too slow to answer a tap).
 void onGroup(lv_event_t* e) {
     selected = size_t(uintptr_t(lv_event_get_user_data(e)));
+    render();
 }
 
 void onSwitch(lv_event_t* e) {
     const Row& r = rows[size_t(uintptr_t(lv_event_get_user_data(e)))];
     settings::setNotify(r.key, lv_obj_has_state(r.sw, LV_STATE_CHECKED), "the hub screen");
+    render();
 }
 
 void onTest(lv_event_t*) {
@@ -158,6 +163,12 @@ void apply(const ui::Status& s) {
         testNoteUntil = 0;
         ui::text(testLabel, "Send test notification");
     }
+    render();
+}
+
+namespace {
+/// The groups and the selected group's switches, from the catalogue and the settings.
+void render() {
     groups = grouped(problems::entries());
     const std::set<std::string> off = settings::notifyOff();
     if (selected >= groups.size()) selected = 0;
@@ -198,6 +209,7 @@ void apply(const ui::Status& s) {
         }
     }
 }
+}  // namespace
 
 }  // namespace hub::notifypage
 #endif
