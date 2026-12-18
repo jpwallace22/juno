@@ -1,14 +1,13 @@
 # Juno Hub: system design
 
-Draft 4 · 2026-12-09 · status: **Phases 1–4 done; Phase 5 remote heater wired, not yet tapped from the app (§15). Next: `HUB-FIRST.md`**
+Draft 5 · 2026-12-18 · status: **built and running in the van (§15).** One hub, the Waveshare 7″.
 
 The hub is an ESP32 that lives in the van. It reads every device all the time. When you switch Starlink
-on, it connects to a small cloud server so Juno can see and control the van from anywhere. Later it will
-also deliver alerts as Juno push notifications.
+on, it connects to a small cloud server so Juno can see and control the van from anywhere, and the
+server sends Juno's push notifications (`NOTIFICATIONS.md`).
 
-> **Next:** `HUB-FIRST.md` makes the hub the only reader of the devices, with a BLE link to the phone
-> and watch in the van. It replaces the per-card source choice (§3.2, §9.1), the LAN link (§5.10), the
-> fill-in mode (§5.3) and phase 5b. This document describes the system as built until that lands.
+> The hub is the only thing that talks to the devices; Juno and the watch talk to the hub, over
+> Bluetooth in the van and through the server away from it (`HUB-FIRST.md`, done).
 
 ---
 
@@ -18,13 +17,12 @@ also deliver alerts as Juno push notifications.
    normal state is "no internet", and everything is designed around that.
 2. **Software never limits a device.** The hub and server pass commands straight through, exactly as
    Juno sends them. No run limits, preconditions, guards or rate limits. The heater has its own safeties.
-3. **In the van, the phone goes direct first.** Juno reads each device over its own Bluetooth whenever
-   it can. The hub only fills in devices the phone can't hear (§3.2). With the hub dead, Juno works
-   exactly as today.
+3. **The hub is the source.** It's the only thing that reads the devices and decides what a reading
+   means; Juno, the watch and the hub's screen show what it says (§3.2).
 4. **Remote means nobody's at the van.** Only your apps exist, so while you're viewing remotely the
    hub can hold the battery and heater connections freely.
-5. **Free to run.** Free Cloudflare tier. Push arrives with the paid Apple program, when that phase comes
-   up. No third-party push apps.
+5. **Free to run.** Free Cloudflare tier. Push is Juno's own, through Apple (the paid developer
+   program). No third-party push apps.
 
 **Non-goals:** cloud history and charts, hours of live viewing, controlling anything but the heater,
 more than one user or van.
@@ -35,7 +33,7 @@ more than one user or van.
 
 | Fact | Number | Source / status |
 |---|---|---|
-| Hub board | ESP32-S3 (QFN56, rev v0.2), 8 MB flash, 8 MB embedded PSRAM, native USB | Read from the board |
+| Hub board | Waveshare ESP32-S3-Touch-LCD-7: ESP32-S3N16R8, 16 MB flash, 8 MB octal PSRAM | Waveshare wiki (§4) |
 | House battery | Redodo 12 V 280 Ah ≈ **3.58 kWh** | DEVICES.local.md |
 | Starlink Mini draw | 20–40 W typical, 15 W idle | Starlink support |
 | Starlink inbound | CGNAT, every inbound port blocked; the hub must dial out | Third-party, consistent everywhere |
@@ -52,7 +50,7 @@ more than one user or van.
 | Fan (coming) | A VanTurtle fan module running our own custom firmware; two-way over BLE (status and commands), so it takes a connection like the heater | The user, 2026-12-13 |
 | Connections while watching | Up to 5: battery, heater, fan, Juno on the phone, Juno on the watch. Solar, propane and fridge are broadcasts and use none | Derived |
 | Shelly BLU H&T | Broadcasts every 60 s | Juno |
-| Toolchain | PlatformIO espressif32 6.12.0 installed (Arduino core 2.0.17); S3 toolchain present | Local |
+| Toolchain | PlatformIO with pioarduino 55.03.313 (Arduino core 3.3 on ESP-IDF 5.5) | `platformio.ini` |
 
 **What this means**
 - With Starlink off, **the hub has to remember** what happened, so switching Starlink on shows you the
@@ -74,31 +72,32 @@ flowchart LR
     RED[Redodo battery] <-->|GATT| HUB
     VEL[Velit heater] <-->|GATT| HUB
     HUB -->|"HTTP gRPC-Web"| DISH["Starlink Mini<br/>(off most of the time)"]
-    HUB["ESP32-S3 hub<br/>7-day history · rules · event queue"]
-    JIV["Juno in the van<br/>direct BLE + dish over Wi-Fi"]
+    HUB["Hub (ESP32-S3, 7-inch screen)<br/>7-day history · problems · logs"]
+    JIV["Juno and the watch<br/>in the van"]
+    HUB <-->|"BLE (Juno service)"| JIV
   end
   subgraph CLOUD["Cloudflare"]
-    W["Worker<br/>/hub · /app · /snapshot<br/>/history · /events · /settings"]
-    DO[("Durable Object van<br/>latest · history · events · settings")]
+    W["Worker<br/>/hub · /app · /snapshot<br/>/history · /settings · /cmd · /logs"]
+    DO[("Durable Object van<br/>latest · history · settings · problems · logs")]
     W --- DO
   end
   subgraph YOU
-    APP[Juno iPhone, remote mode]
-    APNS["APNs push<br/>(paid, later)"]
+    APP[Juno away from the van]
+    APNS["Apple push<br/>(notifications)"]
   end
   HUB ==>|"wss, outbound, only while Starlink is on"| W
   APP <-->|"wss /app + HTTPS"| W
-  DO -.-> APNS
+  DO --> APNS
 ```
 
 1. **The hub dials out**, over one TLS WebSocket, whenever the Starlink network is up. Commands come
    back down the same socket.
-2. **The hub is offline-first.** It keeps reading, records 7 days of history and queues events. When
-   Starlink comes on, it uploads what the server missed.
-3. **The server is a relay plus memory.** It holds the latest snapshot, recent history, events and
-   settings. It makes no device decisions.
-4. **One message format end to end.** Hub, server and app share one JSON schema (§8), and remote mode
-   renders the same `VanSnapshot` as local mode.
+2. **The hub is offline-first.** It keeps reading, records 7 days of history and queues problem changes
+   and log lines. When Starlink comes on, it uploads what the server missed.
+3. **The server is a relay plus memory.** It holds the latest snapshot, recent history, the hub's
+   settings, the problems it has notified and the logs. It makes no device decisions.
+4. **One message format end to end.** Hub, server and app share one JSON schema (§8); over Bluetooth in
+   the van the hub sends Juno the same messages (`HUB-FIRST.md` §3.4).
 
 ### 3.1 Scenario A: away from the van
 
@@ -114,7 +113,7 @@ sequenceDiagram
   Hub->>Hub: SSID scan (once a minute) finds it
   Hub->>Srv: join Wi-Fi, TLS WebSocket, hello
   Srv-->>Hub: welcome (what it already has)
-  Hub->>Srv: backfill history, queued events
+  Hub->>Srv: backfill history, queued problems and logs
   App->>Srv: open /app
   Srv-->>App: state (last snapshot)
   Srv->>Hub: live on
@@ -133,35 +132,21 @@ sequenceDiagram
   Hub->>Hub: SSID gone, Wi-Fi off, keep recording
 ```
 
-### 3.2 In the van: which source each card uses (as built)
+### 3.2 In the van
 
-```mermaid
-flowchart TD
-  C[Card] --> D{Phone has a fresh<br/>reading of its own?}
-  D -->|yes| DIR[Direct Bluetooth]
-  D -->|no| R{Juno in remote mode?<br/>no van device heard for 10 s}
-  R -->|yes, hub reading newer| HUBV["Hub via the server<br/>tagged 'via hub'"]
-  R -->|no| LAST[Last known, dimmed, with its age]
-```
-
-- Juno reads each device directly whenever it can. It switches to remote mode (the server WebSocket)
-  when it hasn't heard any van device for 10 s, and back as soon as one is heard.
-- A hub reading fills a card only when it's newer than the phone's own.
-- The Space Beam card reads the dish directly over Wi-Fi, and takes the hub's dish summary when the
-  phone can't reach it.
-- The LAN fill-in (`junohub.local`, `have`/`want`, phase 5b) was never built. `HUB-FIRST.md` replaces it
-  with a BLE link to the hub.
+Juno and the watch read the hub over Bluetooth (`HUB-FIRST.md` §3): every card comes from the hub,
+the same snapshot as away. When the hub isn't heard over Bluetooth for 10 s, or Juno is away from the
+van, it reads through the server. The phone and watch talk to no other device.
 
 ---
 
 ## 4. Hub hardware and install
 
-**Bought 2026-12-09; firmware work starts when the parts arrive.** Until then the hub runs on the
-bare ESP32-S3 dev board (everything in §5 and the build notes was proven on it).
+**Installed in the van.** It replaced the first hub, a bare ESP32-S3 dev board (retired 2026-12-17).
 
 | Part | What | Notes |
 |---|---|---|
-| Hub + screen | Waveshare ESP32-S3-Touch-LCD-7 (800×480 IPS, 5-point capacitive touch, ESP32-S3N16R8) | Same chip family as the dev board: the firmware carries over; pins and the screen are new |
+| Hub + screen | Waveshare ESP32-S3-Touch-LCD-7 (800×480 IPS, 5-point capacitive touch, ESP32-S3N16R8) | The hub |
 | CO₂ | SCD41 module (ACEIRMC), I2C 0x62, pin header | CO₂ + temperature + humidity |
 | Tilt / motion | HiLetgo GY-521 (MPU-6050), I2C 0x68, pin header | Levelling and "van moved" |
 
@@ -224,8 +209,8 @@ reach. **Strain relief** on the USB cable.
   - mbedTLS AES (Victron).
   - ArduinoJson.
   - NVS (settings).
-- **Partitions (8 MB):** two 3 MB OTA app slots, NVS, and a small LittleFS for crash logs. Rollback if a
-  new build can't boot.
+- **Partitions (16 MB):** the framework's default: two 6.25 MB OTA app slots, NVS, a data partition and
+  a core dump. Rollback if a new build can't boot.
 
 ### 5.2 Tasks
 
@@ -237,39 +222,36 @@ reach. **Strain relief** on the USB cable.
 | `gatt` | 1 | The only task that opens connections: battery reads, heater status/sensors, heater commands |
 | `starlink` | 1 | While the dish is reachable: status each minute (every 5 s while watching), history every 15 min (gRPC-Web on the dish's local address) |
 | `net` | 1 | Watches for the Starlink SSID; Wi-Fi on/off; server WebSocket, backfill, live stream, commands |
-| `rules` | 1 | Runs on every state change; edge-triggered events with hysteresis |
+| `problems` | loop | Every 5 s: the notification checks (the problem catalogue, §5.6) |
 | `console` | 1 | Development commands (§5.12) over USB serial, and over the van Wi-Fi at `junohub.local` port 23 |
 
 All readings go into one **state store** (per device: reading, `heard_at`, RSSI, sequence number),
-guarded by a mutex. Changes wake `rules` and `net`.
+guarded by a mutex. The problem checks, `net` and the screen read it.
 
 ```mermaid
 flowchart LR
   SCAN[scanner] --> STORE[(State store)]
   GATT[gatt] --> STORE
   STAR[starlink] --> STORE
-  STORE --> RULES[rules]
+  STORE --> PROB[problems]
   STORE --> HIST[(7-day history<br/>PSRAM)]
-  RULES --> EVQ[(Event queue<br/>PSRAM)]
+  PROB --> PQ[(Problem queue<br/>PSRAM)]
   STORE --> NET[net / uplink]
   HIST --> NET
-  EVQ --> NET
+  PQ --> NET
   NET -->|cmd| GATT
   CON[console] --> GATT
   CON --> STORE
 ```
 
-### 5.3 Battery and heater connections (as built)
+### 5.3 Battery and heater connections
+
+Watching and idle (`HUB-FIRST.md` §2):
 
 | Mode | When | Battery / heater |
 |---|---|---|
-| **Background** | Always, unless live | Visit (connect, read, disconnect) every 60 s, ~1.5 s battery and ~2.5 s heater. Feeds history and rules |
-| **Live** | A remote viewer is connected (`live` on) | Visit every 10 s; a `snap` goes to the server every 5 s. Commands go out immediately |
-
-- A failed visit is retried next round. iOS's `connect` simply waits if the hub is mid-visit, so the
-  two never error on each other.
-- Timeouts: connect 5 s, response 3 s.
-- `HUB-FIRST.md` §2 replaces these with watching (held, 5 s) and idle (a visit every 5 min).
+| **Watching** | Juno is open on the phone or watch (Bluetooth or the server's live view), or the hub's screen is awake | Held, read every 5 s. Commands go straight out |
+| **Idle** | Nobody watching, after a grace period | A visit (connect, read, disconnect) every 5 min. Feeds history, the notification checks and the snapshot |
 
 ### 5.4 Network: Starlink on or off
 
@@ -290,12 +272,13 @@ stateDiagram-v2
 - **Off (normal):** Wi-Fi radio off, BLE scanning only. Once a minute, a quick Wi-Fi scan for the
   Starlink SSID, so the hub doesn't hold the radio on for nothing. The interval is a setting; joining
   quickly doesn't matter.
-- **Connected:** `hello`, then backfill since what the server already has, then queued events.
+- **Connected:** `hello`, then backfill since what the server already has, then queued problem changes
+  and log lines.
   Heartbeat (`beat`) every 15 min; ping every 60 s. Live stream when told.
-- **SSID gone:** close everything and go back to Off. Nothing is lost; history and events keep
+- **SSID gone:** close everything and go back to Off. Nothing is lost; history, problems and logs keep
   accumulating.
 
-### 5.5 History and events on the hub
+### 5.5 History on the hub
 
 - One sample per minute for **7 days** in PSRAM, so a week without Starlink still uploads in full:
   - battery SOC, volts, amps;
@@ -304,28 +287,18 @@ stateDiagram-v2
   - propane %;
   - heater state and room temp.
 - Size: ~270 KB of PSRAM measured (planned ≤ 480 KB), out of 8 MB.
-- **Events** queue in PSRAM (up to 2,000), timestamped when they happened.
-- Fridge 24 h low/high and the other derived values are computed here, so remote matches local.
-- Lost on a hub reboot, by design (no flash wear). Reboots are rare and reported.
+- **Problem changes and log lines** queue in PSRAM, timestamped when they happened.
+- Fridge 24 h low/high, the day series and the other derived values are computed here, so every screen
+  matches.
+- Kept in RAM (no flash wear). After a restart the hub restores its history from the server (`histReq`,
+  §8.1), and every minute goes to the server as it's recorded.
 
-### 5.6 Rules (alerts)
+### 5.6 Problems (notifications)
 
-Rules will come from Juno as settings (stored in NVS; the hub saves them today and applies them in
-Phase 6, running the defaults below until then). The hub evaluates them all the time,
-Starlink or not. Events are informational only: **rules never act on devices.**
-
-| Rule | Default |
-|---|---|
-| Heater turned on / off | Edge only |
-| Heater fault (from the heater's own fault codes) | Any; CO (fault 14) marked urgent |
-| Battery low | SOC < 25 % for 5 min; clears at 30 % |
-| Fridge warm | > 40 °F for 30 min; clears < 38 °F |
-| Propane low | < 15 % (trusted readings only); once per day |
-| Device silent | No reading for 30 min |
-| Hub rebooted | With the reason |
-
-With Starlink off, events wait on the hub and arrive when it next connects, marked with when they
-happened.
+The hub decides what's wrong. Its problem catalogue (`firmware/lib/core/src/problem_catalog.cpp`: every
+notification, grouped by device) is checked every 5 s, Starlink or not, and each start, clear and
+reminder is queued for the server, which pushes it. Problems never act on devices. What each one is and
+when it fires: `NOTIFICATIONS.md`; how it's built: `NOTIFICATIONS-PLAN.md`.
 
 ### 5.7 Commands
 
@@ -369,8 +342,9 @@ sequenceDiagram
 
 - `firmware/include/secrets.h` (gitignored): Starlink SSID and password, Victron key, device MACs, hub
   token, server host.
-- NVS (from Juno): rules, propane full mark, intervals.
-- The ESP32 sees real MAC addresses, so propane needs no SYNC claiming. The full mark comes from Juno.
+- NVS: the hub's settings (§8.8).
+- The ESP32 sees real MAC addresses, so propane needs no SYNC claiming. The full mark is set on the hub
+  (console `propane full`).
 
 ### 5.10 Local link (Juno in the van)
 
@@ -400,22 +374,24 @@ development; Juno never uses it.
 | `heater gear N` | Set gear (manual mode) |
 | `dish` | Read Starlink now |
 | `history [n]` | Last n per-minute samples (default 10) |
-| `events [n]` | Last n alerts (default 10) |
 | `log gatt on` / `off` | Show each GATT step |
 | `log bthome on` / `off` | Show every BTHome (fridge-type) broadcast |
 | `test watchdog` | Freeze the loop to prove the watchdog restarts the hub |
 | `report` | Print the status report now |
-| `clients` | *(Waveshare)* Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
-| `screen` | *(Waveshare)* Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
-| `screen reset` | *(Waveshare)* Start the screen measurements over |
+| `clients` | Juno apps connected over Bluetooth: signed in or not, live, MTU, signal, connected for |
+| `screen` | Draws, draw time, bytes copied, screen task stack and LVGL memory since the last reset |
+| `screen reset` | Start the screen measurements over |
 | `mode` | Watching or idle (and in grace), who is watching (server live view, a Bluetooth client, the screen), and whether the battery and heater are held |
+| `problems` | Active problems; `problem kinds`: the catalogue |
+| `problem raise` / `clear` / `release KEY` | Test a notification on demand, in its real wording: raise or clear it, then release it back to its check |
+| `screen page NAME` | Show a page, as a tap would (`dashboard`, `heater`, `notifications`) |
 | `restart` | Restart the hub |
 | `idle` | Screen off and skip the grace, so the hub goes idle at once unless a client is watching (for testing) |
 | `settings` | Show the hub's settings (JSON, with its version) |
 | `propane full [mm]` | Set the tank's full mark: with no number, the hub's current confident reading ("set as full" after a refill) |
 | `propane sensor ID` | Which Mopeka sensor is the tank (its 6-hex-digit ID) |
-| `touch log on` / `off` | *(Waveshare)* Print where each touch lands (and which ones only woke the screen) |
-| `screen stress N` | *(Waveshare)* Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
+| `touch log on` / `off` | Print where each touch lands (and which ones only woke the screen) |
+| `screen stress N` | Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
 
 In the bench build, the heater commands change the mock heater and `visit` does nothing.
 
@@ -449,7 +425,6 @@ path `404`.
 | `GET /app` (WebSocket upgrade) | app | — | Juno's remote socket (§8.3, §8.4). Opening it sends `live` on to the hub |
 | `GET /snapshot` | app | — | `snapshot` (§8.5, or null), `at` (snapshot time), `lastSeen`, `hubOnline` (bool), `health` (§8.6) |
 | `GET /history` | app | `since` = Unix minute (default 0) | `rows`: history rows (§8.7) after `since`, oldest first, at most 7 days' worth |
-| `GET /events` | app | `since` = Unix seconds (default 0) | `events`: up to 500, each `boot`, `id`, `at`, `lvl`, `rule`, `text` |
 | `PUT /settings` | app | JSON object of settings fields (§8.8) | `v`: the new version. **Merged** into the hub's copy (other settings kept), stored, and sent to the hub now or on its next connect |
 | `POST /cmd` | app | `{id?, heater}` (the heater command, as over the WebSocket) | The hub's `ack` (`id`, `ok`, `why`, `heater` read back), after up to 20 s. `van-offline` at once if the hub isn't connected; `no-answer` if it doesn't answer in time. For the watch: watchOS allows no WebSockets |
 
@@ -467,17 +442,9 @@ erDiagram
     int minute PK "Unix minute"
     text row "JSON history row (§8.7)"
   }
-  events {
-    text boot PK "hub boot id"
-    int id PK "per boot"
-    int at "Unix s"
-    text lvl "info, warning, urgent"
-    text rule
-    text text
-  }
 ```
 
-- **Retention:** history 30 days (by the newest row), events 90 days.
+- **Retention:** history 30 days (by the newest row); logs and health 14 days (at most 50,000 lines).
 - **Snapshot writes:** every `beat`; live `snap`s at most once a minute.
 - **Sockets** use the hibernation API; hub pings are free protocol pings.
 - **Live switch:** first app socket opens → `live` on to the hub (also sent when the hub reconnects
@@ -485,17 +452,18 @@ erDiagram
 - **Commands:** relayed to the hub with their id, unchanged. If the hub isn't connected (Starlink off),
   Juno gets an `ack` with `van-offline` and `lastSeen` at once. Nothing queues, so a command never
   fires hours later.
-- **Events** are de-duplicated by (boot, id), so a reconnect's re-send is harmless.
+- **Problem changes and log lines** carry ids per hub boot, and `welcome` says how far the server has, so
+  a reconnect doesn't send them twice.
 - **Last seen:** updated on every hub message (written at most once a minute) and shown in Juno. No
   "offline" alerts, because offline is normal.
-- **Push** (paid phase): sends each new event to APNs.
+- **Push:** each problem change goes to the phones through Apple (`NOTIFICATIONS-PLAN.md`).
 
 ### 7.3 Quota check (free plan)
 
 | Item | Typical day with Starlink on 2 h | Free limit |
 |---|---|---|
 | DO requests | Backfill + 8 beats + 1 h live (~36) + app HTTP (~100) ≈ 200 | 100,000 |
-| Rows written | History backfill ~1,440 + events + beats ≈ 1,600 | 100,000 |
+| Rows written | History backfill ~1,440 + problems + logs + beats ≈ 1,700 | 100,000 |
 | Duration | Hibernated except while messages arrive | 13,000 GB-s |
 
 Backfill is written as 1 row per hour of samples (24 rows/day), not 1 per minute, so even a week's
@@ -507,8 +475,8 @@ upload is ~170 rows.
 
 JSON text frames over the WebSockets. Every message has a type in `t`. Times are Unix seconds from the
 hub's clock (SNTP when online; otherwise the last synced time plus uptime) unless named otherwise.
-JunoKit decodes these as `ServerMessage`, `VanSnapshot` and `HubHealth`; the fixtures are shared
-with the firmware's tests.
+JunoKit decodes these as `ServerMessage`, `VanSnapshot` and `HubHealth`; its `hub-snap.json` fixture is
+what the firmware produces.
 
 ### 8.1 Hub → server
 
@@ -516,11 +484,10 @@ with the firmware's tests.
 |---|---|---|
 | `hello` | `boot` (random id per hub start), `fw`, `reset` (reason), `up` (s), `cfg` (settings version), `h` (§8.6) | On every connect |
 | `hist` | `rows` (§8.7) | Backfill after `welcome`, in batches, only rows newer than the server has |
-| `problems` | `changes`: id, episode, type (started, cleared, reminder), key, title, tap, level, text, at, `late` | Problem changes for notifications (docs/NOTIFICATIONS-PLAN.md), queued and sent like events; an episode that came and went while offline isn't sent |
+| `problems` | `changes`: id, episode, type (started, cleared, reminder), key, title, tap, level, text, at, `late` | Problem changes for notifications (docs/NOTIFICATIONS-PLAN.md), queued while offline; an episode that came and went while offline isn't sent |
 | `problemKinds` | `kinds`: key, title, level, tap | The notification catalogue, once per connection (Juno's switches) |
-| `log` | `lines`: [id (per boot), at, level, text] | Log lines (connections, failed visits, commands, restarts, updates, warnings), queued and sent like events. Older hubs don't send them |
-| `histReq` | `after`, `before` (epoch minutes), `max` | Once a boot after `welcome`: restoring its history (rows older than its oldest), a page at a time. Older hubs don't send it |
-| `event` | `id` (per boot), `at`, `lvl` (`info`, `warning`, `urgent`), `rule`, `text` | Queued events after `welcome`, then as they fire |
+| `log` | `lines`: [id (per boot), at, level, text] | Log lines (connections, failed visits, commands, restarts, updates, warnings), queued while offline |
+| `histReq` | `after`, `before` (epoch minutes), `max` | Once a boot after `welcome`: restoring its history (rows older than its oldest), a page at a time |
 | `beat` | `at`, `s` (§8.5), `h` | Every 15 min while connected |
 | `snap` | `at`, `s`, `h` | Every 5 s while live |
 | `ack` | `id`, `ok`, `why` (when not ok), `heater` (state read back: `state`, `on`, `thermo`, `set`, `gear`, `fault`) | After each `cmd` |
@@ -529,9 +496,9 @@ with the firmware's tests.
 
 | `t` | Fields | When |
 |---|---|---|
-| `welcome` | `histUpTo` (newest history minute held), `eventsUpTo` (newest event id held for this boot), `cfg`, `logsUpTo` (newest log line id held for this boot), `problemsUpTo` (newest problem change id held for this boot) | Reply to `hello` |
+| `welcome` | `histUpTo` (newest history minute held), `cfg`, `logsUpTo` (newest log line id held for this boot), `problemsUpTo` (newest problem change id held for this boot) | Reply to `hello` |
 | `settings` | `v` + settings fields (§8.8) | After `welcome` if newer than the hub's `cfg`, and on each `PUT /settings` |
-| `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last). Older hubs never ask |
+| `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last) |
 | `day` | `bucketMin`, and `battery`, `inside`, `solar`, `fridge`: each `p` (48 points, oldest first, null unknown), `lo`, `hi` | The hub's last 24 hours (its series, lows and highs) relayed to every Juno and kept; sent to each Juno on connect |
 | `live` | `on` (bool) | An app opened / 30 s after the last one closed |
 | `cmd` | `id`, `heater` (§8.9) | Relayed from Juno |
@@ -549,7 +516,6 @@ with the firmware's tests.
 | `state` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health` | On connect |
 | `snap` | `at`, `s`, `h` | Each hub `beat` or `snap` |
 | `hub` | `online`, `lastSeen` | The hub connected or disconnected |
-| `event` | `boot`, `id`, `at`, `lvl`, `rule`, `text` | New (not duplicate) events |
 | `ack` | `id`, `ok`, `why`, `heater`; `lastSeen` with `van-offline` | Command result |
 
 ### 8.5 Snapshot
@@ -559,15 +525,15 @@ is missing when the hub has never had it.
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v` volts, `a` amps (+ charging), `ah` remaining, `cap` capacity Ah, `tC` cell °C, `cells` (mV each), `fault` flags, `cycles`, `health` %, `level` (`good` / `low` / `critical`) and `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) (new hub) |
+| `battery` | `soc` %, `v` volts, `a` amps (+ charging), `ah` remaining, `cap` capacity Ah, `tC` cell °C, `cells` (mV each), `fault` flags, `cycles`, `health` %, `level` (`good` / `low` / `critical`) and `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
 | `solar` | `w` PV watts, `state` charge state, `yieldWh` today, `v`, `a`, `err` charger error, `loadA` |
 | `heater` | `state` (Velit machine state), `on`, `thermo`, `set` set temp, `f` (true = °F), `gear`, `fault`, `room`, `v` supply volts, `alt` altitude |
-| `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark), `level` (new hub), `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
-| `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`), `lo` / `hi` (24 h low and high: `f`, `agoS`) (new hub) |
-| *every card* | `freshS` (new hub): how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
+| `propane` | `mm` level (trusted readings only), `mmAge`, `pct` fill and `lb` pounds left (from the hub's full mark), `level`, `q` quality, `tC`, `batV`, `tx` / `ty` tilt, `id` sensor |
+| `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`), `lo` / `hi` (24 h low and high: `f`, `agoS`) |
+| *every card* | `freshS`: how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
-| `air` | *(Waveshare hub only)* `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
-| `tilt` | *(Waveshare hub only)* `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
+| `air` | `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
+| `tilt` | `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
 
 ### 8.6 Health
 
@@ -579,11 +545,10 @@ is missing when the hub has never had it.
 | `heapKB`, `heapLowKB` | Free internal RAM now, and the lowest since boot |
 | `psramKB` | Free PSRAM |
 | `chipC` | Chip temperature |
-| `history`, `events` | Rows and events held |
+| `history` | Rows held |
 | `wifi` | Wi-Fi RSSI |
 | `rssi` | Per device kind: the last Bluetooth RSSI the hub heard |
 | `confirmed` | False while a new build is still proving itself (§5.11) |
-| `board` | `devkit` (the old hub) or `waveshare` (the new one) |
 | `bench` | Present and true on the bench build (mock van data) |
 
 ### 8.7 History row
@@ -608,8 +573,9 @@ One row per minute, an array in this order; null = unknown.
 
 ### 8.8 Settings
 
-Any JSON object; the server adds `v`. Planned fields: `rules` (§5.6), `propaneFullMM`, `tz`. The hub
-saves them today; Phase 6 applies them. (`HUB-FIRST.md` §3.6 moves ownership to the hub.)
+The hub owns them (`HUB-FIRST.md` §3.6): one JSON object with a version `v`, with `propaneSensor`,
+`propaneFullMM`, `tz` and `notify` (the notification switches: a problem's key, false when off). The
+server keeps the hub's copy; an edit from Juno away is merged into it and sent on.
 
 ### 8.9 Heater command
 
@@ -635,29 +601,25 @@ The `heater` object of a `cmd`, applied in this order; any combination. Nothing 
 
 ### 9.1 Where data comes from
 
-As built (§3.2): direct Bluetooth first, the hub through the server when Juno is in remote mode, last
-known otherwise. `HUB-FIRST.md` replaces this with the hub for everything.
+The hub, for everything (§3.2): over Bluetooth in the van, through the server away from it.
 
-- iOS closes sockets in the background, so live remote works only with Juno open.
-- **Cards:** the same cards, tagged "via hub" with each reading's age. Heater controls send `cmd` and
+- iOS closes sockets in the background, so the live view away works only with Juno open. The Bluetooth
+  link to the hub stays in the background, for notifications (`NOTIFICATIONS-PLAN.md` §5).
+- **Cards** show each reading with its age. Heater controls send `cmd` (Bluetooth or the server) and
   show pending until the ack.
-- **Hub status:** Juno asks `/snapshot` once a minute while open, anywhere, for the Hub pill and sheet,
-  and `/events` for new alerts.
-- **After Starlink comes on,** Juno can show what happened while it was off: the event list, plus the
-  fridge low/high and battery history from the backfill.
+- **Hub status:** Juno asks `/snapshot` once a minute while open, for the Hub pill and sheet.
 
 ### 9.2 Glance without opening
 
-- **Today:** the watch complication shows the battery, read directly over Bluetooth by watchOS
-  background refresh. There is no Home Screen widget yet.
-- **Planned (Phase 7):** the complication, and a Home Screen widget, fall back to `/snapshot` on
-  WidgetKit's schedule (~every 15–30 min) away from the van: battery %, heater on/off and the reading's
-  age. `HUB-FIRST.md` §4 (Watch) covers the in-van side.
+- **Today:** the watch complication shows the hub's `glance` (`HUB-FIRST.md` §3.3), over Bluetooth in
+  the van and `/snapshot` away. There is no Home Screen widget yet.
+- **Planned (Phase 7):** a Home Screen widget from `/snapshot` on WidgetKit's schedule (~every 15–30 min):
+  battery %, heater on/off and the reading's age.
 - Neither needs the paid program. With it, they can refresh on change by push.
 
 ### 9.3 Settings (new)
 
-- Alert rules: on/off and thresholds.
+- Notifications: a switch for each, grouped by device (the same switches on the hub's screen).
 - Hub status: last seen, firmware, uptime, last reset reason, signal per device.
 
 ### 9.4 Usage on the phone
@@ -683,20 +645,9 @@ A week off followed by an hour of remote viewing costs well under 1 MB.
 
 ## 11. Notifications
 
-Juno's own APNs push only, which needs the paid Apple Developer Program. You'll join it when Phase 9
-comes up.
-
-| Stage | What works |
-|---|---|
-| **Before the upgrade** | The hub evaluates rules and the server stores every event. Juno shows an **Alerts list** and a badge on the affected card. Widgets and the complication show the latest alert |
-| **After the upgrade** | The server also sends each event to APNs: alerts from Juno, **time-sensitive** for urgent ones (CO, heater fault), an action button on the notification (e.g. "Turn heater off"), and a heater **Live Activity** |
-
-- **Starlink off means no push either way.** Events wait on the hub and arrive when it next connects,
-  marked with when they happened.
-- The rules engine emits `{rule, level, text, deepLink}`. Only the server's "send" step changes at the
-  upgrade.
-- The paid program also brings 1-year signing instead of 7 days.
-- Critical Alerts (bypass silent mode) need Apple's special entitlement, so they're out of scope.
+Built 2026-12-17/18: `NOTIFICATIONS.md` (what, when and how loud) and `NOTIFICATIONS-PLAN.md` (how).
+The hub decides what's wrong (§5.6), the server pushes it to every phone through Apple, and with Starlink
+off the hub sends it to the phone over Bluetooth, best effort.
 
 ---
 
@@ -706,11 +657,11 @@ comes up.
 |---|---|---|
 | Starlink off (normal) | Hub reads, records and queues | "Van offline · last seen …" |
 | Starlink drops briefly (handover) | Socket reconnects (1, 2, 4… 60 s), then backfills the gap | Nothing, or seconds of staleness |
-| Hub crashes | Watchdog reboot; the reason in the next `hello` | "Hub rebooted: watchdog" event; that history is lost |
+| Hub crashes | Watchdog reboot; the reason in the next `hello` | A quiet "Hub crashed" notification; the hub restores its history from the server |
 | Hub dead | Nothing uploads | "Last seen" stays old, even with Starlink on. Hub status shows it |
 | Command while offline | Server answers immediately | "Van offline" |
 | BLE read fails | Retried next minute | That card's age grows |
-| Cloudflare down | Hub retries; history and events keep accumulating | Remote unavailable |
+| Cloudflare down | Hub retries; history, problems and logs keep accumulating | Remote unavailable |
 | Bad firmware | Boot rollback | "Hub rebooted: rollback" |
 | Clock not synced | Times run from the last sync plus uptime; the server notes the receive time | — |
 
@@ -722,7 +673,7 @@ comes up.
 - **Two tokens** (hub and app), 256-bit random, stored as Worker secrets and in the gitignored secrets
   files. Rotate one to revoke it.
 - **No inbound ports.** ArduinoOTA listens on the van LAN only, with a password.
-- Alert text carries no location.
+- Notification text carries no location.
 
 ---
 
@@ -731,18 +682,17 @@ comes up.
 | Path | What |
 |---|---|
 | `Juno/`, `Watch/`, `WatchWidgets/` | iPhone app, watch app, complication (SwiftUI) |
-| `JunoKit/` | Shared Swift package: device decoders, `VanSnapshot`, `HubHealth`, `ServerMessage`; tests and fixtures, including `vectors.json` (device frames → expected values, used by Swift and C++) |
-| `firmware/src/` | Hub: BLE, GATT visits, dish, uplink, OTA, console. Waveshare only: `display` (panel, LVGL, screen task), `dashboard_page` (layout), `sensors`, `expander`, `i2c`. Bench only: `mock` |
+| `JunoKit/` | Shared Swift package: the devices' reading types, `VanSnapshot`, `HubHealth`, `ServerMessage`, the hub's Bluetooth protocol; tests and the `hub-snap.json` fixture |
+| `firmware/src/` | Hub: BLE, GATT visits, dish, uplink, OTA, console, problems; the screen (`display`, the pages, `ui`), `sensors`, `expander`, `i2c`. Bench only: `mock` |
 | `firmware/src/fonts/` | The screen's 96 px digits (generated from LVGL's Montserrat) |
 | `firmware/include/lv_conf.h` | LVGL settings (Waveshare builds) |
 | `firmware/lib/juno/` | C++ device decoders (Redodo, Victron, Velit, Mopeka, BTHome, Starlink) |
-| `firmware/lib/core/` | Plain C++ with no hardware calls: history, rules engine, device table, Wi-Fi state machine, time, the screen's view model (`dashboard`) |
-| `firmware/test/` | Native tests on the Mac: `test_decoders` (shared vectors), `test_core` (simulated clock), `test_dashboard` (the screen's view model) |
-| `firmware/bringup/` | The Waveshare bench test from bring-up (separate project) |
+| `firmware/lib/core/` | Plain C++ with no hardware calls: history, the problems and their catalogue, device table, Wi-Fi state machine, time, settings, the Bluetooth link's sessions, the screen's view model (`dashboard`) |
+| `firmware/test/` | Native tests on the Mac: `test_decoders` (real captures in `test/fixtures`), `test_core` (simulated clock), `test_problems`, `test_dashboard` and the rest |
 | `firmware/include/secrets.h` | Gitignored |
 | `server/` | Cloudflare Worker + Durable Object (TypeScript, Wrangler, Vitest) |
-| `scripts/` | Go Bluetooth probe for the Mac |
-| `docs/` | This design, `HUB-FIRST.md`, `RESEARCH.md`; `DEVICES.local.md` gitignored |
+| `scripts/` | Go tools: the Bluetooth probe for the Mac, `task logs`, the design tokens |
+| `docs/` | This design, `HUB-FIRST.md`, `NOTIFICATIONS.md`, `NOTIFICATIONS-PLAN.md`, `DESIGN.md`, `RESEARCH.md`; `DEVICES.local.md` gitignored |
 
 ---
 
@@ -759,10 +709,10 @@ Each phase has a test that says it's done. I build and verify; you deploy.
 | 4 | **Server + remote view.** Worker/DO, hub socket, backfill, live mode; Juno remote mode (read-only), last seen | Starlink switched on → Juno over cellular shows the van and the backfilled day | Done 2026-12-06 |
 | 5 | **Remote heater.** `cmd`/`ack` | Heater on and off from cellular | Wired; tested with a test client, not yet tapped from the app |
 | 5b | **In-van fill-in.** mDNS + LAN socket on the hub; per-card source in Juno; `have`/`want` | Scenario C: walk out of battery range with the heater still in range, and the battery card switches to "via hub" and back | Replaced by `HUB-FIRST.md` |
-| 6 | **Alerts in Juno.** Rules from settings, events list, card badges | Each default rule shows up after a controlled test | Partly: alerts list and Hub pill done; rules from settings and card badges not yet |
+| 6 | **Alerts in Juno.** Rules from settings, events list, card badges | Each default rule shows up after a controlled test | Replaced by notifications (§11): no Alerts list |
 | 7 | **Glance.** Widget + complication from `/snapshot` | The watch face shows the van away from it | Not started |
 | 8 | **Hardening + OTA.** Watchdogs, rollback, ArduinoOTA, the measured ping interval | A week unattended, with Starlink cycled several times | Partly: watchdog, rollback and OTA done; ping interval and the unattended week not yet |
-| 9 | **Push (paid Apple program).** APNs, time-sensitive level, action button, heater Live Activity | An alert arrives with Juno closed | Not started |
+| 9 | **Push (paid Apple program).** APNs, time-sensitive level, action button, heater Live Activity | An alert arrives with Juno closed | Push done 2026-12-18 (`NOTIFICATIONS.md`); action button and Live Activity not built |
 
 ---
 
@@ -1095,3 +1045,11 @@ Each phase has a test that says it's done. I build and verify; you deploy.
   nothing deployed) it got `403 InvalidProviderToken` three times out of three: Apple understood it, so
   the server can send pushes itself. (This should have been checked when choosing Cloudflare.)
 
+- **2026-12-18, notifications on the real phone; the old system removed.** Push works end to end (the
+  test button, then each PRD case raised on demand from the console, in its real wording). Then the old
+  system came out: the first hub's firmware build (the dev board, retired 2026-12-17), the phone's and
+  watch's own Bluetooth to the devices and Wi-Fi to the dish (Juno reads only the hub now, closing
+  `HUB-FIRST.md` phase 6), JunoKit's device decoders (their test vectors moved to the hub's tests), and
+  the old alerts (the hub's rules and event queue, the server's `events` table and `/events`, the read
+  state and the glance's unread count), which notifications replaced. The two-month memory test now
+  runs the problem checks: flat from day 14 to day 60.

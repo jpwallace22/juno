@@ -17,7 +17,7 @@ flowchart LR
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
     DISH[Starlink Mini]
-    HUB["ESP32-S3 hub + 7-inch screen<br/>readings · history · alerts · logs"]
+    HUB["ESP32-S3 hub + 7-inch screen<br/>readings · history · notifications · logs"]
     PHONE[Juno on iPhone]
     WATCH[Juno on Apple Watch]
   end
@@ -41,7 +41,7 @@ flowchart LR
 
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
 - **Away**, Starlink on: the hub connects to the server, which relays it to Juno.
-- **Offline** is normal: the hub keeps history, alerts and logs, and catches the server up later.
+- **Offline** is normal: the hub keeps history, notifications and logs, and catches the server up later.
 
 ## Devices
 
@@ -65,7 +65,7 @@ Protocols: [`docs/RESEARCH.md`](docs/RESEARCH.md).
 | [`firmware/`](firmware) | The hub (C++, PlatformIO, NimBLE, LVGL) |
 | [`Juno/`](Juno) | iPhone app (SwiftUI) |
 | [`Watch/`](Watch), [`WatchWidgets/`](WatchWidgets), [`Shared/`](Shared) | Watch app and complication |
-| [`JunoKit/`](JunoKit) | Decoders and hub messages shared by the apps (Swift package) |
+| [`JunoKit/`](JunoKit) | The hub's messages and readings, shared by the apps (Swift package) |
 | [`server/`](server) | Cloudflare Worker and Durable Object (TypeScript) |
 | [`design/`](design) | Design tokens and the hub's fonts ([`docs/DESIGN.md`](docs/DESIGN.md)) |
 | [`scripts/`](scripts) | Bluetooth probe, token generator, log reader (Go) |

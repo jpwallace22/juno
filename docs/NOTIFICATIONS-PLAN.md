@@ -41,17 +41,15 @@ that starts, is still happening, and clears.
   cards, it just doesn't notify.
 - **After a restart** the hub doesn't remember open problems; they're found again by the rules (a fridge
   still warm starts again). The server recognises a repeat and doesn't notify twice.
-- The rules engine and the alert events stay for the logs; the problem tracking sits beside them, in
-  the hub's tested core.
+- The problem tracking lives in the hub's tested core. The old rules engine and its alert events were
+  removed once notifications were running (2026-12-18).
 
 ## 2. Hub to server, and offline
 
-- The hub sends each problem change to the server (started, cleared), queued while Starlink is off like
-  events are today.
+- The hub sends each problem change to the server (started, cleared), queued while Starlink is off.
 - **Offline catch-up rule:** when it reconnects, only problems **still active** are sent as started; an
   episode that started and cleared while offline goes to the logs only. A future problem can opt into a
   different rule (PRD §7).
-- Additive: the old hub never sends problems.
 
 ## 3. Server: delivery
 

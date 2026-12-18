@@ -1,6 +1,6 @@
 # Hub as the source of truth: plan
 
-Draft 3 · 2026-12-12 · status: **phases 0–5 done** (2026-12-14; the hub runs the van; the phone, the watch and the hub screen read and control it through the hub; see `HUB.md` build notes)
+Draft 4 · 2026-12-18 · status: **done.** Phases 0–6 built (phase 6, 2026-12-18: the direct paths deleted and the old hub retired); phase 7 became the notifications' Bluetooth backup (`NOTIFICATIONS-PLAN.md` §5). Kept as the record of how the hub became the source; `HUB.md` describes the system now.
 
 Today Juno reads every device itself over Bluetooth and only uses the hub (through the server) when
 it's away from the van. This plan makes the hub the only thing that talks to the devices. The phone,
@@ -11,11 +11,8 @@ When the hub is down, the makers' apps are the backup. Juno keeps no direct-Blue
 This plan replaces these parts of `HUB.md`: the per-card source choice (§3.2, §9.1), the planned LAN
 link (§5.10), the `have`/`want` fill-in mode (§5.3) and phase 5b. Everything else there still holds.
 
-> **Development rule, not a feature.** While the new Waveshare hub is being built, the old dev-board
-> hub stays in service as the fallback, and you must be able to swap back to it at any time. So the hub
-> ↔ server contract stays the same, or changes on both hubs together, and **you are told before any
-> change that needs a hub flashed**, so you can get it onto the same Wi-Fi first. Juno does not support
-> two hubs as a product feature. The rule ends when the old hub is retired. Details in §8.
+> **Ended 2026-12-17:** the development rule (§8) that kept the old dev-board hub usable as a fallback.
+> Only the Waveshare hub exists now.
 
 ---
 
@@ -165,7 +162,7 @@ Little-endian. A field is "unknown" when its age is `0xFFFF`.
 | 23 | 2 | Propane age | seconds |
 | 25 | 2 | Solar power | W |
 | 27 | 2 | Solar age | seconds |
-| 29 | 1 | Unread alerts | count, capped at 255. 0 until alerts have a read state |
+| 29 | 1 | Reserved | 0 (was the old alerts' unread count, removed 2026-12-18) |
 | 30 | 1 | Hub flags | bit 0 server connected, bit 1 watching |
 
 ### 3.4 Messages over BLE
@@ -188,7 +185,7 @@ Same JSON as the server link (`HUB.md` §8) with three additions marked **new**.
 |---|---|---|
 | `welcome` | `fw`, `boot`, `cfg` (settings version), plus a first `snap` right after | After a valid `hello` |
 | `snap` | `at`, `s` (snapshot), `h` (health) | Every 5 s while watching |
-| `event` | `boot`, `id`, `at`, `lvl`, `rule`, `text` | When a rule fires |
+| `problems` | `boot`, `changes` (as to the server) | With Starlink off, to the phone only: the notification backup (`NOTIFICATIONS-PLAN.md` §5) |
 | `ack` | `id`, `ok`, `why` (on failure), `heater` (state read back) | After each `cmd` |
 | `settings` | `v` + all settings fields | After `welcome` if newer than the app's, and after any change |
 | `hist` | `rows` (same row format as the server, `HUB.md` §8.7), `more` (bool) | In reply to `hist`, in batches of up to 60 rows |
@@ -286,8 +283,8 @@ flowchart LR
   R --> S[Settings in flash]
   R --> H[History reads]
   ST[State store] --> R
-  R -->|snap, event, ack, settings, hist| BLE
-  R -->|snap, beat, event, ack, settings, hist| WS
+  R -->|snap, problems, ack, settings, hist| BLE
+  R -->|snap, beat, problems, log, ack, settings, hist| WS
 ```
 
 3. Watching / idle modes (§2), replacing today's 60 s visits and 10 s remote-live visits.
@@ -386,8 +383,8 @@ flowchart LR
 | 3 | **`HubLink` in the app** with both transports, behind a debug flag, next to the old code | In the van, every card fills from the hub over BLE; walking out of range switches to the server (with Starlink on) |
 | 4 | **Heater control and settings through `HubLink`, and the same controls on the screen** (one command path) | Heater on/off/mode/temp from the phone via the hub over BLE and from the screen, with the ack read back |
 | 5 | **Watch on `HubLink`** (BLE in the van, `/snapshot` + `POST /cmd` away) + complication (also closes audit §9 #1 and #3) | In the van with the phone in airplane mode, and away with Starlink on, the watch app and complication update and the heater responds |
-| 6 | **Cut over and delete** the direct paths (app, watch, JunoKit decoders), update `HUB.md`, **retire the old hub** (ends §8) | A week in the van on the new hub only; the app no longer requests Bluetooth access to any device but the hub |
-| 7 | *(optional)* **Alerts in the van without the paid program:** iOS wakes Juno in the background for the hub's BLE `event` notifications and shows a local notification | A "fridge warm" event reaches the phone's lock screen in the van |
+| 6 | **Cut over and delete** the direct paths (app, watch, JunoKit decoders), update `HUB.md`, **retire the old hub** (ends §8) | A week in the van on the new hub only; the app no longer requests Bluetooth access to any device but the hub. **Done 2026-12-18** |
+| 7 | *(optional)* **Alerts in the van without the paid program:** iOS wakes Juno in the background for the hub's BLE `event` notifications and shows a local notification | Became the notifications' Bluetooth backup with Starlink off (`NOTIFICATIONS-PLAN.md` §5), built 2026-12-18 |
 | — | **Screen design**, alongside phases 0–4: which cards, sizes, touch targets, dimming at night | A layout agreed before phase 0's screen is built, extended for phase 4's controls |
 
 ## 6. Risks
@@ -429,88 +426,9 @@ flowchart LR
 
 ## 8. Development rule: keep the old hub usable
 
-**Ended 2026-12-17: the old hub is retired.** Only the Waveshare hub is supported; this section is kept
-as a record.
-
-**This is not a feature.** Juno is built for one hub. This section is a rule for the development
-period only. While the new hub (Waveshare 7″) is built and proven, the old hub (the ESP32-S3 dev board
-in the van today) is the fallback, and you can swap back to it at any time. The rule **ends when the
-old hub is retired**, once the new hub has run the van on its own. After that, nothing here applies,
-and nothing in Juno, the server or the firmware should be designed around two hubs.
-
-### 8.1 What "usable" means
-
-The old hub keeps doing exactly what it does today with the live server: reads, history, alerts,
-remote live data and heater commands. It does **not** need to get new features (the BLE service,
-modes, the screen). While it's the hub in the van, Juno simply has what the old hub offers today, and
-the in-van BLE link isn't there.
-
-### 8.2 The contract that must not break
-
-"The contract" is everything one side relies on from the other over the server link (`HUB.md` §7–§8):
-
-| Part | What it covers |
-|---|---|
-| Connection | The `/hub` WebSocket path, TLS, the hub token in the `Authorization` header |
-| Hub → server messages | `hello`, `beat`, `snap`, `hist`, `event`, `ack`, and each one's fields and meaning |
-| Server → hub messages | `welcome`, `live`, `cmd`, `settings`, and each one's fields and meaning |
-| Formats | The snapshot field names, the 13-column history row, event ids per boot, the heater command fields, settings fields and versions |
-| Behaviour | Backfill after `welcome`, streaming while `live` is on, one `ack` per `cmd`, the server sending its settings to a hub whose `cfg` is older |
-
-Both sides already **ignore message types they don't know**, and the hub ignores fields it doesn't
-know. That decides what's safe:
-
-| Kind of change | Example | Old hub keeps working? | Flash needed? |
-|---|---|---|---|
-| New app-side endpoint | `POST /cmd`, `GET /settings` | Yes | No |
-| New message the new hub *may* send | `settings` from the hub on connect | Yes, if the server doesn't require it | No |
-| New optional field | CO₂ in the snapshot | Yes: the server and Juno treat it as missing | No |
-| New server → hub message | Anything new | Yes, it's ignored | No |
-| Renamed or removed field or message, changed meaning, units or row format | Reordering the history row | **No** | **Both, before the server deploy** |
-| Path, auth or TLS change | A new token scheme | **No** | **Both, before the server deploy** |
-
-### 8.3 How a contract change goes
-
-```mermaid
-flowchart TD
-  A[A change touches the hub ↔ server contract] --> Q{Does the old hub's<br/>current build keep working?}
-  Q -->|"yes: additive (§8.2)"| D1[Deploy]
-  Q -->|no| T[Tell you first:<br/>what changes, which hubs, why]
-  T --> W[You bring each hub onto<br/>the same Wi-Fi as the Mac]
-  W --> F[Flash both hubs]
-  F --> S[Deploy the server]
-  S --> V[Check each hub connects<br/>and streams]
-```
-
-- **Additive first.** Changes are designed to be additive whenever possible, so the old hub never
-  needs flashing.
-- **Breaking changes are announced before any code is written**, with the list of hubs to flash. The
-  server deploy waits until both are flashed.
-- Every phase summary says whether it touched the contract.
-- Which build a hub runs is already visible: `fw` in `hello`, shown in Juno's Hub sheet and `task status`.
-
-### 8.4 Where the new hub runs
-
-The new hub **starts on the bench**, and moves into the van as the hub from phase 2. On the bench no
-van devices are in range.
-
-| | Phases 0–1 (bench) | Phase 2 on (van) |
-|---|---|---|
-| Wi-Fi and server | None: the bench never joins Wi-Fi, so the live server and the old hub are untouched. The clock waits for internet time, so it shows a placeholder | The van Wi-Fi and the live server |
-| Old hub | Stays in the van as the hub, on the live server | Powered off, kept as the fallback |
-| Van devices | **Mock data** (below) | The real devices |
-| CO₂ and tilt | The real sensors on the board | The real sensors |
-| Flashing | USB | Over the van Wi-Fi |
-
-**Mock data** exists to get readings onto the screen for UI work. It isn't a simulator. A bench build setting (off in the van build) fills the hub's state with plausible
-values for every device that drift a little over time, and a heater command simply changes the mock
-heater's state. Everything after that (state, history, alerts, screen) is the real code. It's
-dev-only, like the rest of §8.
-
-### 8.5 One hub at a time
-
-Only one hub runs at once. The server keeps only the newest hub connection, and two hubs would take
-turns holding the battery and heater. Swapping means powering one off, then the other on.
+**Ended 2026-12-17, removed 2026-12-18.** While the Waveshare hub was built, the old dev-board hub stayed
+usable as a fallback, so hub ↔ server changes were additive or flashed to both hubs together. The old
+hub is retired and its firmware build deleted; nothing is designed around two hubs.
 
 ## 9. Audit: what the clients still own that the hub should (2026-12-13)
 
@@ -528,12 +446,12 @@ marked here when done.
 | 2 | **Heater limits in the clients:** set temperature clamped to 40–99 °F / 4–37 °C and gear to 1–5 (JunoKit `Velit.frame`, `RemoteHeaterCommand`, `VanBLE`, `HeaterControlView`, the watch) | Breaks the standing rule (no device limits); the hub's screen sends values unclamped, so the two already differ | Remove the clamps; commands pass through as chosen | now | **Done** 2026-12-13 (the watch's crown turns 0–255 for temperature, the command's byte; gears stay 1–5, the heater's five) |
 | 3 | **Which propane sensor is the tank:** the phone stores its own (UserDefaults) and hands it to the watch (`WatchLink` / `PhoneLink`); the watch prompts "hold SYNC" until it arrives | The hub already knows (its address, or the `propaneSensor` setting) | Delete the claim and the hand-off; the watch reads the hub | 5–6 | **Built** 2026-12-13: the watch takes the hub's sensor ID with its first snapshot; `WatchLink` / `PhoneLink` deleted. The phone's own claim goes with the old path (#10) |
 | 4 | **Fridge 24 h low/high** kept on the phone (`FridgeHistory`), from only what the phone heard | The hub keeps 7 days of per-minute history | Read it from the hub | after 5 | **Done** 2026-12-14: the hub works out the 24 h low and high from its history (`lib/core` sample.h, native test) and sends them on the fridge card (`lo` / `hi`: °F and seconds ago); Juno shows them. Its history is in memory, so the range restarts with the hub. The phone's own record stays only for a hub that sends none (goes with #10) |
-| 5 | **Alert read state** only on the phone (`alerts.readUpTo`); the watch and the hub's screen can't know it, and `glance`'s unread count is a fixed 0 | The hub owns the alerts | The hub keeps read state; clients send "read" | after 5 | **Done** 2026-12-14: hub settings `alertsReadAt` / `alertsClearedAt`. Juno's "mark read" and "clear" write them (Bluetooth in the van, `PUT /settings` away) and every device takes them from the hub; the phone seeds the hub once with what it had. `glance`'s unread count is real (alerts newer than "read") |
-| 6 | **The propane tank model** (empty, full, capacity) still in the app as a fallback | The hub sends `pct` and `lb` from its own model (done 2026-12-13) | Delete with the old path | 6 | Open (fallback only) |
+| 5 | **Alert read state** only on the phone (`alerts.readUpTo`); the watch and the hub's screen can't know it, and `glance`'s unread count is a fixed 0 | The hub owns the alerts | The hub keeps read state; clients send "read" | after 5 | **Done** 2026-12-14: hub settings `alertsReadAt` / `alertsClearedAt`. Juno's "mark read" and "clear" write them (Bluetooth in the van, `PUT /settings` away) and every device takes them from the hub; the phone seeds the hub once with what it had. `glance`'s unread count is real (alerts newer than "read") | Removed 2026-12-18 with the old alerts (notifications have no read state: each phone's badge clears when Juno opens).
+| 6 | **The propane tank model** (empty, full, capacity) still in the app as a fallback | The hub sends `pct` and `lb` from its own model (done 2026-12-13) | Delete with the old path | 6 | **Done** 2026-12-18: deleted; Juno shows the hub's `pct` and `lb` only |
 | 7 | **Fridge "too warm":** the phone says above 40 °F; the hub's screen turns amber above 41 °F; the alert rule has its own threshold | One reading, three answers | The hub decides the state and sends it (`fridge.state`: cold / warm above 40 °F / freezing below 33 °F; the alert uses the same line) | after 5 | **Done** 2026-12-14: firmware `lib/core/readings` (native tests) decides it; the hub's screen, alerts and snapshot use it; Juno shows the snapshot's answer (its own logic only for a hub that sends none) |
 | 8 | **Battery colours and time left:** the phone has its own trend calculation and cut-offs; the hub's screen uses 50/20 % and remaining ÷ current; the low-battery alert fires at 25 % | Different numbers on different screens | The hub works out time left and the level's state and sends them (`battery.level`: green from 50 %, amber below 50, red below 20; `battery.eta`: Juno's formula; the low alert stays below 25 % for 5 min) | after 5 | **Done** 2026-12-14: firmware `lib/core/readings` (native tests) decides it; the hub's screen, alerts and snapshot use it; Juno shows the snapshot's answer (its own logic only for a hub that sends none) |
 | 9 | **When a reading counts as old:** the phone 60 s (150 s fridge and propane); the hub's screen 5 min; the hub's history 2–15 min per device | Different "stale" on different screens | The hub sends each reading's schedule (`freshS`: e.g. battery 15 s watching, 11 min idle), not a fixed age; Juno compares it with the reading's age, so it stays right however old the snapshot | after 5 | **Done** 2026-12-14: firmware `lib/core/readings` (native tests) decides it; the hub's screen, alerts and snapshot use it; Juno shows the snapshot's answer (its own logic only for a hub that sends none) |
-| 10 | **Obsolete with the old path:** `LocalPresence` (hides false "silent" alerts from when the phone held a device), the phone reading Starlink itself (`SpaceBeam`), the direct-device layer (`VanBLE`'s device code) | The phone no longer talks to devices | Delete | 6 | Open |
+| 10 | **Obsolete with the old path:** `LocalPresence` (hides false "silent" alerts from when the phone held a device), the phone reading Starlink itself (`SpaceBeam`), the direct-device layer (`VanBLE`'s device code) | The phone no longer talks to devices | Delete | 6 | **Done** 2026-12-18: deleted (`LocalPresence` had gone with the Alerts list; `SpaceBeam` shows only the hub's dish summary; `VanBLE` became `Van`, filled only from the hub) |
 | 11 | **The server numbers settings versions** itself and ignores the hub's copy | A remote edit can lose to a newer edit on the hub | The server keeps the hub's copy; the hub's version wins | when remote edits exist | **Done** 2026-12-14 (with #5): the hub reports its settings to the server after `welcome` and on any change; the server keeps that copy (unless a newer edit is waiting for the hub), passes it to Juno, and `PUT /settings` merges into it instead of replacing it |
 
 ### 9.2 Order
