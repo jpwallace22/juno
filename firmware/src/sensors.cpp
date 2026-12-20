@@ -122,7 +122,10 @@ void sampleTilt() {
     Tilt t{sumX / samples, sumY / samples, sumZ / samples};
     sumX = sumY = sumZ = 0;
     samples = 0;
-    steady.add(t);
+    // Held through people moving once the van is level (the plan needs no blocks); live while levelling.
+    const std::optional<Tilt> level = settings::level();
+    const std::optional<Tilt> shown = steady.shown();
+    steady.add(t, level && shown && planLevel(leanFrom(*level, *shown)).blocks == 0);
     std::lock_guard<std::mutex> lock(stateMu);
     state.tilt = t;
     state.tiltMean = steady.mean();

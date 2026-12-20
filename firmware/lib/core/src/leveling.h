@@ -37,20 +37,24 @@ int blocksFor(int layers);
 LevelPlan planLevel(const Lean& lean, const VanShape& van = {});
 
 /// The tilt the Level page goes by: the sensor's once-a-second readings averaged over the last
-/// kSteadyWindow of them (a few seconds: quick enough to drive onto blocks and see it). A hold that
-/// ignores people moving about waits on measuring how much they rock the van (kSteadyStepDeg 0: none).
+/// kSteadyWindow (quick enough to drive onto blocks and see it at once). Once the van is level it's held,
+/// so people moving about don't undo "Level": a 180 lb person going from the driver's seat to the bed
+/// tips this van ~0.2° head to foot and ~0.3° front to back (0.4° at 220 lb), from the ProMaster's
+/// spring rates (180 / 250 lb/in); a block under one tire is 0.4° head to foot, 0.2° front to back.
+/// So when held it moves only past kHoldHeadDeg / kHoldEndsDeg, then follows the average for a window.
 constexpr size_t kSteadyWindow = 3;
-constexpr double kSteadyStepDeg = 0;
+constexpr double kHoldHeadDeg = 0.3, kHoldEndsDeg = 0.5;
 class SteadyTilt {
 public:
-    void add(const Tilt& t);
+    /// `hold`: the van is level now (the plan needs no blocks), so hold through people moving.
+    void add(const Tilt& t, bool hold);
     std::optional<Tilt> mean() const;   // the last kSteadyWindow readings (fewer, just after a restart)
-    std::optional<Tilt> shown() const;  // what the page shows: the mean, held through small moves
+    std::optional<Tilt> shown() const;  // what the page goes by
 private:
     std::array<Tilt, kSteadyWindow> ring_{};
     size_t count_ = 0, next_ = 0;
     std::optional<Tilt> shown_;
-    size_t following_ = 0;  // readings left to follow the average after a move
+    size_t following_ = 0;  // readings left to follow the average after a move past the hold
 };
 
 /// What the Level page shows. Within kLevelDeg counts as level (below that the sensor can't tell).

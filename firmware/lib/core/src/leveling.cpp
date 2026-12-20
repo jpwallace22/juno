@@ -11,16 +11,15 @@ constexpr double kDeg = 180 / 3.14159265358979323846;
 constexpr double kHeadDownSlack = 0.02;
 }  // namespace
 
-void SteadyTilt::add(const Tilt& t) {
+void SteadyTilt::add(const Tilt& t, bool hold) {
     ring_[next_] = t;
     next_ = (next_ + 1) % kSteadyWindow;
     if (count_ < kSteadyWindow) count_++;
     const Tilt m = *mean();
-    if (!shown_) return void(shown_ = m);
-    // Held until the average has moved a step from it, along either flat axis (leanFrom's angles); then
-    // it follows the average until the window is all readings from after the move.
+    if (!shown_ || !hold) return void(shown_ = m);
+    // Held: only a move past what people moving about can do, then it follows until it settles.
     const Lean moved = leanFrom(*shown_, m);
-    if (std::fabs(moved.x) >= kSteadyStepDeg || std::fabs(moved.z) >= kSteadyStepDeg) following_ = kSteadyWindow;
+    if (std::fabs(moved.x) >= kHoldHeadDeg || std::fabs(moved.z) >= kHoldEndsDeg) following_ = kSteadyWindow;
     if (following_) shown_ = m, following_--;
 }
 

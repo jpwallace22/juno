@@ -73,14 +73,25 @@ void test_level_page() {
     TEST_ASSERT_EQUAL_STRING("3 blocks", p.blocks.c_str());
 }
 
-// The page follows the van within a few seconds: a block shows by the third reading.
+// Levelling: the page follows within a few seconds. Level: getting into bed doesn't undo it, a block does.
 void test_steady_tilt() {
     const Tilt level{0.023, -0.992, 0.152};
-    const double perDeg = 0.992 * 3.14159265 / 180;  // g along x per degree, upright
+    const double perDeg = 0.992 * 3.14159265 / 180;  // g per degree along x or z, upright
+    auto tilted = [&](double head, double rear) { return Tilt{level.x + head * perDeg, level.y, level.z + rear * perDeg}; };
+    auto lean = [&](const SteadyTilt& st) { return leanFrom(level, *st.shown()); };
+
     SteadyTilt st;
-    for (int i = 0; i < 10; i++) st.add(level);
-    for (int i = 0; i < 3; i++) st.add({level.x - 0.4 * perDeg, level.y, level.z});
-    TEST_ASSERT_DOUBLE_WITHIN(0.01, -0.4, leanFrom(level, *st.shown()).x);
+    for (int i = 0; i < 3; i++) st.add(tilted(0.9, 0.3), false);  // needs blocks: no hold
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.9, lean(st).x);
+    for (int i = 0; i < 3; i++) st.add(tilted(0.5, 0.1), false);  // a block went in
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.5, lean(st).x);
+
+    for (int i = 0; i < 5; i++) st.add(tilted(0, 0), true);       // level now: held from here
+    for (int i = 0; i < 20; i++) st.add(tilted(0.24, -0.43), true);  // a 220 lb person, seat to bed
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).x);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).z);
+    for (int i = 0; i < 6; i++) st.add(tilted(0.24 + 0.4, -0.43 + 0.21), true);  // and a block under a tire
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.64, lean(st).x);
 }
 
 int main(int, char**) {
