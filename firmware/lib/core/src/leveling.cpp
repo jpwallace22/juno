@@ -76,7 +76,7 @@ std::string degrees(double d) {
 
 LevelPage makeLevelPage(const std::optional<Tilt>& now, const std::optional<Tilt>& level, const VanShape& van) {
     LevelPage p;
-    if (!now || !level) {
+    if (!now || !level || !plausible(*now) || !plausible(*level)) {
         p.headWord = p.endsWord = "Not set";
         p.headValue = p.endsValue = p.blocks = "–";
         return p;

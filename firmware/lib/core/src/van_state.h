@@ -21,7 +21,6 @@ struct Air {
 /// MPU-6050 gravity vector in g, board axes, averaged over ~1 s. Levelling ("Set level") comes later.
 struct Tilt {
     double x = 0, y = 0, z = 0;
-    double chipC = 0;  // the sensor chip's own temperature (its zero point drifts with it)
 };
 
 /// How far the van leans from the level the hub was told about ("tilt zero"), in degrees, along the
@@ -31,6 +30,8 @@ struct Lean {
     double x = 0, z = 0;
 };
 Lean leanFrom(const Tilt& level, const Tilt& now);
+/// A reading the van could give: at rest the sensor feels about 1 g (0.8-1.2 allows for bumps).
+bool plausible(const Tilt& t);
 
 /// The latest reading from every device, with when it arrived (0 = never).
 struct VanState {

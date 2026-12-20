@@ -58,6 +58,10 @@ void test_level_page() {
     TEST_ASSERT_EQUAL_STRING("Not set", none.headWord.c_str());
 
     const Tilt level{0.023, -0.992, 0.152};
+    // A sensor reading all zeros (reset, asleep) is no reading: never angles like 178.8°.
+    const LevelPage zeros = makeLevelPage(Tilt{0, 0.0001, 0.0002}, level);
+    TEST_ASSERT_FALSE(zeros.known);
+    TEST_ASSERT_EQUAL_STRING("–", zeros.headValue.c_str());
     const LevelPage same = makeLevelPage(level, level);
     TEST_ASSERT_TRUE(same.known && same.headLevel && same.endsLevel);
     TEST_ASSERT_EQUAL_STRING("Level", same.headWord.c_str());

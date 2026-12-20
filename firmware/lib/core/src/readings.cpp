@@ -141,6 +141,11 @@ std::string dishWarning(const juno::starlink::Summary& s) { return s.alert; }
 
 namespace hub {
 
+bool plausible(const Tilt& t) {
+    const double g = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z);
+    return g > 0.8 && g < 1.2;
+}
+
 Lean leanFrom(const Tilt& level, const Tilt& now) {
     // Each axis's angle in its own vertical plane (against the down axis, Y), minus the level's.
     constexpr double kDeg = 180 / 3.14159265358979323846;
