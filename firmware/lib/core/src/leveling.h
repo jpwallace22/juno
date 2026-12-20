@@ -18,7 +18,17 @@ struct VanShape {
     double trackIn = 72;       // tire centre to tire centre across an axle (measured)
     double wheelbaseIn = 136;  // Ram ProMaster 136
     int maxLayers = 6;         // the most under one tire (this van has needed ~6 in on the right)
+    /// The sensor sits turned on the wall, mixing a little head-to-foot into front-to-back. Found from
+    /// driving off the user's blocks (2026-12-20): they predict head 3.48° / rear 0.47°, the hub read
+    /// 3.40° / 0.90°; turned 7.1° it reads 3.39° / 0.90°.
+    double sensorTurnDeg = 7.1;
+    /// The most the diagonals may differ (left front + right rear against right front + left rear), so
+    /// all four tires stay loaded instead of the frame twisting and the van rocking.
+    int maxTwist = 1;
 };
+
+/// The sensor's lean (leanFrom: x, z) in the van's terms: head up and rear up, undoing the sensor's turn.
+Lean vanLean(const Lean& sensor, const VanShape& van = {});
 
 /// The four tires, in a fixed order.
 enum Tire { driverFront, driverRear, passengerFront, passengerRear, kTires };
@@ -32,8 +42,9 @@ struct LevelPlan {
 /// Blocks in a stack `layers` high: 1, then a base of 2 with one more per layer (3, 4, 5, 6, 7).
 int blocksFor(int layers);
 
-/// The stacks that bring the van closest to level (whole layers, 0 to maxLayers a tire). Never leaves
-/// the head lower than level when level can't be reached; of equally good plans, the fewest blocks.
+/// The stacks that bring the van closest to level (whole layers, 0 to maxLayers a tire, diagonals within
+/// maxTwist). Never leaves the head lower than level when level can't be reached; of equally good plans,
+/// the fewest blocks. `lean` is in the van's terms (vanLean).
 LevelPlan planLevel(const Lean& lean, const VanShape& van = {});
 
 /// The tilt the Level page goes by: the sensor's once-a-second readings averaged over the last

@@ -22,15 +22,26 @@ void test_level_needs_nothing() {
     TEST_ASSERT_EQUAL(0, p.blocks);
 }
 
-// Head up 0.9°, rear up 0.3° (the mockup): one stack, 2 high, under the passenger front tire.
+// Head up 0.9°, rear up 0.3°: the passenger side up, with the driver front too so the diagonals stay
+// even (all four tires loaded): driver front 1, passenger front 2, passenger rear 1.
 void test_head_up_and_rear_up() {
     const LevelPlan p = planLevel({0.9, 0.3});
-    TEST_ASSERT_EQUAL(2, p.layers[passengerFront]);
-    TEST_ASSERT_EQUAL(0, p.layers[passengerRear]);
-    TEST_ASSERT_EQUAL(0, p.layers[driverFront]);
+    TEST_ASSERT_EQUAL(1, p.layers[driverFront]);
     TEST_ASSERT_EQUAL(0, p.layers[driverRear]);
-    TEST_ASSERT_EQUAL(3, p.blocks);
+    TEST_ASSERT_EQUAL(2, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(1, p.layers[passengerRear]);
+    TEST_ASSERT_EQUAL(5, p.blocks);
     TEST_ASSERT_EQUAL_DOUBLE(0.9, p.headUp);
+}
+
+// Every plan keeps the diagonals within an inch, so the frame doesn't twist.
+void test_no_twist() {
+    for (double h = -3; h <= 3; h += 0.5)
+        for (double r = -1.5; r <= 1.5; r += 0.5) {
+            const LevelPlan p = planLevel({h, r});
+            const int twist = (p.layers[driverFront] + p.layers[passengerRear]) - (p.layers[driverRear] + p.layers[passengerFront]);
+            TEST_ASSERT_TRUE(twist >= -1 && twist <= 1);
+        }
 }
 
 // Head down: the driver side goes up, and when whole blocks can't make it level it ends head up.
@@ -52,51 +63,58 @@ void test_stacks_stop_at_six() {
     TEST_ASSERT_EQUAL(7, blocksFor(6));
 }
 
-// Off the user's blocks on flat ground (2026-12-20): head up 3.4°, rear up 0.9°. Right front 6, right rear
-// 2, nothing on the left; within 0.2°.
+// Off the user's blocks on flat ground (2026-12-20). Their blocks: left (driver) front ~1.75, right front
+// ~5.5, right rear 5. The hub read 3.40° / 0.90° from its level; undoing the sensor's 7.1° turn that's
+// 3.49° / 0.47°, as their blocks predict. Plan: their setup in whole blocks (rounded so the head stays up).
 void test_off_the_blocks() {
-    const LevelPlan p = planLevel({3.4, 0.9});
-    TEST_ASSERT_EQUAL(6, p.layers[passengerFront]);
-    TEST_ASSERT_EQUAL(2, p.layers[passengerRear]);
-    TEST_ASSERT_EQUAL(0, p.layers[driverFront] + p.layers[driverRear]);
+    const Lean van = vanLean({3.40, 0.90});
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, 3.49, van.x);
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, 0.47, van.z);
+    const LevelPlan p = planLevel(van);
+    TEST_ASSERT_EQUAL(1, p.layers[driverFront]);
+    TEST_ASSERT_EQUAL(0, p.layers[driverRear]);
+    TEST_ASSERT_EQUAL(5, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(4, p.layers[passengerRear]);
 }
 
 // The page's words: from the hub's level, in the van's terms (x: head up, z: rear up).
 void test_level_page() {
-    const LevelPage none = makeLevelPage(std::nullopt, Tilt{0, -1, 0});
+    VanShape straight;
+    straight.sensorTurnDeg = 0;  // the words, not the sensor's turn
+    const LevelPage none = makeLevelPage(std::nullopt, Tilt{0, -1, 0}, straight);
     TEST_ASSERT_FALSE(none.known);
     TEST_ASSERT_EQUAL_STRING("Not set", none.headWord.c_str());
 
     const Tilt level{0.023, -0.992, 0.152};
     // A sensor reading all zeros (reset, asleep) is no reading: never angles like 178.8°.
-    const LevelPage zeros = makeLevelPage(Tilt{0, 0.0001, 0.0002}, level);
+    const LevelPage zeros = makeLevelPage(Tilt{0, 0.0001, 0.0002}, level, straight);
     TEST_ASSERT_FALSE(zeros.known);
     TEST_ASSERT_EQUAL_STRING("–", zeros.headValue.c_str());
-    const LevelPage same = makeLevelPage(level, level);
+    const LevelPage same = makeLevelPage(level, level, straight);
     TEST_ASSERT_TRUE(same.known && same.headLevel && same.endsLevel);
     TEST_ASSERT_EQUAL_STRING("Level", same.headWord.c_str());
     TEST_ASSERT_EQUAL_STRING("", same.headValue.c_str());  // "Level", no number
 
     // Under 0.2° is level, with no number (0.0017 g ≈ 0.1°)...
-    const LevelPage tenth = makeLevelPage(Tilt{0.023 + 0.0017, -0.992, 0.152 - 0.0033}, level);
+    const LevelPage tenth = makeLevelPage(Tilt{0.023 + 0.0017, -0.992, 0.152 - 0.0033}, level, straight);
     TEST_ASSERT_EQUAL_STRING("Level", tenth.headWord.c_str());
     TEST_ASSERT_EQUAL_STRING("", tenth.headValue.c_str());
     TEST_ASSERT_EQUAL_STRING("Level", tenth.endsWord.c_str());
     TEST_ASSERT_EQUAL_STRING("None", tenth.blocks.c_str());
     // ...from 0.2° it's a direction and its degrees.
-    const LevelPage some = makeLevelPage(Tilt{0.023 + 0.0052, -0.992, 0.152 - 0.0052}, level);
+    const LevelPage some = makeLevelPage(Tilt{0.023 + 0.0052, -0.992, 0.152 - 0.0052}, level, straight);
     TEST_ASSERT_EQUAL_STRING("Head up", some.headWord.c_str());
     TEST_ASSERT_EQUAL_STRING("0.3°", some.headValue.c_str());
     TEST_ASSERT_EQUAL_STRING("Nose up", some.endsWord.c_str());
     TEST_ASSERT_EQUAL_STRING("0.3°", some.endsValue.c_str());
 
     // About 0.9° head up (x) and 0.3° rear up (z).
-    const LevelPage p = makeLevelPage(Tilt{0.023 + 0.0157, -0.992, 0.152 + 0.0052}, level);
+    const LevelPage p = makeLevelPage(Tilt{0.023 + 0.0157, -0.992, 0.152 + 0.0052}, level, straight);
     TEST_ASSERT_EQUAL_STRING("Head up", p.headWord.c_str());
     TEST_ASSERT_EQUAL_STRING("0.9°", p.headValue.c_str());
     TEST_ASSERT_EQUAL_STRING("Nose down", p.endsWord.c_str());
     TEST_ASSERT_EQUAL_STRING("0.3°", p.endsValue.c_str());
-    TEST_ASSERT_EQUAL_STRING("3 blocks", p.blocks.c_str());
+    TEST_ASSERT_EQUAL_STRING("5 blocks", p.blocks.c_str());
 }
 
 // Levelling: the page follows within a few seconds. Level: getting into bed doesn't undo it, a block does.
@@ -128,6 +146,7 @@ int main(int, char**) {
     RUN_TEST(test_blocks_in_a_pyramid);
     RUN_TEST(test_level_needs_nothing);
     RUN_TEST(test_head_up_and_rear_up);
+    RUN_TEST(test_no_twist);
     RUN_TEST(test_head_down_ends_head_up);
     RUN_TEST(test_stacks_stop_at_six);
     RUN_TEST(test_off_the_blocks);

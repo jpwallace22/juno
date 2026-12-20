@@ -182,11 +182,11 @@ std::string describe() {
             const Lean l = leanFrom(*level, *state.tilt);
             n += snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°", l.x, l.z);
             if (state.tiltSteady) {
-                const Lean st = leanFrom(*level, *state.tiltSteady);
+                const Lean st = vanLean(leanFrom(*level, *state.tiltSteady));
                 const LevelPage pg = makeLevelPage(state.tiltSteady, level);
                 const int* L = pg.plan.layers;
                 n += snprintf(buf + n, sizeof buf - n,
-                              "; Level page: x %+.1f°  z %+.1f°, blocks: driver front %d rear %d, passenger front %d rear %d",
+                              "; Level page: head %+.1f°  rear %+.1f°, blocks: driver front %d rear %d, passenger front %d rear %d",
                               st.x, st.z, L[driverFront], L[driverRear], L[passengerFront], L[passengerRear]);
             }
             snprintf(buf + n, sizeof buf - n, ")");

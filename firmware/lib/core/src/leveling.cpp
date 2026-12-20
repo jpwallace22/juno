@@ -1,6 +1,7 @@
 #include "leveling.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 
 namespace hub {
@@ -33,6 +34,11 @@ std::optional<Tilt> SteadyTilt::mean() const {
 
 std::optional<Tilt> SteadyTilt::shown() const { return shown_; }
 
+Lean vanLean(const Lean& s, const VanShape& van) {
+    const double a = van.sensorTurnDeg / kDeg, c = std::cos(a), n = std::sin(a);
+    return {s.x * c + s.z * n, -s.x * n + s.z * c};
+}
+
 int blocksFor(int layers) { return layers <= 0 ? 0 : layers == 1 ? 1 : layers + 1; }
 
 LevelPlan planLevel(const Lean& lean, const VanShape& van) {
@@ -47,6 +53,7 @@ LevelPlan planLevel(const Lean& lean, const VanShape& van) {
         for (int dr = 0; dr < n; dr++)
             for (int pf = 0; pf < n; pf++)
                 for (int pr = 0; pr < n; pr++) {
+                    if (std::abs((df + pr) - (dr + pf)) > van.maxTwist) continue;  // keep all four loaded
                     // Raising the passenger side lowers the head; raising the front lowers the rear.
                     const double side = ((pf + pr) - (df + dr)) / 2.0, ends = ((df + pf) - (dr + pr)) / 2.0;
                     const double head = lean.x - std::atan(side / van.trackIn) * kDeg;
@@ -82,7 +89,7 @@ LevelPage makeLevelPage(const std::optional<Tilt>& now, const std::optional<Tilt
         return p;
     }
     p.known = true;
-    p.plan = planLevel(leanFrom(*level, *now), van);
+    p.plan = planLevel(vanLean(leanFrom(*level, *now), van), van);
     p.headLevel = std::fabs(p.plan.headUp) < kLevelDeg;
     p.endsLevel = std::fabs(p.plan.rearUp) < kLevelDeg;
     p.headWord = p.headLevel ? "Level" : p.plan.headUp > 0 ? "Head up" : "Head down";
