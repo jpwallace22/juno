@@ -87,11 +87,14 @@ void test_steady_tilt() {
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.5, lean(st).x);
 
     for (int i = 0; i < 5; i++) st.add(tilted(0, 0), true);       // level now: held from here
-    for (int i = 0; i < 20; i++) st.add(tilted(0.24, -0.43), true);  // a 220 lb person, seat to bed
+    for (int i = 0; i < 20; i++) st.add(tilted(0.21, -0.33), true);  // 220 lb, soft springs, seat to bed
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).x);
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).z);
-    for (int i = 0; i < 6; i++) st.add(tilted(0.24 + 0.4, -0.43 + 0.21), true);  // and a block under a tire
-    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.64, lean(st).x);
+    for (int i = 0; i < 20; i++) st.add(tilted(0, 0), true);  // back to the seat
+    for (int i = 0; i < 6; i++) st.add(tilted(0, -0.42), true);  // a pair of blocks under the rear tires
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, -0.42, lean(st).z);
+    for (int i = 0; i < 6; i++) st.add(tilted(0.4, -0.42 + 0.21), true);  // and one under a front tire
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.4, lean(st).x);
 }
 
 int main(int, char**) {

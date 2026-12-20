@@ -38,12 +38,14 @@ LevelPlan planLevel(const Lean& lean, const VanShape& van = {});
 
 /// The tilt the Level page goes by: the sensor's once-a-second readings averaged over the last
 /// kSteadyWindow (quick enough to drive onto blocks and see it at once). Once the van is level it's held,
-/// so people moving about don't undo "Level": a 180 lb person going from the driver's seat to the bed
-/// tips this van ~0.2° head to foot and ~0.3° front to back (0.4° at 220 lb), from the ProMaster's
-/// spring rates (180 / 250 lb/in); a block under one tire is 0.4° head to foot, 0.2° front to back.
-/// So when held it moves only past kHoldHeadDeg / kHoldEndsDeg, then follows the average for a window.
+/// so people moving about don't undo "Level". From the ProMaster's springs (front ~200-310 lb/in from its
+/// 2,950 lb front axle at a 1.2-1.5 Hz ride; rear ~370-700 lb/in, the leaf pack measured by an owner)
+/// and its tires, a 180 lb person going from the driver's seat to the bed tips it ~0.13° head to foot and
+/// ~0.2° front to back (at most ~0.21° / 0.33°: 220 lb, soft springs). A block under one tire is 0.40° /
+/// 0.21°; a pair under one end 0.42° front to back. So when held it moves only past kHoldHeadDeg /
+/// kHoldEndsDeg (between the two), then follows the average for a window.
 constexpr size_t kSteadyWindow = 3;
-constexpr double kHoldHeadDeg = 0.3, kHoldEndsDeg = 0.5;
+constexpr double kHoldHeadDeg = 0.3, kHoldEndsDeg = 0.38;
 class SteadyTilt {
 public:
     /// `hold`: the van is level now (the plan needs no blocks), so hold through people moving.
