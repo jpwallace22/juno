@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
 
+#include <atomic>
 #include <deque>
 #include <algorithm>
 #include <mutex>
@@ -56,6 +57,7 @@ struct Client {
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
 std::vector<Client> clientList;
 std::deque<std::pair<uint16_t, std::string>> inbox;  // whole messages, waiting for the loop
+std::atomic<bool> testWanted{false};  // the hub screen asked for a test notification (sent from the loop)
 
 NimBLEServer* server = nullptr;
 NimBLECharacteristic *txChar = nullptr, *glanceChar = nullptr;
@@ -154,6 +156,35 @@ void sendProblemBackup() {
         std::lock_guard<std::mutex> lock(mu);
         if (Client* c = find(handle)) c->problemsUpTo = unsent.back().id;
     }
+}
+
+/// The test notification over Bluetooth: worded as the server words it, episode 0 (real ones start at
+/// 1, so the phone's `told` for it is dropped).
+void sendTestBackup() {
+    if (!testWanted.exchange(false)) return;
+    std::vector<uint16_t> phones;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (auto& c : clientList)
+            if (c.session.authed() && c.session.client() == "phone") phones.push_back(c.handle);
+    }
+    JsonDocument d;
+    d["t"] = "problems";
+    d["boot"] = uplink::bootId();
+    JsonObject c = d["changes"].to<JsonArray>().add<JsonObject>();
+    c["id"] = 0;
+    c["episode"] = 0;
+    c["type"] = "started";
+    c["key"] = "test";
+    c["title"] = "Juno";
+    c["tap"] = "hub";
+    c["level"] = "normal";
+    c["text"] = "Test notification from Juno";
+    c["at"] = uint32_t(time(nullptr));
+    std::string out;
+    serializeJson(d, out);
+    for (uint16_t h : phones) send(h, nextNumber(h), out);
+    log::info("notifications: test sent over Bluetooth to %u phone(s) (server out of reach)", unsigned(phones.size()));
 }
 
 std::string problemKindsJson() {
@@ -297,7 +328,7 @@ void poll() {
             }
             settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
         }
-        if (r.told >= 0) {
+        if (r.told > 0) {  // 0: the test notification
             std::string install;
             {
                 std::lock_guard<std::mutex> lock(mu);
@@ -336,6 +367,7 @@ void poll() {
     }
 
     sendProblemBackup();
+    sendTestBackup();
 
     // The day series changed (each minute): every signed-in client gets it.
     static uint32_t daySent = UINT32_MAX;
@@ -373,6 +405,18 @@ void poll() {
 int clients() {
     std::lock_guard<std::mutex> lock(mu);
     return int(clientList.size());
+}
+
+bool requestTestNotification() {
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        bool phone = false;
+        for (auto& c : clientList)
+            if (c.session.authed() && c.session.client() == "phone") phone = true;
+        if (!phone) return false;
+    }
+    testWanted = true;
+    return true;
 }
 
 bool watching() {

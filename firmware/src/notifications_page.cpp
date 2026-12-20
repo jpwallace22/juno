@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "ble_link.h"
 #include "problem_watch.h"
 #include "settings.h"
 #include "theme.h"
@@ -77,8 +78,9 @@ void onSwitch(lv_event_t* e) {
 }
 
 void onTest(lv_event_t*) {
-    const bool sent = uplink::requestTestNotification();
-    ui::text(testLabel, sent ? "Sent" : "Hub offline");
+    // Through the server; while it's out of reach (Space Beam off), over Bluetooth to the phone.
+    const bool sent = uplink::requestTestNotification() || ble::requestTestNotification();
+    ui::text(testLabel, sent ? "Sent" : "No phone in reach");
     testNoteUntil = nowMs() + 3 * kSecond;
 }
 }  // namespace
