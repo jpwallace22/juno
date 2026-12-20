@@ -284,10 +284,12 @@ void task(void*) {
     while (true) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
-        if (awake && (sleepRequested || now - lastTouch >= kSleepAfter)) sleep(sleepRequested);
+        // The Level page stays on (you're watching it while you drive onto blocks); asked-for sleep still works.
+        if (awake && (sleepRequested || (current != kLevel && now - lastTouch >= kSleepAfter))) sleep(sleepRequested);
         if (const int p = wantPage; p >= 0) {
             wantPage = -1;
             showPage(Page(p));
+            lastTouch = now;  // leaving the Level page starts the sleep timer afresh
         }
         sleepRequested = false;
         if (!last || now - last >= kRefreshEvery) {
