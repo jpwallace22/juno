@@ -21,6 +21,7 @@ struct Air {
 /// MPU-6050 gravity vector in g, board axes, averaged over ~1 s. Levelling ("Set level") comes later.
 struct Tilt {
     double x = 0, y = 0, z = 0;
+    double chipC = 0;  // the sensor chip's own temperature (its zero point drifts with it)
 };
 
 /// How far the van leans from the level the hub was told about ("tilt zero"), in degrees, along the

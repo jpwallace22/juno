@@ -59,11 +59,13 @@ private:
     size_t following_ = 0;  // readings left to follow the average after a move past the hold
 };
 
-/// What the Level page shows. Within kLevelDeg counts as level (below that the sensor can't tell).
-constexpr double kLevelDeg = 0.1;
+/// What the Level page shows. Under kLevelDeg on an axis it's "Level", with no number: less than one block
+/// can fix (0.4° / 0.21°), and about what people moving (~0.13° / 0.2°) and the sensor's drift (~0.1°)
+/// make. From kLevelDeg up it's a direction and its degrees ("Head up 0.3°"). Level both ways: no blocks.
+constexpr double kLevelDeg = 0.2;
 struct LevelPage {
     bool known = false;               // a reading and a level ("tilt zero") to measure from
-    std::string headWord, headValue;  // "Head up", "0.9°"; "Level", "0.0°"
+    std::string headWord, headValue;  // "Head up", "0.9°"; "Level", "" (no number when level)
     std::string endsWord, endsValue;  // "Nose down", "0.3°"
     bool headLevel = false, endsLevel = false;
     std::string blocks;               // "3 blocks", "1 block", "None"

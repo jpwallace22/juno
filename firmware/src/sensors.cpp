@@ -23,7 +23,7 @@ constexpr Millis kTiltEvery = 100;         // 10 samples, averaged into one read
 
 bool scdOK = false, mpuOK = false;
 Millis lastAir = 0, lastTilt = 0;
-double sumX = 0, sumY = 0, sumZ = 0;
+double sumX = 0, sumY = 0, sumZ = 0, sumC = 0;
 int samples = 0;
 SteadyTilt steady;  // what the Level page goes by
 
@@ -114,18 +114,19 @@ void mpuBegin() {
 }
 
 void sampleTilt() {
-    uint8_t b[6];
-    if (!mpuRead(0x3B, b, 6)) return;
-    auto g = [&](int i) { return int16_t((b[i] << 8) | b[i + 1]) / 16384.0; };
-    sumX += g(0), sumY += g(2), sumZ += g(4);
+    uint8_t b[8];  // accel x, y, z, then the chip's temperature (0x41)
+    if (!mpuRead(0x3B, b, 8)) return;
+    auto word = [&](int i) { return int16_t((b[i] << 8) | b[i + 1]); };
+    sumX += word(0) / 16384.0, sumY += word(2) / 16384.0, sumZ += word(4) / 16384.0;
+    sumC += word(6) / 340.0 + 36.53;  // MPU-6050 datasheet
     if (++samples < 10) return;
-    Tilt t{sumX / samples, sumY / samples, sumZ / samples};
-    sumX = sumY = sumZ = 0;
+    Tilt t{sumX / samples, sumY / samples, sumZ / samples, sumC / samples};
+    sumX = sumY = sumZ = sumC = 0;
     samples = 0;
     // Held through people moving once the van is level (the plan needs no blocks); live while levelling.
     const std::optional<Tilt> level = settings::level();
     const std::optional<Tilt> shown = steady.shown();
-    steady.add(t, level && shown && planLevel(leanFrom(*level, *shown)).blocks == 0);
+    steady.add(t, level && shown && makeLevelPage(shown, level).plan.blocks == 0);
     std::lock_guard<std::mutex> lock(stateMu);
     state.tilt = t;
     state.tiltMean = steady.mean();
@@ -166,7 +167,8 @@ std::string describe() {
     else
         n += snprintf(buf + n, sizeof buf - n, "CO2 -");
     if (state.tilt) {
-        n += snprintf(buf + n, sizeof buf - n, "   tilt %+.3f %+.3f %+.3f g", state.tilt->x, state.tilt->y, state.tilt->z);
+        n += snprintf(buf + n, sizeof buf - n, "   tilt %+.4f %+.4f %+.4f g at %.1f °C", state.tilt->x, state.tilt->y,
+                      state.tilt->z, state.tilt->chipC);
         if (level) {
             const Lean l = leanFrom(*level, *state.tilt);
             n += snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°", l.x, l.z);

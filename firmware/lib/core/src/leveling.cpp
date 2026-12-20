@@ -69,7 +69,7 @@ LevelPlan planLevel(const Lean& lean, const VanShape& van) {
 namespace {
 std::string degrees(double d) {
     char buf[16];
-    snprintf(buf, sizeof buf, "%.1f°", std::fabs(d) < 0.05 ? 0.0 : std::fabs(d));
+    snprintf(buf, sizeof buf, "%.1f°", std::fabs(d));
     return buf;
 }
 }  // namespace
@@ -87,8 +87,12 @@ LevelPage makeLevelPage(const std::optional<Tilt>& now, const std::optional<Tilt
     p.endsLevel = std::fabs(p.plan.rearUp) < kLevelDeg;
     p.headWord = p.headLevel ? "Level" : p.plan.headUp > 0 ? "Head up" : "Head down";
     p.endsWord = p.endsLevel ? "Level" : p.plan.rearUp > 0 ? "Nose down" : "Nose up";
-    p.headValue = degrees(p.plan.headUp);
-    p.endsValue = degrees(p.plan.rearUp);
+    if (p.headLevel && p.endsLevel) {  // nothing worth a block
+        for (int& n : p.plan.layers) n = 0;
+        p.plan.blocks = 0;
+    }
+    p.headValue = p.headLevel ? "" : degrees(p.plan.headUp);
+    p.endsValue = p.endsLevel ? "" : degrees(p.plan.rearUp);
     p.blocks = p.plan.blocks == 0 ? "None" : p.plan.blocks == 1 ? "1 block" : std::to_string(p.plan.blocks) + " blocks";
     return p;
 }

@@ -61,8 +61,20 @@ void test_level_page() {
     const LevelPage same = makeLevelPage(level, level);
     TEST_ASSERT_TRUE(same.known && same.headLevel && same.endsLevel);
     TEST_ASSERT_EQUAL_STRING("Level", same.headWord.c_str());
-    TEST_ASSERT_EQUAL_STRING("0.0°", same.headValue.c_str());
-    TEST_ASSERT_EQUAL_STRING("None", same.blocks.c_str());
+    TEST_ASSERT_EQUAL_STRING("", same.headValue.c_str());  // "Level", no number
+
+    // Under 0.2° is level, with no number (0.0017 g ≈ 0.1°)...
+    const LevelPage tenth = makeLevelPage(Tilt{0.023 + 0.0017, -0.992, 0.152 - 0.0033}, level);
+    TEST_ASSERT_EQUAL_STRING("Level", tenth.headWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("", tenth.headValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("Level", tenth.endsWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("None", tenth.blocks.c_str());
+    // ...from 0.2° it's a direction and its degrees.
+    const LevelPage some = makeLevelPage(Tilt{0.023 + 0.0052, -0.992, 0.152 - 0.0052}, level);
+    TEST_ASSERT_EQUAL_STRING("Head up", some.headWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.3°", some.headValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("Nose up", some.endsWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.3°", some.endsValue.c_str());
 
     // About 0.9° head up (x) and 0.3° rear up (z).
     const LevelPage p = makeLevelPage(Tilt{0.023 + 0.0157, -0.992, 0.152 + 0.0052}, level);
