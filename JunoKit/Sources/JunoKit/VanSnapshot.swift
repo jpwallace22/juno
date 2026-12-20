@@ -19,11 +19,18 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         /// The hub's words and level: "Fresh", "Good", "Stuffy", "Poor", "Bad"; "good", "low", "critical".
         public var word: String?
         public var level: String?
+        /// The same sensor's temperature (°C) and relative humidity (%).
+        public var tC: Double?
+        public var rh: Double?
         public var age: Double?
         public var freshS: Double?
-        public init(co2: Int, word: String? = nil, level: String? = nil, age: Double? = nil, freshS: Double? = nil) {
-            self.co2 = co2; self.word = word; self.level = level; self.age = age; self.freshS = freshS
+        public init(co2: Int, word: String? = nil, level: String? = nil, tC: Double? = nil, rh: Double? = nil,
+                    age: Double? = nil, freshS: Double? = nil) {
+            self.co2 = co2; self.word = word; self.level = level; self.tC = tC; self.rh = rh
+            self.age = age; self.freshS = freshS
         }
+        /// Fahrenheit, for the screens.
+        public var tempF: Double? { tC.map { $0 * 9 / 5 + 32 } }
     }
 
     public struct Battery: Codable, Equatable, Sendable {

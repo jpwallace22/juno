@@ -26,6 +26,14 @@ func formatHours(_ h: Double) -> String {
     return "~\(Int((h / 24).rounded())) days"
 }
 
+/// How long something has been on, as the hub screen says it: "12m", "6h 12m", "2d 3h".
+func onForText(_ t: TimeInterval) -> String {
+    let m = Int(max(0, t) / 60)
+    if m < 60 { return "\(m)m" }
+    if m < 24 * 60 { return "\(m / 60)h \(m % 60)m" }
+    return "\(m / (24 * 60))d \(m / 60 % 24)h"
+}
+
 /// "Live" (under a minute), "12 min ago", "3 h ago", "2 d ago". No seconds: a ticking count is distracting.
 func ageText(_ age: TimeInterval) -> String {
     if age < 60 { return "Live" }

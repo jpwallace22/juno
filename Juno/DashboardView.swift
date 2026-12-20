@@ -10,7 +10,7 @@ struct DashboardView: View {
     let hubLink: HubLink
     @State private var panel: Panel?
 
-    enum Panel: String, Identifiable { case battery, solar, heater, fridge, propane, spaceBeam, hub; var id: String { rawValue } }
+    enum Panel: String, Identifiable { case battery, solar, heater, fridge, propane, spaceBeam, air, hub; var id: String { rawValue } }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -54,9 +54,13 @@ struct DashboardView: View {
                                    now: context.date, day: remote.day?.fridge)
                     }
                     .buttonStyle(PressableCard())
-                    AirCard(air: van.air, level: van.airLevel, updated: van.airUpdated,
-                            staleAfter: van.staleAfter(.air), now: context.date, day: remote.day?.air)
-                        .id("bottom")
+                    Button { panel = .air } label: {
+                        AirCard(air: van.air, level: van.airLevel, updated: van.airUpdated,
+                                staleAfter: van.staleAfter(.air), now: context.date, day: remote.day?.air)
+                    }
+                    .buttonStyle(PressableCard())
+                    .disabled(van.air == nil)
+                    .id("bottom")
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -87,6 +91,7 @@ struct DashboardView: View {
             case .fridge: FridgeDetailView(van: van)
             case .propane: PropaneDetailView(van: van)
             case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam)
+            case .air: AirDetailView(van: van, day: remote.day?.air)
             case .hub:
                 // A stack, for the notification pages; the sheet keeps its own header.
                 NavigationStack {
@@ -104,6 +109,7 @@ struct DashboardView: View {
             if args.contains("-openFridge") { panel = .fridge }
             if args.contains("-openPropane") { panel = .propane }
             if args.contains("-openSpaceBeam") { panel = .spaceBeam }
+            if args.contains("-openAir") { panel = .air }
             if args.contains("-openHub") { panel = .hub }
             if args.contains("-demoTurnOn") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { van.heater(.turnOn(thermostat: false)) }
@@ -193,6 +199,14 @@ private struct BatteryCard: View {
                     Text(estimate?.label ?? "").foregroundStyle(Theme.muted)
                 }
                 .font(.callout.monospacedDigit().weight(.semibold))
+                if let lh = lowHigh(day, unit: "%") {
+                    HStack {
+                        Text(lh)
+                        Spacer()
+                        Text("24 h")
+                    }
+                    .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+                }
                 RuledStatRow(items: [
                     ("Remaining", String(format: "%.0f / %d Ah", min(r.remainingAh, Double(r.capacityAh)), r.capacityAh)),
                     ("Temp", "\(fahrenheit(r.cellTempC))°F"),
@@ -369,7 +383,7 @@ private struct PropaneCard: View {
 }
 
 /// The hub's CO2 sensor, as the hub screen shows it (approved mockup): the hub's word big, in ink (amber
-/// or red only for a warning), its 24-hour line beside it, the ppm underneath.
+/// or red only for a warning), its 24-hour line beside it, the ppm and humidity underneath. Tap: the Air sheet.
 private struct AirCard: View {
     let air: VanSnapshot.Air?
     let level: Van.HubLevel?
@@ -381,7 +395,7 @@ private struct AirCard: View {
     var body: some View {
         let a = air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
         let warning: Color? = level == .low ? Theme.mustard : level == .critical ? Theme.rust : nil
-        return Card(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, updated: updated, now: now,
+        return Card(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, updated: updated, now: now, tappable: air != nil,
                     staleAfter: staleAfter, skeleton: air == nil, alarm: warning) {
             HStack(alignment: .bottom) {
                 Text(a.word ?? "\(a.co2)")
@@ -393,7 +407,7 @@ private struct AirCard: View {
                 Sparkline(series: day, color: Theme.muted, minSpan: 300)
             }
             HStack {
-                Text("\(a.co2) ppm")
+                Text(a.rh.map { "\(a.co2) ppm · \(Int($0.rounded()))% RH" } ?? "\(a.co2) ppm")
                 Spacer()
                 if day?.drawable == true { Text("24 h") }
             }
@@ -421,7 +435,8 @@ private struct SpaceBeamCard: View {
                 Spacer()
                 Chip(text: s.stateName, color: s.state == .online ? Theme.dusk : Theme.rust)
             }
-            RuledStatRow(items: [
+            RuledStatGrid(items: [
+                ("On for", s.dishUptimeS > 0 ? onForText(s.dishUptimeS) : "—"),
                 ("Up", s.upFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "—"),
                 ("Obstructed", s.obstructedFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "Learning…"),
                 ("Using", s.downlinkBps.map(bitRate) ?? "—"),
@@ -551,6 +566,7 @@ struct Sparkline: View {
     let color: Color
     var minSpan: Double = 1
     var fromZero = false
+    var maxWidth: CGFloat = 132
 
     var body: some View {
         Canvas { ctx, size in
@@ -580,16 +596,16 @@ struct Sparkline: View {
             ctx.fill(area, with: .color(color.opacity(0.18)))
             ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
-        .frame(minWidth: 64, maxWidth: 132)  // gives way to the value and chip beside it
+        .frame(minWidth: 64, maxWidth: maxWidth)  // gives way to the value and chip beside it
         .frame(height: 46)
         .accessibilityHidden(true)
     }
 }
 
 /// "low 64° · high 81°" from the hub's day series; nil if it has none.
-func lowHigh(_ s: HubDay.Series?) -> String? {
+func lowHigh(_ s: HubDay.Series?, unit: String = "°") -> String? {
     guard let lo = s?.lo, let hi = s?.hi else { return nil }
-    return "low \(Int(lo.rounded()))° · high \(Int(hi.rounded()))°"
+    return "low \(Int(lo.rounded()))\(unit) · high \(Int(hi.rounded()))\(unit)"
 }
 
 struct Chip: View {
@@ -621,6 +637,28 @@ struct RuledStatRow: View {
         StatRow(items: items)
             .padding(.top, 10)
             .overlay(alignment: .top) { Rectangle().fill(Theme.cardEdge).frame(height: 1) }
+    }
+}
+
+/// RuledStatRow in two columns, for a card with four stats (approved mockup: the Space Beam card).
+struct RuledStatGrid: View {
+    let items: [(String, String)]
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { i in
+                GridRow {
+                    ForEach(i..<min(i + 2, items.count), id: \.self) { j in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(items[j].0).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                            Text(items[j].1).font(.subheadline.monospacedDigit().weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .padding(.top, 10)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.cardEdge).frame(height: 1) }
     }
 }
 

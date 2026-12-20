@@ -140,9 +140,9 @@ void test_co2_in_plain_words() {
     VanState v;
     v.airAt = kNow;
     struct Case { int ppm; const char* word; const char* detail; Tone tone; };
-    for (const Case& c : {Case{420, "Fresh", "420 ppm", Tone::normal}, Case{850, "Good", "850 ppm", Tone::normal},
-                          Case{1100, "Stuffy", "1100 ppm", Tone::warn}, Case{1600, "Poor", "1600 ppm", Tone::warn},
-                          Case{2400, "Bad", "2400 ppm", Tone::bad}}) {
+    for (const Case& c : {Case{420, "Fresh", "420 ppm  40% RH", Tone::normal}, Case{850, "Good", "850 ppm  40% RH", Tone::normal},
+                          Case{1100, "Stuffy", "1100 ppm  40% RH", Tone::warn}, Case{1600, "Poor", "1600 ppm  40% RH", Tone::warn},
+                          Case{2400, "Bad", "2400 ppm  40% RH", Tone::bad}}) {
         v.air = Air{c.ppm, 22, 40};
         const Dashboard d = makeDashboard(v, kNow);
         TEST_ASSERT_EQUAL_STRING(c.word, d.air.value.c_str());
@@ -150,6 +150,32 @@ void test_co2_in_plain_words() {
         TEST_ASSERT_EQUAL_STRING(c.detail, d.air.left.c_str());
         TEST_ASSERT_TRUE(d.air.tone == c.tone);
     }
+}
+
+// The battery's second line: its 24 hours' low and high charge (none until the hub has history).
+void test_battery_day_low_and_high() {
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow).battery.subLeft.empty());
+    Day day;
+    day.battery.lo = 62, day.battery.hi = 99;
+    const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow, {}, false, day);
+    TEST_ASSERT_EQUAL_STRING("low 62%  high 99%", d.battery.subLeft.c_str());
+    TEST_ASSERT_EQUAL_STRING("24 h", d.battery.subRight.c_str());
+}
+
+// The dish: latency, then how long it has been on; its power on the right.
+void test_dish_on_for() {
+    TEST_ASSERT_EQUAL_STRING("12m", onFor(12 * 60 + 30).c_str());
+    TEST_ASSERT_EQUAL_STRING("6h 12m", onFor(6 * 3600 + 12 * 60).c_str());
+    TEST_ASSERT_EQUAL_STRING("2d 3h", onFor(2 * 86400 + 3 * 3600 + 59 * 60).c_str());
+    VanState v;
+    juno::starlink::Summary s;
+    s.state = juno::starlink::State::online;
+    s.latencyMs = 28, s.powerNowW = 23, s.dishUptimeS = 6 * 3600 + 12 * 60;
+    v.dish = s;
+    v.dishAt = kNow;
+    const Dashboard d = makeDashboard(v, kNow);
+    TEST_ASSERT_EQUAL_STRING("28 ms    6h 12m", d.starlink.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("23 W", d.starlink.right.c_str());
 }
 
 // Bucketed by time over the last day, oldest first; gaps (no history yet) stay unknown.
@@ -236,6 +262,8 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
     RUN_TEST(test_battery_card);
+    RUN_TEST(test_battery_day_low_and_high);
+    RUN_TEST(test_dish_on_for);
     RUN_TEST(test_stale_reading_keeps_its_value_with_its_age);
     RUN_TEST(test_heater_card);
     RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_its_day);

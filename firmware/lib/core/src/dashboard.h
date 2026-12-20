@@ -20,6 +20,7 @@ struct Cell {
     std::string unit;         // "%", "W"; empty if none
     bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
+    std::string subLeft, subRight;  // a second detail line, under it (the battery's 24 h low and high)
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
@@ -39,6 +40,9 @@ struct PropaneTank {
     double emptyMM = 38, fullMM = 250, capacityLb = 10.5;
     double fraction(double mm) const;  // 0–1
 };
+
+/// How long something has been on: "12m", "6h 12m", "2d 3h".
+std::string onFor(double seconds);
 
 /// CO2 in plain words: "Fresh", "Good", "Stuffy", "Poor", "Bad". Outdoor air is ~420 ppm; above ~1000
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.

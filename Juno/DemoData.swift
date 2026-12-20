@@ -33,7 +33,7 @@ extension Van {
                 "age":0,"freshS":150},
      "fridge":{"state":"cold","f":38.1,"rh":41,"bat":96,"lo":{"f":35.2,"agoS":21600},"hi":{"f":39.4,"agoS":3600},
                "age":0,"freshS":150},
-     "air":{"co2":860,"word":"Good","level":"good","age":0,"freshS":30}}
+     "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30}}
     """
 
     /// One demo snapshot, with the jitter of live readings.

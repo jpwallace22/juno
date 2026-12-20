@@ -235,6 +235,7 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     spec_ = spec, w_ = w;
     const bool hero = spec.size == Size::hero;
     const int padL = size::accentEdge + (hero ? 18 : 16), padR = hero ? 18 : 16;
+    const int subH = spec.subLine ? 26 : 0;  // room for the second detail line, taken from above
 
     // The accent edge: the card is filled with the device's colour and covered by the card's own
     // colour except for the edge's width, so the edge follows the rounded corners.
@@ -256,7 +257,7 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     const lv_font_t* valueFont = hero ? font::hero() : font::value();
     const int cap = capHeight(valueFont);
     if (hero) {
-        const int top = 34, bottom = h - 34, content = cap + (spec.meter ? 30 : 0);
+        const int top = 34, bottom = h - 34 - subH, content = cap + (spec.meter ? 30 : 0);
         valueBase_ = top + (bottom - top - content) / 2 + cap;
     } else {
         valueBase_ = 80;
@@ -267,7 +268,7 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     unit_ = label(box_, hero ? font::word() : font::body(), muted());
 
     const lv_font_t* detailFont = hero && spec.meter ? font::body() : font::detail();
-    const int detailBase = h - (hero ? 16 : 14);
+    const int detailBase = h - (hero ? 16 : 14) - subH;
     left_ = label(box_, detailFont, muted());
     onBaseline(left_, padL, detailBase);
     right_ = label(box_, detailFont, muted());
@@ -287,6 +288,16 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     onBaseline(warnText_, padL + 23, detailBase);
     shown(warnIcon_, false);
     shown(warnText_, false);
+
+    // The second detail line: muted, in the detail size, at the card's foot (it stays under a warning).
+    if (spec.subLine) {
+        subLeft_ = label(box_, font::detail(), muted());
+        onBaseline(subLeft_, padL, h - 14);
+        subRight_ = label(box_, font::detail(), muted());
+        lv_obj_set_width(subRight_, w - padL - padR);
+        lv_obj_set_style_text_align(subRight_, LV_TEXT_ALIGN_RIGHT, 0);
+        onBaseline(subRight_, padL, h - 14);
+    }
 
     if (spec.meter) {
         meterW_ = w - padL - padR;
@@ -342,6 +353,10 @@ void Card::apply(const Cell& c, const Series* day) {
     shown(warnText_, warned);
     shown(left_, !warned);
     shown(right_, !warned || rightOnValueLine_);
+    if (subLeft_) {
+        text(subLeft_, c.subLeft);
+        text(subRight_, c.subRight);
+    }
 
     if (meterFill_) {
         const int fw = c.meter < 0 ? 0 : meterW_ * std::min(c.meter, 100) / 100;

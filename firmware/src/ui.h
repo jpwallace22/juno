@@ -73,6 +73,7 @@ public:
         bool sparkline = false;
         Sparkline::Scale scale{};
         bool opens = false;  // tapping opens a page: a chevron in the header
+        bool subLine = false;  // a second detail line under the first (Cell::subLeft/subRight)
     };
     void build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec);
     void apply(const Cell& c, const Series* day = nullptr);
@@ -83,7 +84,8 @@ private:
     int w_ = 0;
     lv_obj_t *box_ = nullptr, *dot_ = nullptr, *age_ = nullptr, *value_ = nullptr,
              *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr, *meterFill_ = nullptr,
-             *warnIcon_ = nullptr, *warnText_ = nullptr;
+             *warnIcon_ = nullptr, *warnText_ = nullptr,
+             *subLeft_ = nullptr, *subRight_ = nullptr;
     bool rightOnValueLine_ = false;  // a meter tile's one detail sits on the value's line
     int meterW_ = 0, valueX_ = 0, valueBase_ = 0;
     Sparkline spark_;

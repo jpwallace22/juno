@@ -49,17 +49,24 @@ Cell cell(Device dev, Millis at, Millis now, bool watching) {
     return c;
 }
 
-/// "low 64°  high 81°" from a day series (`tenths`: the series is in tenths).
-std::string lowHigh(const Series& s, bool tenths = false) {
+/// "low 64°  high 81°" from a day series (`tenths`: the series is in tenths; `unit` after each number).
+std::string lowHigh(const Series& s, bool tenths = false, const char* unit = "°") {
     if (!s.known()) return "";
     const double k = tenths ? 10.0 : 1.0;
-    return fmt("low %.0f°  high %.0f°", s.lo / k, s.hi / k);
+    return fmt("low %.0f%s  high %.0f%s", s.lo / k, unit, s.hi / k, unit);
 }
 
 Tone levelTone(readings::Level l) {
     return l == readings::Level::good ? Tone::good : l == readings::Level::low ? Tone::warn : Tone::bad;
 }
 }  // namespace
+
+std::string onFor(double seconds) {
+    const long m = long(std::max(0.0, seconds) / 60);
+    if (m < 60) return fmt("%ldm", m);
+    if (m < 24 * 60) return fmt("%ldh %ldm", m / 60, m % 60);
+    return fmt("%ldd %ldh", m / (24 * 60), m / 60 % 24);
+}
 
 const char* airWord(int ppm) {
     if (ppm < 800) return "Fresh";
@@ -109,6 +116,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
                   : e.kind == K::full   ? "Full"
                                         : "Steady";
         c.warning = readings::batteryWarning(b);
+        c.subLeft = lowHigh(day.battery, false, "%");
+        if (day.battery.known()) c.subRight = "24 h";
     } else {
         d.battery = never();
     }
@@ -177,7 +186,9 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.word = true;
         c.value = starlink::stateName(s.state);
         c.tone = s.state == starlink::State::online ? Tone::normal : Tone::warn;
+        // Latency, then how long the dish has been on (wide gap: two readings, one line).
         if (s.latencyMs) c.left = fmt("%.0f ms", *s.latencyMs);
+        if (s.dishUptimeS > 0) c.left += (c.left.empty() ? "" : "    ") + onFor(s.dishUptimeS);
         if (s.powerNowW) c.right = fmt("%.0f W", *s.powerNowW);
         c.warning = readings::dishWarning(s);
     } else {
@@ -192,7 +203,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.value = airWord(ppm);
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
-        c.left = fmt("%d ppm", ppm);
+        c.left = fmt("%d ppm  %.0f%% RH", ppm, v.air->humidityPercent);
         if (day.air.known()) c.right = "24 h";
     } else {
         d.air = never();

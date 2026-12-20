@@ -476,6 +476,66 @@ struct SpaceBeamDetailView: View {
     }
 }
 
+// MARK: - Air
+
+/// The hub's own sensor (approved mockup): CO2, temperature and humidity now, and CO2's last 24 hours.
+struct AirDetailView: View {
+    let van: Van
+    let day: HubDay.Series?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                let a = van.air ?? VanSnapshot.Air(co2: 600)
+                PanelHeader(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, subtitle: van.air?.word)
+                StaleNote(updated: van.airUpdated, connecting: false, staleAfter: van.staleAfter(.air))
+                VStack(spacing: 14) {
+                    Section(title: "Now") {
+                        HStack(alignment: .top) {
+                            now("CO2", "\(a.co2)", unit: " ppm")
+                            now("Temperature", a.tempF.map { String(format: "%.0f°F", $0) } ?? "—")
+                            now("Humidity", a.rh.map { String(format: "%.0f%%", $0) } ?? "—")
+                        }
+                    }
+                    Section(title: "CO2, last 24 hours") {
+                        HStack(spacing: 10) {
+                            extreme("Low", day?.lo)
+                            extreme("High", day?.hi)
+                        }
+                        Sparkline(series: day, color: Theme.muted, minSpan: 300, maxWidth: .infinity)
+                            .frame(height: 56)
+                    }
+                }
+                .readingStyle(skeleton: van.air == nil, updated: van.airUpdated, staleAfter: van.staleAfter(.air))
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .panelStyle()
+    }
+
+    private func now(_ title: String, _ value: String, unit: String = "") -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            (Text(verbatim: value).font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
+             + Text(unit).font(.subheadline.weight(.semibold)).foregroundColor(Theme.muted))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func extreme(_ title: String, _ v: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text(verbatim: v.map { "\(Int($0.rounded()))" } ?? "—")  // "1240", as the hub writes it
+                .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+#Preview("Air") {
+    Color.clear.sheet(isPresented: .constant(true)) { AirDetailView(van: Van(demo: true), day: nil) }
+}
+
 // MARK: - Hub
 
 /// The ESP32 hub in the van, as the Juno server last heard it (docs/HUB.md).

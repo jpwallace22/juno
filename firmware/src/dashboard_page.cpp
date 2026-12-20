@@ -24,7 +24,7 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void(
     constexpr int m = size::screenMargin, g = size::cardGap, top = ui::kTop, bottom = 480 - g;
     constexpr int leftW = 300, batteryH = 240;
     battery.build(scr, m, top, leftW, batteryH,
-                  {icon::battery, "BATTERY", forest(), Card::Size::hero, true, true, {10, false}});
+                  {icon::battery, "BATTERY", forest(), Card::Size::hero, true, true, {10, false}, false, true});
     inside.build(scr, m, top + batteryH + g, leftW, bottom - (top + batteryH + g),
                  {icon::inside, "INSIDE", apricot(), Card::Size::hero, false, true, {6, false}});
 
