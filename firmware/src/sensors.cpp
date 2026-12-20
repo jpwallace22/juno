@@ -161,7 +161,7 @@ std::string describe() {
         n += snprintf(buf + n, sizeof buf - n, "   tilt %+.3f %+.3f %+.3f g", state.tilt->x, state.tilt->y, state.tilt->z);
         if (level) {
             const Lean l = leanFrom(*level, *state.tilt);
-            snprintf(buf + n, sizeof buf - n, "  (from level: x %+.2f°  z %+.2f°)", l.x, l.z);
+            snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°)", l.x, l.z);
         } else {
             snprintf(buf + n, sizeof buf - n, "  (no level set: tilt zero)");
         }
