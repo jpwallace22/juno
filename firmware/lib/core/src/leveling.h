@@ -17,7 +17,7 @@ namespace hub {
 struct VanShape {
     double trackIn = 72;       // tire centre to tire centre across an axle (measured)
     double wheelbaseIn = 136;  // Ram ProMaster 136
-    int maxLayers = 4;         // blocks stack no higher than ~4.5-5 in
+    int maxLayers = 6;         // the most under one tire (this van has needed ~6 in on the right)
 };
 
 /// The four tires, in a fixed order.
@@ -29,7 +29,7 @@ struct LevelPlan {
     int blocks = 0;                 // blocks in all: a stack of n (2+) is a pyramid of n + 1
 };
 
-/// Blocks in a stack `layers` high: 1, then a base of 2 with one more per layer (3, 4, 5).
+/// Blocks in a stack `layers` high: 1, then a base of 2 with one more per layer (3, 4, 5, 6, 7).
 int blocksFor(int layers);
 
 /// The stacks that bring the van closest to level (whole layers, 0 to maxLayers a tire). Never leaves

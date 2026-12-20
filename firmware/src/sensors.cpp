@@ -169,7 +169,7 @@ void poll() {
 std::string describe() {
     const std::optional<Tilt> level = settings::level();  // before stateMu: settings has its own lock
     std::lock_guard<std::mutex> lock(stateMu);
-    char buf[300];
+    char buf[400];
     int n = 0;
     if (state.air)
         n += snprintf(buf + n, sizeof buf - n, "CO2 %d ppm  %.1f °C  %.0f %% RH", state.air->co2Ppm,
@@ -183,7 +183,11 @@ std::string describe() {
             n += snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°", l.x, l.z);
             if (state.tiltSteady) {
                 const Lean st = leanFrom(*level, *state.tiltSteady);
-                n += snprintf(buf + n, sizeof buf - n, "; Level page: x %+.1f°  z %+.1f°", st.x, st.z);
+                const LevelPage pg = makeLevelPage(state.tiltSteady, level);
+                const int* L = pg.plan.layers;
+                n += snprintf(buf + n, sizeof buf - n,
+                              "; Level page: x %+.1f°  z %+.1f°, blocks: driver front %d rear %d, passenger front %d rear %d",
+                              st.x, st.z, L[driverFront], L[driverRear], L[passengerFront], L[passengerRear]);
             }
             snprintf(buf + n, sizeof buf - n, ")");
         } else {

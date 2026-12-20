@@ -43,12 +43,22 @@ void test_head_down_ends_head_up() {
     TEST_ASSERT_EQUAL(1, p.layers[driverFront]);
 }
 
-// Never higher than the blocks allow: a steep lean gets the most the stacks can do.
-void test_stacks_stop_at_four() {
-    const LevelPlan p = planLevel({6.0, 0});
-    for (int t = 0; t < kTires; t++) TEST_ASSERT_TRUE(p.layers[t] <= 4);
-    TEST_ASSERT_EQUAL(4, p.layers[passengerFront]);
-    TEST_ASSERT_EQUAL(4, p.layers[passengerRear]);
+// Never higher than 6 a tire: a steep lean gets the most the stacks can do.
+void test_stacks_stop_at_six() {
+    const LevelPlan p = planLevel({9.0, 0});
+    for (int t = 0; t < kTires; t++) TEST_ASSERT_TRUE(p.layers[t] <= 6);
+    TEST_ASSERT_EQUAL(6, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(6, p.layers[passengerRear]);
+    TEST_ASSERT_EQUAL(7, blocksFor(6));
+}
+
+// Off the user's blocks on flat ground (2026-12-20): head up 3.4°, rear up 0.9°. Right front 6, right rear
+// 2, nothing on the left; within 0.2°.
+void test_off_the_blocks() {
+    const LevelPlan p = planLevel({3.4, 0.9});
+    TEST_ASSERT_EQUAL(6, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(2, p.layers[passengerRear]);
+    TEST_ASSERT_EQUAL(0, p.layers[driverFront] + p.layers[driverRear]);
 }
 
 // The page's words: from the hub's level, in the van's terms (x: head up, z: rear up).
@@ -119,7 +129,8 @@ int main(int, char**) {
     RUN_TEST(test_level_needs_nothing);
     RUN_TEST(test_head_up_and_rear_up);
     RUN_TEST(test_head_down_ends_head_up);
-    RUN_TEST(test_stacks_stop_at_four);
+    RUN_TEST(test_stacks_stop_at_six);
+    RUN_TEST(test_off_the_blocks);
     RUN_TEST(test_level_page);
     RUN_TEST(test_steady_tilt);
     return UNITY_END();
