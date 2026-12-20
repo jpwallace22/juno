@@ -11,6 +11,29 @@ constexpr double kDeg = 180 / 3.14159265358979323846;
 constexpr double kHeadDownSlack = 0.02;
 }  // namespace
 
+void SteadyTilt::add(const Tilt& t) {
+    ring_[next_] = t;
+    next_ = (next_ + 1) % kSteadyWindow;
+    if (count_ < kSteadyWindow) count_++;
+    const Tilt m = *mean();
+    if (!shown_) return void(shown_ = m);
+    // Held until the average has moved a step from it, along either flat axis (leanFrom's angles); then
+    // it follows the average until the window is all readings from after the move.
+    const Lean moved = leanFrom(*shown_, m);
+    if (std::fabs(moved.x) >= kSteadyStepDeg || std::fabs(moved.z) >= kSteadyStepDeg) following_ = kSteadyWindow;
+    if (following_) shown_ = m, following_--;
+}
+
+std::optional<Tilt> SteadyTilt::mean() const {
+    if (!count_) return std::nullopt;
+    Tilt m;
+    for (size_t i = 0; i < count_; i++) m.x += ring_[i].x, m.y += ring_[i].y, m.z += ring_[i].z;
+    m.x /= count_, m.y /= count_, m.z /= count_;
+    return m;
+}
+
+std::optional<Tilt> SteadyTilt::shown() const { return shown_; }
+
 int blocksFor(int layers) { return layers <= 0 ? 0 : layers == 1 ? 1 : layers + 1; }
 
 LevelPlan planLevel(const Lean& lean, const VanShape& van) {

@@ -463,11 +463,11 @@ void handleCommand(const std::string& input) {
     }
     if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
     if (line == "tilt zero") {
-        // "This is level": the tilt sensor's current reading becomes zero (saved in the settings).
+        // "This is level": the tilt sensor's last 30 s, averaged, becomes zero (saved in the settings).
         std::optional<hub::Tilt> t;
         {
             std::lock_guard<std::mutex> lock(hub::stateMu);
-            t = hub::state.tilt;
+            t = hub::state.tiltMean;  // the last 30 s, not one second of it
         }
         if (!t) return void(hub::console.printf("tilt: no reading yet\n"));
         char json[80];

@@ -270,7 +270,7 @@ void refresh() {
     const Day day = history::day();
     if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
-    else if (current == kLevel) levelpage::apply(makeLevelPage(v.tilt, settings::level()), statusBar());
+    else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 

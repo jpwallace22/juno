@@ -73,6 +73,16 @@ void test_level_page() {
     TEST_ASSERT_EQUAL_STRING("3 blocks", p.blocks.c_str());
 }
 
+// The page follows the van within a few seconds: a block shows by the third reading.
+void test_steady_tilt() {
+    const Tilt level{0.023, -0.992, 0.152};
+    const double perDeg = 0.992 * 3.14159265 / 180;  // g along x per degree, upright
+    SteadyTilt st;
+    for (int i = 0; i < 10; i++) st.add(level);
+    for (int i = 0; i < 3; i++) st.add({level.x - 0.4 * perDeg, level.y, level.z});
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, -0.4, leanFrom(level, *st.shown()).x);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_blocks_in_a_pyramid);
@@ -81,5 +91,6 @@ int main(int, char**) {
     RUN_TEST(test_head_down_ends_head_up);
     RUN_TEST(test_stacks_stop_at_four);
     RUN_TEST(test_level_page);
+    RUN_TEST(test_steady_tilt);
     return UNITY_END();
 }

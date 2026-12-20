@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -33,6 +35,23 @@ int blocksFor(int layers);
 /// The stacks that bring the van closest to level (whole layers, 0 to maxLayers a tire). Never leaves
 /// the head lower than level when level can't be reached; of equally good plans, the fewest blocks.
 LevelPlan planLevel(const Lean& lean, const VanShape& van = {});
+
+/// The tilt the Level page goes by: the sensor's once-a-second readings averaged over the last
+/// kSteadyWindow of them (a few seconds: quick enough to drive onto blocks and see it). A hold that
+/// ignores people moving about waits on measuring how much they rock the van (kSteadyStepDeg 0: none).
+constexpr size_t kSteadyWindow = 3;
+constexpr double kSteadyStepDeg = 0;
+class SteadyTilt {
+public:
+    void add(const Tilt& t);
+    std::optional<Tilt> mean() const;   // the last kSteadyWindow readings (fewer, just after a restart)
+    std::optional<Tilt> shown() const;  // what the page shows: the mean, held through small moves
+private:
+    std::array<Tilt, kSteadyWindow> ring_{};
+    size_t count_ = 0, next_ = 0;
+    std::optional<Tilt> shown_;
+    size_t following_ = 0;  // readings left to follow the average after a move
+};
 
 /// What the Level page shows. Within kLevelDeg counts as level (below that the sensor can't tell).
 constexpr double kLevelDeg = 0.1;

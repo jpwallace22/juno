@@ -9,6 +9,7 @@
 
 #include "console.h"
 #include "i2c.h"
+#include "leveling.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -24,6 +25,7 @@ bool scdOK = false, mpuOK = false;
 Millis lastAir = 0, lastTilt = 0;
 double sumX = 0, sumY = 0, sumZ = 0;
 int samples = 0;
+SteadyTilt steady;  // what the Level page goes by
 
 // Probe before talking: with Arduino 3.x's I2C driver, a failed read on an absent device can leave
 // later transfers failing.
@@ -120,8 +122,11 @@ void sampleTilt() {
     Tilt t{sumX / samples, sumY / samples, sumZ / samples};
     sumX = sumY = sumZ = 0;
     samples = 0;
+    steady.add(t);
     std::lock_guard<std::mutex> lock(stateMu);
     state.tilt = t;
+    state.tiltMean = steady.mean();
+    state.tiltSteady = steady.shown();
     state.tiltAt = nowMs();
 }
 }  // namespace
@@ -150,7 +155,7 @@ void poll() {
 std::string describe() {
     const std::optional<Tilt> level = settings::level();  // before stateMu: settings has its own lock
     std::lock_guard<std::mutex> lock(stateMu);
-    char buf[240];
+    char buf[300];
     int n = 0;
     if (state.air)
         n += snprintf(buf + n, sizeof buf - n, "CO2 %d ppm  %.1f °C  %.0f %% RH", state.air->co2Ppm,
@@ -161,7 +166,12 @@ std::string describe() {
         n += snprintf(buf + n, sizeof buf - n, "   tilt %+.3f %+.3f %+.3f g", state.tilt->x, state.tilt->y, state.tilt->z);
         if (level) {
             const Lean l = leanFrom(*level, *state.tilt);
-            snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°)", l.x, l.z);
+            n += snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°", l.x, l.z);
+            if (state.tiltSteady) {
+                const Lean st = leanFrom(*level, *state.tiltSteady);
+                n += snprintf(buf + n, sizeof buf - n, "; Level page: x %+.1f°  z %+.1f°", st.x, st.z);
+            }
+            snprintf(buf + n, sizeof buf - n, ")");
         } else {
             snprintf(buf + n, sizeof buf - n, "  (no level set: tilt zero)");
         }

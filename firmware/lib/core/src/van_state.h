@@ -58,6 +58,7 @@ struct VanState {
     Millis airAt = 0;
 
     std::optional<Tilt> tilt;
+    std::optional<Tilt> tiltMean, tiltSteady;  // the last 30 s averaged, and that held through people moving (leveling.h)
     Millis tiltAt = 0;
 };
 
