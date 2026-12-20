@@ -20,6 +20,8 @@
 #include "expander.h"
 #include "commands.h"
 #include "heater_page.h"
+#include "level_page.h"
+#include "leveling.h"
 #include "notifications_page.h"
 #include "history.h"
 #include "i2c.h"
@@ -52,10 +54,10 @@ TaskHandle_t taskHandle = nullptr;
 // unchanged, so only changed numbers visibly update). Opening one that isn't is drawn off-screen into a
 // free slot and shown when finished: never a top-to-bottom wipe. A new page: an entry in Page, a screen
 // in pageScreens, and its apply in refresh().
-enum Page { kDashboard, kHeater, kNotifications, kPages };
+enum Page { kDashboard, kHeater, kNotifications, kLevel, kPages };
 constexpr int kSlots = 3;
 lv_obj_t* pageScreens[kPages] = {};
-int8_t slotOfPage[kPages] = {0, -1, -1};  // the slot holding the page's picture, or -1
+int8_t slotOfPage[kPages] = {0, -1, -1, -1};  // the slot holding the page's picture, or -1
 int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
 Millis slotUsedAt[kSlots] = {};
 uint16_t* slotFrame[kSlots] = {};       // the panel's frame buffers (PSRAM)
@@ -64,7 +66,7 @@ int visibleSlot = 0;
 uint16_t* target = nullptr;             // where LVGL's drawing goes (flush)
 volatile int pendingFlip = -1;          // a slot to show once LVGL finishes drawing into it
 int64_t switchStartUs = 0;              // when the page switch began (console log)
-const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications"};
+const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level"};
 
 void refresh();
 
@@ -105,6 +107,7 @@ volatile int wantPage = -1;
 void showDashboard() { wantPage = kDashboard; }
 void showHeater() { wantPage = kHeater; }
 void showNotifications() { wantPage = kNotifications; }
+void showLevel() { wantPage = kLevel; }
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
 // someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
@@ -267,6 +270,7 @@ void refresh() {
     const Day day = history::day();
     if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
+    else if (current == kLevel) levelpage::apply(makeLevelPage(v.tilt, settings::level()), statusBar());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 
@@ -335,7 +339,9 @@ bool begin() {
     pageScreens[kDashboard] = lv_screen_active();
     pageScreens[kHeater] = lv_obj_create(nullptr);
     pageScreens[kNotifications] = lv_obj_create(nullptr);
-    page::build(pageScreens[kDashboard], [] { showHeater(); }, [] { showNotifications(); });
+    pageScreens[kLevel] = lv_obj_create(nullptr);
+    page::build(pageScreens[kDashboard], [] { showHeater(); }, [] { showNotifications(); }, [] { showLevel(); });
+    levelpage::build(pageScreens[kLevel], [] { showDashboard(); });
     notifypage::build(pageScreens[kNotifications], [] { showDashboard(); });
     heaterpage::build(pageScreens[kHeater], [] { showDashboard(); });
     refresh();

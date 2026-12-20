@@ -100,9 +100,10 @@ struct Status {
 class StatusBar {
 public:
     /// `back`: a page's title, drawn as a back button in `tint` that calls `onBack`; null for the dashboard.
-    /// `onBell`: the dashboard's bell (the notifications page), after the link.
+    /// `onBell`: the dashboard's bell (the notifications page), after the link. `onLevel`: the level icon
+    /// (the Level page), before the bell.
     void build(lv_obj_t* parent, const char* back = nullptr, lv_color_t tint = {}, lv_event_cb_t onBack = nullptr,
-               lv_event_cb_t onBell = nullptr);
+               lv_event_cb_t onBell = nullptr, lv_event_cb_t onLevel = nullptr);
     void apply(const Status& s);
 
 private:

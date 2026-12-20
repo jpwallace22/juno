@@ -10,15 +10,18 @@ using ui::Card;
 
 ui::StatusBar bar;
 Card battery, inside, solar, heater, fridge, propane, starlink, air;
-std::function<void()> heaterTap, bellTap;
+std::function<void()> heaterTap, bellTap, levelTap;
 }  // namespace
 
-void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void()> onBellTap) {
+void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void()> onBellTap,
+           std::function<void()> onLevelTap) {
     heaterTap = std::move(onHeaterTap);
     bellTap = std::move(onBellTap);
+    levelTap = std::move(onLevelTap);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, nullptr, {}, nullptr, [](lv_event_t*) { if (bellTap) bellTap(); });
+    bar.build(scr, nullptr, {}, nullptr, [](lv_event_t*) { if (bellTap) bellTap(); },
+              [](lv_event_t*) { if (levelTap) levelTap(); });
 
     // Left: the two biggest numbers. Right: two columns of three. Every gap and margin from the tokens.
     constexpr int m = size::screenMargin, g = size::cardGap, top = ui::kTop, bottom = 480 - g;

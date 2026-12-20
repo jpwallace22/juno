@@ -368,7 +368,8 @@ void Card::apply(const Cell& c, const Series* day) {
 
 // ---- Status bar
 
-void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onBell) {
+void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onBell,
+                      lv_event_cb_t onLevel) {
     const int base = 32;
     if (back) {
         // A back button the height of a touch target: the chevron and the page's name.
@@ -389,6 +390,28 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
     if (back) clock_ = label(right, font::heading(), ink(), "");
     icon_ = label(right, font::icon(), muted(), icon::offline);
     if (!back) link_ = label(right, font::detail(), muted(), "");
+    if (onLevel) {
+        // A spirit level (no such icon in the icon font): a 20 × 8 vial, its bubble and two marks,
+        // muted, in a 44 px touch target. The bell's target sits close after it, as in the mockup.
+        lv_obj_t* b = plain(right);
+        lv_obj_set_size(b, 44, 44);
+        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_text_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+        lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+        lv_obj_add_event_cb(b, onLevel, LV_EVENT_CLICKED, nullptr);
+        lv_obj_t* vial = plain(b);
+        lv_obj_set_size(vial, 21, 9);
+        lv_obj_center(vial);
+        lv_obj_set_style_radius(vial, 2, 0);
+        lv_obj_set_style_border_color(vial, muted(), 0);
+        lv_obj_set_style_border_width(vial, 2, 0);
+        lv_obj_t* dot = rect(b, 0, 0, 4, 4, muted(), LV_RADIUS_CIRCLE);
+        lv_obj_center(dot);
+        for (int dx : {-4, 4}) {
+            lv_obj_t* mark = rect(b, 0, 0, 2, 9, muted(), 0);
+            lv_obj_align(mark, LV_ALIGN_CENTER, dx, 0);
+        }
+    }
     if (onBell) {
         // A touch target around the bell (44 px), muted like the status around it.
         lv_obj_t* b = plain(right);
@@ -401,7 +424,7 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
     // Centred where the row sat before the bell: its 44 px touch target makes the row taller, and the row
     // centres its items, so the top moves up by the extra height's half to keep them level with the clock.
     const int textH = std::max(font::icon()->line_height, (back ? font::heading() : font::detail())->line_height);
-    const int rowH = onBell ? std::max(textH, 44) : textH;
+    const int rowH = onBell || onLevel ? std::max(textH, 44) : textH;
     lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -18, (back ? 7 : 13) + textH / 2 - rowH / 2);
 }
 

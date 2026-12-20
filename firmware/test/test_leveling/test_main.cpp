@@ -1,0 +1,85 @@
+// The Level page's block plan: the stacks that bring the van closest to level, head up if not.
+#include <unity.h>
+
+#include "leveling.h"
+
+using namespace hub;
+
+void setUp() {}
+void tearDown() {}
+
+void test_blocks_in_a_pyramid() {
+    TEST_ASSERT_EQUAL(0, blocksFor(0));
+    TEST_ASSERT_EQUAL(1, blocksFor(1));
+    TEST_ASSERT_EQUAL(3, blocksFor(2));  // 2 on the ground, 1 on top
+    TEST_ASSERT_EQUAL(4, blocksFor(3));  // 2 on the ground, 2 stacked on top
+    TEST_ASSERT_EQUAL(5, blocksFor(4));
+}
+
+void test_level_needs_nothing() {
+    const LevelPlan p = planLevel({0.03, -0.04});
+    for (int t = 0; t < kTires; t++) TEST_ASSERT_EQUAL(0, p.layers[t]);
+    TEST_ASSERT_EQUAL(0, p.blocks);
+}
+
+// Head up 0.9°, rear up 0.3° (the mockup): one stack, 2 high, under the passenger front tire.
+void test_head_up_and_rear_up() {
+    const LevelPlan p = planLevel({0.9, 0.3});
+    TEST_ASSERT_EQUAL(2, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(0, p.layers[passengerRear]);
+    TEST_ASSERT_EQUAL(0, p.layers[driverFront]);
+    TEST_ASSERT_EQUAL(0, p.layers[driverRear]);
+    TEST_ASSERT_EQUAL(3, p.blocks);
+    TEST_ASSERT_EQUAL_DOUBLE(0.9, p.headUp);
+}
+
+// Head down: the driver side goes up, and when whole blocks can't make it level it ends head up.
+void test_head_down_ends_head_up() {
+    const LevelPlan p = planLevel({-0.6, 0});
+    TEST_ASSERT_EQUAL(p.layers[driverFront], p.layers[driverRear]);
+    TEST_ASSERT_TRUE(p.layers[driverFront] >= 1);
+    TEST_ASSERT_EQUAL(0, p.layers[passengerFront] + p.layers[passengerRear]);
+    // 1 in across 72 in is 0.8°: from -0.6° that's +0.2°, head up (not -0.6 left as it was).
+    TEST_ASSERT_EQUAL(1, p.layers[driverFront]);
+}
+
+// Never higher than the blocks allow: a steep lean gets the most the stacks can do.
+void test_stacks_stop_at_four() {
+    const LevelPlan p = planLevel({6.0, 0});
+    for (int t = 0; t < kTires; t++) TEST_ASSERT_TRUE(p.layers[t] <= 4);
+    TEST_ASSERT_EQUAL(4, p.layers[passengerFront]);
+    TEST_ASSERT_EQUAL(4, p.layers[passengerRear]);
+}
+
+// The page's words: from the hub's level, in the van's terms (x: head up, z: rear up).
+void test_level_page() {
+    const LevelPage none = makeLevelPage(std::nullopt, Tilt{0, -1, 0});
+    TEST_ASSERT_FALSE(none.known);
+    TEST_ASSERT_EQUAL_STRING("Not set", none.headWord.c_str());
+
+    const Tilt level{0.023, -0.992, 0.152};
+    const LevelPage same = makeLevelPage(level, level);
+    TEST_ASSERT_TRUE(same.known && same.headLevel && same.endsLevel);
+    TEST_ASSERT_EQUAL_STRING("Level", same.headWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.0°", same.headValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("None", same.blocks.c_str());
+
+    // About 0.9° head up (x) and 0.3° rear up (z).
+    const LevelPage p = makeLevelPage(Tilt{0.023 + 0.0157, -0.992, 0.152 + 0.0052}, level);
+    TEST_ASSERT_EQUAL_STRING("Head up", p.headWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.9°", p.headValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("Nose down", p.endsWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("0.3°", p.endsValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("3 blocks", p.blocks.c_str());
+}
+
+int main(int, char**) {
+    UNITY_BEGIN();
+    RUN_TEST(test_blocks_in_a_pyramid);
+    RUN_TEST(test_level_needs_nothing);
+    RUN_TEST(test_head_up_and_rear_up);
+    RUN_TEST(test_head_down_ends_head_up);
+    RUN_TEST(test_stacks_stop_at_four);
+    RUN_TEST(test_level_page);
+    return UNITY_END();
+}

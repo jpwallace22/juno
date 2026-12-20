@@ -1,0 +1,74 @@
+#include "leveling.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace hub {
+
+namespace {
+constexpr double kDeg = 180 / 3.14159265358979323846;
+/// Head-down left over by this much or less counts as level (below what the sensor can tell).
+constexpr double kHeadDownSlack = 0.02;
+}  // namespace
+
+int blocksFor(int layers) { return layers <= 0 ? 0 : layers == 1 ? 1 : layers + 1; }
+
+LevelPlan planLevel(const Lean& lean, const VanShape& van) {
+    LevelPlan best;
+    best.headUp = lean.x, best.rearUp = lean.z;
+    // Every stack from 0 to maxLayers under each tire; the van as a rigid frame on its four tires.
+    bool found = false;
+    bool bestHeadDown = false;
+    double bestError = 0;
+    const int n = van.maxLayers + 1;
+    for (int df = 0; df < n; df++)
+        for (int dr = 0; dr < n; dr++)
+            for (int pf = 0; pf < n; pf++)
+                for (int pr = 0; pr < n; pr++) {
+                    // Raising the passenger side lowers the head; raising the front lowers the rear.
+                    const double side = ((pf + pr) - (df + dr)) / 2.0, ends = ((df + pf) - (dr + pr)) / 2.0;
+                    const double head = lean.x - std::atan(side / van.trackIn) * kDeg;
+                    const double rear = lean.z - std::atan(ends / van.wheelbaseIn) * kDeg;
+                    const bool headDown = head < -kHeadDownSlack;
+                    const double error = head * head + rear * rear;
+                    const int blocks = blocksFor(df) + blocksFor(dr) + blocksFor(pf) + blocksFor(pr);
+                    const bool better = !found || (headDown != bestHeadDown ? !headDown
+                                                   : std::fabs(error - bestError) > 1e-9 ? error < bestError
+                                                                                         : blocks < best.blocks);
+                    if (!better) continue;
+                    found = true, bestHeadDown = headDown, bestError = error;
+                    best.layers[driverFront] = df, best.layers[driverRear] = dr;
+                    best.layers[passengerFront] = pf, best.layers[passengerRear] = pr;
+                    best.blocks = blocks;
+                }
+    return best;
+}
+
+namespace {
+std::string degrees(double d) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "%.1f°", std::fabs(d) < 0.05 ? 0.0 : std::fabs(d));
+    return buf;
+}
+}  // namespace
+
+LevelPage makeLevelPage(const std::optional<Tilt>& now, const std::optional<Tilt>& level, const VanShape& van) {
+    LevelPage p;
+    if (!now || !level) {
+        p.headWord = p.endsWord = "Not set";
+        p.headValue = p.endsValue = p.blocks = "–";
+        return p;
+    }
+    p.known = true;
+    p.plan = planLevel(leanFrom(*level, *now), van);
+    p.headLevel = std::fabs(p.plan.headUp) < kLevelDeg;
+    p.endsLevel = std::fabs(p.plan.rearUp) < kLevelDeg;
+    p.headWord = p.headLevel ? "Level" : p.plan.headUp > 0 ? "Head up" : "Head down";
+    p.endsWord = p.endsLevel ? "Level" : p.plan.rearUp > 0 ? "Nose down" : "Nose up";
+    p.headValue = degrees(p.plan.headUp);
+    p.endsValue = degrees(p.plan.rearUp);
+    p.blocks = p.plan.blocks == 0 ? "None" : p.plan.blocks == 1 ? "1 block" : std::to_string(p.plan.blocks) + " blocks";
+    return p;
+}
+
+}  // namespace hub
