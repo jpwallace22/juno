@@ -50,6 +50,14 @@ std::string SettingsStore::propaneSensor() const {
     return d["propaneSensor"] | "";
 }
 
+std::optional<Tilt> SettingsStore::level() const {
+    JsonDocument d;
+    deserializeJson(d, json_);
+    JsonArrayConst a = d["level"];
+    if (a.size() != 3) return std::nullopt;
+    return Tilt{a[0] | 0.0, a[1] | 0.0, a[2] | 0.0};
+}
+
 std::string SettingsStore::tz() const {
     JsonDocument d;
     deserializeJson(d, json_);

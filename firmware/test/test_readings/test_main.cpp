@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include "readings.h"
+#include "van_state.h"
 #include "sample.h"
 
 #include <vector>
@@ -116,6 +117,21 @@ void test_warnings() {
     TEST_ASSERT_EQUAL_STRING("Update pending", dishWarning(d).c_str());
 }
 
+// The lean from "tilt zero": degrees along each board axis, relative to the saved level. The hub's
+// reading on 2026-12-20 (board upright, Y down) as the level; half a degree is ~0.0087 g.
+void test_lean_from_level() {
+    const hub::Tilt level{0.023, -0.992, 0.152};
+    hub::Lean l = hub::leanFrom(level, level);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0, l.x);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 0, l.z);
+    l = hub::leanFrom(level, {0.023 + 0.0087, -0.992, 0.152});
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, 0.5, l.x);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, l.z);
+    l = hub::leanFrom(level, {0.023, -0.992, 0.152 - 0.0087});
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, -0.5, l.z);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, l.x);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_battery_levels);
@@ -125,5 +141,6 @@ int main(int, char**) {
     RUN_TEST(test_fresh_follows_the_schedule);
     RUN_TEST(test_fridge_extremes_over_24_hours);
     RUN_TEST(test_warnings);
+    RUN_TEST(test_lean_from_level);
     return UNITY_END();
 }

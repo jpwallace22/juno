@@ -54,8 +54,20 @@ void test_load_and_bad_values() {
     TEST_ASSERT_EQUAL(7, s.version());  // unchanged
 }
 
+// "tilt zero" saves the sensor's level as [x, y, z]; anything else reads as unset.
+void test_level() {
+    SettingsStore s;
+    TEST_ASSERT_FALSE(s.level().has_value());
+    s.edit(R"({"level":[0.023,-0.992,0.152]})");
+    TEST_ASSERT_TRUE(s.level().has_value());
+    TEST_ASSERT_DOUBLE_WITHIN(1e-6, -0.992, s.level()->y);
+    s.edit(R"({"level":[1,2]})");
+    TEST_ASSERT_FALSE(s.level().has_value());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_level);
     RUN_TEST(test_defaults);
     RUN_TEST(test_edit_merges_and_bumps_the_version);
     RUN_TEST(test_server_copy_only_when_newer);

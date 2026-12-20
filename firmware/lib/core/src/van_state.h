@@ -23,6 +23,14 @@ struct Tilt {
     double x = 0, y = 0, z = 0;
 };
 
+/// How far the van leans from the level the hub was told about ("tilt zero"), in degrees, along the
+/// board's axes as mounted (Y down, on the back of the screen): `x` left to right across the screen
+/// (+: its right side up), `z` straight through the wall (+: the wall side up).
+struct Lean {
+    double x = 0, z = 0;
+};
+Lean leanFrom(const Tilt& level, const Tilt& now);
+
 /// The latest reading from every device, with when it arrived (0 = never).
 struct VanState {
     std::optional<juno::redodo::Reading> battery;

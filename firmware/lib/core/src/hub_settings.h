@@ -1,11 +1,15 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
+
+#include "van_state.h"
 
 /// The hub's settings (docs/HUB-FIRST.md §3.6): one JSON object with a version `v`. The hub owns
 /// them; fields it doesn't know are kept and passed on. Plain C++ (ArduinoJson), tested natively.
 ///   propaneSensor  string   which Mopeka sensor is the tank (its 6-hex-digit ID)
 ///   propaneFullMM  number   level of a full tank, mm (from "set as full")
+///   level          [x,y,z]  the tilt sensor's reading when the van was level ("tilt zero"), g
 ///   tz             string   POSIX timezone
 ///   notify         object   notification switches: a problem's key → false when switched off
 namespace hub {
@@ -26,6 +30,7 @@ public:
     double propaneFullMM(double fallback) const;  // fallback if unset or not a positive number
     std::string propaneSensor() const;            // "" if unset
     std::string tz() const;                       // "" if unset
+    std::optional<Tilt> level() const;            // unset until "tilt zero"
 
 private:
     std::string json_ = "{\"v\":0}";

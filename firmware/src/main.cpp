@@ -416,6 +416,7 @@ void printHelp() {
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
                    "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
                    "  problems                  active problems (problem kinds: the catalogue)\n"
                    "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
@@ -461,6 +462,19 @@ void handleCommand(const std::string& input) {
         return;
     }
     if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
+    if (line == "tilt zero") {
+        // "This is level": the tilt sensor's current reading becomes zero (saved in the settings).
+        std::optional<hub::Tilt> t;
+        {
+            std::lock_guard<std::mutex> lock(hub::stateMu);
+            t = hub::state.tilt;
+        }
+        if (!t) return void(hub::console.printf("tilt: no reading yet\n"));
+        char json[80];
+        snprintf(json, sizeof json, "{\"level\":[%.4f,%.4f,%.4f]}", t->x, t->y, t->z);
+        hub::settings::edit(json, "console");
+        return;
+    }
     if (line == "propane full") {
         // "Set as full", right after a refill: the hub's own current reading becomes 100 %.
         std::optional<double> mm;

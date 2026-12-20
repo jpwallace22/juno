@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -20,6 +21,7 @@ uint32_t version();
 std::string json();  // the whole object, with `v`
 PropaneTank tank();  // with the full mark, if set
 std::string propaneSensor();
+std::optional<Tilt> level();  // the tilt sensor's level ("tilt zero"), if set
 /// Notifications switched off, by key (the `notify` map; absent or true: on).
 std::set<std::string> notifyOff();
 /// Switches one notification on or off (the whole map is saved, as Juno does). `by`: for the log.

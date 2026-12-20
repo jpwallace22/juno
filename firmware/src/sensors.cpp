@@ -9,6 +9,7 @@
 
 #include "console.h"
 #include "i2c.h"
+#include "settings.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -147,16 +148,24 @@ void poll() {
 }
 
 std::string describe() {
+    const std::optional<Tilt> level = settings::level();  // before stateMu: settings has its own lock
     std::lock_guard<std::mutex> lock(stateMu);
-    char buf[160];
+    char buf[240];
     int n = 0;
     if (state.air)
         n += snprintf(buf + n, sizeof buf - n, "CO2 %d ppm  %.1f °C  %.0f %% RH", state.air->co2Ppm,
                       state.air->tempC, state.air->humidityPercent);
     else
         n += snprintf(buf + n, sizeof buf - n, "CO2 -");
-    if (state.tilt)
-        snprintf(buf + n, sizeof buf - n, "   tilt %+.3f %+.3f %+.3f g", state.tilt->x, state.tilt->y, state.tilt->z);
+    if (state.tilt) {
+        n += snprintf(buf + n, sizeof buf - n, "   tilt %+.3f %+.3f %+.3f g", state.tilt->x, state.tilt->y, state.tilt->z);
+        if (level) {
+            const Lean l = leanFrom(*level, *state.tilt);
+            snprintf(buf + n, sizeof buf - n, "  (from level: x %+.2f°  z %+.2f°)", l.x, l.z);
+        } else {
+            snprintf(buf + n, sizeof buf - n, "  (no level set: tilt zero)");
+        }
+    }
     return buf;
 }
 

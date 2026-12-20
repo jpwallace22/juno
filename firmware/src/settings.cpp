@@ -94,6 +94,11 @@ PropaneTank tank() {
     return t;
 }
 
+std::optional<Tilt> level() {
+    std::lock_guard<std::mutex> lock(mu);
+    return store.level();
+}
+
 std::string propaneSensor() {
     std::lock_guard<std::mutex> lock(mu);
     return store.propaneSensor();

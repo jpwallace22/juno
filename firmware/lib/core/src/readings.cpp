@@ -1,6 +1,8 @@
 #include "readings.h"
+#include "van_state.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace hub::readings {
@@ -136,3 +138,14 @@ std::string heaterWarning(const juno::velit::Status& h) {
 std::string dishWarning(const juno::starlink::Summary& s) { return s.alert; }
 
 }  // namespace hub::readings
+
+namespace hub {
+
+Lean leanFrom(const Tilt& level, const Tilt& now) {
+    // Each axis's angle in its own vertical plane (against the down axis, Y), minus the level's.
+    constexpr double kDeg = 180 / 3.14159265358979323846;
+    auto along = [&](double a, double y) { return std::atan2(a, -y) * kDeg; };
+    return {along(now.x, now.y) - along(level.x, level.y), along(now.z, now.y) - along(level.z, level.y)};
+}
+
+}  // namespace hub
