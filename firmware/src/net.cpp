@@ -3,6 +3,7 @@
 
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 
 #include "clock.h"
 #include "console.h"
@@ -76,7 +77,23 @@ void onLost() {
     MDNS.end();
     radioOff();
 }
+
+int testLeft = 0, testDone = 0;
+
+void logMemory(const char* what) {
+    log::info("wifi test: %s, internal free %u KB, largest block %u KB, lowest %u KB", what,
+              unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+              unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+              unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
+}
 }  // namespace
+
+void testCycles(int n) {
+    // The first check drops the connection; afterwards the machine finds it gone (onLost, once) and
+    // rejoins on its usual schedule.
+    testLeft = n, testDone = 0;
+    logMemory("start");
+}
 
 void begin() {
     WiFi.persistent(false);
@@ -85,6 +102,16 @@ void begin() {
 }
 
 void poll() {
+    if (testLeft > 0) {
+        // One offline check, the same calls as the minute check below: scan (radio on), then radio off.
+        vanNetworkVisible();
+        radioOff();
+        testDone++, testLeft--;
+        char what[32];
+        snprintf(what, sizeof what, "after %d cycles", testDone);
+        if (testDone % 10 == 0 || !testLeft) logMemory(what);
+        return;  // the machine waits; afterwards it rejoins on its own schedule
+    }
     using A = WifiMachine::Action;
     const Millis now = nowMs();
     const bool wasJoining = machine.state() == WifiMachine::State::joining;

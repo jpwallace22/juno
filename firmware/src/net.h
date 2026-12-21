@@ -9,5 +9,9 @@ void begin();
 void poll();  // call from loop()
 bool connected();
 std::string status();
+/// Test (console "wifi cycles <n>"): n of the offline check, back to back, exactly as the hub does it every
+/// minute while the van network is off (radio on, scan, radio fully off), logging internal memory every
+/// 10. The hub is off Wi-Fi meanwhile and rejoins after; the log lines reach the server then.
+void testCycles(int n);
 
 }  // namespace hub::net
