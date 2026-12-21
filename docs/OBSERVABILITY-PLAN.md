@@ -1,6 +1,6 @@
 # Hub observability: plan
 
-Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash, now fixed (below). Item 2 next.
+Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash, now fixed (73a043c). Item 2 done. Item 3 next.
 
 ## The crash, decoded (item 1's first use)
 
@@ -60,6 +60,11 @@ fix ran 1,000 stops and 4,746 adverts without a restart, and all five devices re
   survives and is sent too.
 - Shows a slow drain hours before it would crash anything, online or off.
 - Replaces adding the same figures to the live health record (the two would carry the same numbers).
+- Done 2026-12-21: a sample a minute after boot, then every 15 minutes, as a "memory:" log line; console
+  `memory` shows the latest. Checked on the hub: the record survived a forced watchdog restart (`test
+  watchdog`), and the crash report caught that restart too (its reason trimmed to the first sentence).
+  Re-logging what was taken offline before a crash is covered by the native tests (it needs a crash
+  while offline to show live).
 
 ### 3. Log, graphs and clock kept through a restart
 

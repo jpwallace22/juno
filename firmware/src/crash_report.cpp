@@ -27,7 +27,9 @@ Report read() {
     r.ok = true;
     char reason[96] = "";
     if (esp_core_dump_get_panic_reason(reason, sizeof reason) == ESP_OK) r.reason = reason;
-    while (!r.reason.empty() && (r.reason.back() == '\n' || r.reason.back() == ' ')) r.reason.pop_back();
+    // Its first sentence: a watchdog's reason goes on to list the tasks over several lines.
+    if (const size_t end = r.reason.find_first_of(".\n:"); end != std::string::npos) r.reason.resize(end);
+    while (!r.reason.empty() && r.reason.back() == ' ') r.reason.pop_back();
     if (r.reason.empty()) r.reason = "unknown";
     r.task = s.exc_task;
     r.firmware = reinterpret_cast<const char*>(s.app_elf_sha256);

@@ -17,6 +17,7 @@
 #include "ota.h"
 #include "clock.h"
 #include "crash_report.h"
+#include "memory_watch.h"
 #include "commands.h"
 #include "config.h"
 #include "device_table.h"
@@ -439,6 +440,7 @@ void printHelp() {
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
                    "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
+                   "  memory                    memory now and the last 2 hours (the 24 h record survives restarts)\n"
                    "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
                    "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
                    "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
@@ -492,6 +494,7 @@ void handleCommand(const std::string& input) {
         hub::log::info("scan test: %d stops and restarts", n);
         return;
     }
+    if (line == "memory") return void(hub::console.printf("memory: %s\n", hub::memwatch::describe().c_str()));
     if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
     if (int n; sscanf(line.c_str(), "wifi cycles %d", &n) == 1 && n > 0) {
         hub::console.printf("wifi test: %d offline checks; the console drops now, the log reaches the server after\n", n);
@@ -627,8 +630,9 @@ void setup() {
     // After a crash or watchdog, the chip's crash report: logged (task crash decodes it) and named in the
     // crash notification (docs/OBSERVABILITY-PLAN.md §1).
     const esp_reset_reason_t why = esp_reset_reason();
-    const std::string crash = hub::crashreport::begin(why == ESP_RST_PANIC || why == ESP_RST_INT_WDT ||
-                                                      why == ESP_RST_TASK_WDT || why == ESP_RST_WDT);
+    const bool unplanned = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+    const std::string crash = hub::crashreport::begin(unplanned);
+    hub::memwatch::begin(unplanned);  // the memory record; after a crash, the hours before it (plan §2)
     hub::ota::beginWatchdog();
     hub::settings::begin();
 
@@ -732,6 +736,7 @@ void loop() {
     const hub::Millis now = hub::nowMs();
 
     hub::ota::feed();
+    hub::memwatch::poll();
     hub::ota::poll();
     hub::console.poll(handleCommand);
 #ifndef HUB_BENCH  // the bench never joins Wi-Fi: mock data only, so no server link either
