@@ -53,7 +53,7 @@ std::optional<double> insideF(const ProblemInputs& in) {
 constexpr const char* kUnplannedResets[] = {"crash", "task watchdog", "interrupt watchdog", "watchdog", "brownout"};
 }  // namespace
 
-void addProblemCatalog(ProblemTracker& t, const char* resetReason) {
+void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash) {
     // One entry per notification, in the order Juno and the hub screen list them: grouped by device.
     // add(key, title, tap, group, groupTitle, name, level, detector, {example, exampleClear}, reminder, instant)
     // The example is the real wording with made-up readings (a test raised on demand shows it).
@@ -155,7 +155,7 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason) {
     bool unplanned = false;
     for (const char* r : kUnplannedResets) unplanned |= std::strcmp(resetReason, r) == 0;
     add("hub-crash", "Hub", "hub", "hub", "Hub", "Crashed", N::silent,
-        once(unplanned, fmt("Hub restarted after a crash (%s)", resetReason)),
+        once(unplanned, fmt("Hub restarted after a crash (%s)", crash && *crash ? crash : resetReason)),
         {"Hub restarted after a crash (task watchdog)", ""}, 0, true);
 }
 

@@ -91,12 +91,29 @@ tasks:
     dir: firmware
     cmds:
       - pio run -e waveshare-ota -t upload
+      - task: hub:archive
+        vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
+
+  hub:archive:
+    desc: Keep an installed build for decoding its crash reports (firmware/builds/<fingerprint>.elf; task crash)
+    dir: firmware
+    internal: true
+    cmds:
+      - mkdir -p builds && cp {{.ELF}} builds/$(shasum -a 256 {{.ELF}} | cut -c1-16).elf
+
+  crash:
+    desc: The hub's latest crash report, as source lines (docs/OBSERVABILITY-PLAN.md)
+    dir: scripts
+    cmds:
+      - go run ./logs -since 14d -src hub | go run ./crash
 
   hub:flash:
     desc: Flash the hub over USB (only if it can't be updated over Wi-Fi)
     dir: firmware
     cmds:
       - pio run -e waveshare -t upload
+      - task: hub:archive
+        vars: { ELF: .pio/build/waveshare/firmware.elf }
 
   hub:bench:
     desc: Flash the new hub on the bench over USB (mock van data, no Wi-Fi; console with hub:monitor)

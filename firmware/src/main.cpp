@@ -16,6 +16,7 @@
 #include "net.h"
 #include "ota.h"
 #include "clock.h"
+#include "crash_report.h"
 #include "commands.h"
 #include "config.h"
 #include "device_table.h"
@@ -416,6 +417,8 @@ void printHelp() {
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
+                   "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
                    "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
                    "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
                    "  problems                  active problems (problem kinds: the catalogue)\n"
@@ -462,6 +465,11 @@ void handleCommand(const std::string& input) {
         return;
     }
     if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
+    if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
+    if (int n; sscanf(line.c_str(), "wifi cycles %d", &n) == 1 && n > 0) {
+        hub::console.printf("wifi test: %d offline checks; the console drops now, the log reaches the server after\n", n);
+        return hub::net::testCycles(n);
+    }
     if (line == "tilt zero") {
         // "This is level": the tilt sensor's last 30 s, averaged, becomes zero (saved in the settings).
         std::optional<hub::Tilt> t;
@@ -589,6 +597,11 @@ void setup() {
 #endif
     if (!hub::log::begin()) hub::console.printf("log: no PSRAM (console only)\n");
     hub::log::info("hub: started, firmware %s, reset: %s", hub::messages::kFirmware, resetReason());
+    // After a crash or watchdog, the chip's crash report: logged (task crash decodes it) and named in the
+    // crash notification (docs/OBSERVABILITY-PLAN.md §1).
+    const esp_reset_reason_t why = esp_reset_reason();
+    const std::string crash = hub::crashreport::begin(why == ESP_RST_PANIC || why == ESP_RST_INT_WDT ||
+                                                      why == ESP_RST_TASK_WDT || why == ESP_RST_WDT);
     hub::ota::beginWatchdog();
     hub::settings::begin();
 
@@ -613,7 +626,7 @@ void setup() {
     hub::sensors::begin();
     if (!hub::screen::begin()) hub::log::error("screen: off");
     if (!hub::history::begin()) hub::log::error("history: no PSRAM");
-    if (!hub::problems::begin(resetReason())) hub::log::error("problems: no PSRAM");
+    if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
         std::lock_guard<std::mutex> lock(mu);

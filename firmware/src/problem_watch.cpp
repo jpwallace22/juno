@@ -47,12 +47,12 @@ void record(const ProblemChange& c) {
 }
 }  // namespace
 
-bool begin(const char* resetReason) {
+bool begin(const char* resetReason, const char* crash) {
     auto* storage = static_cast<Queued*>(ps_malloc(kCapacity * sizeof(Queued)));
     if (!storage) return false;
     std::lock_guard<std::mutex> lock(mu);
     queue.attach(storage, kCapacity);
-    addProblemCatalog(tracker, resetReason);
+    addProblemCatalog(tracker, resetReason, crash);
     return true;
 }
 

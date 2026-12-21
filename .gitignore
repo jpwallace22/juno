@@ -20,6 +20,7 @@ build/
 .build/
 JunoKit/.swiftpm/
 firmware/.pio/
+firmware/builds/
 firmware/.cache/
 server/node_modules/
 server/.wrangler/

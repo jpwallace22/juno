@@ -6,6 +6,8 @@
 namespace hub {
 
 /// `resetReason`: why this boot happened (an unplanned one is a problem itself).
-void addProblemCatalog(ProblemTracker& t, const char* resetReason);
+/// `crash`: what the crash report says ("LoadProhibited in loopTask"), shown in the crash notification;
+/// empty: the restart reason is shown instead.
+void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash = "");
 
 }  // namespace hub

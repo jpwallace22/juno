@@ -22,7 +22,7 @@ struct Sim {
     Millis now = kMinute;
     std::vector<Sample> hist;  // newest first
     ProblemTracker t;
-    explicit Sim(const char* reset = "power on") { addProblemCatalog(t, reset); }
+    explicit Sim(const char* reset = "power on", const char* crash = "") { addProblemCatalog(t, reset, crash); }
 
     std::vector<ProblemChange> step(Millis dt = 0) {
         now += dt;
@@ -132,6 +132,14 @@ void test_crash_once() {
 }
 
 // Testing on demand: raise and clear any problem; release hands it back to its detector.
+// With a crash report, the notification names what crashed instead of only the restart reason.
+void test_crash_names_the_report() {
+    Sim crashed("crash", "LoadProhibited in loopTask");
+    auto c = crashed.run(10, "hub-crash");
+    TEST_ASSERT_EQUAL(1, int(c.size()));
+    TEST_ASSERT_EQUAL_STRING("Hub restarted after a crash (LoadProhibited in loopTask)", c[0].text.c_str());
+}
+
 void test_force_and_release() {
     Sim s;
     TEST_ASSERT_FALSE(s.t.force("no-such-problem", true));
@@ -267,6 +275,7 @@ int main(int, char**) {
     RUN_TEST(test_silent_device);
     RUN_TEST(test_heater_faults);
     RUN_TEST(test_crash_once);
+    RUN_TEST(test_crash_names_the_report);
     RUN_TEST(test_force_and_release);
     RUN_TEST(test_battery_not_full_in_3_days);
     RUN_TEST(test_starlink_on_long);
