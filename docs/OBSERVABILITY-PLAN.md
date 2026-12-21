@@ -1,6 +1,6 @@
 # Hub observability: plan
 
-Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash (below).
+Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash, now fixed (below). Item 2 next.
 
 ## The crash, decoded (item 1's first use)
 
@@ -21,30 +21,12 @@ callback about a millisecond long), so about once in days, online or off. Not Wi
 Related upstream: a fixed race for stop *inside* onResult (2.0.3) and an open panic in `clearResults()`
 via `stop()` (issue #302); this case (stop from another task) isn't listed as fixed.
 
-Proposed fix (awaiting the go): keep the device list (`setMaxResults` unlimited), so `stop()` deletes
-nothing; it's cleared when scanning restarts after the visit. Proven first by a stop/restart stress test
-that should crash on the current setting and not on the fix.
-
-## Why
-
-The hub crashed at 5:50 AM on Mon 2026-12-21, 15 hours into a night with Space Beam off. The next
-morning the graphs held only the hours since the crash and the clock was about 5 minutes fast. The
-logs could say *that* it crashed, not *why*:
-
-- The 15 hours of log lines before the crash were in memory and died with it (offline, nothing had
-  reached the server).
-- Nothing recorded where in the code it crashed.
-- Memory figures reach the server only while online, and leave out the largest free block and PSRAM.
-
-What the logs did settle:
-
-- Only one crash in the 5 days the server holds.
-- Not the offline Wi-Fi check: that code is unchanged since Wed 2026-12-16 and ran through two long
-  offline stretches (about 40 h and 17 h) without a crash. A test of 100 checks in a row showed internal
-  memory flat (113 KB free, largest block 47 KB, every 10 checks).
-- The firmware that crashed (Sun 2026-12-20, b085d4a) was the first long run of Sunday's changes;
-  through Sunday the hub had been restarted by updates every hour or so.
-- Online, the previous firmware's free memory was flat at 86–87 KB through a 17-hour night.
+Fixed 2026-12-21: the scan hears only the van's five devices (the radio's filter, from the addresses in
+`secrets.h`), and the library keeps them (`setMaxResults` unlimited, restarts keep the list), so nothing is
+ever deleted while a callback may read it. Proven with console `scan cycles <n>` (the scan stopped and
+restarted n times with adverts flowing, each callback held 5 ms to widen the window): the old setting
+crashed 17 seconds in with Monday's exact report (same address, same calls, exact fingerprint match); the
+fix ran 1,000 stops and 4,746 adverts without a restart, and all five devices report.
 
 ## What the hub already has
 

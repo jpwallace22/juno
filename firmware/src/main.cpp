@@ -65,8 +65,11 @@ volatile bool logBTHome = false;  // console "log bthome on|off"
 
 std::mutex mu;
 // One report line per van device; other people's devices are never stored (lib/core, tested).
+// The van's devices (secrets.h). The only ones the scan hears: they're the radio's filter (setup()).
+const char* const kKnownMacs[] = {BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC};
 hub::DeviceTable devices({BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC});
 uint32_t advertCount = 0;
+volatile int scanTestLeft = 0;  // the scan test's stops to go (scanTestPoll)
 
 bool ours(const std::string& mac) { return devices.isOurs(mac); }
 
@@ -89,6 +92,7 @@ bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefi
 class ScanCallbacks : public NimBLEScanCallbacks {
     void onResult(const NimBLEAdvertisedDevice* d) override {
         advertCount++;
+        if (scanTestLeft > 0) delay(5);  // the scan test widens the window a stop can land in
         const std::string mac = d->getAddress().toString();
         if (mac == BATTERY_MAC || mac == HEATER_MAC) {
             std::lock_guard<std::mutex> lock(addrMu);
@@ -183,7 +187,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
     void onScanEnd(const NimBLEScanResults&, int reason) override {
         if (scanPaused) return;
         hub::log::warn("scan ended (reason %d), restarting", reason);
-        NimBLEDevice::getScan()->start(0, false, true);
+        NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
     }
 } scanCallbacks;
 
@@ -253,7 +257,24 @@ void pauseScan() {
 
 void resumeScan() {
     scanPaused = false;
-    NimBLEDevice::getScan()->start(0, false, true);
+    NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
+}
+
+// Test (console "scan cycles <n>"): the scan stopped and restarted n times, as the battery and heater
+// visits do, with adverts flowing 50-500 ms between stops. The 2026-12-21 crash came from a stop landing
+// inside a scan callback (docs/OBSERVABILITY-PLAN.md); during the test each callback lingers 5 ms, so a
+// stop lands inside one far more often than the ~0.1 ms it takes normally.
+int scanTestDone = 0;
+
+void scanTestPoll() {
+    if (scanTestLeft <= 0) return;
+    pauseScan();
+    delay(esp_random() % 20);
+    resumeScan();
+    delay(50 + esp_random() % 450);  // adverts flow between stops, as they do between visits
+    scanTestDone++, scanTestLeft--;
+    if (scanTestDone % 500 == 0 || !scanTestLeft)
+        hub::log::info("scan test: %d stops and restarts, %lu adverts so far", scanTestDone, (unsigned long)advertCount);
 }
 
 NimBLEAddress addr(NimBLEAddress& a) {
@@ -417,6 +438,7 @@ void printHelp() {
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
                    "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
                    "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
                    "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
@@ -465,6 +487,11 @@ void handleCommand(const std::string& input) {
         return;
     }
     if (line == "settings") return void(hub::console.printf("settings: %s\n", hub::settings::json().c_str()));
+    if (int n; sscanf(line.c_str(), "scan cycles %d", &n) == 1 && n > 0) {
+        scanTestLeft = n, scanTestDone = 0;
+        hub::log::info("scan test: %d stops and restarts", n);
+        return;
+    }
     if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
     if (int n; sscanf(line.c_str(), "wifi cycles %d", &n) == 1 && n > 0) {
         hub::console.printf("wifi test: %d offline checks; the console drops now, the log reaches the server after\n", n);
@@ -619,8 +646,19 @@ void setup() {
     scan->setInterval(100);
     scan->setWindow(100);        // listen 100 % of the time (Shelly speaks once a minute)
     scan->setDuplicateFilter(false);
-    scan->setMaxResults(0);      // don't keep a device list; callbacks only
-    scan->start(0, false, true);  // forever
+    // Only the van's devices, and the library keeps them: it never deletes an advert while a callback may
+    // still be reading it. With "keep no list" (setMaxResults(0)), every stop deleted the adverts it held,
+    // from the main loop, while the Bluetooth task could be inside onResult with one of them: the
+    // 2026-12-21 crash (docs/OBSERVABILITY-PLAN.md; reproduced with "scan cycles"). The radio's filter
+    // drops everything else, so the list holds at most these five, and it's never cleared (restarts keep
+    // it). Both address types for each: the filter matches type too. A new device: its address in secrets.h.
+    for (const char* mac : kKnownMacs) {
+        NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), BLE_ADDR_PUBLIC));
+        NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), BLE_ADDR_RANDOM));
+    }
+    scan->setFilterPolicy(BLE_HCI_SCAN_FILT_USE_WL);
+    scan->setMaxResults(0xFF);    // keep them (0xFF: no limit; the filter is the limit)
+    scan->start(0, true, true);   // forever
     hub::console.printf("Scanning. Hub BLE address %s\n", NimBLEDevice::getAddress().toString().c_str());
     hub::net::begin();
     hub::sensors::begin();
@@ -645,7 +683,7 @@ void setup() {
             delay(200);
             ESP.restart();
             scanPaused = false;
-            NimBLEDevice::getScan()->start(0, false, true);
+            NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
         });
 }
 
@@ -697,6 +735,7 @@ void loop() {
     hub::ota::poll();
     hub::console.poll(handleCommand);
 #ifndef HUB_BENCH  // the bench never joins Wi-Fi: mock data only, so no server link either
+    scanTestPoll();
     hub::net::poll();
 #endif
 #ifndef HUB_BENCH  // the bench has mock Starlink data and no dish
