@@ -1,6 +1,29 @@
 # Hub observability: plan
 
-Status: agreed 2026-12-21. Item 1 in progress.
+Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash (below).
+
+## The crash, decoded (item 1's first use)
+
+Report in flash: crashed in task `nimble_host` at 0x42001f5b, reading 0x40000000; firmware 2e44e9dce
+(b085d4a). Decoded against a rebuild of b085d4a (same folder and settings; the fingerprint can't match
+because builds embed their time, so the decode was checked by every address landing on one consistent
+call chain):
+
+- NimBLE's host task, handling an advert (`ble_gap_rx_adv_report`, `NimBLEScan::handleGapEvent`), called
+  our `ScanCallbacks::onResult` (`main.cpp:97`), whose `haveName()` read the advert's data
+  (`NimBLEAdvertisedDevice::findAdvField`, line 652) through a broken pointer.
+
+Cause: a race between two tasks in NimBLE-Arduino 2.6.0 as we use it. With `setMaxResults(0)`,
+`NimBLEScan::stop()` deletes every advert it holds (`clearResults()`). The main loop stops the scan before
+each battery or heater visit (`pauseScan()`, every 5 minutes or more often); if the host task is inside
+`onResult` with one of those adverts at that moment, it reads freed memory. Rare (a stop has to land in a
+callback about a millisecond long), so about once in days, online or off. Not Wi-Fi, not Sunday's code.
+Related upstream: a fixed race for stop *inside* onResult (2.0.3) and an open panic in `clearResults()`
+via `stop()` (issue #302); this case (stop from another task) isn't listed as fixed.
+
+Proposed fix (awaiting the go): keep the device list (`setMaxResults` unlimited), so `stop()` deletes
+nothing; it's cleared when scanning restarts after the visit. Proven first by a stop/restart stress test
+that should crash on the current setting and not on the fix.
 
 ## Why
 
