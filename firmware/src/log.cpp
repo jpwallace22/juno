@@ -1,12 +1,14 @@
 #include "log.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 
 #include <cstdarg>
 #include <cstdio>
 #include <mutex>
 
 #include "console.h"
+#include "kept.h"
 #include "ring.h"
 #include "uptime.h"
 
@@ -18,6 +20,18 @@ Ring<Line> queue;
 std::mutex mu;
 uint32_t nextId = 1;
 
+// Kept through a restart (kept.h): the lines, where the ring stands, and what the server already has.
+constexpr uint32_t kLogMagic = 0x4C4F4731;  // "LOG1"
+EXT_RAM_NOINIT_ATTR Line keptLines[kCapacity];
+EXT_RAM_NOINIT_ATTR KeptRing keptRing;
+
+void keepPosition() {  // after every change (under mu)
+    keptRing.capacity = uint32_t(queue.capacity());
+    keptRing.head = uint32_t(queue.head());
+    keptRing.filled = uint32_t(queue.count());
+    seal(keptRing, kLogMagic);
+}
+
 void add(Level level, const char* fmt, va_list args) {
     Line l{};
     vsnprintf(l.text, sizeof l.text, fmt, args);
@@ -25,18 +39,52 @@ void add(Level level, const char* fmt, va_list args) {
     std::lock_guard<std::mutex> lock(mu);
     if (!queue.ready()) return;
     l.id = nextId++;
-    l.upS = uint32_t(nowMs() / kSecond);
+    l.upS = int32_t(nowMs() / kSecond);
     l.level = level;
     queue.push(l);
+    keepPosition();
 }
 }  // namespace
 
-bool begin() {
-    auto* storage = static_cast<Line*>(ps_malloc(kCapacity * sizeof(Line)));
-    if (!storage) return false;
+bool begin(int64_t lastBootS) {
     std::lock_guard<std::mutex> lock(mu);
-    queue.attach(storage, kCapacity);
+    size_t carried = 0;
+    if (lastBootS >= 0 && valid(keptRing, kLogMagic, kCapacity) &&
+        adoptKept(queue, keptLines, keptRing, [](const Line& l) { return l.id; })) {
+        // Keep what the server never got, oldest first, renumbered from 1 and shifted to before this boot.
+        const uint32_t sentUpTo = keptRing.sentUpTo;
+        const int32_t shift = int32_t(lastBootS + 1);
+        const size_t have = queue.count();
+        auto* unsent = static_cast<Line*>(ps_malloc(have * sizeof(Line)));
+        if (unsent) {
+            for (size_t back = have; back-- > 0;) {
+                Line l;
+                if (queue.at(back, l) && l.id > sentUpTo) unsent[carried++] = l;
+            }
+            queue.clear();
+            for (size_t i = 0; i < carried; i++) {
+                unsent[i].id = nextId++;
+                unsent[i].upS -= shift;
+                queue.push(unsent[i]);
+            }
+            free(unsent);
+        } else {
+            queue.clear();
+        }
+    } else {
+        queue.attach(keptLines, kCapacity);
+    }
+    keptRing.sentUpTo = 0;
+    keepPosition();
+    if (carried) console.printf("log: %u line(s) from before the restart, not yet on the server\n", unsigned(carried));
     return true;
+}
+
+void sent(uint32_t id) {
+    std::lock_guard<std::mutex> lock(mu);
+    if (id <= keptRing.sentUpTo) return;
+    keptRing.sentUpTo = id;
+    keepPosition();
 }
 
 #define HUB_LOG(level)          \

@@ -10,6 +10,7 @@
 ///   propaneSensor  string   which Mopeka sensor is the tank (its 6-hex-digit ID)
 ///   propaneFullMM  number   level of a full tank, mm (from "set as full")
 ///   level          [x,y,z]  the tilt sensor's reading when the van was level ("tilt zero"), g
+///   keep           bool     keep the history, log and clock through a restart (default true; "keep off")
 ///   tz             string   POSIX timezone
 ///   notify         object   notification switches: a problem's key → false when switched off
 namespace hub {
@@ -30,6 +31,7 @@ public:
     double propaneFullMM(double fallback) const;  // fallback if unset or not a positive number
     std::string propaneSensor() const;            // "" if unset
     std::string tz() const;                       // "" if unset
+    bool keep() const;                            // true unless switched off
     std::optional<Tilt> level() const;            // unset until "tilt zero"
 
 private:

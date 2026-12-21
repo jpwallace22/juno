@@ -1,10 +1,13 @@
 #include "history.h"
 
 #include <Arduino.h>
+#include <esp_attr.h>
 
 #include <mutex>
 
 #include "clock.h"
+#include "kept.h"
+#include "log.h"
 #include "ring.h"
 #include "state.h"
 #include "uptime.h"
@@ -19,6 +22,27 @@ uint32_t dayV = 0;
 std::mutex mu;
 FridgeExtremes fridge24;  // recomputed with each new minute
 
+// Kept through a restart (kept.h): the samples, and where the ring stands.
+constexpr uint32_t kHistoryMagic = 0x48495331;  // "HIS1"
+EXT_RAM_NOINIT_ATTR Sample keptSamples[kHistoryCapacity];
+EXT_RAM_NOINIT_ATTR KeptRing keptRing;
+
+void keepPosition() {  // after every change to the ring (under mu)
+    keptRing.capacity = uint32_t(ring.capacity());
+    keptRing.head = uint32_t(ring.head());
+    keptRing.filled = uint32_t(ring.count());
+    seal(keptRing, kHistoryMagic);
+}
+
+void recompute() {  // under mu
+    Sample newest;
+    if (!ring.at(0, newest)) return;
+    auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
+    fridge24 = hub::fridgeExtremes(at, ring.count(), newest.upMin);
+    day24 = hub::dayOf(at, ring.count(), newest.upMin);
+    dayV++;
+}
+
 std::string val(int16_t v, double scale, const char* fmt) {
     if (v == kUnknown) return "—";
     char buf[24];
@@ -27,10 +51,19 @@ std::string val(int16_t v, double scale, const char* fmt) {
 }
 }  // namespace
 
-bool begin() {
-    auto* storage = static_cast<Sample*>(ps_malloc(kHistoryCapacity * sizeof(Sample)));
-    if (!storage) return false;
-    ring.attach(storage, kHistoryCapacity);
+bool begin(int64_t lastBootS) {
+    std::lock_guard<std::mutex> lock(mu);
+    size_t kept = 0;
+    if (lastBootS >= 0 && valid(keptRing, kHistoryMagic, kHistoryCapacity)) {
+        kept = adoptKept(ring, keptSamples, keptRing, [](const Sample& s) { return s.upMin; });
+        // Minutes counted from the last boot: shift them to before this one (it ended lastBootS in).
+        const int32_t shift = int32_t(lastBootS / 60 + 1);
+        ring.forEach([&](Sample& s) { s.upMin -= shift; });
+    }
+    if (!kept) ring.attach(keptSamples, kHistoryCapacity);
+    keepPosition();
+    recompute();
+    if (kept) log::info("history: kept %u minutes through the restart", unsigned(kept));
     return true;
 }
 
@@ -44,10 +77,8 @@ void poll() {
     }
     std::lock_guard<std::mutex> lock(mu);
     ring.push(s);
-    auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
-    fridge24 = hub::fridgeExtremes(at, ring.count(), s.upMin);
-    day24 = hub::dayOf(at, ring.count(), s.upMin);
-    dayV++;
+    keepPosition();
+    recompute();
 }
 
 bool oldest(int32_t& upMin) {
@@ -64,13 +95,8 @@ size_t restoreOlder(const Sample* older, size_t n) {
     std::lock_guard<std::mutex> lock(mu);
     const size_t added = hub::restoreOlder(ring, older, n, scratch);
     free(scratch);
-    Sample newest;
-    if (added && ring.at(0, newest)) {  // the lows and highs and sparklines include it now
-        auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
-        fridge24 = hub::fridgeExtremes(at, ring.count(), newest.upMin);
-        day24 = hub::dayOf(at, ring.count(), newest.upMin);
-        dayV++;
-    }
+    keepPosition();
+    if (added) recompute();  // the lows and highs and sparklines include it now
     return added;
 }
 

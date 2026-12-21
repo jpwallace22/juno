@@ -310,6 +310,7 @@ void sendLogs() {
     if (lines.size() == 0) return;
     sendJson(d);
     logsUpTo = newest;
+    log::sent(logsUpTo);
 }
 
 // ---- Messages from the server
@@ -327,6 +328,7 @@ void onMessage(const char* text, size_t n) {
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
         logsUpTo = d["logsUpTo"] | 0;
+        log::sent(logsUpTo);
         problemsUpTo = d["problemsUpTo"] | 0;
         kindsSent = false;  // the catalogue again, on every connection
         welcomed = true;
@@ -407,8 +409,9 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
 }
 
 void poll() {
-    // Needs the van Wi-Fi and a synced clock (history carries real times).
-    if (!net::connected() || !clock::synced()) {
+    // Needs the van Wi-Fi and the internet's time this boot (history carries real times; a clock restored
+    // after a restart is only trusted once the internet has confirmed it).
+    if (!net::connected() || !clock::verified()) {
         stop();
         return;
     }

@@ -17,6 +17,7 @@
 #include "ota.h"
 #include "clock.h"
 #include "crash_report.h"
+#include "keep.h"
 #include "memory_watch.h"
 #include "commands.h"
 #include "config.h"
@@ -440,6 +441,7 @@ void printHelp() {
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
                    "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
+                   "  keep on|off               keep the history, log and clock through a restart (default on)\n"
                    "  memory                    memory now and the last 2 hours (the 24 h record survives restarts)\n"
                    "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
                    "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
@@ -493,6 +495,10 @@ void handleCommand(const std::string& input) {
         scanTestLeft = n, scanTestDone = 0;
         hub::log::info("scan test: %d stops and restarts", n);
         return;
+    }
+    if (line == "keep on" || line == "keep off") {
+        hub::settings::edit(line == "keep on" ? R"({"keep":true})" : R"({"keep":false})", "console");
+        return void(hub::console.printf("keep: %s from the next restart\n", line == "keep on" ? "on" : "off"));
     }
     if (line == "memory") return void(hub::console.printf("memory: %s\n", hub::memwatch::describe().c_str()));
     if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
@@ -625,16 +631,21 @@ void setup() {
 #else
     hub::console.printf("\nJuno Hub · reset: %s · type help\n", resetReason());
 #endif
-    if (!hub::log::begin()) hub::console.printf("log: no PSRAM (console only)\n");
+    const esp_reset_reason_t why = esp_reset_reason();
+    const bool powerCut = why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT;
+    const bool unplanned = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+    hub::settings::begin();  // first: the "keep" switch
+    // After a restart (not a power cut) the clock, history and log carry on from what was kept, unless
+    // a guard says start fresh (keep.h; docs/OBSERVABILITY-PLAN.md §3).
+    const int64_t lastBootS = hub::keep::begin(powerCut, unplanned);
+    hub::log::begin(lastBootS);
     hub::log::info("hub: started, firmware %s, reset: %s", hub::messages::kFirmware, resetReason());
+    hub::keep::logDecision();
     // After a crash or watchdog, the chip's crash report: logged (task crash decodes it) and named in the
     // crash notification (docs/OBSERVABILITY-PLAN.md §1).
-    const esp_reset_reason_t why = esp_reset_reason();
-    const bool unplanned = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
     const std::string crash = hub::crashreport::begin(unplanned);
     hub::memwatch::begin(unplanned);  // the memory record; after a crash, the hours before it (plan §2)
     hub::ota::beginWatchdog();
-    hub::settings::begin();
 
     NimBLEDevice::init(HUB_HOSTNAME);
     // Juno's in-van link, same command handler as the server's. Its GATT service has to be
@@ -667,7 +678,7 @@ void setup() {
     hub::net::begin();
     hub::sensors::begin();
     if (!hub::screen::begin()) hub::log::error("screen: off");
-    if (!hub::history::begin()) hub::log::error("history: no PSRAM");
+    hub::history::begin(lastBootS);
     if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
     hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
@@ -737,6 +748,7 @@ void loop() {
 
     hub::ota::feed();
     hub::memwatch::poll();
+    hub::keep::poll();  // the kept clock each second; the fail-safe count clears after 5 min
     hub::ota::poll();
     hub::console.poll(handleCommand);
 #ifndef HUB_BENCH  // the bench never joins Wi-Fi: mock data only, so no server link either

@@ -22,6 +22,20 @@ public:
         if (filled_ < cap_) filled_++;
     }
 
+    /// Takes over storage that already holds entries (kept through a restart): its position as it was.
+    void adopt(T* storage, size_t capacity, size_t head, size_t filled) {
+        buf_ = storage;
+        cap_ = capacity;
+        head_ = capacity ? head % capacity : 0;
+        filled_ = filled <= capacity ? filled : capacity;
+    }
+    size_t head() const { return head_; }
+    /// Changes every entry in place (oldest to newest order doesn't matter): shifting kept times.
+    template <typename F>
+    void forEach(F f) {
+        for (size_t i = 0; i < filled_; i++) f(buf_[(head_ + cap_ - filled_ + i) % cap_]);
+    }
+
     void clear() { head_ = filled_ = 0; }
     size_t count() const { return filled_; }
     size_t capacity() const { return cap_; }

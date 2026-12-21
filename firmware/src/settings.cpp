@@ -99,6 +99,11 @@ std::optional<Tilt> level() {
     return store.level();
 }
 
+bool keep() {
+    std::lock_guard<std::mutex> lock(mu);
+    return store.keep();
+}
+
 std::string propaneSensor() {
     std::lock_guard<std::mutex> lock(mu);
     return store.propaneSensor();

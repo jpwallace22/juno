@@ -7,7 +7,10 @@
 /// (30 days): after a restart the uplink restores it from there (restoreOlder).
 namespace hub::history {
 
-bool begin();  // allocates the ring in PSRAM
+/// The ring lives in PSRAM that startup leaves alone. `lastBootS`: the last boot's uptime (clock::
+/// restoreAtBoot), or -1: with it the kept history carries on, shifted to before this boot; without it
+/// (a power cut, a first boot) the ring starts empty.
+bool begin(int64_t lastBootS);
 void poll();   // call from loop()
 size_t count();
 bool at(size_t newestBack, Sample& out);  // 0 = newest

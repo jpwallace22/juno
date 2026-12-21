@@ -12,12 +12,17 @@ enum class Level : uint8_t { info, warn, error };
 
 struct Line {
     uint32_t id;   // per boot, from 1
-    uint32_t upS;  // uptime when logged (the uplink turns it into a time)
+    int32_t upS;   // uptime when logged (the uplink turns it into a time); negative: before this boot
     Level level;
     char text[150];
 };
 
-bool begin();  // allocates the queue in PSRAM; lines before it go to the console only
+/// The queue lives in PSRAM that startup leaves alone. `lastBootS`: the last boot's uptime (clock::
+/// restoreAtBoot), or -1. With it, lines the server never got carry on into this boot (renumbered, their
+/// times shifted to before it); lines it already has are dropped. Lines before begin() go to the console only.
+bool begin(int64_t lastBootS);
+/// The server has every line up to `id` (this boot's numbering): those needn't survive a restart.
+void sent(uint32_t id);
 void info(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void warn(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void error(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

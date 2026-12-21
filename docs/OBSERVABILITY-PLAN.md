@@ -1,6 +1,6 @@
 # Hub observability: plan
 
-Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash, now fixed (73a043c). Item 2 done. Item 3 next.
+Status: agreed 2026-12-21. Item 1 done (6f89909); it decoded the crash, now fixed (73a043c). Items 2 and 3 done.
 
 ## The crash, decoded (item 1's first use)
 
@@ -77,7 +77,25 @@ fix ran 1,000 stops and 4,746 adverts without a restart, and all five devices re
 - Needs a deeper chip setting (the framework rebuilds part of itself), so it's the biggest piece.
 - Comes after the cause of this crash is fixed. It can't hide crashes: items 1 and 2 and the crash
   notification make every one visible and explained.
-- Draft code is parked in `git stash` ("restart-proof history/log/clock").
+- Guards (risks weighed 2026-12-21):
+  - **Restart loop:** if kept data ever crashed the hub as it started, it would crash on every start. After
+    two unplanned restarts in a row that restored, each within 5 minutes of starting, the hub starts fresh
+    (fail-safe) until it has run 5 minutes.
+  - **Wrong times reaching the server:** nothing is sent until the internet time has confirmed the clock
+    this boot; the hub logs how far off the restored clock was. The server only takes minutes newer than
+    its own, so kept history can only fill gaps, never overwrite.
+  - **Bad kept data:** magic numbers, a layout version, checksums, and entries in order; a last boot longer
+    than 60 days is dropped. Anything that fails starts fresh, as before.
+  - **Off switch:** console `keep off` (a setting; from the next restart the hub behaves as without
+    keeping), `keep on`.
+- Done 2026-12-21. Checked on the hub: a forced watchdog restart kept 8,835 minutes of history and the
+  clock (confirmed by the internet 16 s later; it was 60 s slow, the minute `test watchdog` freezes the
+  loop); two more within 5 minutes hit the fail-safe; after 5 minutes' running the next one restored
+  again; `keep off` started fresh. The server's history across all of it: in order, no duplicates, gaps
+  only where the hub was down. Not shown live (native tests only): log lines kept offline through a
+  crash, and a power cut (restart-proof memory loses everything without power; the checks reject it).
+- Known limit: after a watchdog (a frozen loop), kept history and log times can be up to a minute early,
+  since the last kept second is when the loop froze.
 
 ## Order and checks
 
