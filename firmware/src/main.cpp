@@ -440,6 +440,7 @@ void printHelp() {
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
                    "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
                    "  keep on|off               keep the history, log and clock through a restart (default on)\n"
                    "  memory                    memory now and the last 2 hours (the 24 h record survives restarts)\n"
@@ -546,6 +547,7 @@ void handleCommand(const std::string& input) {
         hub::screen::setTouchLog(line.back() == 'n');
         return void(hub::console.printf("touch log %s\n", line.back() == 'n' ? "on" : "off"));
     }
+    if (line == "ble retry") return hub::ble::testRetry();
     if (line == "clients") return void(hub::console.printf("clients: %s\n", hub::ble::describe().c_str()));
     if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));
     if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));

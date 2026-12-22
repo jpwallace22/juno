@@ -1,5 +1,6 @@
 #include "log.h"
 #include "ble_link.h"
+#include "ble_advert.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -26,11 +27,14 @@
 #include "state.h"
 #include "uptime.h"
 
+// NimBLE's recovery from a phone that drops before its connection is set up (ble_gap.c; no public header).
+extern "C" int ble_gap_slave_adv_reattempt(void);
+
 namespace hub::ble {
 
 namespace {
 // One base, numbered: service 1, rx 2, tx 3, glance 4 (recorded in HUB-FIRST.md §3.1).
-constexpr const char* kService = "7b2d0001-0e1d-4586-9787-30944a426a07";
+using advert::kService;
 constexpr const char* kRx = "7b2d0002-0e1d-4586-9787-30944a426a07";
 constexpr const char* kTx = "7b2d0003-0e1d-4586-9787-30944a426a07";
 constexpr const char* kGlance = "7b2d0004-0e1d-4586-9787-30944a426a07";
@@ -283,6 +287,10 @@ void begin(uplink::CommandHandler onCommand) {
 
     // The 128-bit service UUID fills most of the 31-byte advertisement; the name goes in the scan
     // response.
+    // First the library's own saved copy, which it rebuilds the broadcast from after a failed connection
+    // (ble_advert.h); then the same through NimBLE-Arduino, which would otherwise start with its default.
+    const ble_hs_adv_fields saved = advert::fields();
+    if (const int rc = ble_gap_adv_set_fields(&saved)) log::error("ble: the broadcast's saved copy wasn't set (%d)", rc);
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
     NimBLEAdvertisementData ad, sr;
     ad.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
@@ -400,6 +408,11 @@ void poll() {
         const std::string snap = snapJson();
         for (uint16_t h : due) send(h, nextNumber(h), snap);
     }
+}
+
+void testRetry() {
+    const int rc = ble_gap_slave_adv_reattempt();
+    log::info("ble: broadcast rebuilt as after a failed connection (%d); check: task hub:findable", rc);
 }
 
 int clients() {

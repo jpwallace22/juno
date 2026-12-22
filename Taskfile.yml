@@ -107,6 +107,14 @@ tasks:
     cmds:
       - go run ./logs -since 14d -src hub | go run ./crash
 
+  hub:findable:
+    desc: Can Juno find the hub over Bluetooth? The app's exact search, from this Mac near the hub (after any Bluetooth change)
+    dir: scripts/findable
+    silent: true
+    cmds:
+      - mkdir -p ../../build && swiftc -o ../../build/findable main.swift
+      - ../../build/findable $(sed -n 's/.*service = "\([0-9a-fA-F-]*\)".*/\1/p' ../../JunoKit/Sources/JunoKit/HubProtocol.swift)
+
   hub:flash:
     desc: Flash the hub over USB (only if it can't be updated over Wi-Fi)
     dir: firmware

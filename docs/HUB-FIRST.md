@@ -98,6 +98,13 @@ stateDiagram-v2
 
 One custom primary service, advertised by the hub under the name `Juno Hub` (the bench build:
 `Juno Hub Bench`). The service UUID is in the advertisement and the name in the scan response.
+Juno searches by that UUID, so a hub on air without it can't be found, though it still shows up by name.
+That happened on 2026-12-21: when a phone drops before its connection is set up, NimBLE rebuilds the
+broadcast from its own saved copy, which only `ble_gap_adv_set_fields` fills in, and ours was empty. The hub
+now fills it (`src/ble_advert.h`; `test_advert` runs the library's real encoder). **After any change to the
+hub's Bluetooth, near the hub:** `task hub:findable` (the app's exact search), console `ble retry` (that
+recovery, on demand), `task hub:findable` again; the phone signs in (console `clients`) with Wi-Fi on and
+off; all five sensors report.
 
 | | UUID |
 |---|---|
