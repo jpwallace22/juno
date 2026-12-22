@@ -1,5 +1,6 @@
 #include "leveling.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -54,6 +55,8 @@ LevelPlan planLevel(const Lean& lean, const VanShape& van) {
             for (int pf = 0; pf < n; pf++)
                 for (int pr = 0; pr < n; pr++) {
                     if (std::abs((df + pr) - (dr + pf)) > van.maxTwist) continue;  // keep all four loaded
+                    // If every tire is raised, the same lean is possible with fewer blocks.
+                    if (std::min({df, dr, pf, pr}) > 0) continue;
                     // Raising the passenger side lowers the head; raising the front lowers the rear.
                     const double side = ((pf + pr) - (df + dr)) / 2.0, ends = ((df + pf) - (dr + pr)) / 2.0;
                     const double head = lean.x - std::atan(side / van.trackIn) * kDeg;
