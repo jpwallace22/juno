@@ -192,7 +192,7 @@ void round(fan::LinkKeeper& keeper) {
             } else {
                 std::lock_guard<std::mutex> lock(mu);
                 opens++, lastError.clear();
-                log::info("fan: connected (%lu ms)", (unsigned long)(millis() - from));
+                log::info("fan: connected (%lu ms), number %u", (unsigned long)(millis() - from), client->getConnHandle());
             }
             break;
         }

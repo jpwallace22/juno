@@ -221,7 +221,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
             clientList.push_back(Client{info.getConnHandle(), nowMs()});
             n = clientList.size();
         }
-        log::info("ble: client connected (%u of %u)", unsigned(n), unsigned(kMaxClients));
+        log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients), info.getConnHandle());
         if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {

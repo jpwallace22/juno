@@ -122,6 +122,8 @@ off; all five sensors report, and the fan (console `fan`) if its setting is on.
 - **Connections:** up to 2 app clients at once (phone + watch) on top of the hub's own device
   connections: battery, heater and roof fan (`FAN-PLAN.md`). The prebuilt SDK
   fixed NimBLE's limit at 3; the hub's builds rebuild the SDK with 5 (§6).
+  The radio numbers connections higher than that (7 seen), which crashed NimBLE 2.6.0 on 2026-12-23;
+  the builds patch it until a fixed version is out (`firmware/patches/README.md`).
 - **MTU:** the hub accepts up to 517. iOS typically negotiates 185 (older) to 517.
 - **Auth:** the first message on `rx` must be `hello` with the app token (the same one the server
   checks). Until then the hub answers only `glance`, and drops `cmd`, `settings` and `hist`. Later, the
