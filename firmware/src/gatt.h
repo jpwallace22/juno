@@ -19,6 +19,13 @@ namespace hub::gatt {
 /// Print each connect/discover/write/reply step (console: "log gatt on|off").
 extern bool stepLog;
 
+/// Held while connecting, disconnecting or stopping the scan: the main loop (battery, heater) and the fan's
+/// task take turns with the radio.
+extern std::recursive_mutex radio;
+/// The scan, stopped while a connection is made (main.cpp). Call with `radio` held.
+void pauseScan();
+void resumeScan();
+
 struct Visit {
     bool ok = false;
     std::string text;  // one-line summary, or why it failed

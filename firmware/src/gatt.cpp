@@ -7,6 +7,7 @@
 namespace hub::gatt {
 
 bool stepLog = false;
+std::recursive_mutex radio;
 
 namespace {
 const NimBLEUUID kService("FFE0"), kNotify("FFE1"), kWrite("FFE2");
@@ -53,6 +54,7 @@ bool Link::isOpen() const { return client_ && client_->isConnected(); }
 
 void Link::close() {
     if (client_) {
+        std::lock_guard<std::recursive_mutex> lock(radio);
         STEP("disconnect");
         client_->disconnect();
         NimBLEDevice::deleteClient(client_);
@@ -63,6 +65,7 @@ void Link::close() {
 }
 
 bool Link::open(const NimBLEAddress& addr, std::string& why) {
+    std::lock_guard<std::recursive_mutex> lock(radio);
     close();
     STEP("connect %s", addr.toString().c_str());
     client_ = NimBLEDevice::createClient();

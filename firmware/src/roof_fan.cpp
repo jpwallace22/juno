@@ -1,0 +1,327 @@
+#include "roof_fan.h"
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
+
+#include <atomic>
+#include <mutex>
+
+#include "clock.h"
+#include "console.h"
+#include "fan_link.h"
+#include "fan_messages.h"
+#include "fan_saved.h"
+#include "fanlink.h"
+#include "gatt.h"
+#include "log.h"
+#include "secrets.h"
+#include "settings.h"
+#include "state.h"
+#include "uptime.h"
+
+namespace hub {
+bool watching();  // main.cpp
+}
+
+namespace hub::rooffan {
+
+namespace {
+constexpr uint32_t kConnectTimeoutMs = 5000, kAnswerTimeoutMs = 2000;
+constexpr Millis kSaveAfter = 5 * kSecond;
+constexpr TickType_t kEvery = pdMS_TO_TICKS(50);
+// The board's current-sense resistor isn't published. Speeds are told apart by comparison with the
+// calibration, so only the watts depend on it: to check against the battery's own amps on the real fan.
+constexpr double kShuntOhms = 0.010, kShuntStep = 2.5e-6;
+
+std::mutex mu;  // everything down to `stored`
+fan::Controller controller;
+std::optional<fanlink::Report> latest;  // not yet given to the controller
+fanlink::Report last;
+Millis heardAt = 0;
+int rssi = 0;
+uint32_t reports = 0, presses = 0, opens = 0, failures = 0;
+std::string lastError;
+fan::Saved stored;
+Millis savedAt = 0;
+
+Preferences prefs;
+std::atomic<bool> stopped{false};
+bool ready = false;
+
+// The connection: this task only, except the notifications.
+NimBLEClient* client = nullptr;
+NimBLERemoteCharacteristic* ask = nullptr;
+std::atomic<bool> isOpen{false};
+SemaphoreHandle_t answered = nullptr;
+std::atomic<uint8_t> answer{0};
+std::atomic<uint32_t> answerNumber{0};
+
+void take(const fanlink::Report& r) {
+    std::lock_guard<std::mutex> lock(mu);
+    latest = last = r, heardAt = nowMs(), reports++;
+}
+
+void onTell(NimBLERemoteCharacteristic*, uint8_t* d, size_t n, bool) {
+    const auto t = fanlink::readTell(d, n);
+    if (!t) return;
+    if (t->report) return take(*t->report);
+    answer = uint8_t(t->result), answerNumber = t->number;
+    xSemaphoreGive(answered);
+}
+
+/// Writes one ask and waits for its answer; nothing if none came.
+std::optional<fanlink::Result> say(const fanlink::Ask& a) {
+    const fanlink::Bytes b = fanlink::write(a);
+    xSemaphoreTake(answered, 0);
+    if (!ask->writeValue(b.d.data(), b.n, true)) return std::nullopt;
+    const TickType_t from = xTaskGetTickCount();
+    while (xTaskGetTickCount() - from < pdMS_TO_TICKS(kAnswerTimeoutMs)) {
+        if (xSemaphoreTake(answered, pdMS_TO_TICKS(100)) == pdTRUE && answerNumber == a.number)
+            return fanlink::Result(answer.load());
+    }
+    return std::nullopt;
+}
+
+void close() {
+    if (!client) return;
+    std::lock_guard<std::recursive_mutex> radio(gatt::radio);
+    client->disconnect();
+    NimBLEDevice::deleteClient(client);
+    client = nullptr, ask = nullptr, isOpen = false;
+}
+
+/// Connects and signs in. Why not, if it didn't work.
+const char* open() {
+    std::lock_guard<std::recursive_mutex> radio(gatt::radio);  // one device connecting at a time
+    close();
+    if (stopped) return "updating";
+    gatt::pauseScan();
+    const char* why = [&]() -> const char* {
+        client = NimBLEDevice::createClient();
+        if (!client) return "no free connection";
+        client->setConnectTimeout(kConnectTimeoutMs);
+        if (!client->connect(NimBLEAddress(std::string(FAN_MAC), BLE_ADDR_PUBLIC))) return "no connection";
+        NimBLERemoteService* s = client->getService(fanlink::kService);
+        NimBLERemoteCharacteristic* tell = s ? s->getCharacteristic(fanlink::kTell) : nullptr;
+        ask = s ? s->getCharacteristic(fanlink::kAsk) : nullptr;
+        if (!tell || !ask) return "its service wasn't found";
+        if (!tell->subscribe(true, onTell)) return "subscribe failed";
+        const auto secret = fanlink::secretFrom(FAN_SECRET);
+        if (!secret) return "no secret in secrets.h";
+        fanlink::Ask hello;
+        hello.secret = *secret;
+        const auto r = say(hello);
+        if (!r) return "no answer to the sign-in";
+        return *r == fanlink::Result::ok ? nullptr : "sign-in refused";
+    }();
+    gatt::resumeScan();
+    if (why) close();
+    else isOpen = true;
+    return why;
+}
+
+void press(const fan::Press& p) {
+    fanlink::Ask a;
+    a.kind = fanlink::Ask::Kind::press, a.number = p.number, a.button = uint8_t(p.button);
+    const auto r = say(a);
+    std::lock_guard<std::mutex> lock(mu);
+    presses++;
+    // No answer: it may have happened, so the controller waits for the board's own count to say.
+    if (!r || *r == fanlink::Result::ok || *r == fanlink::Result::already) return;
+    controller.notSent(p.number, nowMs());
+}
+
+/// What a power cut would lose goes to flash at once; the rest within a few seconds.
+void save(Millis now) {
+    std::string json;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        const fan::Saved s = controller.saved(now);
+        if (!fan::worthSaving(stored, s)) return;
+        if (!fan::saveAtOnce(stored, s) && now - savedAt < kSaveAfter) return;
+        stored = s, savedAt = now;
+        json = fan::toJson(s, clock::epochForUptime(now / kSecond));
+    }
+    prefs.putString("saved", json.c_str());
+}
+
+void publish(Millis now) {
+    fan::View v;
+    Millis at;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        v = controller.view(now), at = heardAt;
+    }
+    std::lock_guard<std::mutex> lock(stateMu);
+    if (v.known) state.fan = v, state.fanAt = at;
+    else state.fan.reset(), state.fanAt = 0;
+}
+
+/// Listens, decides, connects if needed, presses.
+void round(fan::LinkKeeper& keeper) {
+    const Millis now = nowMs();
+    if (client && isOpen && !client->isConnected()) {
+        log::warn("fan: connection lost");
+        close();
+    }
+    fan::Press p;
+    bool busy;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (latest && latest->sensor)
+            controller.report({latest->millivolts / 1000.0, latest->shunt * kShuntStep / kShuntOhms, latest->autoLight,
+                               latest->boot, latest->lastPress, latest->powerCut}, now);
+        latest.reset();
+        p = controller.next(now);
+        busy = controller.view(now).busy;
+    }
+    const bool asked = p.button != fan::Button::none;
+    save(now);  // before it's pressed: a power cut during the press then shows what was under way
+    using Do = fan::LinkKeeper::Do;
+    switch (keeper.next(now, isOpen, asked || busy, watching())) {
+        case Do::open: {
+            const uint32_t from = millis();
+            if (const char* why = open()) {
+                keeper.failed(nowMs());
+                std::lock_guard<std::mutex> lock(mu);
+                failures++;
+                if (lastError != why) log::warn("fan: can't connect: %s (%lu ms)", why, (unsigned long)(millis() - from));
+                lastError = why;
+            } else {
+                std::lock_guard<std::mutex> lock(mu);
+                opens++, lastError.clear();
+                log::info("fan: connected (%lu ms)", (unsigned long)(millis() - from));
+            }
+            break;
+        }
+        case Do::close:
+            close();
+            log::info("fan: let go");
+            break;
+        case Do::giveUp: {
+            std::lock_guard<std::mutex> lock(mu);
+            if (asked) controller.notSent(p.number, now);
+            controller.cantConnect(now);
+            log::warn("fan: request dropped, can't connect");
+            break;
+        }
+        case Do::nothing: break;
+    }
+    if (asked) {
+        if (isOpen) press(p);
+        else {
+            std::lock_guard<std::mutex> lock(mu);
+            controller.notSent(p.number, nowMs());
+        }
+    }
+    publish(nowMs());
+}
+
+void task(void*) {
+    fan::LinkKeeper keeper;
+    bool was = false;
+    while (true) {
+        const bool on = settings::fan() && !stopped;
+        if (on) {
+            if (!was) log::info("fan: on");
+            round(keeper);
+        } else if (was) {
+            close();
+            keeper = {};
+            std::lock_guard<std::mutex> lock(stateMu);
+            state.fan.reset(), state.fanAt = 0;
+        }
+        was = on;
+        vTaskDelay(on ? kEvery : pdMS_TO_TICKS(500));
+    }
+}
+
+}  // namespace
+
+void begin() {
+    answered = xSemaphoreCreateBinary();
+    prefs.begin("fan", false);
+    int away = 0;
+    if (const auto r = fan::fromJson(prefs.getString("saved", "").c_str())) {
+        const uint32_t now = clock::epochForUptime(nowMs() / kSecond);
+        if (now && r->epoch && now > r->epoch) away = int(now - r->epoch);
+        stored = r->saved;
+    }
+    controller = fan::Controller(stored, away);
+    ready = answered && xTaskCreatePinnedToCore(task, "fan", 6 * 1024, nullptr, 1, nullptr, 1) == pdPASS;
+    if (!ready) log::error("fan: couldn't start");
+}
+
+void heard(const uint8_t* d, size_t n, int signal) {
+    if (const auto r = fanlink::readBroadcast(d, n)) {
+        take(*r);
+        std::lock_guard<std::mutex> lock(mu);
+        rssi = signal;
+    }
+}
+
+uplink::CommandResult command(const std::string& json) {
+    uplink::CommandResult r;
+    JsonDocument d;
+    if (deserializeJson(d, json)) return r.why = "bad command", r;
+    const fan::Command c = fan::readCommand(d.as<JsonVariantConst>());
+    if (!c.request) return r.why = c.why, r;
+    if (!ready || !settings::fan()) return r.why = "fan-not-responding", r;
+    log::info("remote: fan %s", json.c_str());
+    const Millis now = nowMs();
+    std::lock_guard<std::mutex> lock(mu);
+    const fan::Answer a = controller.request(*c.request, now);
+    r.ok = a != fan::Answer::notResponding;
+    if (!r.ok) r.why = "fan-not-responding";
+    JsonDocument card;
+    fan::write(card.to<JsonObject>(), controller.view(now));
+    serializeJson(card, r.fanJson);
+    return r;
+}
+
+void stop() {
+    stopped = true;
+    { std::lock_guard<std::recursive_mutex> radio(gatt::radio); }  // a connection being made: it finishes first
+    for (int i = 0; i < 100 && isOpen; i++) delay(50);  // the task lets go of the connection
+}
+
+std::string describe() {
+    const Millis now = nowMs();
+    std::lock_guard<std::mutex> lock(mu);
+    const fan::View v = controller.view(now);
+    JsonDocument card;
+    fan::write(card.to<JsonObject>(), v);
+    std::string json;
+    serializeJson(card, json);
+    char buf[420];
+    snprintf(buf, sizeof buf,
+             "%s, heard %lu times, last %lld s ago at %d dBm: %.2f V, %.1f uV, last press %lu, boot %08lx%s%s; "
+             "presses %lu, connects %lu, failed %lu%s%s",
+             isOpen ? "connected" : "not connected", (unsigned long)reports,
+             heardAt ? (long long)ageS(heardAt, now) : -1LL, rssi, last.millivolts / 1000.0, last.shunt * 2.5,
+             (unsigned long)last.lastPress, (unsigned long)last.boot, last.autoLight ? ", auto light" : "",
+             last.sensor ? "" : ", NO SENSOR", (unsigned long)presses, (unsigned long)opens, (unsigned long)failures,
+             lastError.empty() ? "" : ": ", lastError.c_str());
+    return std::string(buf) + "\n  " + json;
+}
+
+bool handleCommand(const std::string& line) {
+    if (line != "fan" && line.rfind("fan ", 0) != 0) return false;
+    const std::string rest = line.size() > 4 ? line.substr(4) : "";
+    if (rest == "on" || rest == "off") {
+        settings::edit(rest == "on" ? R"({"fan":true})" : R"({"fan":false})", "console");
+    } else if (rest == "calibrate") {
+        std::lock_guard<std::mutex> lock(mu);
+        const bool ok = controller.calibrate(nowMs()) == fan::Answer::accepted;
+        console.printf("fan: %s\n", ok ? "calibrating, about a minute" : "not responding");
+    } else if (!rest.empty() && rest[0] == '{') {
+        const auto r = command(rest);
+        console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());
+    } else {
+        console.printf("fan (%s): %s\n", settings::fan() ? "on" : "off", describe().c_str());
+    }
+    return true;
+}
+
+}  // namespace hub::rooffan

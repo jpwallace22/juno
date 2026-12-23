@@ -346,13 +346,14 @@ void poll() {
         }
         if (r.runCommand) {
             const uplink::CommandResult res =
-                handleCommand ? handleCommand(r.heater) : uplink::CommandResult{false, "no handler", ""};
+                handleCommand ? handleCommand(r.heater, r.fan) : uplink::CommandResult{false, "no handler", ""};
             JsonDocument a;
             a["t"] = "ack";
             a["id"] = r.commandId;
             a["ok"] = res.ok;
             if (!res.why.empty()) a["why"] = res.why;
             if (!res.heaterJson.empty()) a["heater"] = serialized(res.heaterJson);
+            if (!res.fanJson.empty()) a["fan"] = serialized(res.fanJson);
             std::string out;
             serializeJson(a, out);
             send(handle, nextNumber(handle), out);

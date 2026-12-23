@@ -12,14 +12,15 @@
 /// are handed to `onCommand` exactly as sent.
 namespace hub::uplink {
 
-/// What a heater command did: the heater's state read back afterwards, or why it failed.
+/// What a command did, or why it failed: the heater's state read back afterwards, or the fan's card at once.
 struct CommandResult {
     bool ok = false;
     std::string why;         // e.g. "heater-not-responding"
     std::string heaterJson;  // {"state":1,"on":true,...} or empty
+    std::string fanJson;     // the fan's card, for a fan command
 };
-/// Runs one heater command from Juno (the "heater" object, as sent).
-using CommandHandler = std::function<CommandResult(const std::string& heaterJson)>;
+/// Runs one command from Juno: the "heater" or the "fan" object, as sent; the other is empty.
+using CommandHandler = std::function<CommandResult(const std::string& heater, const std::string& fan)>;
 
 using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 

@@ -104,7 +104,7 @@ broadcast from its own saved copy, which only `ble_gap_adv_set_fields` fills in,
 now fills it (`src/ble_advert.h`; `test_advert` runs the library's real encoder). **After any change to the
 hub's Bluetooth, near the hub:** `task hub:findable` (the app's exact search), console `ble retry` (that
 recovery, on demand), `task hub:findable` again; the phone signs in (console `clients`) with Wi-Fi on and
-off; all five sensors report.
+off; all five sensors report, and the fan (console `fan`) if its setting is on.
 
 | | UUID |
 |---|---|
@@ -120,7 +120,7 @@ off; all five sensors report.
 | `glance` | Read | ~32 B | Compact binary summary (§3.3). No session, no token |
 
 - **Connections:** up to 2 app clients at once (phone + watch) on top of the hub's own device
-  connections: battery and heater now, the fan (VanTurtle, custom firmware) later. The prebuilt SDK
+  connections: battery, heater and roof fan (`FAN-PLAN.md`). The prebuilt SDK
   fixed NimBLE's limit at 3; the hub's builds rebuild the SDK with 5 (§6).
 - **MTU:** the hub accepts up to 517. iOS typically negotiates 185 (older) to 517.
 - **Auth:** the first message on `rx` must be `hello` with the app token (the same one the server

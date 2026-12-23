@@ -66,7 +66,7 @@ int64_t bootMinute = 0;           // epoch minute of uptime minute 0, for turnin
 
 // Commands wait here until loop() can run them (a GATT visit blocks for seconds).
 struct Pending {
-    std::string id, heater;
+    std::string id, heater, fan;
 };
 std::vector<Pending> commands;
 
@@ -310,9 +310,11 @@ void onMessage(const char* text, size_t n) {
         log::info("uplink: live %s", liveMode ? "on (Juno is watching)" : "off");
         if (liveMode) lastSnap = 0;
     } else if (!strcmp(t, "cmd")) {
-        std::string heater;
-        serializeJson(d["heater"], heater);
-        commands.push_back({d["id"] | "", heater});
+        Pending c;
+        c.id = d["id"] | "";
+        if (!d["fan"].isNull()) serializeJson(d["fan"], c.fan);
+        else serializeJson(d["heater"], c.heater);
+        commands.push_back(c);
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
     } else if (!strcmp(t, "history")) {
@@ -424,13 +426,14 @@ void poll() {
     while (!commands.empty()) {
         Pending c = commands.front();
         commands.erase(commands.begin());
-        CommandResult r = handleCommand ? handleCommand(c.heater) : CommandResult{false, "no handler", ""};
+        CommandResult r = handleCommand ? handleCommand(c.heater, c.fan) : CommandResult{false, "no handler", ""};
         JsonDocument d;
         d["t"] = "ack";
         d["id"] = c.id;
         d["ok"] = r.ok;
         if (!r.why.empty()) d["why"] = r.why;
         if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
+        if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
         sendJson(d);
     }
 }

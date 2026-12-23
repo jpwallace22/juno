@@ -1,6 +1,6 @@
 # Roof fan: plan
 
-Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: steps 1 to 3 of 6 done (section 4).** 
+Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: steps 1 to 4 of 6 done (section 4).** 
 
 | Stage | What it settles | Status |
 |---|---|---|
@@ -289,7 +289,7 @@ Each step ends with its tests passing and a commit.
 | 1 | The hub's fan module and the simulated fan, on the Mac. **Done 2026-12-23**: `firmware/lib/core/src/fan.h`, `firmware/test/test_fan` | |
 | 2 | The board's firmware (`fan-board/`). Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi. **Done 2026-12-23:** flashed over serial; updates over Wi-Fi (`task fan:update`) and falling back from a bad one both work; the power sensor answers; every button is pressed for the right time at the right pin, ten in a row in 4.2 s (2.9 s with a 150 ms gap), and none sticks when the board is frozen on purpose. The Bluetooth link works, with this Mac in the hub's place: the board broadcasts its readings, takes presses only from someone with the shared secret, hangs up on anyone else within 5 s, and stays findable after connections cut off halfway. Ten presses take about 4.3 s. Wi-Fi is off unless an update is asked for over Bluetooth; until the hub can ask, `task fan:update` does it from the Mac, near the board | Board, USB adapter |
 | 3 | Server, history and messages (`HUB.md` §8.5, §8.7, §8.10). **Built and tested 2026-12-23;** the server still has to be deployed. One set of example messages, `firmware/test/fixtures/fan.json`, is read by the hub's, server's and app's tests | You deploy the server |
-| 4 | Hub: hears and controls the board, and runs the `fan` command. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |
+| 4 | Hub: hears and controls the board, and runs the `fan` command. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1). **Done 2026-12-23** with the board on the desk: the hub signs in 1.5 s after it's needed, and is back 2 s after the board restarts; press numbers and the lid carry on through restarts of either; a command sent as Juno sends it over Bluetooth is answered in 0.1 s; with no fan attached, Manual and Auto are tried twice, then dropped with "no change". The link stays up while someone's watching and is opened on demand otherwise. Console: `fan`, `fan on|off`, `fan calibrate`, `fan {"mode":"vent"}` | In the van, Space Beam up |
 | 5 | Hub screen, then phone and watch, from the mockups | You deploy the apps |
 | 6 | On the real fan: section 3's checks, calibration, then every mode from every screen | **Ethernet cable** |
 
@@ -300,6 +300,7 @@ setting stays off, and with it the snapshot card and the notification.
 
 | Risk | What covers it |
 |---|---|
+| The watts shown are off: VanTurtle doesn't publish its current sensor's resistor, so 10 mΩ is assumed | Speeds are found by comparison, so they're unaffected. Step 6 checks the watts against the battery's own amps |
 | Low speeds draw too little to tell apart | Juno counts presses as well, and uses the measurement to tell running from stopped |
 | A fifth device crowds the hub's Bluetooth | The slot is already reserved. The checklist runs right after step 4, and the fan can be switched off in the hub's settings |
 | The board is out of reach of the hub, or a bad update leaves it silent | Signal strength is checked before it's mounted for good; the old version comes back by itself; the USB adapter is the last resort |

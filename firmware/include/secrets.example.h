@@ -12,6 +12,7 @@ static const uint8_t VICTRON_KEY[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 #define HEATER_MAC  "00:00:00:00:00:00"
 #define PROPANE_MAC "00:00:00:00:00:00"
 #define FRIDGE_MAC  "00:00:00:00:00:00"
+#define FAN_MAC     "aa:bb:cc:dd:ee:ff"   // the VanTurtle board: Bluetooth is the chip's base address + 2
 
 // Starlink Wi-Fi.
 #define WIFI_SSID     "…"

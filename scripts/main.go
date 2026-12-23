@@ -39,7 +39,7 @@ func main() {
 	case "victron":
 		err = runVictron(*timeout, *key)
 	case "hub":
-		err = runHub(*timeout)
+		err = runHub(*timeout, fs.Args())
 	case "battery":
 		err = runBattery(*timeout, or(*name, "R-12"))
 	case "heater":

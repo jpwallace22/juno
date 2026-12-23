@@ -103,6 +103,8 @@ public:
     Press next(Millis now);
     /// The press never reached the board (so it certainly didn't happen).
     void notSent(uint32_t number, Millis now);
+    /// It's heard, but can't be connected to: the request is dropped, as when it isn't heard.
+    void cantConnect(Millis now) { giveUp("fan not responding", now); }
 
     View view(Millis now) const;
     Saved saved(Millis now) const;

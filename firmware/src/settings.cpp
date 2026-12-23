@@ -99,6 +99,11 @@ std::optional<Tilt> level() {
     return store.level();
 }
 
+bool fan() {
+    std::lock_guard<std::mutex> lock(mu);
+    return store.fan();
+}
+
 bool keep() {
     std::lock_guard<std::mutex> lock(mu);
     return store.keep();

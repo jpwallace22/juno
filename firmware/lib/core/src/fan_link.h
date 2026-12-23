@@ -1,0 +1,24 @@
+#pragma once
+#include "core_time.h"
+
+/// When the hub connects to the fan's board, and when it lets go (docs/FAN-PLAN.md §4). Its measurements are
+/// broadcast, so the connection is only for pressing: kept while someone's watching, so a tap takes effect at
+/// once; opened on demand otherwise. No Bluetooth here; tested in test/test_fan_link.
+namespace hub::fan {
+
+class LinkKeeper {
+public:
+    enum class Do { nothing, open, close, giveUp };
+    /// `open`: connected now. `needed`: there's something to press. `watching`: someone's looking at a screen.
+    Do next(Millis now, bool open, bool needed, bool watching);
+    void failed(Millis now);  // an attempt to open didn't work
+
+private:
+    static constexpr int kTries = 3;
+    static constexpr Millis kBetween = kSecond, kWatchingRetry = 15 * kSecond, kLinger = 5 * kSecond;
+    int tries_ = 0;                    // failed, for the request at hand
+    Millis failedAt_ = 0, usedAt_ = 0;  // 0: never
+    bool forRequest_ = false;          // the last attempt was for something to press
+};
+
+}  // namespace hub::fan

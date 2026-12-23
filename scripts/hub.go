@@ -133,6 +133,9 @@ func summarize(raw []byte, start time.Time) {
 		if h, ok := s["heater"].(map[string]any); ok {
 			line += fmt.Sprintf("  heater on=%v", h["on"])
 		}
+		if f, ok := s["fan"].(map[string]any); ok {
+			line += fmt.Sprintf("  fan %v lid=%v busy=%v", f["mode"], f["lidOpen"], f["busy"])
+		}
 		if a, ok := s["air"].(map[string]any); ok {
 			line += fmt.Sprintf("  CO2 %v ppm", a["co2"])
 		}
@@ -145,8 +148,9 @@ func summarize(raw []byte, start time.Time) {
 	fmt.Println(line)
 }
 
-// runHub connects to the hub's Juno service, reads glance, signs in and prints what arrives.
-func runHub(d time.Duration) error {
+// runHub connects to the hub's Juno service, reads glance, signs in and prints what arrives. Each of `fan` is
+// a roof fan command (docs/HUB.md §8.10), sent 5 s apart as Juno sends it: go run . hub '{"mode":"vent"}'
+func runHub(d time.Duration, fan []string) error {
 	token, err := appToken()
 	if err != nil {
 		return err
@@ -221,12 +225,31 @@ func runHub(d time.Duration) error {
 	if mtu > 3 {
 		maxChunk = int(mtu) - 3
 	}
-	for _, c := range splitMessage(0, hello, maxChunk) {
-		if _, err := rx.Write(c); err != nil {
-			return fmt.Errorf("write hello: %w", err)
+	number := byte(0)
+	send := func(what string, msg []byte) error {
+		for _, c := range splitMessage(number, msg, maxChunk) {
+			if _, err := rx.Write(c); err != nil {
+				return fmt.Errorf("write %s: %w", what, err)
+			}
 		}
+		number++
+		return nil
+	}
+	if err := send("hello", hello); err != nil {
+		return err
 	}
 	fmt.Printf("Sent hello; listening for %s\n", d)
+	for i, f := range fan {
+		time.Sleep(5 * time.Second)
+		cmd, err := json.Marshal(map[string]any{"t": "cmd", "id": fmt.Sprintf("probe-%d", i), "fan": json.RawMessage(f)})
+		if err != nil {
+			return fmt.Errorf("not JSON: %s", f)
+		}
+		fmt.Printf("%6.1fs  > fan %s\n", time.Since(start).Seconds(), f)
+		if err := send("command", cmd); err != nil {
+			return err
+		}
+	}
 	time.Sleep(d)
 	return nil
 }

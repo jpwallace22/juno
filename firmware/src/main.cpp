@@ -31,6 +31,7 @@
 #include "mock.h"
 #include "modes.h"
 #include "problem_watch.h"
+#include "roof_fan.h"
 #include "state.h"
 #include "mopeka.h"
 #include "redodo.h"
@@ -68,8 +69,8 @@ volatile bool logBTHome = false;  // console "log bthome on|off"
 std::mutex mu;
 // One report line per van device; other people's devices are never stored (lib/core, tested).
 // The van's devices (secrets.h). The only ones the scan hears: they're the radio's filter (setup()).
-const char* const kKnownMacs[] = {BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC};
-hub::DeviceTable devices({BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC});
+const char* const kKnownMacs[] = {BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC, FAN_MAC};
+hub::DeviceTable devices({BATTERY_MAC, SOLAR_MAC, HEATER_MAC, PROPANE_MAC, FRIDGE_MAC, FAN_MAC});
 uint32_t advertCount = 0;
 volatile int scanTestLeft = 0;  // the scan test's stops to go (scanTestPoll)
 
@@ -105,6 +106,11 @@ class ScanCallbacks : public NimBLEScanCallbacks {
 
         if (d->haveManufacturerData()) {
             const std::string m = d->getManufacturerData();
+            if (mac == FAN_MAC) {
+                if (!hub::settings::fan()) return;
+                hub::rooffan::heard(reinterpret_cast<const uint8_t*>(m.data()), m.size(), rssi);
+                return record(mac, "fan", name, "", rssi);
+            }
             if (m.size() >= 2) {
                 const uint16_t company = uint8_t(m[0]) | uint8_t(m[1]) << 8;
                 const auto* p = reinterpret_cast<const uint8_t*>(m.data()) + 2;
@@ -252,15 +258,8 @@ void setText(const char* mac, const std::string& text) {
     devices.setText(mac, text);
 }
 
-void pauseScan() {
-    scanPaused = true;
-    NimBLEDevice::getScan()->stop();
-}
-
-void resumeScan() {
-    scanPaused = false;
-    NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
-}
+using hub::gatt::pauseScan;
+using hub::gatt::resumeScan;
 
 // Test (console "scan cycles <n>"): the scan stopped and restarted n times, as the battery and heater
 // visits do, with adverts flowing 50-500 ms between stops. The 2026-12-21 crash came from a stop landing
@@ -270,6 +269,7 @@ int scanTestDone = 0;
 
 void scanTestPoll() {
     if (scanTestLeft <= 0) return;
+    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
     pauseScan();
     delay(esp_random() % 20);
     resumeScan();
@@ -316,6 +316,7 @@ hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, 
         hub::console.printf("%s: not heard yet\n", label);
         return v;
     }
+    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
     pauseScan();
     v = kind == hub::gatt::Kind::battery ? hub::gatt::battery(a)
         : frame                          ? hub::gatt::heaterCommand(a, *frame)
@@ -340,9 +341,13 @@ struct Held {
             const NimBLEAddress a = addr(seen);
             if (a.isNull()) return;
             std::string why;
-            pauseScan();
-            const bool ok = link.open(a, why);
-            resumeScan();
+            bool ok;
+            {
+                std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
+                pauseScan();
+                ok = link.open(a, why);
+                resumeScan();
+            }
             if (ok) hub::log::info("%s: holding (watching)", label);
             else hub::console.printf("%s: can't hold: %s\n", label, why.c_str());  // retried every few s
             if (!ok) return setText(mac, "can't hold: " + why);
@@ -421,6 +426,11 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
     return r;
 }
 
+/// A command from Juno, by the server or Bluetooth: `heater` or `fan`, as sent; the other is empty.
+hub::uplink::CommandResult remote(const std::string& heater, const std::string& fan) {
+    return fan.empty() ? remoteHeater(heater) : hub::rooffan::command(fan);
+}
+
 void printHelp() {
     hub::console.println("commands:\n"
                    "  visit                     read battery and heater now\n"
@@ -439,6 +449,8 @@ void printHelp() {
                    "  restart                   restart the hub\n"
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
+                   "  fan [on|off|calibrate]    the roof fan: its board, the link and the card; the setting\n"
+                   "  fan {\"mode\":\"vent\"}       a command as Juno sends it (docs/HUB.md 8.10)\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
                    "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
                    "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
@@ -467,6 +479,7 @@ void handleCommand(const std::string& input) {
     std::vector<uint8_t> frame;
     if (line == "help") return printHelp();
     if (hub::problems::handleCommand(line)) return;
+    if (hub::rooffan::handleCommand(line)) return;
     if (line == "report") return printReport();
     if (line == "visit") return visitAll();
     if (line == "restart") {
@@ -652,7 +665,7 @@ void setup() {
     NimBLEDevice::init(HUB_HOSTNAME);
     // Juno's in-van link, same command handler as the server's. Its GATT service has to be
     // registered before scanning starts (NimBLE asserts in ble_svc_gap_init otherwise).
-    hub::ble::begin(remoteHeater);
+    hub::ble::begin(remote);
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device
     // Passive: never ask a device for a scan response. The fridge and propane sensors (and the others)
@@ -667,12 +680,13 @@ void setup() {
     // still be reading it. With "keep no list" (setMaxResults(0)), every stop deleted the adverts it held,
     // from the main loop, while the Bluetooth task could be inside onResult with one of them: the
     // 2026-12-21 crash (docs/OBSERVABILITY-PLAN.md; reproduced with "scan cycles"). The radio's filter
-    // drops everything else, so the list holds at most these five, and it's never cleared (restarts keep
+    // drops everything else, so the list holds at most these six, and it's never cleared (restarts keep
     // it). Both address types for each: the filter matches type too. A new device: its address in secrets.h.
-    for (const char* mac : kKnownMacs) {
-        NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), BLE_ADDR_PUBLIC));
-        NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), BLE_ADDR_RANDOM));
-    }
+    // The filter has room for 12: these six, twice.
+    for (const char* mac : kKnownMacs)
+        for (uint8_t type : {BLE_ADDR_PUBLIC, BLE_ADDR_RANDOM})
+            if (!NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), type)))
+                hub::log::error("scan: no room in the filter for %s", mac);
     scan->setFilterPolicy(BLE_HCI_SCAN_FILT_USE_WL);
     scan->setMaxResults(0xFF);    // keep them (0xFF: no limit; the filter is the limit)
     scan->start(0, true, true);   // forever
@@ -682,7 +696,8 @@ void setup() {
     if (!hub::screen::begin()) hub::log::error("screen: off");
     hub::history::begin(lastBootS);
     if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
-    hub::uplink::begin(resetReason(), remoteHeater, [](JsonObject h) {
+    hub::rooffan::begin();
+    hub::uplink::begin(resetReason(), remote, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
         std::lock_guard<std::mutex> lock(mu);
         JsonObject rssi = h["rssi"].to<JsonObject>();
@@ -691,6 +706,7 @@ void setup() {
     });
     hub::ota::setHooks(
         [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
+            hub::rooffan::stop();
             scanPaused = true;
             NimBLEDevice::getScan()->stop();
             hub::screen::stop();  // dark until the restart (see screen::stop)
@@ -702,6 +718,16 @@ void setup() {
             scanPaused = false;
             NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
         });
+}
+
+void hub::gatt::pauseScan() {
+    scanPaused = true;
+    NimBLEDevice::getScan()->stop();
+}
+
+void hub::gatt::resumeScan() {
+    scanPaused = false;
+    NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
 }
 
 namespace hub {
@@ -765,7 +791,7 @@ void loop() {
     hub::uplink::poll();
     hub::sensors::poll();
     hub::ble::poll();
-    hub::commands::poll(remoteHeater);  // from the hub's own screen
+    hub::commands::poll(remote);  // from the hub's own screen
 #ifdef HUB_BENCH
     hub::mock::poll();  // in place of the devices
 #endif
