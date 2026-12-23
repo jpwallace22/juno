@@ -1,6 +1,6 @@
 # Roof fan: plan
 
-Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: steps 1 and 2 of 6 done (section 4).** 
+Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: steps 1 to 3 of 6 done (section 4).** 
 
 | Stage | What it settles | Status |
 |---|---|---|
@@ -288,12 +288,13 @@ Each step ends with its tests passing and a commit.
 |---|---|---|
 | 1 | The hub's fan module and the simulated fan, on the Mac. **Done 2026-12-23**: `firmware/lib/core/src/fan.h`, `firmware/test/test_fan` | |
 | 2 | The board's firmware (`fan-board/`). Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi. **Done 2026-12-23:** flashed over serial; updates over Wi-Fi (`task fan:update`) and falling back from a bad one both work; the power sensor answers; every button is pressed for the right time at the right pin, ten in a row in 4.2 s (2.9 s with a 150 ms gap), and none sticks when the board is frozen on purpose. The Bluetooth link works, with this Mac in the hub's place: the board broadcasts its readings, takes presses only from someone with the shared secret, hangs up on anyone else within 5 s, and stays findable after connections cut off halfway. Ten presses take about 4.3 s. Wi-Fi is off unless an update is asked for over Bluetooth; until the hub can ask, `task fan:update` does it from the Mac, near the board | Board, USB adapter |
-| 3 | Server, history and messages | You deploy the server |
-| 4 | Hub: hears and controls the board. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |
+| 3 | Server, history and messages (`HUB.md` §8.5, §8.7, §8.10). **Built and tested 2026-12-23;** the server still has to be deployed. One set of example messages, `firmware/test/fixtures/fan.json`, is read by the hub's, server's and app's tests | You deploy the server |
+| 4 | Hub: hears and controls the board, and runs the `fan` command. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |
 | 5 | Hub screen, then phone and watch, from the mockups | You deploy the apps |
 | 6 | On the real fan: section 3's checks, calibration, then every mode from every screen | **Ethernet cable** |
 
-Until step 6 the fan stays hidden on every screen, so nothing shows a device that isn't there.
+Until step 6 the fan stays hidden on every screen, so nothing shows a device that isn't there: the hub's `fan`
+setting stays off, and with it the snapshot card and the notification.
 
 ### Risks
 

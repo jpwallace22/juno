@@ -16,7 +16,6 @@ constexpr Millis kStoppedByHand = 5 * kSecond, kChangedByHand = 2 * kSecond;  //
 constexpr Millis kTimerRetry = 30 * kSecond;
 constexpr Millis kMeasureFrom = 3 * kSecond, kMeasureFor = 2 * kSecond;  // calibrating: each speed
 constexpr int kColdest = 29, kWarmest = 99, kReset = 78;
-constexpr int kTimerSteps[] = {15, 30, 45, 60, 90, 120, 180, 240};
 
 bool pressesLid(Button b) {
     return b == Button::power || b == Button::lid || b == Button::automatic || b == Button::hold;

@@ -4,7 +4,7 @@
 import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
 import { DurableObject } from "cloudflare:workers";
 
-import type { FromApp, FromHub, HistoryRow, ProblemChange, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
+import type { Command, FromApp, FromHub, HistoryRow, ProblemChange, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -19,6 +19,17 @@ const MAX_LOG_LINES = 50_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
 const MAX_LOG_READ = 5000; // lines per GET /logs
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
+
+/// The command in a message: `heater` or `fan`, untouched. Null if there's neither.
+function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  if (isObject(m.heater)) return { heater: m.heater };
+  if (isObject(m.fan)) return { fan: m.fan };
+  return null;
+}
+
+/// For the log: `{"temp":70}` for the heater (as always), `fan {"speed":6}` for the fan.
+const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : JSON.stringify(c.heater));
 
 /// A phone with Juno, registered for push.
 type Phone = { install: string; token: string; env: PushEnv; badge: number };
@@ -180,16 +191,17 @@ export class Van extends DurableObject<Env> {
     if (path === "/cmd" && request.method === "POST") {
       // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
       // passed to the hub exactly as sent; the reply is the hub's ack.
-      let body: { id?: unknown; heater?: unknown };
+      let body: { id?: unknown; heater?: unknown; fan?: unknown };
       try {
-        body = (await request.json()) as { id?: unknown; heater?: unknown };
+        body = (await request.json()) as { id?: unknown; heater?: unknown; fan?: unknown };
       } catch {
         return new Response("expected JSON", { status: 400 });
       }
-      if (typeof body.heater !== "object" || body.heater === null) return new Response("expected heater", { status: 400 });
+      const command = commandIn(body ?? {});
+      if (!command) return new Response("expected heater or fan", { status: 400 });
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
-      if (!this.toHub({ t: "cmd", id, heater: body.heater as Record<string, unknown> })) {
-        this.log("warn", `command ${JSON.stringify(body.heater)} (watch): hub offline`);
+      if (!this.toHub({ t: "cmd", id, ...command })) {
+        this.log("warn", `command ${describe(command)} (watch): hub offline`);
         return Response.json({ t: "ack", id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
       }
       const ack = await new Promise<Record<string, unknown>>((resolve) => {
@@ -198,7 +210,7 @@ export class Van extends DurableObject<Env> {
           if (this.waiting.delete(id)) resolve({ t: "ack", id, ok: false, why: "no-answer" });
         }, CMD_WAIT_MS);
       });
-      this.log(ack.ok ? "info" : "warn", `command ${JSON.stringify(body.heater)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`);
+      this.log(ack.ok ? "info" : "warn", `command ${describe(command)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`);
       return Response.json(ack);
     }
 
@@ -425,13 +437,15 @@ export class Van extends DurableObject<Env> {
 
   private fromApp(ws: WebSocket, msg: FromApp): void {
     if (msg.t !== "cmd") return;
+    const command = commandIn(msg);
+    if (!command) return;
     // Passed through exactly as Juno sent it. If the van is offline, say so now rather than
     // queueing it to fire hours later.
-    if (!this.toHub({ t: "cmd", id: msg.id, heater: msg.heater })) {
-      this.log("warn", `command ${JSON.stringify(msg.heater)} (Juno): hub offline`);
+    if (!this.toHub({ t: "cmd", id: msg.id, ...command })) {
+      this.log("warn", `command ${describe(command)} (Juno): hub offline`);
       this.send(ws, { t: "ack", id: msg.id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
     } else {
-      this.log("info", `command ${JSON.stringify(msg.heater)} (Juno): sent to the hub`);
+      this.log("info", `command ${describe(command)} (Juno): sent to the hub`);
     }
   }
 

@@ -83,8 +83,9 @@ Millis freshFor(Device d, bool watching) {
         case Device::heater: return watching ? 15 * kSecond : 11 * kMinute;
         // The dish: every 5 s while watching, every minute idle.
         case Device::dish: return watching ? 15 * kSecond : 2 * kMinute + 10 * kSecond;
-        // Broadcasts: the Victron every second or so; the Mopeka and Shelly about once a minute.
-        case Device::solar: return kMinute;
+        // Broadcasts: the Victron and the fan's board every second or so; the Mopeka and Shelly about once a minute.
+        case Device::solar:
+        case Device::fan: return kMinute;
         case Device::propane:
         case Device::fridge: return 150 * kSecond;
         // The hub's own sensors: every 5 s and every second.

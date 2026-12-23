@@ -6,8 +6,8 @@ export type Snapshot = Record<string, unknown>;
 
 /// A per-minute history row from the hub:
 /// [minute, soc, centiV, deciA, solarW, yieldDaWh, fridgeDeciF, propaneMM, heaterRoom,
-///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm]; minute = Unix seconds / 60; null = unknown.
-///  (Rows from before CO2 was recorded end at dishLatencyMs.)
+///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm, fanSpeed, fanMode]; minute = Unix seconds / 60; null = unknown.
+///  (Newer values are added at the end: rows from before CO2 or the fan are shorter.)
 export type HistoryRow = (number | null)[];
 
 /// One notification in the hub's catalogue, and where its switch sits.
@@ -53,19 +53,25 @@ export type FromHub =
   | { t: "problems"; changes: ProblemChange[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown }
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown }
   /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
   /// time it changes, about once a minute.
   | { t: "day"; [key: string]: unknown }
   /// The hub's settings (it owns them): sent on connect and after any change.
   | { t: "settings"; v: number; [key: string]: unknown };
 
-export type FromApp = { t: "cmd"; id: string; heater: Record<string, unknown> };
+/// What a command asks of a device, passed on exactly as sent: the heater or the fan.
+export interface Command {
+  heater?: Record<string, unknown>;
+  fan?: Record<string, unknown>;
+}
+
+export type FromApp = { t: "cmd"; id: string } & Command;
 
 export type ToHub =
   | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number }
   | { t: "live"; on: boolean }
-  | { t: "cmd"; id: string; heater: Record<string, unknown> }
+  | ({ t: "cmd"; id: string } & Command)
   | { t: "settings"; v: number; [key: string]: unknown }
   /// A page of history for a histReq; `more`: there may be more after the last row (ask again).
   | { t: "history"; rows: HistoryRow[]; more: boolean };
@@ -74,7 +80,7 @@ export type ToApp =
   | { t: "state"; snapshot: Snapshot | null; at: number | null; lastSeen: number | null; hubOnline: boolean; health: unknown }
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; lastSeen?: number | null }
+  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown; lastSeen?: number | null }
   | { t: "settings"; v: number; [key: string]: unknown }
   /// The hub's last `day` (kept, so a Juno that connects gets it straight away).
   | { t: "day"; [key: string]: unknown }

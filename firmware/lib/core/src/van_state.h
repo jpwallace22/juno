@@ -4,6 +4,7 @@
 
 #include "bthome.h"
 #include "core_time.h"
+#include "fan.h"
 #include "mopeka.h"
 #include "redodo.h"
 #include "starlink.h"
@@ -55,6 +56,9 @@ struct VanState {
 
     std::optional<juno::starlink::Summary> dish;
     Millis dishAt = 0;
+
+    std::optional<fan::View> fan;
+    Millis fanAt = 0;
 
     std::optional<Air> air;
     Millis airAt = 0;

@@ -43,7 +43,8 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
         }
         r.runCommand = true;
         r.commandId = d["id"] | "";
-        serializeJson(d["heater"], r.heater);
+        if (!d["fan"].isNull()) serializeJson(d["fan"], r.fan);
+        else serializeJson(d["heater"], r.heater);
         return r;
     }
 

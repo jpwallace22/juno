@@ -430,9 +430,9 @@ path `404`.
 | `GET /snapshot` | app | — | `snapshot` (§8.5, or null), `at` (snapshot time), `lastSeen`, `hubOnline` (bool), `health` (§8.6) |
 | `GET /history` | app | `since` = Unix minute (default 0) | `rows`: history rows (§8.7) after `since`, oldest first, at most 7 days' worth |
 | `PUT /settings` | app | JSON object of settings fields (§8.8) | `v`: the new version. **Merged** into the hub's copy (other settings kept), stored, and sent to the hub now or on its next connect |
-| `POST /cmd` | app | `{id?, heater}` (the heater command, as over the WebSocket) | The hub's `ack` (`id`, `ok`, `why`, `heater` read back), after up to 20 s. `van-offline` at once if the hub isn't connected; `no-answer` if it doesn't answer in time. For the watch: watchOS allows no WebSockets |
+| `POST /cmd` | app | `{id?, heater}` or `{id?, fan}` (the command, as over the WebSocket) | The hub's `ack` (`id`, `ok`, `why`, `heater` read back), after up to 20 s. `van-offline` at once if the hub isn't connected; `no-answer` if it doesn't answer in time. For the watch: watchOS allows no WebSockets |
 
-A non-WebSocket request to `/hub` or `/app` gets `426`; a body that isn't JSON on `/settings` or `/cmd` (or `/cmd` without `heater`) gets `400`.
+A non-WebSocket request to `/hub` or `/app` gets `426`; a body that isn't JSON on `/settings` or `/cmd` (or `/cmd` without `heater` or `fan`) gets `400`.
 
 ### 7.2 Durable Object `van`
 
@@ -505,13 +505,13 @@ what the firmware produces.
 | `history` | `rows` (§8.7), `more` | Reply to `histReq` (up to 240 rows; `more`: ask again after the last) |
 | `day` | `bucketMin`, and `battery`, `inside`, `solar`, `fridge`: each `p` (48 points, oldest first, null unknown), `lo`, `hi` | The hub's last 24 hours (its series, lows and highs) relayed to every Juno and kept; sent to each Juno on connect |
 | `live` | `on` (bool) | An app opened / 30 s after the last one closed |
-| `cmd` | `id`, `heater` (§8.9) | Relayed from Juno |
+| `cmd` | `id`, and `heater` (§8.9) or `fan` (§8.10) | Relayed from Juno |
 
 ### 8.3 Juno → server
 
 | `t` | Fields | Effect |
 |---|---|---|
-| `cmd` | `id`, `heater` (§8.9) | Relayed to the hub unchanged; anything else Juno sends is ignored |
+| `cmd` | `id`, and `heater` (§8.9) or `fan` (§8.10) | Relayed to the hub unchanged; anything else Juno sends is ignored |
 
 ### 8.4 Server → Juno
 
@@ -520,7 +520,7 @@ what the firmware produces.
 | `state` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health` | On connect |
 | `snap` | `at`, `s`, `h` | Each hub `beat` or `snap` |
 | `hub` | `online`, `lastSeen` | The hub connected or disconnected |
-| `ack` | `id`, `ok`, `why`, `heater`; `lastSeen` with `van-offline` | Command result |
+| `ack` | `id`, `ok`, `why`, `heater` or `fan`; `lastSeen` with `van-offline` | Command result |
 
 ### 8.5 Snapshot
 
@@ -537,6 +537,7 @@ is missing when the hub has never had it.
 | *every card* | `freshS`: how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
 | `battery`, `solar`, `heater`, `starlink` | `warn`: a fault the device reports, worded by the hub (readings.h), e.g. "Fault 14: CO exceeded"; absent when none. Every screen shows it as is |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
+| `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left (0 none), `timerSteps` minutes, `w` watts, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen; absent when none). Missing until the hub's `fan` setting is on |
 | `air` | `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
 
@@ -575,11 +576,16 @@ One row per minute, an array in this order; null = unknown.
 | 10 | Heater flags | on, thermostat |
 | 11 | Dish state | as in the snapshot |
 | 12 | Dish latency | ms |
+| 13 | CO₂ | ppm |
+| 14 | Fan speed | 0 stopped, 1–10 |
+| 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
+
+Newer values go on the end, so older rows are shorter.
 
 ### 8.8 Settings
 
 The hub owns them (`HUB-FIRST.md` §3.6): one JSON object with a version `v`, with `propaneSensor`,
-`propaneFullMM`, `tz` and `notify` (the notification switches: a problem's key, false when off). The
+`propaneFullMM`, `tz`, `fan` (true: the van has the roof fan) and `notify` (the notification switches: a problem's key, false when off). The
 server keeps the hub's copy; an edit from Juno away is merged into it and sent on.
 
 ### 8.9 Heater command
@@ -599,6 +605,25 @@ The `heater` object of a `cmd`, applied in this order; any combination. Nothing 
 | `bad command` | `heater` couldn't be read |
 | `nothing to do` | No known field |
 | `van-offline` | From the server: the hub isn't connected |
+
+### 8.10 Fan command
+
+The `fan` object of a `cmd`: a state to be in, never a button press; any combination. The hub answers as soon as
+it has the request, with the fan's card (§8.5) in the `ack`; `busy` in the snapshots shows when it's done.
+Examples of every message, read by the hub's, server's and Juno's tests: `firmware/test/fixtures/fan.json`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | string | `off`, `vent`, `auto`, `manual` |
+| `speed` | integer | 1–10; starts Manual from Off or Vent |
+| `airOut` | bool | Air out, or in |
+| `lidOpen` | bool | Manual |
+| `set` | integer | Auto's temperature, °F |
+| `timer` | integer | Minutes, Manual; 0 cancels it |
+| `resync` | bool | True: Resync |
+
+`why` when it fails: `fan-not-responding`, `bad command` (any part unreadable: none of it is done),
+`nothing to do`, `van-offline`.
 
 ---
 

@@ -85,7 +85,9 @@ struct Saved {
     Calibration calibration;
 };
 
-/// The next timer step from the time left: up to the next of 15, 30, 45, 60, 90, 120, 180, 240 minutes,
+inline constexpr int kTimerSteps[] = {15, 30, 45, 60, 90, 120, 180, 240};  // minutes
+
+/// The next timer step from the time left: up to the next of kTimerSteps,
 /// or down to the one below (0: off).
 int timerStep(int leftS, bool up);
 

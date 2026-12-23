@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "config.h"
+#include "fan_messages.h"
 #include "history.h"
 #include "ota.h"
 #include "readings.h"
@@ -174,6 +175,12 @@ void buildSnapshot(JsonObject s) {
         addAge(d, v.dishAt, now);
         addFresh(d, Device::dish, v.dishAt, now);
     }
+    if (v.fan) {
+        JsonObject o = s["fan"].to<JsonObject>();
+        fan::write(o, *v.fan);
+        addAge(o, v.fanAt, now);
+        addFresh(o, Device::fan, v.fanAt, now);
+    }
     // The hub's own sensors (CO2 and tilt, on the board's I2C socket): absent until they've read.
     if (v.air) {
         JsonObject o = s["air"].to<JsonObject>();
@@ -233,6 +240,7 @@ void buildDay(JsonObject d) {
     series("solar", day.solar, 1);
     series("fridge", day.fridge, 10);
     series("air", day.air, 1);  // CO2 ppm
+    if (day.fan.known()) series("fan", day.fan, 10);
 }
 
 }  // namespace hub::messages

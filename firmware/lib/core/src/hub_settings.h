@@ -11,6 +11,7 @@
 ///   propaneFullMM  number   level of a full tank, mm (from "set as full")
 ///   level          [x,y,z]  the tilt sensor's reading when the van was level ("tilt zero"), g
 ///   keep           bool     keep the history, log and clock through a restart (default true; "keep off")
+///   fan            bool     the van has the roof fan (default false: nothing shows it)
 ///   tz             string   POSIX timezone
 ///   notify         object   notification switches: a problem's key → false when switched off
 namespace hub {
@@ -31,6 +32,7 @@ public:
     double propaneFullMM(double fallback) const;  // fallback if unset or not a positive number
     std::string propaneSensor() const;            // "" if unset
     std::string tz() const;                       // "" if unset
+    bool fan() const;                             // false until switched on
     bool keep() const;                            // true unless switched off
     std::optional<Tilt> level() const;            // unset until "tilt zero"
 

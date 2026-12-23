@@ -29,6 +29,8 @@ struct Sample {
     uint8_t dishState;       // starlink::State; 0xFF unknown / off
     int16_t dishLatencyMs;
     int16_t co2Ppm;          // the hub's CO2 sensor (new hub)
+    int16_t fanSpeed;        // 0 stopped, 1-10
+    uint8_t fanMode;         // fan::Mode; 0xFF unknown
 };
 #pragma pack(pop)
 
@@ -63,6 +65,7 @@ FridgeExtremes fridgeExtremes(At at, size_t count, int32_t nowUpMin, int32_t win
 /// One reading over the last day, for a card's sparkline: `points` buckets oldest first, each the average
 /// of the known samples in it (kUnknown if none, e.g. before the hub booted: history isn't kept across
 /// restarts), and the lowest and highest single sample. Bucketed by time, so gaps stay gaps.
+/// `scale`: everything times this, for readings too small to average as whole numbers.
 struct Series {
     std::vector<int16_t> points;
     int16_t lo = kUnknown, hi = kUnknown;
@@ -70,7 +73,7 @@ struct Series {
 };
 template <typename At>
 Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, size_t points = 48,
-                 int32_t windowMin = 24 * 60) {
+                 int32_t windowMin = 24 * 60, int scale = 1) {
     std::vector<int32_t> sum(points, 0), n(points, 0);
     Series out;
     Sample s;
@@ -85,20 +88,22 @@ Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, 
         if (out.lo == kUnknown || v < out.lo) out.lo = v;
         if (out.hi == kUnknown || v > out.hi) out.hi = v;
     }
+    if (out.known()) out.lo = int16_t(out.lo * scale), out.hi = int16_t(out.hi * scale);
     out.points.resize(points);
-    for (size_t b = 0; b < points; b++) out.points[b] = n[b] ? int16_t(sum[b] / n[b]) : kUnknown;
+    for (size_t b = 0; b < points; b++) out.points[b] = n[b] ? int16_t((sum[b] * scale + n[b] * (scale > 1) / 2) / n[b]) : kUnknown;
     return out;
 }
 
-/// The four day series the screen draws.
+/// The day series the screens draw.
 struct Day {
-    Series battery, inside, solar, fridge, air;  // %, heater's unit, W, °F × 10, CO2 ppm
+    Series battery, inside, solar, fridge, air, fan;  // %, heater's unit, W, °F × 10, CO2 ppm, speed × 10
 };
 template <typename At>
 Day dayOf(At at, size_t count, int32_t nowUpMin) {
     return {daySeries(at, count, nowUpMin, &Sample::batterySoc), daySeries(at, count, nowUpMin, &Sample::heaterRoom),
             daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF),
-            daySeries(at, count, nowUpMin, &Sample::co2Ppm)};
+            daySeries(at, count, nowUpMin, &Sample::co2Ppm),
+            daySeries(at, count, nowUpMin, &Sample::fanSpeed, 48, 24 * 60, 10)};
 }
 
 /// Restoring history after a restart (from the server, which keeps every minute the hub sent): puts

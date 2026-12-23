@@ -58,6 +58,12 @@ std::optional<Tilt> SettingsStore::level() const {
     return Tilt{a[0] | 0.0, a[1] | 0.0, a[2] | 0.0};
 }
 
+bool SettingsStore::fan() const {
+    JsonDocument d;
+    deserializeJson(d, json_);
+    return d["fan"] | false;
+}
+
 bool SettingsStore::keep() const {
     JsonDocument d;
     deserializeJson(d, json_);

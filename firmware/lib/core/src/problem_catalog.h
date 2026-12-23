@@ -7,7 +7,7 @@ namespace hub {
 
 /// `resetReason`: why this boot happened (an unplanned one is a problem itself).
 /// `crash`: what the crash report says ("LoadProhibited in loopTask"), shown in the crash notification;
-/// empty: the restart reason is shown instead.
-void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash = "");
+/// empty: the restart reason is shown instead. `fan`: the van has a roof fan (settings).
+void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash = "", bool fan = false);
 
 }  // namespace hub

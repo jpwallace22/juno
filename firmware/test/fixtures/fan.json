@@ -1,0 +1,17 @@
+{
+  "about": "The fan's messages, once, for everyone: read by the hub's tests (test_fan_messages), the server's (server/test/fan.test.ts) and Juno's (JunoKit FanMessagesTests).",
+  "snapshot": {
+    "mode": "manual", "running": true, "speed": 6, "lidOpen": true, "airOut": false, "set": 72,
+    "timerS": 2220, "timerSteps": [15, 30, 45, 60, 90, 120, 180, 240], "w": 31.2,
+    "busy": true, "resyncing": false, "note": "no change"
+  },
+  "commands": {
+    "speed": {"mode": "manual", "speed": 6},
+    "auto": {"mode": "auto", "airOut": true, "set": 72},
+    "lid": {"lidOpen": false},
+    "timer": {"timer": 45},
+    "resync": {"resync": true}
+  },
+  "row": [29500000, 88, 1326, -52, 0, 64, 365, 131, 62, 0, 1, 0, 46, 640, 6, 3],
+  "failed": {"t": "ack", "id": "f2", "ok": false, "why": "fan-not-responding"}
+}

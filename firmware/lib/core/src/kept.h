@@ -13,7 +13,7 @@ namespace hub {
 
 /// Bumped whenever what's kept changes shape (Sample, the log line, the capacities): a firmware update
 /// that changes it starts fresh rather than misreading the old layout.
-constexpr uint32_t kKeptLayout = 1;
+constexpr uint32_t kKeptLayout = 2;  // 2: the fan in Sample
 
 /// A ring's position, kept beside its storage. `check` covers the other fields.
 struct KeptRing {

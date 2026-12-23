@@ -19,6 +19,7 @@
 #include "config.h"
 #include "messages.h"
 #include "server_roots.h"
+#include "sample_row.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -125,39 +126,21 @@ void stopRestore() {
     restoring = nullptr;
 }
 
-int16_t getValue(JsonVariantConst v) { return v.isNull() ? kUnknown : int16_t(v.as<int>()); }
-uint8_t getByte(JsonVariantConst v) { return v.isNull() ? 0xFF : uint8_t(v.as<int>()); }
-
-/// A page of history from the server (the row layout backfillHistory sends).
+/// A page of history from the server (sample_row.h).
 void onHistory(JsonObjectConst d) {
     if (!restoring) return;
     uint32_t last = 0;
     for (JsonArrayConst r : d["rows"].as<JsonArrayConst>()) {
-        if (r.size() < 13 || restoringCount >= kHistoryCapacity) continue;
+        const auto row = readRow(r, bootMinute);
+        if (!row || restoringCount >= kHistoryCapacity) continue;
         last = r[0].as<uint32_t>();
-        Sample& s = restoring[restoringCount++];
-        s.upMin = int32_t(int64_t(last) - bootMinute);
-        s.batterySoc = getValue(r[1]), s.batteryCentiV = getValue(r[2]), s.batteryDeciA = getValue(r[3]);
-        s.solarW = getValue(r[4]), s.solarYieldDaWh = getValue(r[5]), s.fridgeDeciF = getValue(r[6]);
-        s.propaneMM = getValue(r[7]), s.heaterRoom = getValue(r[8]);
-        s.heaterState = getByte(r[9]), s.heaterFlags = getByte(r[10]), s.dishState = getByte(r[11]);
-        s.dishLatencyMs = getValue(r[12]);
-        s.co2Ppm = r.size() > 13 ? getValue(r[13]) : kUnknown;
+        restoring[restoringCount++] = *row;
     }
     if ((d["more"] | false) && last && restoringCount < kHistoryCapacity) return requestHistory(last);
     const size_t added = history::restoreOlder(restoring, restoringCount);
     log::info("uplink: restored %u minutes of history from the server", unsigned(added));
     stopRestore();
     restored = true;
-}
-
-void putValue(JsonArray row, int16_t v) {
-    if (v == kUnknown) row.add(nullptr);
-    else row.add(v);
-}
-void putByte(JsonArray row, uint8_t v) {
-    if (v == 0xFF) row.add(nullptr);
-    else row.add(v);
 }
 
 /// Sends up to one message of history the server doesn't have yet, oldest first.
@@ -173,21 +156,7 @@ void backfillHistory() {
         if (!history::at(back, s)) continue;
         const uint32_t minute = clock::epochForUptime(int64_t(s.upMin) * 60) / 60;
         if (minute <= histUpTo) continue;
-        JsonArray r = rows.add<JsonArray>();
-        r.add(minute);
-        putValue(r, s.batterySoc);
-        putValue(r, s.batteryCentiV);
-        putValue(r, s.batteryDeciA);
-        putValue(r, s.solarW);
-        putValue(r, s.solarYieldDaWh);
-        putValue(r, s.fridgeDeciF);
-        putValue(r, s.propaneMM);
-        putValue(r, s.heaterRoom);
-        putByte(r, s.heaterState);
-        putByte(r, s.heaterFlags);
-        putByte(r, s.dishState);
-        putValue(r, s.dishLatencyMs);
-        putValue(r, s.co2Ppm);  // index 13: rows from before the CO2 sensor end at 12
+        writeRow(rows.add<JsonArray>(), s, minute);
         newest = minute;
     }
     if (rows.size() == 0) {

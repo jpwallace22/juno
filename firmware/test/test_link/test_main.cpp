@@ -165,6 +165,19 @@ void test_hello_then_live_and_commands() {
     TEST_ASSERT_EQUAL_STRING(R"({"temp":70})", r.heater.c_str());
 }
 
+void test_fan_commands_too() {
+    LinkSession s("secret");
+    TEST_ASSERT_FALSE(s.onMessage(R"({"t":"cmd","id":"f0","fan":{"resync":true}})").runCommand);  // not before hello
+    s.onMessage(R"({"t":"hello","token":"secret"})");
+    auto r = s.onMessage(R"({"t":"cmd","id":"f1","fan":{"mode":"manual","speed":6}})");
+    TEST_ASSERT_TRUE(r.runCommand);
+    TEST_ASSERT_EQUAL_STRING("f1", r.commandId.c_str());
+    TEST_ASSERT_EQUAL_STRING(R"({"mode":"manual","speed":6})", r.fan.c_str());
+    TEST_ASSERT_TRUE(r.heater.empty());
+    r = s.onMessage(R"({"t":"cmd","id":"h1","heater":{"temp":70}})");
+    TEST_ASSERT_TRUE(r.fan.empty() && !r.heater.empty());
+}
+
 void test_settings_need_hello() {
     LinkSession s("secret");
     TEST_ASSERT_TRUE(s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.empty());
@@ -202,6 +215,7 @@ int main(int, char**) {
     RUN_TEST(test_cmd_before_hello_is_refused);
     RUN_TEST(test_wrong_token_is_ignored);
     RUN_TEST(test_hello_then_live_and_commands);
+    RUN_TEST(test_fan_commands_too);
     RUN_TEST(test_settings_need_hello);
     RUN_TEST(test_garbage_is_harmless);
     RUN_TEST(test_install_and_told);
