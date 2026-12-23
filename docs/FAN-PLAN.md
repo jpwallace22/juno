@@ -36,11 +36,11 @@ You can go straight from any mode to any other.
 |---|---|---|
 | **Speed** | A slider, 1–10 | Manual. Moving it in Off or Vent starts Manual at that speed. In Auto it's gray and locked, and shows the speed the fan is really running at |
 | **Air out / in** | Reverses the fan, with a pause of about 2 seconds | Auto and Manual |
-| **Lid** | Opens or closes it, about 7 seconds | Off, Vent and Manual. In Auto the fan moves it |
+| **Lid** | Opens or closes it, about 7 seconds | Manual. In Off and Vent the mode itself moves the lid, and in Auto the fan does, so there the buttons are dimmed and only show where it is |
 | **Set temperature** | What Auto aims for, 29–99°F | Auto |
 | **Timer** | Turns the fan off and closes the lid when time runs out | Manual only |
 
-- Opening the lid while Off is the same as Vent, and closing it in Vent is the same as Off.
+- To open or close the lid with the fan stopped, tap Vent or Off.
 - Closing the lid in Manual keeps the fan running to move air around inside. Air then only blows down into
   the van, so air out / in has no effect until the lid opens.
 - **Auto** uses the fan's own thermostat: it opens the lid and speeds up as the van warms, then stops and
@@ -158,6 +158,7 @@ Button presses, calibration and the tests above need the cable.
 | Speed is a slider | Decided 2026-12-23 |
 | In Auto the speed slider is read-only: gray, locked, showing the measured speed | Decided 2026-12-23 |
 | The biggest thing on every fan screen: set temperature in Auto, speed in Manual. Air direction is a small reading | Decided 2026-12-23 |
+| Lid buttons work only in Manual; dimmed in Off, Vent and Auto | Decided 2026-12-23 |
 | Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
