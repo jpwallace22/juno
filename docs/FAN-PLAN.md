@@ -1,13 +1,13 @@
 # Roof fan: plan
 
-Status: **features settled 2026-12-23; screens next.** Nothing is built, and nothing gets built until every
+Status: **features and screens settled 2026-12-23; behaviour drafted, for review.** Nothing is built, and nothing gets built until every
 stage is approved.
 
 | Stage | What it settles | Status |
 |---|---|---|
 | 1. Features | What the fan does in Juno | **Settled 2026-12-23** |
-| 2. Screens | Hub, phone and watch mockups: "Roof fan" on [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-MainFan) | **Draft, for review** |
-| 3. Behaviour | What every tap, failure and offline case does | Not started |
+| 2. Screens | Hub, phone and watch mockups: "Roof fan" on [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-MainFan) | **Settled 2026-12-23** |
+| 3. Behaviour | What every tap, failure and offline case does (section 3) | **Draft, for review** |
 | 4. Firmware | The fan board, then the hub, server and apps | Not started |
 
 **The fan:** MaxxAir MaxxFan Deluxe 7500K. Motorized lid, 10 speeds, air in or out, its own thermostat, a
@@ -130,7 +130,83 @@ lid, direction and temperature outright, with no counting or stepping. To keep t
 
 ---
 
-## 3. What it needs
+## 3. Behaviour
+
+Same rules as the heater wherever the heater has one.
+
+### Every tap
+
+1. The screen shows what you asked for at once, and the hub is asked for it.
+2. The hub has the board press the buttons, then checks what can be measured.
+3. The hub's answer decides what stays on screen. If the fan didn't do it, the screen goes back to what the
+   fan is really doing, with a short reason, as on the heater.
+
+- **Slider:** sent when you let go. **−/+:** sent once you stop tapping (1.5 s on the hub, 0.9 s on the
+  phone, as for the heater).
+- **Tapping again before it's finished:** the latest request wins. The press in progress completes, then the
+  hub goes straight to the newest request and skips anything in between.
+- **Two people at once:** the same, whichever screen each is on. Every screen then shows the result.
+- **Tapping the mode you're already in** does nothing.
+
+### Changing mode
+
+| To | What the fan does | What you get |
+|---|---|---|
+| **Off** | Stops and closes the lid | |
+| **Vent** | Stops, then opens the lid. From Auto or Manual the lid closes and opens again, because stopping the fan always closes it | |
+| **Auto** | Enters its thermostat mode. If the van is already cool it waits with the lid closed ("Standby") | Your last set temperature, air out |
+| **Manual** | Starts and opens the lid, then steps to the speed. From Auto it has to stop first, so the lid closes and opens again | The last speed you used, air out, lid open, no timer |
+
+The lid takes about 7 seconds each way, so a change that closes and reopens it takes about 15.
+
+### Timer
+
+- **+** goes to the next step up and **−** to the next step down, counted from the time left: with 37
+  minutes left, 45 or 30. **−** below 15 minutes turns it off.
+- At zero the hub turns the fan off, exactly like tapping Off. If the board doesn't answer, the hub keeps
+  trying until the fan is off, and every screen keeps showing it as running until then.
+- If the timer runs out while the hub is restarting, the fan goes off as soon as the hub is back.
+
+### When something goes wrong
+
+| What happens | What Juno does | What you see |
+|---|---|---|
+| The fan didn't start, stop, change speed or enter Auto (all measured) | Tries once more | If it still didn't: the real state, and "no change" |
+| A lid, air or temperature press can't be confirmed (not measured) | Never presses twice, because a second press could undo the first | What was asked for. Resync puts it right |
+| The board doesn't answer | Doesn't queue the request, so nothing moves later by surprise | The last state, and "fan not responding" |
+| The board isn't heard for 30 minutes | Silent notification, like the other devices | Its last state, faded, with its age |
+| You're away and Space Beam is off | Nothing is sent | "Van offline", as for the heater |
+| The hub restarts | Remembers mode, lid, air, set temperature and timer, then checks them against what's measured. It presses nothing | The fan carries on |
+| The board restarts | The board remembers nothing. It measures again, and the hub still knows the rest | Nothing, or a few seconds' wait |
+| The fan loses power | It comes back stopped with the lid where it was, and its thermostat back at 78°F. Juno leaves it stopped, and puts your set temperature back the next time you use Auto | Vent if the lid was open, Off if it was closed |
+
+### Someone uses the keypad
+
+| They | Juno |
+|---|---|
+| Start or stop the fan, change its speed, or turn on Auto | Sees it and shows it. If they stop the fan, the timer is cancelled |
+| Move the lid, reverse the air, or change the temperature | Can't see it, until Resync or the next mode change |
+
+### Resync
+
+One button at the bottom of the phone's fan sheet. It holds Auto to reset the thermostat to 78°F and the air
+to out, turns the fan off to close the lid, then puts back the mode, speed, lid, air, temperature and timer
+Juno shows. Expect under a minute, with the lid moving and a run of beeps. The button reads "Resyncing…"
+meanwhile, and any other tap cancels it in favour of what you tapped.
+
+### To check on the fan
+
+These are what the table above assumes. If one is wrong, the button order changes, not what you see:
+
+- On with the lid already open (Vent to Manual) leaves it open.
+- The speed the fan starts at. Juno measures it and steps from there.
+- Holding Auto works from Off.
+- What the fan does after losing power, in Auto and in Manual.
+- The gap it needs between presses, which sets how long 1 to 10 takes.
+
+---
+
+## 4. What it needs
 
 | Part | Status |
 |---|---|
@@ -145,7 +221,7 @@ Button presses, calibration and the tests above need the cable.
 
 ---
 
-## 4. Decisions
+## 5. Decisions
 
 | Decision | Status |
 |---|---|
@@ -159,6 +235,8 @@ Button presses, calibration and the tests above need the cable.
 | In Auto the speed slider is read-only: gray, locked, showing the measured speed | Decided 2026-12-23 |
 | The biggest thing on every fan screen: set temperature in Auto, speed in Manual. Air direction is a small reading | Decided 2026-12-23 |
 | Lid buttons work only in Manual; dimmed in Off, Vent and Auto | Decided 2026-12-23 |
+| On the hub dashboard the fan takes Air's tile, and Air moves into Inside | Decided 2026-12-23 |
+| The fan's colour is teal | Decided 2026-12-23 |
 | Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
