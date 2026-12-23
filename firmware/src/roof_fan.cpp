@@ -58,6 +58,11 @@ SemaphoreHandle_t answered = nullptr;
 std::atomic<uint8_t> answer{0};
 std::atomic<uint32_t> answerNumber{0};
 
+std::optional<double> peakAmps(const fanlink::Report& r) {
+    const auto shunt = fanlink::peakShunt(r.peak);
+    return shunt ? std::optional(*shunt * kShuntStep / kShuntOhms) : std::nullopt;
+}
+
 void take(const fanlink::Report& r) {
     std::lock_guard<std::mutex> lock(mu);
     latest = last = r, heardAt = nowMs(), reports++;
@@ -172,7 +177,7 @@ void round(fan::LinkKeeper& keeper) {
         std::lock_guard<std::mutex> lock(mu);
         if (latest && latest->sensor)
             controller.report({latest->millivolts / 1000.0, latest->shunt * kShuntStep / kShuntOhms, latest->autoLight,
-                               latest->boot, latest->lastPress, latest->powerCut}, now);
+                               latest->boot, latest->lastPress, latest->powerCut, peakAmps(*latest)}, now);
         latest.reset();
         p = controller.next(now);
         busy = controller.view(now).busy, reachable = controller.view(now).reachable;
@@ -309,10 +314,10 @@ std::string describe() {
     serializeJson(card, json);
     char buf[420];
     snprintf(buf, sizeof buf,
-             "%s, heard %lu times, last %lld s ago at %d dBm: %.2f V, %.1f uV, last press %lu, boot %08lx%s%s; "
+             "%s, heard %lu times, last %lld s ago at %d dBm: %.2f V, %.1f uV (peak step %u), last press %lu, boot %08lx%s%s; "
              "presses %lu, connects %lu, failed %lu%s%s",
              isOpen ? "connected" : "not connected", (unsigned long)reports,
-             heardAt ? (long long)ageS(heardAt, now) : -1LL, rssi, last.millivolts / 1000.0, last.shunt * 2.5,
+             heardAt ? (long long)ageS(heardAt, now) : -1LL, rssi, last.millivolts / 1000.0, last.shunt * 2.5, last.peak,
              (unsigned long)last.lastPress, (unsigned long)last.boot, last.autoLight ? ", auto light" : "",
              last.sensor ? "" : ", NO SENSOR", (unsigned long)presses, (unsigned long)opens, (unsigned long)failures,
              lastError.empty() ? "" : ": ", lastError.c_str());

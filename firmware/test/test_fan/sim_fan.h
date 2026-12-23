@@ -7,7 +7,8 @@
 
 /// A MaxxFan Deluxe 7500K as its manual describes it (sources: docs/FAN-PLAN.md), the board on its wall
 /// port, and the hub's controller driving both on a simulated clock. Where the manual is silent, the
-/// assumption is marked "assumed" and is on the plan's list to check on the real fan.
+/// assumption is marked "assumed" and is on the plan's list to check on the real fan. What it draws, and when,
+/// is from the real one (recorded 2026-12-23).
 namespace sim {
 
 using namespace hub;
@@ -23,19 +24,20 @@ struct Fan {
     Millis pausedUntil = 0, startsAt = 0;
     int ignore = 0;        // drop this many presses
     int presses = 0, lidPresses = 0;
-    Millis lidMovesUntil = 0;
+    Millis lidMovesUntil = 0, slowedAt = -kMinute, spunAt = -kMinute;
+    bool lidOpening = false;
     bool pressedDuringLid = false;  // power, lid or Auto while the lid was still moving
 
     bool turning(Millis now) const { return on && now >= pausedUntil && now >= startsAt; }
 
     void moveLid(bool open, Millis now) {
-        if (open != lidOpen) lidMovesUntil = now + 7 * kSecond;
+        if (open != lidOpen) lidMovesUntil = now + 7 * kSecond, lidOpening = open;
         lidOpen = open;
     }
     void thermostat(Millis now) {  // Auto: runs while warmer than set, faster the warmer; else lid closed, stopped
         if (!autoOn) return;
         const bool want = cabinF > setTemp;
-        if (want && !on) startsAt = now + 2 * kSecond;
+        if (want && !on) startsAt = spunAt = now + 2 * kSecond;
         on = want;
         moveLid(want, now);
         if (want) speed = std::clamp(1 + int((cabinF - setTemp) / 2), 1, 10);
@@ -47,17 +49,20 @@ struct Fan {
         switch (b) {
             case Button::power:  // toggles; the lid follows. Leaves Auto, off
                 if (autoOn || on) autoOn = on = false, moveLid(false, now);
-                else on = true, startsAt = now + 2 * kSecond, moveLid(true, now);
+                else on = true, startsAt = spunAt = now + 2 * kSecond, moveLid(true, now);
                 break;
             case Button::faster:
             case Button::slower: {
                 const int d = b == Button::faster ? 1 : -1;
                 if (autoOn) setTemp = std::clamp(setTemp + d, 29, 99), thermostat(now);
-                else if (on) speed = std::clamp(speed + d, 1, 10);
+                else if (on) {
+                    if (d < 0 && speed > 1) slowedAt = now;
+                    speed = std::clamp(speed + d, 1, 10);
+                }
                 break;
             }
             case Button::direction:
-                if (on || autoOn) airOut = !airOut, pausedUntil = now + 2 * kSecond;
+                if (on || autoOn) airOut = !airOut, pausedUntil = spunAt = now + 5 * kSecond;
                 break;
             case Button::hold: setTemp = 78; [[fallthrough]];
             case Button::automatic:
@@ -74,8 +79,14 @@ struct Fan {
     void powerCut() { autoOn = on = false, setTemp = 78; }  // the lid stays where it is
 
     double amps(Millis now) const {
-        static const double watts[11] = {0.1, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57};
-        return watts[turning(now) ? speed : 0] / 13.2 * (volts / 13.2);
+        static const double steady[11] = {0.025, 0.12, 0.28, 0.52, 0.84, 1.2, 1.5, 1.82, 2.3, 2.8, 3.3};
+        double a = steady[turning(now) ? speed : 0];
+        if (turning(now)) {
+            if (now - slowedAt < 4 * kSecond) a *= 0.4 + 0.6 * double(now - slowedAt) / (4 * kSecond);  // coasting
+            if (now - spunAt < 4 * kSecond) a *= 2.7 - 1.7 * double(now - spunAt) / (4 * kSecond);      // starting
+        }
+        if (now < lidMovesUntil) a += lidMovesUntil - now > 1500 ? 0.17 : lidMovesUntil - now > 400 ? (lidOpening ? 1.45 : 0.75) : 0;
+        return a * (volts / 13.2);
     }
     Mode mode() const { return autoOn ? Mode::automatic : on ? Mode::manual : lidOpen ? Mode::vent : Mode::off; }
 };
@@ -95,6 +106,8 @@ struct Board {
     std::optional<fan::Press> holding;
     Millis until = 0, downUntil = 0;
     bool acted = false;
+    bool peaks = true;  // false: a board from before it reported them
+    double peak = 0;
 };
 
 /// All of it together, in 100 ms steps.
@@ -128,9 +141,12 @@ struct Van {
             if (!b.acted && (!hold || now + 500 >= b.until)) f.press(b.holding->button, now), b.acted = true;
             if (now >= b.until) b.lastPress = b.holding->number, b.holding.reset();
         }
+        b.peak = std::max(b.peak, f.amps(now));
         if (up() && !deaf && now - lastReport >= 500) {
             lastReport = now;
-            hub.report({f.volts, f.amps(now), f.autoOn, b.boot, b.lastPress, b.powerCut}, now);
+            hub.report({f.volts, f.amps(now), f.autoOn, b.boot, b.lastPress, b.powerCut,
+                        b.peaks ? std::optional(b.peak) : std::nullopt}, now);
+            b.peak = 0;
         }
         const fan::Press p = hub.next(now);
         if (p.button == Button::none) return;
@@ -154,13 +170,14 @@ struct Van {
         do step();
         while (now < end && hub.view(now).busy);
         const bool done = !hub.view(now).busy;
-        run(8 * kSecond);
+        run(20 * kSecond);
         return done && !hub.view(now).busy;
     }
-    void boardRestart() { b = {b.boot + 1, 0, false, std::nullopt, 0, now + kSecond, false}; }
+    void boardRestart() { const bool p = b.peaks; b = {b.boot + 1, 0, false, std::nullopt, 0, now + kSecond, false, p}; }
     void powerCut() {
         f.powerCut();
-        b = {b.boot + 1, 0, true, std::nullopt, 0, now + 2 * kSecond, false};
+        const bool p = b.peaks;
+        b = {b.boot + 1, 0, true, std::nullopt, 0, now + 2 * kSecond, false, p};
     }
     void hubRestart(int awayS = 10) {
         const fan::Saved s = hub.saved(now);

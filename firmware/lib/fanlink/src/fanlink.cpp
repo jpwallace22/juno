@@ -22,7 +22,7 @@ T get(const uint8_t*& from) {
 
 void putReport(uint8_t* to, const Report& r) {
     put(to, r.millivolts), put(to, uint16_t(r.shunt)), put(to, r.boot), put(to, r.lastPress);
-    *to = uint8_t(r.autoLight | r.powerCut << 1 | r.sensor << 2 | r.wifi << 3 | r.trial << 4);
+    *to = uint8_t(r.autoLight | r.powerCut << 1 | r.sensor << 2 | r.wifi << 3 | r.trial << 4 | r.peak << 5);
 }
 /// Nothing for a report without its boot number: the board hasn't measured yet.
 std::optional<Report> getReport(const uint8_t* from) {
@@ -30,11 +30,19 @@ std::optional<Report> getReport(const uint8_t* from) {
     r.millivolts = get<uint16_t>(from), r.shunt = int16_t(get<uint16_t>(from));
     r.boot = get<uint32_t>(from), r.lastPress = get<uint32_t>(from);
     r.autoLight = *from & 1, r.powerCut = *from & 2, r.sensor = *from & 4;
-    r.wifi = *from & 8, r.trial = *from & 16;
+    r.wifi = *from & 8, r.trial = *from & 16, r.peak = uint8_t(*from >> 5);
     if (!r.boot) return std::nullopt;
     return r;
 }
 }  // namespace
+
+constexpr int kPeakStep = 800;  // of 2.5 µV
+
+uint8_t peakStep(int shunt) { return uint8_t(1 + std::clamp(shunt / kPeakStep, 0, 6)); }
+std::optional<int> peakShunt(uint8_t step) {
+    if (!step) return std::nullopt;
+    return (step - 1) * kPeakStep;
+}
 
 Broadcast broadcast(const Report& r) {
     Broadcast b;

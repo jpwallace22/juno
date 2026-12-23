@@ -11,6 +11,7 @@
 
 #include "buttons.h"
 #include "hublink.h"
+#include "peak.h"
 #include "prove.h"
 #include "secrets.h"
 #include "window.h"
@@ -57,16 +58,31 @@ bool sensor(uint8_t reg, uint16_t& out) {
     return true;
 }
 
-/// What the hub is told. The sensor is read once a second.
+/// Averages 128 readings, every 0.28 s: the fan's motor draws in pulses, and single readings missed by a watt.
+/// (INA226 configuration: its default, 0x4127, with averaging.) It forgets this when it loses power.
+void averageSensor() {
+    constexpr uint16_t kConfig = 0x4927;
+    uint16_t now = 0;
+    if (!sensor(0, now) || now == kConfig) return;
+    Wire.beginTransmission(kSensor);
+    Wire.write(uint8_t(0)), Wire.write(uint8_t(kConfig >> 8)), Wire.write(uint8_t(kConfig));
+    Wire.endTransmission();
+}
+
+/// What the hub is told.
 fanlink::Report measured() {
     static fanlink::Report r;
     static uint32_t readAt = 0;
     if (!r.boot) r.boot = esp_random() | 1, r.powerCut = esp_reset_reason() == ESP_RST_POWERON;
-    if (!readAt || millis() - readAt >= 1000) {
+    static board::Peak peak;
+    if (!readAt || millis() - readAt >= 300) {
         readAt = millis() | 1;
+        averageSensor();
         uint16_t shunt = 0, bus = 0;
         r.sensor = sensor(1, shunt) && sensor(2, bus);
         r.shunt = int16_t(shunt), r.millivolts = uint16_t(bus * 5 / 4);  // 1.25 mV each
+        if (r.sensor) peak.add(r.shunt, millis());
+        r.peak = r.sensor ? fanlink::peakStep(peak.highest()) : 0;
     }
     r.lastPress = buttons::lastDone();
     r.autoLight = !digitalRead(kAutoLight);

@@ -252,6 +252,7 @@ void test_missed_speed_press_is_made_up() {
 
 void test_unmeasured_press_is_never_repeated() {
     Van v = in(Mode::off);
+    v.b.peaks = false;  // an older board: the lid can't be seen to arrive
     v.f.ignore = 99;
     const int before = v.f.presses;
     v.ask(Mode::vent), v.finish();
@@ -261,6 +262,147 @@ void test_unmeasured_press_is_never_repeated() {
     const int air0 = w.f.presses;
     w.ask(air(false)), w.finish();
     TEST_ASSERT_EQUAL(1, w.f.presses - air0);
+}
+
+// ---- The lid, seen by its motor (the real fan, 2026-12-23)
+
+/// Opened from Off on the real fan, once a second: the hub took the motor for the fan (Manual, then Off).
+void test_lid_motor_is_not_the_fan() {
+    fan::Controller c(Van::start());
+    Millis t = kMinute;
+    auto heard = [&](double volts, double mV, uint32_t press) {
+        c.report({volts, mV / 10, false, 1, press, false, mV / 10}, t);
+    };
+    heard(13.34, 0.46, 0);
+    fan::Request q;
+    q.mode = Mode::vent;
+    TEST_ASSERT_TRUE(c.request(q, t) == Answer::accepted);
+    const uint32_t n = c.next(t).number;
+    const double real[][2] = {{13.38, -0.34}, {13.25, 1.11}, {13.20, 2.05}, {13.57, 1.57}, {13.46, 3.23}, {13.19, 14.71},
+                              {13.53, -1.14}, {13.43, 0.49}, {13.42, -0.65}, {13.64, 0.74}, {13.45, 0.66}, {13.36, 0.79},
+                              {13.68, 0.54}, {13.40, 0.40}, {13.40, 0.30}, {13.40, 0.30}, {13.40, 0.30}, {13.40, 0.30}};
+    for (const auto& r : real) {
+        t += kSecond;
+        heard(r[0], r[1], n);
+        for (int i = 0; i < 9; i++) TEST_ASSERT_TRUE(c.next(t + i * 100).button == Button::none);
+        CHECK(c.view(t).mode == Mode::vent && c.view(t).lidOpen, "%d s in: shows %s", int((t - kMinute) / kSecond), name(c.view(t).mode));
+    }
+    TEST_ASSERT_FALSE(c.view(t).busy);
+}
+
+/// Nothing but what was asked is ever shown on the way.
+void test_nothing_else_shows_on_the_way() {
+    for (double cabin : {90.0, 60.0})
+        for (Mode from : kModes)
+            for (Mode to : kModes) {
+                if (from == to) continue;
+                Van v = in(from, cabin);
+                v.ask(to);
+                for (int i = 0; i < 500; i++) {
+                    v.step();
+                    CHECK(v.hub.view(v.now).mode == to, "%s to %s, %d ms in: shows %s", name(from), name(to), i * 100, name(v.hub.view(v.now).mode));
+                }
+            }
+}
+
+void test_lid_press_is_seen_to_work() {
+    for (Mode to : {Mode::vent, Mode::off}) {
+        const Mode from = to == Mode::off ? Mode::vent : Mode::off;
+        Van v = in(from);
+        v.f.ignore = 1;
+        const int before = v.f.presses;
+        v.ask(to);
+        CHECK(v.finish() && v.f.mode() == to, "%s: a missed lid press wasn't made up", name(to));
+        TEST_ASSERT_EQUAL(2, v.f.presses - before);
+        agrees(v, "lid made up");
+        Van w = in(from);
+        w.f.ignore = 99;
+        w.ask(to), w.finish();
+        TEST_ASSERT_EQUAL_STRING("no change", w.hub.view(w.now).note.c_str());
+        agrees(w, "lid gave up");
+    }
+}
+
+/// Not heard for part of the move: it may well have worked, so it isn't pressed again.
+void test_a_lid_move_not_heard_is_not_repeated() {
+    for (Millis at = 0; at < 9 * kSecond; at += 300)
+        for (bool restart : {false, true}) {
+            Van v = in(Mode::off);
+            v.ask(Mode::vent), v.run(400);
+            const int before = v.f.presses;
+            v.run(at);
+            if (restart) v.boardRestart();
+            else v.deaf = true, v.run(4 * kSecond), v.deaf = false, v.b.peak = 0;
+            v.finish();
+            CHECK(v.f.presses == before && v.f.lidOpen, "quiet %d ms in: pressed again", int(at));
+            agrees(v, "lid unheard");
+        }
+}
+
+void test_lid_by_hand_shows() {
+    Van v = in(Mode::off);
+    for (int i = 0; i < 4; i++) {
+        v.f.press(Button::lid, v.now);
+        for (int s = 0; s < 200; s++) {
+            v.step();
+            const Mode m = v.hub.view(v.now).mode;
+            TEST_ASSERT_TRUE(m == Mode::off || m == Mode::vent);
+        }
+        agrees(v, "lid by hand");
+    }
+}
+
+/// Reversing stops it for 5 s and starts it with a surge: neither means anything.
+void test_reversing_takes_one_press() {
+    for (int s : {1, 4, 10}) {
+        Van v = in(Mode::manual);
+        v.ask(speed(s)), v.finish();
+        for (bool out : {false, true}) {
+            const int before = v.f.presses;
+            v.ask(air(out)), v.finish();
+            TEST_ASSERT_EQUAL(1, v.f.presses - before);
+            agrees(v, "reversed");
+        }
+    }
+}
+
+/// Slowing down it coasts, drawing less than it will: from 4 to 3 the hub went back to 4.
+void test_slowing_down_takes_only_its_presses() {
+    Van v = in(Mode::manual);
+    int at = 5;
+    for (int s : {4, 3, 7, 3, 10, 1, 2, 1}) {
+        const int before = v.f.presses;
+        v.ask(speed(s)), v.finish();
+        CHECK(v.f.speed == s && v.f.presses - before == std::abs(s - at), "%d to %d: at %d after %d presses", at, s, v.f.speed, v.f.presses - before);
+        TEST_ASSERT_EQUAL_STRING("", v.hub.view(v.now).note.c_str());
+        at = s;
+    }
+}
+
+/// Calibrating leaves the fan at the speed the hub starts Manual with.
+void test_manual_after_calibrating() {
+    for (Mode m : kModes) {
+        Van v = in(m);
+        v.hub.calibrate(v.now), v.finish(3 * kMinute);
+        v.ask(Mode::off), v.finish();
+        const int before = v.f.presses, from = v.f.speed;
+        v.ask(speed(3)), v.finish();
+        TEST_ASSERT_EQUAL(3, v.f.speed);
+        TEST_ASSERT_EQUAL(1 + std::abs(from - 3), v.f.presses - before);  // on, then only the difference
+        agrees(v, "after calibrating");
+    }
+}
+
+/// A speed chosen with the fan off: it starts at the one it last ran at, and is stepped from there at once.
+void test_speed_from_off_is_counted_from_the_last() {
+    Van v = in(Mode::manual);
+    v.ask(speed(7)), v.finish(), v.ask(Mode::off), v.finish();
+    const int before = v.f.presses;
+    v.ask(speed(3)), v.run(5 * kSecond);
+    TEST_ASSERT_EQUAL(3, v.f.speed);
+    v.finish();
+    TEST_ASSERT_EQUAL(1 + 4, v.f.presses - before);
+    agrees(v, "from off");
 }
 
 // ---- Connection, restarts, power
@@ -448,7 +590,7 @@ void test_keypad_changes_that_show() {
 void test_reversing_by_hand_is_not_a_stop() {
     Van v = in(Mode::manual);
     v.ask(timer(30));
-    v.f.press(Button::direction, v.now);  // 2 s without power
+    v.f.press(Button::direction, v.now);  // 5 s without power
     for (int i = 0; i < 100; i++) {
         v.step();
         TEST_ASSERT_TRUE(v.hub.view(v.now).mode == Mode::manual);
@@ -466,10 +608,11 @@ void test_resync_puts_everything_right() {
             if (m == Mode::manual) v.ask(speed(7)), v.ask(timer(60)), v.finish();
             v.f.press(moved, v.now), v.run(15 * kSecond);  // by hand, mostly unseen
             const int shownSpeed = v.hub.view(v.now).speed;
+            const Mode m1 = v.hub.view(v.now).mode;  // the lid moved from Off is seen: that's Vent now
             TEST_ASSERT_TRUE(v.ask(resync()) == Answer::accepted);
             TEST_ASSERT_TRUE(v.hub.view(v.now).resyncing);
             CHECK(v.finish(), "resync in %s never settled", name(m));
-            CHECK(v.f.mode() == m, "resync in %s: fan is %s", name(m), name(v.f.mode()));
+            CHECK(v.f.mode() == m1, "resync in %s: fan is %s", name(m), name(v.f.mode()));
             agrees(v, "resynced");
             TEST_ASSERT_FALSE(v.hub.view(v.now).resyncing);
             if (m == Mode::automatic) TEST_ASSERT_EQUAL(71, v.f.setTemp);
@@ -557,7 +700,7 @@ void test_one_press_at_a_time_numbered() {
     for (int i = 0; i < 20; i++) TEST_ASSERT_TRUE(v.hub.next(v.now + i * 100).button == Button::none);
     v.hub.notSent(a.number, v.now + 2000);
     v.now += 3 * kSecond;
-    v.hub.report({13.2, v.f.amps(v.now), false, v.b.boot, v.b.lastPress, false}, v.now);
+    v.hub.report({13.2, v.f.amps(v.now), false, v.b.boot, v.b.lastPress, false, std::nullopt}, v.now);
     const fan::Press b = v.hub.next(v.now);
     TEST_ASSERT_TRUE(b.button == Button::faster && b.number > a.number);
 }
@@ -578,6 +721,15 @@ int main(int, char**) {
     RUN_TEST(test_measured_press_is_tried_once_more);
     RUN_TEST(test_missed_speed_press_is_made_up);
     RUN_TEST(test_unmeasured_press_is_never_repeated);
+    RUN_TEST(test_lid_motor_is_not_the_fan);
+    RUN_TEST(test_nothing_else_shows_on_the_way);
+    RUN_TEST(test_lid_press_is_seen_to_work);
+    RUN_TEST(test_a_lid_move_not_heard_is_not_repeated);
+    RUN_TEST(test_lid_by_hand_shows);
+    RUN_TEST(test_reversing_takes_one_press);
+    RUN_TEST(test_slowing_down_takes_only_its_presses);
+    RUN_TEST(test_manual_after_calibrating);
+    RUN_TEST(test_speed_from_off_is_counted_from_the_last);
     RUN_TEST(test_not_responding);
     RUN_TEST(test_silence_is_not_a_failed_press);
     RUN_TEST(test_short_dropout_at_every_step);

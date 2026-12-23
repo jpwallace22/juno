@@ -30,6 +30,7 @@ struct Report {
     uint32_t boot = 0;       // different after every restart of the board
     uint32_t lastPress = 0;  // number of the last press it finished; 0 since its restart
     bool powerCut = false;   // it started because power came back (the fan lost it too: same wires)
+    std::optional<double> peak;  // the highest amps lately; nothing from a board that doesn't say
 };
 
 /// Current at each speed, measured once (calibrate()). Draw follows the battery's voltage, so it's scaled.
@@ -131,7 +132,7 @@ private:
     int resync_ = 0;             // steps to go: hold Auto, then off
     struct Calibrating {
         bool on = false;
-        int slower = 0, speed = 0;  // presses to go to get to 1; then the speed being measured
+        int slower = 0, speed = 0;  // presses to go to get to 1; then the speed being measured; 11: all done
         Millis from = 0;
         double volts = 0, amps = 0;
         int n = 0;
@@ -146,10 +147,16 @@ private:
     bool checkStart_ = false;    // the power press was to start it
     Millis checkBy_ = 0;
     Millis readyAt_ = 0, lidBusy_ = 0;
+    Millis settleAt_ = 0;        // its power says nothing about its speed until then
+    bool lidSeen_ = false, lidBlind_ = false;  // since the lid was pressed: its motor seen; reports missed
     uint32_t number_ = 0;
 
     Report last_;
     Millis lastAt_ = 0;
+    double ampsBefore_ = 0;      // the report before
+    // A draw from standing still, since when: the lid's motor, or the fan started by hand.
+    Millis drawSince_ = 0, strongSince_ = 0;
+    bool drawSeen_ = false, drawPeaked_ = false;  // its beginning; the lid reaching its end
     uint32_t boot_ = 0;
     // Changes nobody asked for (the keypad) count once they've lasted.
     int odd_ = 0;
@@ -166,6 +173,9 @@ private:
     bool reachable(Millis now) const;
     bool turning() const { return calibration_.running(last_.volts, last_.amps); }
     std::optional<int> measuredSpeed() const;
+    bool settled(Millis now) const;
+    bool fanStarted(Millis now) const;
+    void drew(const Report& r, Millis now);
     void aim();
     void enter(Mode m);
     void clock(Millis now);

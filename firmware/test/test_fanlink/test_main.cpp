@@ -20,9 +20,9 @@ void test_broadcast_bytes() {
     TEST_ASSERT_EQUAL(sizeof kOnAir, b.size());
     TEST_ASSERT_EQUAL_HEX8_ARRAY(kOnAir, b.data(), b.size());
     TEST_ASSERT_TRUE(readBroadcast(kOnAir, sizeof kOnAir) == kReport);
-    for (int flags = 0; flags < 32; flags++) {
+    for (int flags = 0; flags < 256; flags++) {
         Report r = kReport;
-        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4, r.wifi = flags & 8, r.trial = flags & 16;
+        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4, r.wifi = flags & 8, r.trial = flags & 16, r.peak = uint8_t(flags >> 5);
         const Broadcast c = broadcast(r);
         TEST_ASSERT_TRUE(readBroadcast(c.data(), c.size()) == r);
     }
@@ -36,6 +36,16 @@ void test_other_broadcasts_are_not_ours() {
         d[i] ^= 1;
         TEST_ASSERT_FALSE(readBroadcast(d.data(), d.size()).has_value());
     }
+}
+
+/// The highest draw lately, coarsely, in what used to be spare: 0 is a board that doesn't say.
+void test_peak() {
+    TEST_ASSERT_EQUAL(1, peakStep(-400));
+    TEST_ASSERT_EQUAL(1, peakStep(799));
+    TEST_ASSERT_EQUAL(2, peakStep(800));
+    TEST_ASSERT_EQUAL(7, peakStep(32767));
+    TEST_ASSERT_FALSE(peakShunt(0).has_value());
+    for (int s = 1; s <= 7; s++) TEST_ASSERT_EQUAL(s, peakStep(*peakShunt(uint8_t(s))));
 }
 
 // Seen 2026-12-23: for a moment after a restart the board broadcast a report it hadn't filled in yet, 0 V.
@@ -118,6 +128,7 @@ void test_buttons_are_numbered_as_the_hub_does() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_broadcast_bytes);
+    RUN_TEST(test_peak);
     RUN_TEST(test_other_broadcasts_are_not_ours);
     RUN_TEST(test_an_empty_report_is_not_a_report);
     RUN_TEST(test_asks);

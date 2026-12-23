@@ -24,12 +24,17 @@ struct Report {
     bool sensor = false;     // the two readings are real
     bool wifi = false;       // on the van Wi-Fi, ready for an update
     bool trial = false;      // a new firmware that hasn't proved itself yet
+    uint8_t peak = 0;        // the highest shunt lately, as a peakStep(); 0 from a board that doesn't say
     bool operator==(const Report& o) const {
         return millivolts == o.millivolts && shunt == o.shunt && boot == o.boot && lastPress == o.lastPress &&
                autoLight == o.autoLight && powerCut == o.powerCut && sensor == o.sensor &&
-               wifi == o.wifi && trial == o.trial;
+               wifi == o.wifi && trial == o.trial && peak == o.peak;
     }
 };
+/// 1 to 7: 2 mV (0.2 A) each, the last for anything above.
+uint8_t peakStep(int shunt);
+/// The least a step stands for.
+std::optional<int> peakShunt(uint8_t step);
 
 /// The broadcast's manufacturer data: no company (0xFFFF), "JF", version 1, then the report.
 constexpr size_t kBroadcastSize = 18;

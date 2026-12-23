@@ -7,12 +7,20 @@ namespace hub::fan {
 
 namespace {
 constexpr Millis kUnreachable = 10 * kSecond;  // no report for this long
-constexpr Millis kLidMoves = 7500;             // nothing that moves the lid while it's moving
-constexpr Millis kReverses = 3 * kSecond;      // it stops for 2 s in between
+// How the real fan behaves: recorded 2026-12-23 (docs/FAN-PLAN.md).
+constexpr Millis kLidMoves = 8 * kSecond;      // nothing that moves the lid while it's moving; its motor draws for 7 s
+constexpr Millis kLidArrives = 4 * kSecond;    // sooner than that, a peak isn't the lid reaching its end
+constexpr Millis kReverses = 6 * kSecond;      // it stops for 5 s in between
+constexpr double kLidPeak = 0.39;              // amps, just under one of the board's steps: the lid's motor at its end (0.7 to 1.5); moving, it draws 0.2
 constexpr Millis kGap = 300;                   // between presses
-constexpr Millis kStarts = 10 * kSecond, kStops = 4 * kSecond, kLights = 3 * kSecond;  // longest a press takes to show
-constexpr Millis kSettles = 1500;              // a new speed, before its power means anything
-constexpr Millis kStoppedByHand = 5 * kSecond, kChangedByHand = 2 * kSecond;  // longer than a reversal
+constexpr Millis kStarts = 10 * kSecond, kStops = 11 * kSecond, kLights = 3 * kSecond;  // longest a press takes to show
+constexpr Millis kSettlesFaster = 3 * kSecond, kSettlesSlower = 5 * kSecond;  // before its power means anything: it coasts
+constexpr Millis kSettlesReversed = 11 * kSecond, kSettlesStarted = 4 * kSecond;
+constexpr Millis kStoppedByHand = 7 * kSecond;   // longer than a reversal
+constexpr Millis kChangedByHand = 9 * kSecond;   // longer than the lid's motor runs
+constexpr Millis kStrongDraw = 2500;             // above kLidPeak for longer than the lid does: it's the fan
+constexpr Millis kLightByHand = 2 * kSecond;
+constexpr Millis kMissed = 2500;                 // between reports: one was
 constexpr Millis kTimerRetry = 30 * kSecond;
 constexpr Millis kMeasureFrom = 3 * kSecond, kMeasureFor = 2 * kSecond;  // calibrating: each speed
 constexpr int kReset = 78;
@@ -99,6 +107,33 @@ std::optional<int> Controller::measuredSpeed() const {
     return calibration_.speed(last_.volts, last_.amps);
 }
 
+/// Long enough since the last change, and no longer changing.
+bool Controller::settled(Millis now) const {
+    if (lastAt_ < settleAt_) return false;
+    return std::fabs(last_.amps - ampsBefore_) <= 0.08 * std::fabs(last_.amps) || now >= settleAt_ + 5 * kSecond;
+}
+
+/// A draw from standing still that's lasted longer than the lid's motor does, or is stronger.
+bool Controller::fanStarted(Millis now) const {
+    return turning() && (now - drawSince_ >= kChangedByHand || (strongSince_ && now - strongSince_ >= kStrongDraw));
+}
+
+/// Follows the lid's motor: from the hub's own press, or by hand with the fan stopped.
+void Controller::drew(const Report& r, Millis now) {
+    const bool first = !lastAt_, missed = first || now - lastAt_ > kMissed || (boot_ && r.boot != boot_);
+    const bool was = turning(), is = calibration_.running(r.volts, r.amps), peaked = r.peak.value_or(0) >= kLidPeak;
+    if (missed || !r.peak) lidBlind_ = true;
+    if (peaked && now - sentAt_ >= kLidArrives) lidSeen_ = true;
+    if (r.amps < kLidPeak) strongSince_ = 0;
+    else if (!strongSince_) strongSince_ = now;
+    if (is && (!was || missed)) drawSince_ = now, drawSeen_ = !missed, drawPeaked_ = false;
+    if (is) drawPeaked_ = drawPeaked_ || (peaked && now - drawSince_ >= kLidArrives - kSecond);
+    // It ended: with the fan off all along, and not from a press here, the lid was moved by hand.
+    if (was && !is && !missed && drawSeen_ && (drawPeaked_ || peaked) && now - drawSince_ < kChangedByHand && !auto_ && !running_ &&
+        sent_.button == Button::none && check_ == Button::none && drawSince_ > lidBusy_ + kSecond)
+        lidOpen_ = !lidOpen_;
+}
+
 void Controller::clock(Millis now) {
     if (timerOn_ && !timerSet_) timerEnd_ = now + timerLeft_ * kSecond;
     timerSet_ = true;
@@ -178,7 +213,8 @@ void Controller::report(const Report& r, Millis now) {
     clock(now);
     const bool restarted = boot_ != 0 && r.boot != boot_;
     if (!lastAt_) stillSince_ = now;
-    last_ = r, lastAt_ = now, boot_ = r.boot;
+    drew(r, now);
+    ampsBefore_ = last_.amps, last_ = r, lastAt_ = now, boot_ = r.boot;
     number_ = std::max(number_, r.lastPress);
     if (restarted && r.powerCut) return powerLost();
     if (sent_.button == Button::none) return;
@@ -215,14 +251,19 @@ void Controller::finished(Button b, Millis now) {
                 if (fanTemp_) fanTemp_ = std::clamp(*fanTemp_ + d, kColdest, kWarmest);
             } else {
                 speed_ = std::clamp(speed_ + d, 1, 10), speedPressed_ = true;
+                settleAt_ = std::max(settleAt_, now + (d > 0 ? kSettlesFaster : kSettlesSlower));
             }
             break;
         }
         case Button::direction:
             airOut_ = !airOut_;
             readyAt_ = std::max(readyAt_, now + kReverses);
+            settleAt_ = std::max(settleAt_, now + kSettlesReversed);
             break;
-        case Button::lid: lidOpen_ = !lidOpen_; break;
+        case Button::lid:
+            lidOpen_ = !lidOpen_;
+            if (!running_ && !lidBlind_) check_ = b, checkBy_ = sentAt_ + kLidMoves + 2 * kSecond;
+            break;
         case Button::hold:
             fanTemp_ = kReset;
             if (auto_) {
@@ -242,12 +283,13 @@ void Controller::finished(Button b, Millis now) {
 /// A measured press was seen to work.
 void Controller::worked(Button b, Millis now) {
     tries_ = 0;
+    if (b == Button::lid) return;
     if (b == Button::power) {
         if (checkStart_) {
             running_ = lidOpen_ = true;
-            speed_ = lastSpeed_;  // until its power says
-            speedPressed_ = false;
-            readyAt_ = std::max(readyAt_, now + kSettles);
+            if (!speed_) speed_ = lastSpeed_;  // it starts as it last ran, not as it was asked
+            speedPressed_ = true;
+            settleAt_ = std::max(settleAt_, now + kSettlesStarted);
             stillSince_ = now;
         } else {
             auto_ = running_ = lidOpen_ = false;
@@ -280,7 +322,9 @@ void Controller::powerLost() {
 void Controller::watch(Millis now) {
     const bool light = last_.autoLight, turns = turning();
     if (auto_ && light) {  // Auto runs and stops by itself; the lid goes with it
-        if (turns) {
+        if (turns && !running_ && !fanStarted(now)) {  // the lid's motor, maybe
+            stillSince_ = now;
+        } else if (turns) {
             if (!running_) lidBusy_ = std::max(lidBusy_, now + kLidMoves);
             running_ = lidOpen_ = true, stillSince_ = now;
             if (const auto s = measuredSpeed()) speed_ = *s;
@@ -290,10 +334,10 @@ void Controller::watch(Millis now) {
         odd_ = 0;
         return;
     }
-    const int odd = light != auto_ ? (light ? 1 : 2) : turns && !running_ ? 3 : !turns && running_ ? 4 : 0;
+    const int odd = light != auto_ ? (light ? 1 : 2) : turns && !running_ && lastAt_ >= lidBusy_ + kSecond ? 3 : !turns && running_ && lastAt_ >= settleAt_ ? 4 : 0;
     if (odd != odd_) odd_ = odd, oddSince_ = now;
     if (odd) {
-        if (now - oddSince_ < (odd == 4 ? kStoppedByHand : kChangedByHand)) return;
+        if (odd == 3 ? !fanStarted(now) : now - oddSince_ < (odd == 4 ? kStoppedByHand : kLightByHand)) return;
         lidBusy_ = std::max(lidBusy_, now + kLidMoves);
         if (odd == 1) {
             auto_ = airOut_ = true, running_ = running_ && turns, stillSince_ = now;
@@ -308,7 +352,7 @@ void Controller::watch(Millis now) {
         return;
     }
     // Its speed changed by hand.
-    const auto s = running_ && !busy_ ? measuredSpeed() : std::nullopt;
+    const auto s = running_ && !busy_ && settled(now) ? measuredSpeed() : std::nullopt;
     if (!s || *s == speed_) return void(oddSpeed_ = 0);
     if (*s != oddSpeed_) oddSpeed_ = *s, oddSpeedSince_ = now;
     else if (now - oddSpeedSince_ >= kChangedByHand) speed_ = lastSpeed_ = *s, oddSpeed_ = 0;
@@ -325,7 +369,8 @@ void Controller::giveUp(const char* why, Millis now) {
 bool Controller::checked(Millis now) {
     if (check_ == Button::none) return true;
     if (lastAt_ <= sentAt_) return false;
-    const bool ok = check_ != Button::power ? last_.autoLight
+    const bool ok = check_ == Button::lid    ? lidSeen_ || lidBlind_
+                    : check_ != Button::power ? last_.autoLight
                     : checkStart_           ? turning() && !last_.autoLight
                                             : !turning() && !last_.autoLight;
     const Button b = check_;
@@ -335,6 +380,7 @@ bool Controller::checked(Millis now) {
     } else if (lastAt_ >= checkBy_) {  // judged on a report, not on silence
         check_ = Button::none;
         if (b == Button::hold) fanTemp_.reset();
+        if (b == Button::lid) lidOpen_ = !lidOpen_;  // its motor never ran
         if (++tries_ >= 2) giveUp("no change", now);
     }
     return check_ == Button::none;
@@ -365,17 +411,15 @@ Button Controller::plan(Millis now) {
             break;
         case Mode::manual:
             if (auto_ || !running_) return whenStill(Button::power);
-            if (!speedPressed_)
-                if (const auto s = measuredSpeed()) speed_ = *s;
             if (airOut_ != target_.airOut) return Button::direction;
             if (speed_ != target_.speed) return speed_ < target_.speed ? Button::faster : Button::slower;
             if (speedPressed_) {  // there by counting; does its power agree?
-                if (lastAt_ < sentAt_ + kSettles + kGap) return wait;
+                if (!settled(now)) return wait;
                 speedPressed_ = false;
                 const auto s = measuredSpeed();
                 if (s && *s != speed_) {
                     speed_ = *s;
-                    if (++corrections_ > 1) giveUp("no change", now);
+                    if (++corrections_ > 2) giveUp("no change", now);
                     return wait;
                 }
             }
@@ -394,7 +438,16 @@ Button Controller::planCalibration(Millis now) {
     if (!airOut_) return Button::direction;
     if (!lidOpen_) return now >= lidBusy_ ? Button::lid : Button::none;
     if (cal_.slower > 0) return cal_.slower--, Button::slower;
-    if (!cal_.speed) cal_.speed = 1, cal_.from = now;
+    if (cal_.speed > 10) {  // back to where Manual starts
+        if (speed_ > target_.speed) return Button::slower;
+        cal_.on = false;
+        calibration_ = cal_.c;
+        return Button::none;
+    }
+    if (!cal_.speed) {
+        if (!settled(now)) return Button::none;
+        cal_.speed = 1, cal_.from = now;
+    }
     if (now < cal_.from + kMeasureFrom) return Button::none;
     if (now < cal_.from + kMeasureFrom + kMeasureFor) {
         cal_.volts += last_.volts, cal_.amps += last_.amps, cal_.n++;
@@ -406,9 +459,7 @@ Button Controller::planCalibration(Millis now) {
     cal_.volts = cal_.amps = 0, cal_.n = 0;
     cal_.from = now;
     if (cal_.speed++ < 10) return Button::faster;
-    cal_.on = false;
-    calibration_ = cal_.c;
-    speed_ = 10, speedPressed_ = false;
+    speed_ = 10;
     return Button::none;
 }
 
@@ -437,7 +488,11 @@ Press Controller::next(Millis now) {
     if (b == Button::none) return {};
     sent_ = {++number_, b};
     sentAt_ = now;
-    if (pressesLid(b)) lidBusy_ = now + kLidMoves + (b == Button::hold ? 3500 : 0);
+    if (pressesLid(b)) {
+        lidBusy_ = now + kLidMoves + (b == Button::hold ? 3500 : 0);
+        settleAt_ = std::max(settleAt_, lidBusy_ + kSecond);
+        lidSeen_ = false, lidBlind_ = !last_.peak;
+    }
     return sent_;
 }
 
