@@ -1,6 +1,6 @@
 # Roof fan: plan
 
-Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: step 1 of 6 done (section 4).** 
+Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: steps 1 and 2 of 6 done (section 4).** 
 
 | Stage | What it settles | Status |
 |---|---|---|
@@ -237,8 +237,9 @@ reserves a connection for the fan beside the battery, heater, phone and watch.
   board times every release itself, and all buttons are released at start-up and after any fault.
 - **Lights:** green means the hub is in contact; red flashes on each press.
 - **Updates without taking it down.** Told by the hub, the board joins the van's Wi-Fi for ten minutes and
-  takes a password-protected update from the Mac. If the new version can't get back online,
-  ready for the next update, within 10 minutes, it returns to the old one (tested with a broken build). The first install is over the USB adapter.
+  takes a password-protected update from the Mac. The new version has 10
+  minutes to prove it can be updated again: back on the Wi-Fi, and asked for an update over Bluetooth. If not,
+  the old one returns (tested with a build whose Bluetooth was dead). The first install is over the USB adapter.
 - **The two serial pins stay unused**, so there's room for an infrared LED later.
 
 ### The hub
@@ -286,7 +287,7 @@ Each step ends with its tests passing and a commit.
 | # | Step | Needs |
 |---|---|---|
 | 1 | The hub's fan module and the simulated fan, on the Mac. **Done 2026-12-23**: `firmware/lib/core/src/fan.h`, `firmware/test/test_fan` | |
-| 2 | The board's firmware (`fan-board/`). Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi. **Started 2026-12-23:** flashed over serial; updates over Wi-Fi (`task fan:update`) and falling back from a bad one both work; the power sensor answers; every button is pressed for the right time at the right pin, ten in a row in 4.2 s (2.9 s with a 150 ms gap), and none sticks when the board is frozen on purpose. The Bluetooth link works, with this Mac in the hub's place: the board broadcasts its readings, takes presses only from someone with the shared secret, hangs up on anyone else within 5 s, and stays findable after connections cut off halfway. Ten presses take about 4.3 s. Next: Wi-Fi off unless the hub asks for an update. Until the hub link exists it stays on the van's Wi-Fi all the time | Board, USB adapter |
+| 2 | The board's firmware (`fan-board/`). Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi. **Done 2026-12-23:** flashed over serial; updates over Wi-Fi (`task fan:update`) and falling back from a bad one both work; the power sensor answers; every button is pressed for the right time at the right pin, ten in a row in 4.2 s (2.9 s with a 150 ms gap), and none sticks when the board is frozen on purpose. The Bluetooth link works, with this Mac in the hub's place: the board broadcasts its readings, takes presses only from someone with the shared secret, hangs up on anyone else within 5 s, and stays findable after connections cut off halfway. Ten presses take about 4.3 s. Wi-Fi is off unless an update is asked for over Bluetooth; until the hub can ask, `task fan:update` does it from the Mac, near the board | Board, USB adapter |
 | 3 | Server, history and messages | You deploy the server |
 | 4 | Hub: hears and controls the board. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |
 | 5 | Hub screen, then phone and watch, from the mockups | You deploy the apps |

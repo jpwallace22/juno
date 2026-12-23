@@ -20,9 +20,9 @@ void test_broadcast_bytes() {
     TEST_ASSERT_EQUAL(sizeof kOnAir, b.size());
     TEST_ASSERT_EQUAL_HEX8_ARRAY(kOnAir, b.data(), b.size());
     TEST_ASSERT_TRUE(readBroadcast(kOnAir, sizeof kOnAir) == kReport);
-    for (int flags = 0; flags < 8; flags++) {
+    for (int flags = 0; flags < 32; flags++) {
         Report r = kReport;
-        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4;
+        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4, r.wifi = flags & 8, r.trial = flags & 16;
         const Broadcast c = broadcast(r);
         TEST_ASSERT_TRUE(readBroadcast(c.data(), c.size()) == r);
     }
@@ -63,7 +63,10 @@ void test_asks() {
     Ask timing;
     timing.kind = Ask::Kind::timing, timing.tap = 150, timing.power = 750, timing.hold = 3500, timing.gap = 300;
     check(write(timing), {3, 0x96, 0, 0xEE, 2, 0xAC, 0x0D, 0x2C, 1});
-    for (const Ask& a : {hello, press, timing}) {
+    Ask update;
+    update.kind = Ask::Kind::update;
+    check(write(update), {4});
+    for (const Ask& a : {hello, press, timing, update}) {
         const Bytes b = write(a);
         const auto back = readAsk(b.d.data(), b.n);
         TEST_ASSERT_TRUE(back.has_value() && back->kind == a.kind && back->secret == a.secret && back->number == a.number &&

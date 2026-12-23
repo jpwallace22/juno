@@ -1,6 +1,6 @@
-// The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/FAN-PLAN.md §4. So far only the base:
-// the van Wi-Fi with firmware updates, what the board measures, the fan's buttons (buttons.h), and the
-// Bluetooth link the hub presses them through (hublink.h).
+// The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/FAN-PLAN.md §4. It presses
+// the fan's buttons (buttons.h) when the hub asks over Bluetooth (hublink.h), and reports what it measures.
+// The van Wi-Fi comes on only for firmware updates, when asked (window.h).
 #include <Arduino.h>
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
@@ -13,6 +13,7 @@
 #include "hublink.h"
 #include "prove.h"
 #include "secrets.h"
+#include "window.h"
 
 // Arduino marks a new firmware good at boot unless this returns true; Prove decides instead.
 extern "C" bool verifyRollbackLater() { return true; }
@@ -29,7 +30,8 @@ constexpr uint32_t kRetryMs = 30'000, kWatchdogMs = 30'000;
 
 std::unique_ptr<board::Prove> prove;
 WiFiServer console(23);
-bool online = false;
+board::Window window;
+bool radio = false, online = false;  // Wi-Fi switched on; joined, ready for updates
 uint32_t triedAt = 0;
 
 const char* resetReason() {
@@ -68,6 +70,7 @@ fanlink::Report measured() {
     }
     r.lastPress = buttons::lastDone();
     r.autoLight = !digitalRead(kAutoLight);
+    r.wifi = online, r.trial = prove->pending();
     return r;
 }
 
@@ -110,8 +113,14 @@ void join() {
     WiFi.scanDelete();
 }
 
-void wifi() {
-    const bool up = WiFi.status() == WL_CONNECTED;
+/// `on`: an update may come (window.h).
+void wifi(bool on) {
+    if (on && !radio) {
+        radio = true;
+        WiFi.mode(WIFI_STA);
+        join();
+    }
+    const bool up = on && radio && WiFi.status() == WL_CONNECTED;
     if (up && !online) {
         online = true;
         if (MDNS.begin(kName)) MDNS.enableArduino(3232, true);
@@ -124,15 +133,21 @@ void wifi() {
         ArduinoOTA.end();
         console.end();
         MDNS.end();
-        Serial.printf("wifi: lost\n");
+        Serial.printf(on ? "wifi: lost\n" : "wifi: update time is over\n");
     }
-    digitalWrite(kGreen, up ? LOW : HIGH);
-    if (!up && millis() - triedAt >= kRetryMs) join();
+    if (!on && radio) {
+        radio = false;
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        Serial.printf("wifi: off\n");
+    }
+    if (on && !up && millis() - triedAt >= kRetryMs) join();
 }
 /// Serial commands, for the bench: over Wi-Fi the board only says how it is.
 void command(const String& line) {
     unsigned tap, power, hold, gap;
     if (line == "report") report(Serial);
+    else if (line == "update") window.ask(millis()), Serial.printf("wifi on for ten minutes\n");
     else if (line == "test") buttons::selfTest(Serial);
     else if (line == "freeze") buttons::freezeTest(Serial, false);
     else if (line == "freeze hard") buttons::freezeTest(Serial, true);
@@ -140,7 +155,7 @@ void command(const String& line) {
         buttons::set({uint16_t(tap), uint16_t(power), uint16_t(hold), uint16_t(gap)}), Serial.printf("timing set\n");
     else if (line.startsWith("press ")) Serial.printf("%s\n", buttons::pressNamed(line.substring(6).c_str()));
     else if (line.length())
-        Serial.printf("report | test | press <power|faster|slower|direction|auto|hold|lid> | "
+        Serial.printf("report | update | test | press <power|faster|slower|direction|auto|hold|lid> | "
                       "timing <tap> <power> <hold> <gap> | freeze [hard]\n");
 }
 }  // namespace
@@ -179,25 +194,26 @@ void setup() {
 
     WiFi.persistent(false);
     WiFi.setHostname(kName);
-    WiFi.mode(WIFI_STA);
-    join();
 }
 
 void loop() {
     esp_task_wdt_reset();
     hublink::poll(measured());
-    wifi();
+    const bool asked = hublink::updateAsked();
+    if (asked) window.ask(millis()), Serial.printf("update asked for\n");
+    wifi(window.on(millis(), prove->pending()));
+    digitalWrite(kGreen, hublink::hubConnected() ? LOW : HIGH);
     if (online) {
         ArduinoOTA.handle();
         if (WiFiClient c = console.accept()) report(c), c.stop();
     }
-    switch (prove->update(millis(), online)) {
+    switch (prove->update(millis(), online, asked)) {
         case board::Verdict::good:
             esp_ota_mark_app_valid_cancel_rollback();
             Serial.printf("firmware: good\n");
             break;
         case board::Verdict::rollBack:
-            Serial.printf("firmware: never got online, going back to the last one\n");
+            Serial.printf("firmware: couldn't be updated again, going back to the last one\n");
             Serial.flush();
             esp_ota_mark_app_invalid_rollback_and_reboot();
             break;

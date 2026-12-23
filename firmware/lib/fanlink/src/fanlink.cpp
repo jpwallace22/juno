@@ -22,7 +22,7 @@ T get(const uint8_t*& from) {
 
 void putReport(uint8_t* to, const Report& r) {
     put(to, r.millivolts), put(to, uint16_t(r.shunt)), put(to, r.boot), put(to, r.lastPress);
-    *to = uint8_t(r.autoLight | r.powerCut << 1 | r.sensor << 2);
+    *to = uint8_t(r.autoLight | r.powerCut << 1 | r.sensor << 2 | r.wifi << 3 | r.trial << 4);
 }
 /// Nothing for a report without its boot number: the board hasn't measured yet.
 std::optional<Report> getReport(const uint8_t* from) {
@@ -30,6 +30,7 @@ std::optional<Report> getReport(const uint8_t* from) {
     r.millivolts = get<uint16_t>(from), r.shunt = int16_t(get<uint16_t>(from));
     r.boot = get<uint32_t>(from), r.lastPress = get<uint32_t>(from);
     r.autoLight = *from & 1, r.powerCut = *from & 2, r.sensor = *from & 4;
+    r.wifi = *from & 8, r.trial = *from & 16;
     if (!r.boot) return std::nullopt;
     return r;
 }
@@ -55,6 +56,7 @@ Bytes write(const Ask& a) {
         case Ask::Kind::hello: to = std::copy(a.secret.begin(), a.secret.end(), to); break;
         case Ask::Kind::press: put(to, a.number), put(to, a.button); break;
         case Ask::Kind::timing: put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap); break;
+        case Ask::Kind::update: break;
     }
     b.n = size_t(to - b.d.data());
     return b;
@@ -76,6 +78,9 @@ std::optional<Ask> readAsk(const uint8_t* d, size_t n) {
         case Ask::Kind::timing:
             if (n != 9) return std::nullopt;
             a.tap = get<uint16_t>(d), a.power = get<uint16_t>(d), a.hold = get<uint16_t>(d), a.gap = get<uint16_t>(d);
+            return a;
+        case Ask::Kind::update:
+            if (n != 1) return std::nullopt;
             return a;
     }
     return std::nullopt;

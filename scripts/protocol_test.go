@@ -102,6 +102,11 @@ func TestFanMessages(t *testing.T) {
 	if r, ok := parseFanBroadcast(0xFFFF, append([]byte("JF\x01"), onAir...)); !ok || r != want {
 		t.Errorf("broadcast: got %+v %v", r, ok)
 	}
+	flags := append([]byte{}, onAir...)
+	flags[12] = 0x18
+	if r := parseFanReport(flags); !r.wifi || !r.trial || r.sensor || r.autoLight {
+		t.Errorf("wifi and trial: got %+v", r)
+	}
 	if _, ok := parseFanBroadcast(0xFFFF, append([]byte("JG\x01"), onAir...)); ok {
 		t.Error("someone else's broadcast accepted")
 	}

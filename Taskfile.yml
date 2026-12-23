@@ -116,10 +116,13 @@ tasks:
       - pio test -e native
 
   fan:update:
-    desc: Update the fan's board over the van Wi-Fi (Mac on the Starlink Wi-Fi)
+    desc: Update the fan's board over the van Wi-Fi (Mac near it, on the Starlink Wi-Fi)
     dir: fan-board
     cmds:
+      - pio run -e board
+      - cd ../scripts && go run . fan update   # its Wi-Fi is off until asked for over Bluetooth
       - pio run -e board -t upload
+      - cd ../scripts && go run . fan proven   # or it goes back to the old version in ten minutes
 
   fan:flash:
     desc: Flash the fan's board over the 3.3 V serial adapter (hold CALIBRATE while powering up)

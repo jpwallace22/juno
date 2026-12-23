@@ -22,9 +22,10 @@ struct Bench {
     std::vector<std::pair<uint32_t, Button>> pressed;
     Answer answer = Answer::pressing;
     std::optional<Timing> timing;
+    int updates = 0;
     Session s;
     explicit Bench(std::optional<std::array<uint8_t, 16>> k = key(1))
-        : s(k, [this](uint32_t n, Button b) { return pressed.push_back({n, b}), answer; }, [this](const Timing& t) { timing = t; }) {}
+        : s(k, [this](uint32_t n, Button b) { return pressed.push_back({n, b}), answer; }, [this](const Timing& t) { timing = t; }, [this] { updates++; }) {}
     fanlink::Tell say(const Ask& a) {
         const auto b = fanlink::write(a);
         return s.received(b.d.data(), b.n);
@@ -72,6 +73,9 @@ void test_nothing_without_the_secret() {
     Ask t;
     t.kind = Ask::Kind::timing, t.tap = 1;
     TEST_ASSERT_TRUE(b.say(t).result == Result::signInFirst);
+    t.kind = Ask::Kind::update;
+    TEST_ASSERT_TRUE(b.say(t).result == Result::signInFirst);
+    TEST_ASSERT_EQUAL(0, b.updates);
     TEST_ASSERT_TRUE(b.hello(2) == Result::wrongSecret);
     TEST_ASSERT_FALSE(b.s.signedIn());
     TEST_ASSERT_TRUE(b.press(1, 1).result == Result::signInFirst);
@@ -110,6 +114,16 @@ void test_no_secret_set_up_lets_nobody_in() {
     TEST_ASSERT_FALSE(b.s.signedIn());
 }
 
+void test_the_hub_asks_for_an_update() {
+    Bench b;
+    b.s.connected(0), b.hello(1);
+    Ask a;
+    a.kind = Ask::Kind::update;
+    TEST_ASSERT_TRUE(b.say(a).result == Result::ok);
+    TEST_ASSERT_EQUAL(1, b.updates);
+    TEST_ASSERT_TRUE(b.pressed.empty() && !b.timing);
+}
+
 void test_timing_and_nonsense() {
     Bench b;
     b.s.connected(0), b.hello(1);
@@ -134,6 +148,7 @@ int main(int, char**) {
     RUN_TEST(test_a_later_connection_starts_locked);
     RUN_TEST(test_a_stranger_cant_hold_the_line);
     RUN_TEST(test_no_secret_set_up_lets_nobody_in);
+    RUN_TEST(test_the_hub_asks_for_an_update);
     RUN_TEST(test_timing_and_nonsense);
     return UNITY_END();
 }

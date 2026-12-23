@@ -22,9 +22,12 @@ struct Report {
     bool autoLight = false;
     bool powerCut = false;   // this start was the power coming back
     bool sensor = false;     // the two readings are real
+    bool wifi = false;       // on the van Wi-Fi, ready for an update
+    bool trial = false;      // a new firmware that hasn't proved itself yet
     bool operator==(const Report& o) const {
         return millivolts == o.millivolts && shunt == o.shunt && boot == o.boot && lastPress == o.lastPress &&
-               autoLight == o.autoLight && powerCut == o.powerCut && sensor == o.sensor;
+               autoLight == o.autoLight && powerCut == o.powerCut && sensor == o.sensor &&
+               wifi == o.wifi && trial == o.trial;
     }
 };
 
@@ -37,8 +40,9 @@ std::optional<Report> readBroadcast(const uint8_t* d, size_t n);
 /// Buttons on the wire: the same numbers as board::Button and hub::fan::Button.
 constexpr uint8_t kButtons = 7;
 
+/// `update`: turn the Wi-Fi on for ten minutes, to be updated.
 struct Ask {
-    enum class Kind : uint8_t { hello = 1, press = 2, timing = 3 } kind = Kind::hello;
+    enum class Kind : uint8_t { hello = 1, press = 2, timing = 3, update = 4 } kind = Kind::hello;
     std::array<uint8_t, 16> secret{};             // hello: what the board and hub share
     uint32_t number = 0;                          // press
     uint8_t button = 0;

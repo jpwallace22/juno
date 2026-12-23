@@ -15,9 +15,10 @@ class Session {
 public:
     using Press = std::function<Answer(uint32_t number, Button b)>;
     using Set = std::function<void(const Timing&)>;
+    using Update = std::function<void()>;
     /// Without a secret (nothing set up) nobody gets in.
-    Session(std::optional<std::array<uint8_t, 16>> secret, Press press, Set set)
-        : secret_(secret), press_(std::move(press)), set_(std::move(set)) {}
+    Session(std::optional<std::array<uint8_t, 16>> secret, Press press, Set set, Update update)
+        : secret_(secret), press_(std::move(press)), set_(std::move(set)), update_(std::move(update)) {}
 
     void connected(uint32_t now) { here_ = true, in_ = wrong_ = false, since_ = now; }
     void disconnected() { here_ = in_ = wrong_ = false; }
@@ -30,6 +31,7 @@ private:
     std::optional<std::array<uint8_t, 16>> secret_;
     Press press_;
     Set set_;
+    Update update_;
     bool here_ = false, in_ = false, wrong_ = false;
     uint32_t since_ = 0;
 };

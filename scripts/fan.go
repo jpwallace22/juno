@@ -31,16 +31,18 @@ type fanReport struct {
 	autoLight  bool
 	powerCut   bool
 	sensor     bool
+	wifi       bool
+	trial      bool
 }
 
 func (r fanReport) String() string {
-	return fmt.Sprintf("%.2f V, shunt %.1f uV, last press %d, auto light %v, boot %08x (power cut %v), sensor %v",
-		float64(r.millivolts)/1000, float64(r.shunt)*2.5, r.lastPress, r.autoLight, r.boot, r.powerCut, r.sensor)
+	return fmt.Sprintf("%.2f V, shunt %.1f uV, last press %d, auto light %v, boot %08x (power cut %v), sensor %v, wifi %v, on trial %v",
+		float64(r.millivolts)/1000, float64(r.shunt)*2.5, r.lastPress, r.autoLight, r.boot, r.powerCut, r.sensor, r.wifi, r.trial)
 }
 
 func parseFanReport(d []byte) fanReport {
 	le := binary.LittleEndian
-	return fanReport{le.Uint16(d), int16(le.Uint16(d[2:])), le.Uint32(d[4:]), le.Uint32(d[8:]), d[12]&1 != 0, d[12]&2 != 0, d[12]&4 != 0}
+	return fanReport{le.Uint16(d), int16(le.Uint16(d[2:])), le.Uint32(d[4:]), le.Uint32(d[8:]), d[12]&1 != 0, d[12]&2 != 0, d[12]&4 != 0, d[12]&8 != 0, d[12]&16 != 0}
 }
 
 func parseFanBroadcast(company uint16, d []byte) (fanReport, bool) {
@@ -188,7 +190,7 @@ func runFan(d time.Duration, args []string) error {
 		n, start := 0, time.Now()
 		var prev fanReport
 		_, _, err := findFan(d, func(r fanReport, rssi int16) {
-			if n++; n == 1 || r.lastPress != prev.lastPress || r.autoLight != prev.autoLight || r.boot != prev.boot {
+			if n++; n == 1 || r.lastPress != prev.lastPress || r.autoLight != prev.autoLight || r.wifi != prev.wifi || r.trial != prev.trial || r.boot != prev.boot {
 				fmt.Printf("%5.1f s  %d dBm  %v\n", time.Since(start).Seconds(), rssi, r)
 			}
 			prev = r
@@ -199,6 +201,11 @@ func runFan(d time.Duration, args []string) error {
 	if args[0] == "stranger" {
 		return fanStranger()
 	}
+	if args[0] == "proven" {
+		if err := waitForTrial(40 * time.Second); err != nil {
+			return err
+		}
+	}
 	l, err := openFan()
 	if err != nil {
 		return err
@@ -208,6 +215,10 @@ func runFan(d time.Duration, args []string) error {
 		return err
 	}
 	switch {
+	case args[0] == "update":
+		return l.update(func(r fanReport) bool { return r.wifi }, "on the van Wi-Fi, ready for an update")
+	case args[0] == "proven":
+		return l.update(func(r fanReport) bool { return !r.trial }, "the new version can be updated again: it stays")
 	case args[0] == "timing" && len(args) == 5:
 		var ms []uint16
 		for _, a := range args[1:] {
@@ -231,7 +242,38 @@ func runFan(d time.Duration, args []string) error {
 		}
 		return l.press(button, count)
 	}
-	return fmt.Errorf("fan [press <button> [n] | timing <tap> <power> <hold> <gap> | stranger]")
+	return fmt.Errorf("fan [press <button> [n] | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
+}
+
+// waitForTrial waits to hear the board running a new version.
+func waitForTrial(d time.Duration) error {
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		if _, r, err := findFan(3*time.Second, nil); err == nil && r.trial {
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return fmt.Errorf("the board isn't running a new version on trial: did the update go in?")
+}
+
+// update asks for the board's Wi-Fi, then waits until its reports say what's wanted.
+func (l *fanLink) update(wanted func(fanReport) bool, then string) error {
+	start := time.Now()
+	if a, err := l.say([]byte{4}); err != nil || a != "ok" {
+		return fmt.Errorf("asking for an update: %s %v", a, err)
+	}
+	late := time.After(90 * time.Second)
+	for {
+		select {
+		case r := <-l.reports:
+			if wanted(r) {
+				fmt.Printf("%s (%.0f s)\n", then, time.Since(start).Seconds())
+				return nil
+			}
+		case <-late:
+			return fmt.Errorf("gave up after 90 s: is Space Beam on?")
+		}
+	}
 }
 
 // press sends each press as soon as the last is reported done, as the hub does.

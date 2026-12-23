@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 
+#include <atomic>
 #include <mutex>
 
 #include "broadcast.h"
@@ -17,7 +18,9 @@ constexpr uint32_t kEveryMs = 1000;
 constexpr uint16_t kNobody = BLE_HS_CONN_HANDLE_NONE;
 
 std::mutex mu;  // the session: Bluetooth's task and the main loop
-board::Session session(fanlink::secretFrom(FAN_SECRET), buttons::press, buttons::set);
+std::atomic<bool> asksUpdate{false};
+board::Session session(fanlink::secretFrom(FAN_SECRET), buttons::press, buttons::set,
+                       [] { asksUpdate = true; });
 uint16_t peer = kNobody;
 NimBLECharacteristic* tell = nullptr;
 fanlink::Report last;
@@ -98,7 +101,8 @@ void poll(const fanlink::Report& r) {
     }
     if (drop != kNobody) NimBLEDevice::getServer()->disconnect(drop);
 
-    const bool news = r.lastPress != last.lastPress || r.autoLight != last.autoLight;
+    const bool news = r.lastPress != last.lastPress || r.autoLight != last.autoLight || r.wifi != last.wifi ||
+                      r.trial != last.trial;
     if (!news && millis() - lastAt < kEveryMs) return;
     lastAt = millis(), last = r;
     air(r);
@@ -108,6 +112,13 @@ void poll(const fanlink::Report& r) {
         t.report = r;
         send(t);
     }
+}
+
+bool updateAsked() { return asksUpdate.exchange(false); }
+
+bool hubConnected() {
+    std::lock_guard<std::mutex> lock(mu);
+    return session.signedIn();
 }
 
 const char* status() {

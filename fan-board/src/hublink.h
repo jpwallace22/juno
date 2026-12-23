@@ -7,9 +7,12 @@ namespace hublink {
 
 /// `first`: measured already, so the first broadcast is a real one.
 void begin(const fanlink::Report& first);
-/// Call often. `r`: what's measured now; told at once when a press finishes or the Auto light changes, and
-/// every second besides.
+/// Call often. `r`: what's measured now; told at once when a press finishes, or the Auto light or Wi-Fi
+/// changes, and every second besides.
 void poll(const fanlink::Report& r);
+/// An update has been asked for since the last call.
+bool updateAsked();
+bool hubConnected();
 const char* status();
 
 }  // namespace hublink

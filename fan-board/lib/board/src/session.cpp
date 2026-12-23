@@ -36,6 +36,8 @@ fanlink::Tell Session::received(const uint8_t* d, size_t n) {
         t.result = Result::signInFirst;
     } else if (ask->kind == Ask::Kind::timing) {
         set_({ask->tap, ask->power, ask->hold, ask->gap});
+    } else if (ask->kind == Ask::Kind::update) {
+        update_();
     } else if (!ask->button || ask->button > fanlink::kButtons) {
         t.result = Result::refused;
     } else {
