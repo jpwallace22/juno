@@ -18,6 +18,7 @@ enum Theme {
     static let apricot    = Color(light: 0xE07E45, dark: 0xF19B66)   // heater, inside
     static let glacier    = Color(light: 0x3F7186, dark: 0x8DBBCB)   // fridge
     static let dusk       = Color(light: 0x6A5D8F, dark: 0xA99BD1)   // Starlink
+    static let teal       = Color(light: 0x2E8272, dark: 0x62B8A5)   // roof fan
     static let teak       = Color(light: 0xB37A3C, dark: 0xC99555)   // propane
     static let rust       = Color(light: 0xB5442C, dark: 0xE0735A)   // faults, warnings
 
@@ -41,6 +42,7 @@ enum Theme {
         static let propane = "cylinder.fill"
         static let starlink = "antenna.radiowaves.left.and.right"
         static let air = "wind"
+        static let fan = "fan.fill"
         static let online = "checkmark.icloud"
         static let offline = "icloud.slash"
         static let forward = "chevron.right"
@@ -62,6 +64,7 @@ enum Theme {
         case "fridge": glacier
         case "propane": teak
         case "starlink": dusk
+        case "fan": teal
         default: muted  // air
         }
     }

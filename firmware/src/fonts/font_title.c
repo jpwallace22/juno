@@ -1115,4 +1115,3 @@ const lv_font_t font_title = {
 
 #endif /*#if FONT_TITLE*/
 
-

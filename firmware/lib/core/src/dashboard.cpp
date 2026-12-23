@@ -1,5 +1,6 @@
 #include "dashboard.h"
 
+#include "fan_page.h"
 #include "readings.h"
 
 #include <cmath>
@@ -30,13 +31,6 @@ Cell never(std::string value = "–") {
     return c;
 }
 
-/// A stale reading's age: whole minutes (at least 1), hours, days. Never seconds.
-std::string ageText(int64_t s) {
-    return s < 3600    ? fmt("%lldm", (long long)std::max<int64_t>(1, s / 60))
-           : s < 86400 ? fmt("%lldh", (long long)(s / 3600))
-                       : fmt("%lldd", (long long)(s / 86400));
-}
-
 /// A card for a reading taken at `at`: stale once it missed its schedule (readings::fresh), and then
 /// its age. On schedule there's no age: the filled dot says it's live.
 Cell cell(Device dev, Millis at, Millis now, bool watching) {
@@ -60,6 +54,12 @@ Tone levelTone(readings::Level l) {
     return l == readings::Level::good ? Tone::good : l == readings::Level::low ? Tone::warn : Tone::bad;
 }
 }  // namespace
+
+std::string ageText(int64_t s) {
+    return s < 3600    ? fmt("%lldm", (long long)std::max<int64_t>(1, s / 60))
+           : s < 86400 ? fmt("%lldh", (long long)(s / 3600))
+                       : fmt("%lldd", (long long)(s / 86400));
+}
 
 std::string onFor(double seconds) {
     const long m = long(std::max(0.0, seconds) / 60);
@@ -98,8 +98,10 @@ double PropaneTank::fraction(double mm) const {
     return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
 }
 
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, bool watching, const Day& day) {
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, bool watching, const Day& day,
+                        bool hasFan) {
     Dashboard d;
+    d.hasFan = hasFan;
     d.day = day;
 
     if (v.battery) {
@@ -207,6 +209,29 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         if (day.air.known()) c.right = "24 h";
     } else {
         d.air = never();
+    }
+
+    if (hasFan) {
+        if (v.fan) {
+            const fan::View& f = *v.fan;
+            const FanPage p = makeFanPage(f, v.fanAt, now);
+            Cell& c = d.fan = cell(Device::fan, v.fanAt, now, watching);
+            const bool automatic = f.mode == fan::Mode::automatic, manual = f.mode == fan::Mode::manual;
+            c.value = p.hero, c.word = !automatic && !manual;
+            c.unit = automatic ? "set" : manual ? "speed" : "";
+            c.left = automatic ? "Auto  " + (f.running ? "Speed " + std::to_string(f.speed) : airText(f))
+                     : manual  ? "Manual  " + (p.timerLeft.empty() ? airText(f) : p.timerLeft)
+                               : p.heroWord;
+            c.right = p.watts;
+        } else {
+            d.fan = never();
+        }
+        if (d.air.heard) {  // the air, as a line in Inside
+            std::string word = d.air.value;
+            word[0] = char(std::tolower(word[0]));
+            d.inside.subWord = "Air " + word, d.inside.subTone = d.air.tone;
+            d.inside.subLeft = fmt("%d ppm", v.air->co2Ppm), d.inside.subRight = fmt("%.0f%% RH", v.air->humidityPercent);
+        }
     }
 
     return d;

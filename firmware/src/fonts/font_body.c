@@ -1402,4 +1402,3 @@ const lv_font_t font_body = {
 
 #endif /*#if FONT_BODY*/
 
-

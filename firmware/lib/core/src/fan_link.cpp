@@ -2,13 +2,14 @@
 
 namespace hub::fan {
 
-LinkKeeper::Do LinkKeeper::next(Millis now, bool open, bool needed, bool watching) {
+LinkKeeper::Do LinkKeeper::next(Millis now, bool open, bool needed, bool watching, bool heard) {
     if (!needed) tries_ = 0;
     if (open) {
         tries_ = 0, failedAt_ = 0;
         if (needed || watching || !usedAt_) usedAt_ = now;
         return now - usedAt_ > kLinger ? Do::close : Do::nothing;
     }
+    if (!heard) return Do::nothing;
     if (needed) {
         if (tries_ >= kTries) return tries_ = 0, failedAt_ = 0, Do::giveUp;
         if (tries_ && now - failedAt_ < kBetween) return Do::nothing;

@@ -45,6 +45,7 @@ public:
     struct Scale {
         int minSpan;    // the y range is at least this wide (in the series' units), so noise stays flat
         bool fromZero;  // the y range starts at 0 (solar)
+        bool steps = false;  // each value held until the next (the fan's speed), not joined by slopes
     };
     void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale);
     void set(const Series& s);  // redraws only if the points changed
@@ -56,7 +57,18 @@ private:
     Scale scale_{};
     std::array<int16_t, 48> points_{};
     size_t count_ = 0;
-    std::array<lv_point_precise_t, 48> line_{};  // kept here: LVGL draws from it after the event returns
+    std::array<lv_point_precise_t, 96> line_{};  // kept here: LVGL draws from it after the event returns
+};
+
+/// A page's reading: its status dot and, once stale, its age, against the right edge.
+class Freshness {
+public:
+    void build(lv_obj_t* parent, int right, int titleBaseline, lv_color_t colour);
+    void apply(bool heard, bool stale, const std::string& age);
+
+private:
+    lv_obj_t *dot_ = nullptr, *age_ = nullptr;
+    lv_color_t colour_{};
 };
 
 /// A device card: icon and title in its colour, an accent edge, the status dot and age; the value
@@ -82,10 +94,11 @@ public:
 private:
     Spec spec_{};
     int w_ = 0;
+    const lv_font_t* valueFont_ = nullptr;
     lv_obj_t *box_ = nullptr, *dot_ = nullptr, *age_ = nullptr, *value_ = nullptr,
              *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr, *meterFill_ = nullptr,
              *warnIcon_ = nullptr, *warnText_ = nullptr,
-             *subLeft_ = nullptr, *subRight_ = nullptr;
+             *subWord_ = nullptr, *subLeft_ = nullptr, *subRight_ = nullptr;
     bool rightOnValueLine_ = false;  // a meter tile's one detail sits on the value's line
     int meterW_ = 0, valueX_ = 0, valueBase_ = 0;
     Sparkline spark_;

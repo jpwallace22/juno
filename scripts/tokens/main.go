@@ -44,9 +44,11 @@ const (
 	lvFontConv = "lv_font_conv@1.5.2"
 )
 
-// Glyphs on the hub. Digits: numbers with their signs and units; text: printable ASCII and a few marks.
+// Glyphs on the hub. Digits: numbers with their signs and units; hero: those and the letters of the fan's
+// "Off" and "Vent"; text: printable ASCII and a few marks.
 var glyphs = map[string]string{
 	"digits": "0x20,0x25,0x2B-0x39,0xB0,0x2013",
+	"hero":   "0x20,0x25,0x2B-0x39,0xB0,0x2013,0x4F,0x56,0x65,0x66,0x6E,0x74",
 	"text":   "0x20-0x7E,0xB0,0xB7,0x2013,0x2014",
 }
 
@@ -152,7 +154,7 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 	for _, f := range t.Type {
 		r, ok := glyphs[f.HubGlyphs]
 		if !ok {
-			return fmt.Errorf("type %q: hubGlyphs %q is not digits or text", f.Name, f.HubGlyphs)
+			return fmt.Errorf("type %q: hubGlyphs %q is not digits, hero or text", f.Name, f.HubGlyphs)
 		}
 		jobs = append(jobs, job{f.Name, fmt.Sprintf("Nunito-%d.ttf", f.Weight), r,
 			fmt.Sprintf("Nunito %d, %d px, %s glyphs: %s", f.Weight, f.Size, f.HubGlyphs, f.Role), f.Size})
@@ -181,8 +183,8 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 		name := "font_" + j.name
 		body = strings.Replace(body, "#if LV_VERSION_CHECK(8, 0, 0)\nconst lv_font_t "+name+" = {\n#else\nlv_font_t "+name+" = {\n#endif\n",
 			"const lv_font_t "+name+" = {\n", 1)
-		head := fmt.Sprintf("// %s. Generated from design/tokens.json by `task tokens:fonts`; don't edit.\n#ifdef HUB_BOARD_WAVESHARE\n", j.about)
-		check(os.WriteFile(file, []byte(head+body+"\n#endif\n"), 0o644))
+		head := fmt.Sprintf("// %s. Generated from design/tokens.json by `task tokens:fonts`; don't edit.\n", j.about)
+		check(os.WriteFile(file, []byte(head+body), 0o644))
 		fmt.Println("tokens: font", "font_"+j.name+".c")
 	}
 	return nil

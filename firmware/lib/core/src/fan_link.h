@@ -10,7 +10,8 @@ class LinkKeeper {
 public:
     enum class Do { nothing, open, close, giveUp };
     /// `open`: connected now. `needed`: there's something to press. `watching`: someone's looking at a screen.
-    Do next(Millis now, bool open, bool needed, bool watching);
+    /// `heard`: its broadcasts are reaching the hub.
+    Do next(Millis now, bool open, bool needed, bool watching, bool heard = true);
     void failed(Millis now);  // an attempt to open didn't work
 
 private:

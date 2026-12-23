@@ -1213,4 +1213,3 @@ const lv_font_t font_detail = {
 
 #endif /*#if FONT_DETAIL*/
 
-

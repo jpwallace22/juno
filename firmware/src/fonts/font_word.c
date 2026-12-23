@@ -3075,4 +3075,3 @@ const lv_font_t font_word = {
 
 #endif /*#if FONT_WORD*/
 
-

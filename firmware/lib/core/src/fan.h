@@ -85,6 +85,7 @@ struct Saved {
     Calibration calibration;
 };
 
+inline constexpr int kColdest = 29, kWarmest = 99;  // its thermostat, °F
 inline constexpr int kTimerSteps[] = {15, 30, 45, 60, 90, 120, 180, 240};  // minutes
 
 /// The next timer step from the time left: up to the next of kTimerSteps,

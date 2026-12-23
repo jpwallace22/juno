@@ -22,10 +22,10 @@ in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
   colours: forest (battery), mustard (solar; warnings), apricot (heater, inside), glacier (fridge), teak
-  (propane), dusk (Starlink), muted (air), rust (critical, faults). Light and dark values; the watch and
+  (propane), dusk (Starlink), teal (roof fan), muted (air), rust (critical, faults). Light and dark values; the watch and
   the hub use dark.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
-  keeps SF fonts on Apple hardware). Hub scale: hero 88, value 40, word 34, heading 24, body 18, detail
+  keeps SF fonts on Apple hardware). Hub scale: hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
   15, title 13 (capitals, spaced). Heavy weights; numbers in tabular figures.
 - **Shape and space.** Card radius 20, accent edge 5, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.

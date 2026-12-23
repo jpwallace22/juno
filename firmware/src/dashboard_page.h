@@ -12,7 +12,7 @@
 namespace hub::page {
 
 void build(lv_obj_t* screen, std::function<void()> onHeaterTap, std::function<void()> onBellTap,
-           std::function<void()> onLevelTap);
+           std::function<void()> onLevelTap, std::function<void()> onFanTap);
 void apply(const Dashboard& d, const ui::Status& s);
 
 }  // namespace hub::page

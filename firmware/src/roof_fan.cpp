@@ -1,6 +1,7 @@
 #include "roof_fan.h"
 
 #include <Arduino.h>
+#include <NimBLEDevice.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
@@ -166,7 +167,7 @@ void round(fan::LinkKeeper& keeper) {
         close();
     }
     fan::Press p;
-    bool busy;
+    bool busy, reachable;
     {
         std::lock_guard<std::mutex> lock(mu);
         if (latest && latest->sensor)
@@ -174,12 +175,12 @@ void round(fan::LinkKeeper& keeper) {
                                latest->boot, latest->lastPress, latest->powerCut}, now);
         latest.reset();
         p = controller.next(now);
-        busy = controller.view(now).busy;
+        busy = controller.view(now).busy, reachable = controller.view(now).reachable;
     }
     const bool asked = p.button != fan::Button::none;
     save(now);  // before it's pressed: a power cut during the press then shows what was under way
     using Do = fan::LinkKeeper::Do;
-    switch (keeper.next(now, isOpen, asked || busy, watching())) {
+    switch (keeper.next(now, isOpen, asked || busy, watching(), reachable)) {
         case Do::open: {
             const uint32_t from = millis();
             if (const char* why = open()) {
@@ -278,6 +279,18 @@ uplink::CommandResult command(const std::string& json) {
     fan::write(card.to<JsonObject>(), controller.view(now));
     serializeJson(card, r.fanJson);
     return r;
+}
+
+fan::View ask(const fan::Request& q) {
+    const Millis now = nowMs();
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        controller.request(q, now);
+        log::info("screen: fan request%s", controller.view(now).busy ? "" : " (nothing to do)");
+    }
+    publish(now);
+    std::lock_guard<std::mutex> lock(mu);
+    return controller.view(now);
 }
 
 void stop() {

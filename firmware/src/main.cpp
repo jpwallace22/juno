@@ -464,7 +464,7 @@ void printHelp() {
                    "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
                    "\n  clients                   Juno apps connected over Bluetooth"
                    "\n  screen [reset|stress <s>] screen measurements"
-                   "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level)"
+                   "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan)"
                    "\n  touch log on|off          print where each touch lands"
                    );
 }

@@ -40,6 +40,9 @@ lv_obj_t* row(lv_obj_t* parent, int gap) {
     return r;
 }
 
+// The dot, age and chevron: this tall, from 17 px above the title's baseline, centres them on its capitals.
+constexpr int kDotRow = 25;
+
 // The height of a font's digits and capitals (Nunito: 0.705 em), for centring type by what you see.
 int capHeight(const lv_font_t* f) { return (f->line_height - f->base_line) * 705 / 1011; }
 }  // namespace
@@ -154,6 +157,7 @@ lv_color_t deviceColour(const std::string& id) {
     if (id == "fridge") return glacier();
     if (id == "propane") return teak();
     if (id == "starlink") return dusk();
+    if (id == "fan") return teal();
     return muted();  // air
 }
 
@@ -212,14 +216,20 @@ void Sparkline::draw(lv_event_t* e) {
     for (size_t i = 0; i < n;) {
         if (self->points_[i] == kUnknown) { i++; continue; }
         const size_t start = used;
-        for (; i < n && self->points_[i] != kUnknown; i++) {
-            self->line_[used++] = {px(i), py(self->points_[i])};
-            if (used - start < 2) continue;
+        auto to = [&](lv_point_precise_t p) {
+            self->line_[used++] = p;
+            if (used - start < 2) return;
             const lv_point_precise_t p0 = self->line_[used - 2], p1 = self->line_[used - 1];
+            if (p0.x == p1.x) return;  // a step straight up or down: no area
             area.p[0] = p0, area.p[1] = p1, area.p[2] = {p1.x, a.y2};
             lv_draw_triangle(layer, &area);
             area.p[0] = p0, area.p[1] = {p1.x, a.y2}, area.p[2] = {p0.x, a.y2};
             lv_draw_triangle(layer, &area);
+        };
+        for (; i < n && self->points_[i] != kUnknown; i++) {
+            const int32_t y = py(self->points_[i]);
+            if (self->scale_.steps && used > start && self->line_[used - 1].y != y) to({px(i), self->line_[used - 1].y});
+            to({px(i), y});
         }
         if (used - start >= 2) {
             line.points = &self->line_[start];
@@ -227,6 +237,25 @@ void Sparkline::draw(lv_event_t* e) {
             lv_draw_line(layer, &line);
         }
     }
+}
+
+// ---- A page's dot and age
+
+void Freshness::build(lv_obj_t* parent, int right, int titleBaseline, lv_color_t colour) {
+    colour_ = colour;
+    lv_obj_t* r = row(parent, 6);
+    dot_ = rect(r, 0, 0, 7, 7, colour, LV_RADIUS_CIRCLE);
+    age_ = label(r, font::title(), muted());
+    lv_label_set_text(age_, "");
+    lv_obj_set_height(r, kDotRow);
+    lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -right, titleBaseline - 17);
+}
+
+void Freshness::apply(bool heard, bool stale, const std::string& age) {
+    shown(dot_, heard);
+    statusDot(dot_, colour_, !stale);
+    text(age_, age);
+    shown(age_, !age.empty());
 }
 
 // ---- Card
@@ -251,10 +280,13 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
     age_ = label(right, font::title(), muted());
     lv_label_set_text(age_, "");
     if (spec.opens) label(right, font::icon(), muted(), icon::forward);
+    lv_obj_set_height(right, kDotRow);
     lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -padR + 1, titleBase - 17);
 
     // The value, vertically centred between the header and the detail line (hero), or on a fixed line.
-    const lv_font_t* valueFont = hero ? font::hero() : font::value();
+    // Inside with the air under it has less room: a smaller number, clear of the title.
+    const lv_font_t* valueFont = !hero ? font::value() : spec.subLine && !spec.meter ? font::heroSmall() : font::hero();
+    valueFont_ = valueFont;
     const int cap = capHeight(valueFont);
     if (hero) {
         const int top = 34, bottom = h - 34 - subH, content = cap + (spec.meter ? 30 : 0);
@@ -291,6 +323,9 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec)
 
     // The second detail line: muted, in the detail size, at the card's foot (it stays under a warning).
     if (spec.subLine) {
+        subWord_ = label(box_, font::detail(), ink());
+        lv_label_set_text(subWord_, "");
+        onBaseline(subWord_, padL, h - 14);
         subLeft_ = label(box_, font::detail(), muted());
         onBaseline(subLeft_, padL, h - 14);
         subRight_ = label(box_, font::detail(), muted());
@@ -326,7 +361,7 @@ void Card::apply(const Cell& c, const Series* day) {
     text(age_, c.age);
     shown(age_, !c.age.empty());  // no gap beside the dot while live
 
-    const lv_font_t* f = c.word ? font::word() : spec_.size == Size::hero ? font::hero() : font::value();
+    const lv_font_t* f = c.word ? font::word() : valueFont_;
     if (lv_obj_get_style_text_font(value_, LV_PART_MAIN) != f) {
         lv_obj_set_style_text_font(value_, f, 0);
         onBaseline(value_, valueX_, valueBase_);
@@ -354,6 +389,12 @@ void Card::apply(const Cell& c, const Series* day) {
     shown(left_, !warned);
     shown(right_, !warned || rightOnValueLine_);
     if (subLeft_) {
+        if (strcmp(lv_label_get_text(subWord_), c.subWord.c_str())) {  // subLeft follows it
+            text(subWord_, c.subWord);
+            lv_obj_update_layout(subWord_);
+            lv_obj_set_x(subLeft_, lv_obj_get_x(subWord_) + (c.subWord.empty() ? 0 : lv_obj_get_width(subWord_) + 14));
+        }
+        textColour(subWord_, toneColour(c.subTone));
         text(subLeft_, c.subLeft);
         text(subRight_, c.subRight);
     }

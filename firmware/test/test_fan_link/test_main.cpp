@@ -69,6 +69,13 @@ void test_watching_retries_slowly_but_a_tap_doesnt_wait() {
     TEST_ASSERT_TRUE(q.next(T + 16 * kSecond, false, false, true) == Do::open);
 }
 
+// It broadcasts all the time, so one that isn't heard isn't there; and an attempt stops the hub listening for 5 s.
+void test_only_a_board_thats_heard() {
+    LinkKeeper k;
+    for (Millis t = T; t < T + kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, true, true, false) == Do::nothing);
+    TEST_ASSERT_TRUE(k.next(T + kMinute, false, false, true, true) == Do::open);
+}
+
 void test_a_dropped_connection_comes_back() {
     LinkKeeper k;
     k.next(T, false, true, true);
@@ -162,6 +169,7 @@ int main(int, char**) {
     RUN_TEST(test_three_tries_for_a_request_then_gives_up_once);
     RUN_TEST(test_watching_retries_slowly_but_a_tap_doesnt_wait);
     RUN_TEST(test_a_dropped_connection_comes_back);
+    RUN_TEST(test_only_a_board_thats_heard);
     RUN_TEST(test_a_request_that_cant_connect_is_dropped);
     RUN_TEST(test_saved_and_back);
     RUN_TEST(test_saved_unknowns_and_nonsense);

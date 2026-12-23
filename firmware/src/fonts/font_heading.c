@@ -1913,4 +1913,3 @@ const lv_font_t font_heading = {
 
 #endif /*#if FONT_HEADING*/
 
-

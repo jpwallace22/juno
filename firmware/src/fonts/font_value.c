@@ -761,4 +761,3 @@ const lv_font_t font_value = {
 
 #endif /*#if FONT_VALUE*/
 
-

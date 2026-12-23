@@ -16,6 +16,7 @@ inline lv_color_t mustard() { return lv_color_hex(0xE6B24A); }  // solar; stale,
 inline lv_color_t apricot() { return lv_color_hex(0xF19B66); }  // heater, inside
 inline lv_color_t glacier() { return lv_color_hex(0x8DBBCB); }  // fridge
 inline lv_color_t dusk() { return lv_color_hex(0xA99BD1); }  // Starlink
+inline lv_color_t teal() { return lv_color_hex(0x62B8A5); }  // roof fan
 inline lv_color_t teak() { return lv_color_hex(0xC99555); }  // propane
 inline lv_color_t rust() { return lv_color_hex(0xE0735A); }  // faults, warnings
 
@@ -32,6 +33,7 @@ constexpr int touchTarget = 64;  // smallest control
 }  // namespace hub::theme
 
 LV_FONT_DECLARE(font_hero);
+LV_FONT_DECLARE(font_heroSmall);
 LV_FONT_DECLARE(font_value);
 LV_FONT_DECLARE(font_word);
 LV_FONT_DECLARE(font_heading);
@@ -42,7 +44,8 @@ LV_FONT_DECLARE(font_icon);
 LV_FONT_DECLARE(font_iconLarge);
 
 namespace hub::theme::font {
-inline const lv_font_t* hero() { return &font_hero; }  // 88 px, 900: the biggest numbers (battery, inside, set temperature) (digits)
+inline const lv_font_t* hero() { return &font_hero; }  // 88 px, 900: the biggest numbers (battery, inside, set temperature) (hero)
+inline const lv_font_t* heroSmall() { return &font_heroSmall; }  // 72 px, 900: a big number with two lines under it (inside, with the air) (digits)
 inline const lv_font_t* value() { return &font_value; }  // 40 px, 900: a card's number (digits)
 inline const lv_font_t* word() { return &font_word; }  // 34 px, 900: a card's word (Standby, Online), big buttons (text)
 inline const lv_font_t* heading() { return &font_heading; }  // 24 px, 900: the clock, page titles, switches (text)
@@ -63,6 +66,7 @@ constexpr const char fridge[] = "\xEE\x8D\xBB";  // Lucide refrigerator
 constexpr const char propane[] = "\xEE\x94\xA5";  // Lucide cylinder
 constexpr const char starlink[] = "\xEE\x91\x88";  // Lucide satellite-dish
 constexpr const char air[] = "\xEE\x86\xB0";  // Lucide wind
+constexpr const char fan[] = "\xEE\x8D\xB9";  // Lucide fan
 constexpr const char online[] = "\xEE\x99\xAE";  // Lucide cloud-check
 constexpr const char offline[] = "\xEE\x82\x8D";  // Lucide cloud-off
 constexpr const char forward[] = "\xEE\x81\xAF";  // Lucide chevron-right

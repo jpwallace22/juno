@@ -21,6 +21,8 @@ struct Cell {
     bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
     std::string subLeft, subRight;  // a second detail line, under it (the battery's 24 h low and high)
+    std::string subWord;            // before subLeft, in ink: Inside's "Air good"
+    Tone subTone = Tone::normal;
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
@@ -30,7 +32,8 @@ struct Cell {
 };
 
 struct Dashboard {
-    Cell battery, inside, solar, heater, fridge, propane, starlink, air;
+    Cell battery, inside, solar, heater, fridge, propane, starlink, air, fan;
+    bool hasFan = false;  // the fan has the air card's place, and the air is a line in Inside
     Day day;  // the sparklines
 };
 
@@ -41,6 +44,8 @@ struct PropaneTank {
     double fraction(double mm) const;  // 0–1
 };
 
+/// A stale reading's age: "4m" (at least 1), "3h", "2d". Never seconds.
+std::string ageText(int64_t s);
 /// How long something has been on: "12m", "6h 12m", "2d 3h".
 std::string onFor(double seconds);
 
@@ -51,7 +56,7 @@ const char* airWord(int co2Ppm);
 /// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs. `watching`: the
 /// hub's mode, which sets the battery's, heater's and dish's schedules (readings::fresh).
 Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false,
-                        const Day& day = {});
+                        const Day& day = {}, bool hasFan = false);
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {
