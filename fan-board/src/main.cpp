@@ -1,6 +1,6 @@
 // The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/FAN-PLAN.md §4. So far only the base:
-// the van Wi-Fi with firmware updates, what the board measures, and the fan's buttons (buttons.h), pressed
-// from the serial header only. The Bluetooth link to the hub comes next; the Wi-Fi then only comes on when asked.
+// the van Wi-Fi with firmware updates, what the board measures, the fan's buttons (buttons.h), and the
+// Bluetooth link the hub presses them through (hublink.h).
 #include <Arduino.h>
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
@@ -10,6 +10,7 @@
 #include <esp_task_wdt.h>
 
 #include "buttons.h"
+#include "hublink.h"
 #include "prove.h"
 #include "secrets.h"
 
@@ -54,6 +55,22 @@ bool sensor(uint8_t reg, uint16_t& out) {
     return true;
 }
 
+/// What the hub is told. The sensor is read once a second.
+fanlink::Report measured() {
+    static fanlink::Report r;
+    static uint32_t readAt = 0;
+    if (!r.boot) r.boot = esp_random() | 1, r.powerCut = esp_reset_reason() == ESP_RST_POWERON;
+    if (!readAt || millis() - readAt >= 1000) {
+        readAt = millis() | 1;
+        uint16_t shunt = 0, bus = 0;
+        r.sensor = sensor(1, shunt) && sensor(2, bus);
+        r.shunt = int16_t(shunt), r.millivolts = uint16_t(bus * 5 / 4);  // 1.25 mV each
+    }
+    r.lastPress = buttons::lastDone();
+    r.autoLight = !digitalRead(kAutoLight);
+    return r;
+}
+
 void report(Print& to) {
     uint16_t maker = 0, die = 0, shunt = 0, bus = 0;
     const bool heard = sensor(0xFE, maker) && sensor(0xFF, die) && sensor(1, shunt) && sensor(2, bus);
@@ -64,6 +81,7 @@ void report(Print& to) {
                   int16_t(shunt) * 2.5);
     else
         to.printf("power sensor: no answer\n");
+    to.printf("bluetooth: %s, last press %lu\n", hublink::status(), (unsigned long)buttons::lastDone());
     to.printf("auto light: %s, CALIBRATE: %s, wifi: %s %d dBm, heap %lu KB\n", digitalRead(kAutoLight) ? "off" : "on",
               digitalRead(9) ? "up" : "pressed", online ? WiFi.localIP().toString().c_str() : "not joined",
               online ? WiFi.RSSI() : 0, (unsigned long)(ESP.getFreeHeap() / 1024));
@@ -157,6 +175,8 @@ void setup() {
     });
     ArduinoOTA.onError([](ota_error_t e) { Serial.printf("update failed (%d)\n", int(e)); digitalWrite(kRed, HIGH); });
 
+    hublink::begin(measured());
+
     WiFi.persistent(false);
     WiFi.setHostname(kName);
     WiFi.mode(WIFI_STA);
@@ -165,6 +185,7 @@ void setup() {
 
 void loop() {
     esp_task_wdt_reset();
+    hublink::poll(measured());
     wifi();
     if (online) {
         ArduinoOTA.handle();

@@ -1,0 +1,125 @@
+// The hub and the fan's board, message by message (lib/fanlink). The bytes here are also checked by the Mac
+// tool (scripts/protocol_test.go), so all three read them the same.
+#include <unity.h>
+
+#include <vector>
+
+#include "fan.h"
+#include "fanlink.h"
+
+using namespace fanlink;
+
+void setUp() {}
+void tearDown() {}
+
+const Report kReport = {13256, -1234, 0xA1B2C3D4, 258, true, false, true};
+const uint8_t kOnAir[] = {0xFF, 0xFF, 'J', 'F', 1, 0xC8, 0x33, 0x2E, 0xFB, 0xD4, 0xC3, 0xB2, 0xA1, 0x02, 0x01, 0, 0, 0x05};
+
+void test_broadcast_bytes() {
+    const Broadcast b = broadcast(kReport);
+    TEST_ASSERT_EQUAL(sizeof kOnAir, b.size());
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(kOnAir, b.data(), b.size());
+    TEST_ASSERT_TRUE(readBroadcast(kOnAir, sizeof kOnAir) == kReport);
+    for (int flags = 0; flags < 8; flags++) {
+        Report r = kReport;
+        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4;
+        const Broadcast c = broadcast(r);
+        TEST_ASSERT_TRUE(readBroadcast(c.data(), c.size()) == r);
+    }
+}
+
+void test_other_broadcasts_are_not_ours() {
+    TEST_ASSERT_FALSE(readBroadcast(kOnAir, sizeof kOnAir - 1).has_value());
+    TEST_ASSERT_FALSE(readBroadcast(nullptr, 0).has_value());
+    for (size_t i = 0; i < 5; i++) {  // company, "JF", version
+        std::vector<uint8_t> d(kOnAir, kOnAir + sizeof kOnAir);
+        d[i] ^= 1;
+        TEST_ASSERT_FALSE(readBroadcast(d.data(), d.size()).has_value());
+    }
+}
+
+// Seen 2026-12-23: for a moment after a restart the board broadcast a report it hadn't filled in yet, 0 V.
+void test_an_empty_report_is_not_a_report() {
+    const Broadcast b = broadcast(Report{});
+    TEST_ASSERT_FALSE(readBroadcast(b.data(), b.size()).has_value());
+    Tell t;
+    t.report = Report{};
+    const Bytes told = write(t);
+    TEST_ASSERT_FALSE(readTell(told.d.data(), told.n).has_value());
+}
+
+void check(const Bytes& b, std::vector<uint8_t> want) {
+    TEST_ASSERT_EQUAL(want.size(), b.n);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(want.data(), b.d.data(), b.n);
+}
+
+void test_asks() {
+    Ask hello;
+    for (int i = 0; i < 16; i++) hello.secret[i] = uint8_t(i + 1);
+    check(write(hello), {1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16});
+    Ask press;
+    press.kind = Ask::Kind::press, press.number = 0x01020304, press.button = 7;
+    check(write(press), {2, 4, 3, 2, 1, 7});
+    Ask timing;
+    timing.kind = Ask::Kind::timing, timing.tap = 150, timing.power = 750, timing.hold = 3500, timing.gap = 300;
+    check(write(timing), {3, 0x96, 0, 0xEE, 2, 0xAC, 0x0D, 0x2C, 1});
+    for (const Ask& a : {hello, press, timing}) {
+        const Bytes b = write(a);
+        const auto back = readAsk(b.d.data(), b.n);
+        TEST_ASSERT_TRUE(back.has_value() && back->kind == a.kind && back->secret == a.secret && back->number == a.number &&
+                         back->button == a.button && back->tap == a.tap && back->power == a.power && back->hold == a.hold &&
+                         back->gap == a.gap);
+        TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n - 1).has_value());  // cut short
+        TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n + 1).has_value());  // or more than it should be
+    }
+    const uint8_t unknown[] = {9, 0, 0};
+    TEST_ASSERT_FALSE(readAsk(unknown, 3).has_value());
+    TEST_ASSERT_FALSE(readAsk(nullptr, 0).has_value());
+}
+
+void test_tells() {
+    Tell t;
+    t.report = kReport;
+    const Bytes b = write(t);
+    TEST_ASSERT_EQUAL(1 + 13, b.n);  // the kind, then the report as broadcast
+    TEST_ASSERT_EQUAL(1, b.d[0]);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(kOnAir + 5, b.d.data() + 1, 13);
+    TEST_ASSERT_TRUE(readTell(b.d.data(), b.n)->report == kReport);
+    for (int r = 0; r <= 6; r++) {
+        Tell a;
+        a.result = Result(r), a.number = 0x0A0B0C0D;
+        const Bytes c = write(a);
+        check(c, {2, uint8_t(r), 0x0D, 0x0C, 0x0B, 0x0A});
+        const auto back = readTell(c.d.data(), c.n);
+        TEST_ASSERT_TRUE(back && !back->report && back->result == a.result && back->number == a.number);
+        TEST_ASSERT_FALSE(readTell(c.d.data(), c.n - 1).has_value());
+    }
+    const uint8_t odd[] = {2, 99, 0, 0, 0, 0};
+    TEST_ASSERT_FALSE(readTell(odd, sizeof odd).has_value());
+}
+
+void test_secret() {
+    const auto s = secretFrom("000102030405060708090a0b0C0D0E0F");
+    TEST_ASSERT_TRUE(s.has_value());
+    for (int i = 0; i < 16; i++) TEST_ASSERT_EQUAL(i, (*s)[i]);
+    for (const char* bad : {"", "00", "000102030405060708090a0b0c0d0e0", "000102030405060708090a0b0c0d0e0f0", "g00102030405060708090a0b0c0d0e0f"})
+        TEST_ASSERT_FALSE(secretFrom(bad).has_value());
+}
+
+void test_buttons_are_numbered_as_the_hub_does() {
+    using hub::fan::Button;
+    const Button order[] = {Button::none, Button::power, Button::faster, Button::slower, Button::direction, Button::automatic, Button::hold, Button::lid};
+    for (int i = 0; i <= kButtons; i++) TEST_ASSERT_EQUAL(i, int(order[i]));
+}
+
+int main(int, char**) {
+    UNITY_BEGIN();
+    RUN_TEST(test_broadcast_bytes);
+    RUN_TEST(test_other_broadcasts_are_not_ours);
+    RUN_TEST(test_an_empty_report_is_not_a_report);
+    RUN_TEST(test_asks);
+    RUN_TEST(test_tells);
+    RUN_TEST(test_secret);
+    RUN_TEST(test_buttons_are_numbered_as_the_hub_does);
+    return UNITY_END();
+}

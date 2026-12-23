@@ -31,3 +31,7 @@ static const uint8_t VICTRON_KEY[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 
 // Juno app token (server/.dev.vars APP_TOKEN): Juno sends it in `hello` on the hub's Bluetooth link.
 #define APP_TOKEN "…"
+
+// Shared by the hub and the fan's board (32 hex digits: openssl rand -hex 16): only someone who knows it
+// can press the fan's buttons.
+#define FAN_SECRET "…"

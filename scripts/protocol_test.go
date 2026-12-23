@@ -94,3 +94,27 @@ func TestHubFramingRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// The same bytes as the hub's and board's own test (firmware/test/test_fanlink).
+func TestFanMessages(t *testing.T) {
+	onAir := []byte{0xC8, 0x33, 0x2E, 0xFB, 0xD4, 0xC3, 0xB2, 0xA1, 0x02, 0x01, 0, 0, 0x05}
+	want := fanReport{millivolts: 13256, shunt: -1234, boot: 0xA1B2C3D4, lastPress: 258, autoLight: true, sensor: true}
+	if r, ok := parseFanBroadcast(0xFFFF, append([]byte("JF\x01"), onAir...)); !ok || r != want {
+		t.Errorf("broadcast: got %+v %v", r, ok)
+	}
+	if _, ok := parseFanBroadcast(0xFFFF, append([]byte("JG\x01"), onAir...)); ok {
+		t.Error("someone else's broadcast accepted")
+	}
+	if r, _, _, ok := parseFanTell(append([]byte{1}, onAir...)); !ok || r == nil || *r != want {
+		t.Errorf("told report: got %+v %v", r, ok)
+	}
+	if r, result, n, ok := parseFanTell([]byte{2, 4, 0x0D, 0x0C, 0x0B, 0x0A}); !ok || r != nil || result != 4 || n != 0x0A0B0C0D {
+		t.Errorf("answer: got %v %d %x %v", r, result, n, ok)
+	}
+	if got := hexs(fanPress(0x01020304, 7)); got != "020403020107" {
+		t.Errorf("press: got %s", got)
+	}
+	if got := hexs(fanTiming(150, 750, 3500, 300)); got != "039600EE02AC0D2C01" {
+		t.Errorf("timing: got %s", got)
+	}
+}

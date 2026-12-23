@@ -44,6 +44,8 @@ func main() {
 		err = runBattery(*timeout, or(*name, "R-12"))
 	case "heater":
 		err = runHeater(*timeout, or(*name, "VELIT"))
+	case "fan":
+		err = runFan(*timeout, fs.Args())
 	default:
 		usage()
 	}
@@ -54,7 +56,11 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater|hub [-t 30s] [-key HEX] [-name PREFIX]")
+	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater|hub|fan [-t 30s] [-key HEX] [-name PREFIX]\n"+
+		"       fan                       its broadcast\n"+
+		"       fan press <button> [n]    as the hub does: sign in, press, time it\n"+
+		"       fan timing <tap> <power> <hold> <gap>\n"+
+		"       fan stranger              no secret, a wrong one, silence: the board must hang up each time")
 	os.Exit(2)
 }
 

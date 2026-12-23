@@ -41,7 +41,10 @@ void IRAM_ATTR edge() {
     else fell[Pin] = now;
 }
 void watch(bool on) {
-    for (int i = 0; i < 8; i++) rose[i] = 0, fell[i] = 0;
+    for (int i = 0; i < 8; i++) {
+        rose[i] = 0;
+        fell[i] = 0;
+    }
     void (*const each[])() = {edge<3>, edge<4>, edge<6>, edge<0>, edge<1>};
     for (int i = 0; i < 5; i++) {
         if (on) attachInterrupt(kPins[i][1], each[i], CHANGE);

@@ -1,0 +1,124 @@
+#include "fanlink.h"
+
+#include <algorithm>
+
+namespace fanlink {
+
+namespace {
+constexpr uint8_t kHeader[] = {0xFF, 0xFF, 'J', 'F', 1};
+constexpr size_t kReportSize = kBroadcastSize - sizeof kHeader;
+enum : uint8_t { kTellReport = 1, kTellResult = 2 };
+
+template <typename T>
+void put(uint8_t*& to, T v) {
+    for (size_t i = 0; i < sizeof v; i++) *to++ = uint8_t(uint32_t(v) >> (8 * i));
+}
+template <typename T>
+T get(const uint8_t*& from) {
+    uint32_t v = 0;
+    for (size_t i = 0; i < sizeof(T); i++) v |= uint32_t(*from++) << (8 * i);
+    return T(v);
+}
+
+void putReport(uint8_t* to, const Report& r) {
+    put(to, r.millivolts), put(to, uint16_t(r.shunt)), put(to, r.boot), put(to, r.lastPress);
+    *to = uint8_t(r.autoLight | r.powerCut << 1 | r.sensor << 2);
+}
+/// Nothing for a report without its boot number: the board hasn't measured yet.
+std::optional<Report> getReport(const uint8_t* from) {
+    Report r;
+    r.millivolts = get<uint16_t>(from), r.shunt = int16_t(get<uint16_t>(from));
+    r.boot = get<uint32_t>(from), r.lastPress = get<uint32_t>(from);
+    r.autoLight = *from & 1, r.powerCut = *from & 2, r.sensor = *from & 4;
+    if (!r.boot) return std::nullopt;
+    return r;
+}
+}  // namespace
+
+Broadcast broadcast(const Report& r) {
+    Broadcast b;
+    std::copy(std::begin(kHeader), std::end(kHeader), b.begin());
+    putReport(b.data() + sizeof kHeader, r);
+    return b;
+}
+
+std::optional<Report> readBroadcast(const uint8_t* d, size_t n) {
+    if (n != kBroadcastSize || !std::equal(std::begin(kHeader), std::end(kHeader), d)) return std::nullopt;
+    return getReport(d + sizeof kHeader);
+}
+
+Bytes write(const Ask& a) {
+    Bytes b;
+    uint8_t* to = b.d.data();
+    *to++ = uint8_t(a.kind);
+    switch (a.kind) {
+        case Ask::Kind::hello: to = std::copy(a.secret.begin(), a.secret.end(), to); break;
+        case Ask::Kind::press: put(to, a.number), put(to, a.button); break;
+        case Ask::Kind::timing: put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap); break;
+    }
+    b.n = size_t(to - b.d.data());
+    return b;
+}
+
+std::optional<Ask> readAsk(const uint8_t* d, size_t n) {
+    if (!n) return std::nullopt;
+    Ask a;
+    a.kind = Ask::Kind(*d++);
+    switch (a.kind) {
+        case Ask::Kind::hello:
+            if (n != 17) return std::nullopt;
+            std::copy(d, d + 16, a.secret.begin());
+            return a;
+        case Ask::Kind::press:
+            if (n != 6) return std::nullopt;
+            a.number = get<uint32_t>(d), a.button = *d;
+            return a;
+        case Ask::Kind::timing:
+            if (n != 9) return std::nullopt;
+            a.tap = get<uint16_t>(d), a.power = get<uint16_t>(d), a.hold = get<uint16_t>(d), a.gap = get<uint16_t>(d);
+            return a;
+    }
+    return std::nullopt;
+}
+
+Bytes write(const Tell& t) {
+    Bytes b;
+    if (t.report) {
+        b.d[0] = kTellReport;
+        putReport(b.d.data() + 1, *t.report);
+        b.n = 1 + kReportSize;
+    } else {
+        uint8_t* to = b.d.data();
+        *to++ = kTellResult, *to++ = uint8_t(t.result);
+        put(to, t.number);
+        b.n = 6;
+    }
+    return b;
+}
+
+std::optional<Tell> readTell(const uint8_t* d, size_t n) {
+    Tell t;
+    if (n == 1 + kReportSize && d[0] == kTellReport) {
+        t.report = getReport(d + 1);
+        return t.report ? std::optional(t) : std::nullopt;
+    }
+    if (n != 6 || d[0] != kTellResult || d[1] > uint8_t(Result::unreadable)) return std::nullopt;
+    t.result = Result(d[1]);
+    d += 2;
+    t.number = get<uint32_t>(d);
+    return t;
+}
+
+std::optional<std::array<uint8_t, 16>> secretFrom(const char* hex) {
+    std::array<uint8_t, 16> out{};
+    for (int i = 0; i < 32; i++) {
+        const char c = hex[i];  // a short one stops at its end: the 0 isn't a digit
+        const int v = c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1;
+        if (v < 0) return std::nullopt;
+        out[i / 2] = uint8_t(out[i / 2] << 4 | v);
+    }
+    if (hex[32]) return std::nullopt;
+    return out;
+}
+
+}  // namespace fanlink
