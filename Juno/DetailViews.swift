@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - Shared sheet chrome
 
-private struct PanelHeader: View {
+struct PanelHeader: View {
     let title: String
     let icon: String
     let tint: Color
@@ -24,7 +24,7 @@ private struct PanelHeader: View {
     }
 }
 
-private struct Section<Content: View>: View {
+struct PanelSection<Content: View>: View {
     let title: String
     var trailing: String? = nil
     @ViewBuilder let content: () -> Content
@@ -80,7 +80,7 @@ extension View {
     }
 }
 
-private extension View {
+extension View {
     /// `full`: open at full height (sheets with more than fits in half the screen).
     func panelStyle(full: Bool = false) -> some View {
         self
@@ -120,7 +120,7 @@ struct BatteryDetailView: View {
     }
 
     private func runtime(_ r: Redodo.Reading) -> some View {
-        Section(title: "Time") {
+        PanelSection(title: "Time") {
             Text(van.batteryEstimate?.label ?? "—")
                 .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
             Text(abs(r.amps) < 0.05 ? "No current flowing"
@@ -134,7 +134,7 @@ struct BatteryDetailView: View {
         let delta = r.cellDeltaMillivolts
         let deltaColor = delta > 100 ? Theme.rust : (delta > 50 ? Theme.mustard : Theme.forest)
         let lo = r.cellMillivolts.min(), hi = r.cellMillivolts.max()
-        return Section(title: "Cells", trailing: "Δ \(delta) mV") {
+        return PanelSection(title: "Cells", trailing: "Δ \(delta) mV") {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 10) {
                 ForEach(Array(r.cellMillivolts.enumerated()), id: \.offset) { i, mv in
                     VStack(alignment: .leading, spacing: 4) {
@@ -156,7 +156,7 @@ struct BatteryDetailView: View {
     }
 
     private func health(_ r: Redodo.Reading) -> some View {
-        Section(title: "Health") {
+        PanelSection(title: "Health") {
             StatRow(items: [
                 ("Health", "\(r.healthPercent)%"),
                 ("Cycles", "\(r.cycles)"),
@@ -188,7 +188,7 @@ struct SolarDetailView: View {
                 VStack(spacing: 14) {
                     flow(r)
                     stage(r)
-                    Section(title: "Today") {
+                    PanelSection(title: "Today") {
                         StatRow(items: [
                             ("Collected", r.yieldTodayWh.map { $0 >= 1000 ? String(format: "%.2f kWh", Double($0) / 1000) : "\($0) Wh" } ?? "—"),
                             ("Output", r.batteryAmps.map { String(format: "%.1f A", $0) } ?? "—"),
@@ -208,7 +208,7 @@ struct SolarDetailView: View {
         let solarW = (r.batteryVolts ?? 0) * (r.batteryAmps ?? 0)
         let batteryW = van.battery?.watts
         let vanW = batteryW.map { max(solarW - $0, 0) }
-        return Section(title: "Power flow") {
+        return PanelSection(title: "Power flow") {
             HStack(alignment: .center, spacing: 6) {
                 FlowNode(icon: "sun.max.fill", tint: Theme.mustard, value: "\(r.pvWatts ?? Int(solarW)) W", label: "Solar")
                 FlowArrow(pointsRight: true, active: solarW > 1)
@@ -232,7 +232,7 @@ struct SolarDetailView: View {
     }
 
     private func stage(_ r: Victron.SolarReading) -> some View {
-        Section(title: "Charge stage") {
+        PanelSection(title: "Charge stage") {
             HStack {
                 Chip(text: r.chargeStateName, color: Theme.mustard)
                 Spacer()
@@ -306,7 +306,7 @@ struct FridgeDetailView: View {
     }
 
     private func extremes(_ e: (low: Van.Extreme, high: Van.Extreme)?) -> some View {
-        Section(title: "Last 24 hours") {
+        PanelSection(title: "Last 24 hours") {
             HStack(spacing: 10) {
                 stat("Low", e?.low)
                 stat("High", e?.high)
@@ -330,7 +330,7 @@ struct FridgeDetailView: View {
     }
 
     private func sensor(_ r: BTHome.Reading) -> some View {
-        Section(title: "Sensor") {
+        PanelSection(title: "Sensor") {
             StatRow(items: [
                 ("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
                 ("Battery", r.batteryPercent.map { "\($0)%" } ?? "—"),
@@ -353,7 +353,7 @@ struct PropaneDetailView: View {
                             subtitle: van.propaneFraction.map { String(format: "%.0f%%", $0 * 100) })
                 StaleNote(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
                 VStack(spacing: 14) {
-                    Section(title: "Confidence") {
+                    PanelSection(title: "Confidence") {
                         Text(r.quality.stars).font(.title).foregroundStyle(Theme.teak)
                     }
                     level(r)
@@ -375,7 +375,7 @@ struct PropaneDetailView: View {
 
     private func level(_ r: Mopeka.Reading) -> some View {
         let flat = r.tiltDegrees < 1.5
-        return Section(title: "Level") {
+        return PanelSection(title: "Level") {
             HStack(spacing: 24) {
                 GeometryReader { g in
                     let radius = g.size.width / 2
@@ -445,7 +445,7 @@ struct SpaceBeamDetailView: View {
     private func watts(_ w: Double?) -> String { w.map { String(format: "%.0f W", $0) } ?? "—" }
 
     private func power(_ s: Starlink.Summary) -> some View {
-        Section(title: "Power") {
+        PanelSection(title: "Power") {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(s.powerNowW.map { String(format: "%.0f", $0) } ?? "—")
                     .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
@@ -460,7 +460,7 @@ struct SpaceBeamDetailView: View {
     }
 
     private func dropouts(_ s: Starlink.Summary) -> some View {
-        Section(title: "Dropouts", trailing: "since \(since(s.dishUptimeS))") {
+        PanelSection(title: "Dropouts", trailing: "since \(since(s.dishUptimeS))") {
             if s.dropouts.isEmpty {
                 Text("None").font(.subheadline.weight(.semibold))
             }
@@ -490,14 +490,14 @@ struct AirDetailView: View {
                 PanelHeader(title: "Air", icon: Theme.Icon.air, tint: Theme.muted, subtitle: van.air?.word)
                 StaleNote(updated: van.airUpdated, connecting: false, staleAfter: van.staleAfter(.air))
                 VStack(spacing: 14) {
-                    Section(title: "Now") {
+                    PanelSection(title: "Now") {
                         HStack(alignment: .top) {
                             now("CO2", "\(a.co2)", unit: " ppm")
                             now("Temperature", a.tempF.map { String(format: "%.0f°F", $0) } ?? "—")
                             now("Humidity", a.rh.map { String(format: "%.0f%%", $0) } ?? "—")
                         }
                     }
-                    Section(title: "CO2, last 24 hours") {
+                    PanelSection(title: "CO2, last 24 hours") {
                         HStack(spacing: 10) {
                             extreme("Low", day?.lo)
                             extreme("High", day?.hi)
@@ -580,7 +580,7 @@ struct HubDetailView: View {
     }
 
     private func connection(now: Date) -> some View {
-        Section(title: "Connection") {
+        PanelSection(title: "Connection") {
             StatRow(items: [
                 ("Last heard", remote.lastSeen.map { ageText(now.timeIntervalSince($0)) } ?? "—"),
                 ("Juno", hubLink.label),
@@ -590,7 +590,7 @@ struct HubDetailView: View {
     }
 
     private func firmware(_ h: HubHealth) -> some View {
-        Section(title: "Firmware") {
+        PanelSection(title: "Firmware") {
             StatRow(items: [
                 ("Version", h.fw ?? "—"),
                 ("Up", h.up.map(durationText) ?? "—"),
@@ -606,7 +606,7 @@ struct HubDetailView: View {
     }
 
     private func memory(_ h: HubHealth) -> some View {
-        Section(title: "Memory") {
+        PanelSection(title: "Memory") {
             StatRow(items: [
                 ("Free", h.heapKB.map { "\($0) KB" } ?? "—"),
                 ("Lowest", h.heapLowKB.map { "\($0) KB" } ?? "—"),
@@ -624,7 +624,7 @@ struct HubDetailView: View {
     private func signals(_ h: HubHealth) -> some View {
         let order: [(String, String)] = [("battery", "Battery"), ("solar", "Solar"), ("heater", "Heater"),
                                          ("propane", "Propane"), ("fridge", "Fridge")]
-        return Section(title: "Signal Strength") {
+        return PanelSection(title: "Signal Strength") {
             VStack(spacing: 10) {
                 ForEach(order, id: \.0) { key, label in
                     SignalLine(label: label, signal: h.rssi?[key].map { Signal(bluetoothDBm: $0) })
@@ -674,7 +674,7 @@ private struct NotificationsSection: View {
     let remote: RemoteVan
 
     var body: some View {
-        Section(title: "Notifications") {
+        PanelSection(title: "Notifications") {
             if remote.problemKinds.isEmpty {
                 Text("The hub hasn't sent its notifications yet.").font(.subheadline).foregroundStyle(Theme.muted)
             } else {

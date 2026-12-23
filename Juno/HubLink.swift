@@ -53,6 +53,12 @@ final class HubLink {
         remote.send(command)
     }
 
+    /// A fan command, the same way.
+    func send(_ command: RemoteFanCommand, id: String, viaServer remote: RemoteVan) {
+        if way == .bluetooth, bluetooth.send(command, id: id) { return }
+        remote.send(try? command.message(id: id))
+    }
+
     /// A settings change, by whichever way is up (the server merges it into the hub's copy away).
     func sendSettings(_ fields: [String: Any], viaServer remote: RemoteVan) {
         if way == .bluetooth, bluetooth.sendSettings(fields) { return }

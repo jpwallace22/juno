@@ -10,7 +10,7 @@ struct DashboardView: View {
     let hubLink: HubLink
     @State private var panel: Panel?
 
-    enum Panel: String, Identifiable { case battery, solar, heater, fridge, propane, spaceBeam, air, hub; var id: String { rawValue } }
+    enum Panel: String, Identifiable { case battery, solar, fan, heater, fridge, propane, spaceBeam, air, hub; var id: String { rawValue } }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -29,10 +29,23 @@ struct DashboardView: View {
                                   staleAfter: van.staleAfter(.solar), now: context.date, day: remote.day?.solar)
                     }
                     .buttonStyle(PressableCard())
+                    if let fan = van.fan {
+                        Button { panel = .fan } label: {
+                            FanCard(fan: fan, updated: van.fanUpdated, staleAfter: van.staleAfter(.fan), now: context.date,
+                                    day: remote.day?.fan)
+                        }
+                        .buttonStyle(PressableCard())
+                    }
                     Button { panel = .heater } label: {
                         HeaterCard(status: van.heaterStatus, stateLabel: van.heaterStateLabel, warning: van.heaterWarning,
                                    sensors: van.heaterSensors, updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater),
                                    now: context.date, day: remote.day?.inside)
+                    }
+                    .buttonStyle(PressableCard())
+                    Button { panel = .fridge } label: {
+                        FridgeCard(reading: van.fridge, state: van.fridgeState, word: van.fridgeWord,
+                                   updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge),
+                                   now: context.date, day: remote.day?.fridge)
                     }
                     .buttonStyle(PressableCard())
                     Button { panel = .propane } label: {
@@ -48,12 +61,6 @@ struct DashboardView: View {
                     }
                     .buttonStyle(PressableCard())
                     .disabled(spaceBeam.summary == nil)
-                    Button { panel = .fridge } label: {
-                        FridgeCard(reading: van.fridge, state: van.fridgeState, word: van.fridgeWord,
-                                   updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge),
-                                   now: context.date, day: remote.day?.fridge)
-                    }
-                    .buttonStyle(PressableCard())
                     Button { panel = .air } label: {
                         AirCard(air: van.air, level: van.airLevel, updated: van.airUpdated,
                                 staleAfter: van.staleAfter(.air), now: context.date, day: remote.day?.air)
@@ -79,7 +86,7 @@ struct DashboardView: View {
         .onChange(of: Notifications.shared.opening, initial: true) { _, tap in
             guard let tap else { return }
             Notifications.shared.opening = nil
-            let panels: [String: Panel] = ["battery": .battery, "solar": .solar, "heater": .heater, "fridge": .fridge,
+            let panels: [String: Panel] = ["battery": .battery, "solar": .solar, "heater": .heater, "fan": .fan, "fridge": .fridge,
                                            "propane": .propane, "starlink": .spaceBeam, "hub": .hub]
             if let p = panels[tap] { panel = p }
         }
@@ -88,6 +95,7 @@ struct DashboardView: View {
             case .battery: BatteryDetailView(van: van)
             case .solar: SolarDetailView(van: van)
             case .heater: HeaterControlView(van: van)
+            case .fan: FanControlView(van: van, day: remote.day?.fan)
             case .fridge: FridgeDetailView(van: van)
             case .propane: PropaneDetailView(van: van)
             case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam)
@@ -104,6 +112,7 @@ struct DashboardView: View {
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openHeater") { panel = .heater }
+            if args.contains("-openFan") { panel = .fan }
             if args.contains("-openBattery") { panel = .battery }
             if args.contains("-openSolar") { panel = .solar }
             if args.contains("-openFridge") { panel = .fridge }
@@ -251,6 +260,43 @@ private struct SolarCard: View {
                     ("Today", r.yieldTodayWh.map { $0 >= 1000 ? String(format: "%.2f kWh", Double($0) / 1000) : "\($0) Wh" } ?? "—"),
                 ])
                 if let warning { Warning(text: warning) }
+        }
+    }
+}
+
+/// The roof fan (approved mockup): Auto's temperature or Manual's speed the biggest thing.
+private struct FanCard: View {
+    let fan: VanSnapshot.Fan
+    let updated: Date?
+    let staleAfter: TimeInterval
+    let now: Date
+    var day: HubDay.Series? = nil
+
+    var body: some View {
+        Card(title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, updated: updated, now: now, tappable: true,
+             staleAfter: staleAfter) {
+            HStack(alignment: .bottom) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    BigValue(value: fan.mode == .auto ? "\(fan.set)" : fan.hero, unit: fan.mode == .auto ? "°F" : "")
+                    if !fan.stopped {
+                        Text(fan.mode == .auto ? "set" : "speed").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                }
+                Spacer()
+                Sparkline(series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true)
+            }
+            HStack(spacing: 10) {
+                Chip(text: fan.stopped ? "Fan stopped" : fan.modeName, color: fan.stopped ? Theme.muted : Theme.teal)
+                Text(fan.mode == .manual ? fan.timerLeft ?? "" : fan.air)
+                Spacer()
+                if day?.drawable == true { Text("24 h") }
+            }
+            .font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+            RuledStatRow(items: [
+                fan.mode == .manual ? ("Air", fan.lidOpen ? (fan.airOut ? "Out" : "In") : "Recirc") : ("Speed", "\(fan.speed)"),
+                ("Lid", fan.lidOpen ? "Open" : "Closed"),
+                ("Power", fan.watts),
+            ])
         }
     }
 }
@@ -566,6 +612,8 @@ struct Sparkline: View {
     let color: Color
     var minSpan: Double = 1
     var fromZero = false
+    /// Holds each value until the next (a speed), instead of sloping between them.
+    var steps = false
     var maxWidth: CGFloat = 132
 
     var body: some View {
@@ -587,7 +635,11 @@ struct Sparkline: View {
                 guard let v0 = s.p[i] else { i += 1; continue }
                 var run = [CGPoint(x: x(i), y: y(v0))]
                 i += 1
-                while i < n, let v = s.p[i] { run.append(CGPoint(x: x(i), y: y(v))); i += 1 }
+                while i < n, let v = s.p[i] {
+                    if steps { run.append(CGPoint(x: x(i), y: run.last!.y)) }
+                    run.append(CGPoint(x: x(i), y: y(v)))
+                    i += 1
+                }
                 guard run.count >= 2 else { continue }
                 line.addLines(run)
                 area.addLines([CGPoint(x: run[0].x, y: size.height)] + run + [CGPoint(x: run.last!.x, y: size.height)])

@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// Vertical pages: Battery, Solar, Heater, Propane, Fridge, Air. Crown or swipe to move between them.
+/// Vertical pages: Battery, Solar, Fan (while the hub has one), Heater, Propane, Fridge, Air. Crown or swipe to move between them.
 struct WatchRootView: View {
     let van: Van
     @State private var page = WatchRootView.initialPage
@@ -17,6 +17,10 @@ struct WatchRootView: View {
                 .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
             SolarPage(van: van).tag(1)
                 .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
+            if van.fan != nil {
+                FanPage(van: van).tag(6)
+                    .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
+            }
             HeaterPage(van: van, pagesFocus: pagesFocus).tag(2)
                 .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
             PropanePage(van: van).tag(3)
@@ -32,7 +36,7 @@ struct WatchRootView: View {
         }
     }
 
-    /// DEBUG: `-page 1` / `-page 2` opens on Solar / Heater (for simulator screenshots).
+    /// DEBUG: `-page 1` / `-page 2` / `-page 6` opens on Solar / Heater / Fan (for simulator screenshots).
     private static var initialPage: Int {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
@@ -223,6 +227,101 @@ private struct PropanePage: View {
             AgeLine(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
         }
         .pageTitle("Propane", Theme.teak)
+    }
+}
+
+// MARK: - Fan
+
+/// The roof fan (approved mockup): the modes, the number that matters in this one, and air, lid and timer.
+private struct FanPage: View {
+    let van: Van
+
+    var body: some View {
+        let f = van.fan ?? Van.placeholderFan
+        VStack(spacing: 6) {
+            Grid(horizontalSpacing: 5, verticalSpacing: 5) {
+                GridRow { mode("Off", .off); mode("Vent", .vent) }
+                GridRow { mode("Auto", .auto); mode("Manual", .manual) }
+            }
+            hero(f)
+            HStack(spacing: 5) {
+                tile("Air", f.airOut ? "Out" : "In", works: f.canAir) { van.fan(.init(airOut: !f.airOut)) }
+                tile("Lid", f.lidOpen ? "Open" : "Closed", works: f.canLid) { van.fan(.init(lidOpen: !f.lidOpen)) }
+                tile("Timer", f.timerText, works: f.canTimer) { van.cycleFanTimer() }
+            }
+        }
+        .disabled(!van.fanControllable)
+        .padding(.trailing, 8)   // clear the page dots
+        .pageTitle("Fan", Theme.teal)
+    }
+
+    private func mode(_ title: String, _ m: VanSnapshot.Fan.Mode) -> some View {
+        let selected = van.fanControl.mode == m
+        return Button { van.fanMode(m) } label: {
+            Text(title).font(.footnote.weight(.semibold))
+                .foregroundStyle(selected ? Color.black : Color.primary)
+                .pill(selected ? Theme.teal : Color.gray.opacity(0.3), height: 32)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func hero(_ f: VanSnapshot.Fan) -> some View {
+        HStack {
+            step("minus", "Less") { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+            VStack(spacing: -4) {
+                Text(f.hero)
+                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    .lineLimit(1).fixedSize()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: f.hero)
+                caption(f).font(.caption2.weight(.medium)).lineLimit(1).fixedSize()
+            }
+            .frame(maxWidth: .infinity)
+            step("plus", "More") { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+        }
+        .disabled(f.stopped)
+    }
+
+    /// Under the number: why the last tap didn't happen, how old this is, or what the number is.
+    private func caption(_ f: VanSnapshot.Fan) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let age = van.fanUpdated.map { ctx.date.timeIntervalSince($0) }
+            if let n = van.fanControl.notice {
+                Text(n).foregroundStyle(Theme.rust)
+            } else if let age, age > van.staleAfter(.fan) {
+                Text(ageText(max(60, age))).foregroundStyle(.secondary)
+            } else {
+                Text(f.mode == .auto ? "set · speed \(f.speed)" : f.mode == .manual ? "speed" : "fan stopped").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func step(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.body.weight(.bold))
+                .foregroundStyle(Theme.teal)
+                .pill(Color.gray.opacity(0.25), height: 40)
+                .frame(width: 40)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func tile(_ title: String, _ value: String, works: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: -1) {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+            .background(RoundedRectangle(cornerRadius: 13).fill(Color.gray.opacity(0.25)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!works)
+        .opacity(works ? 1 : 0.6)  // watchOS already fades it when disabled
     }
 }
 

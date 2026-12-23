@@ -111,8 +111,13 @@ final class RemoteVan {
     /// Sends a heater command; false if the live connection isn't up.
     @discardableResult
     func send(_ command: Velit.Command) -> Bool {
-        guard let socket, let data = try? command.remote.message(id: UUID().uuidString),
-              let text = String(data: data, encoding: .utf8) else { return false }
+        send(try? command.remote.message(id: UUID().uuidString))
+    }
+
+    /// Sends a command's message, the heater's or the fan's.
+    @discardableResult
+    func send(_ message: Data?) -> Bool {
+        guard let socket, let message, let text = String(data: message, encoding: .utf8) else { return false }
         socket.send(.string(text)) { _ in }
         return true
     }
@@ -251,6 +256,7 @@ final class RemoteVan {
             k("silent-fridge", "fridge", "Fridge", "Sensor not heard"), k("propane-low", "propane", "Propane", "Low"),
             k("silent-propane", "propane", "Propane", "Sensor not heard"), k("silent-solar", "solar", "Solar", "Not heard"),
             k("air-bad", "air", "Air", "Bad"), k("van-cold", "air", "Air", "Cold"),
+            k("silent-fan", "fan", "Fan", "Not heard"),
             k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),
         ]
         notifyOff = ["silent-propane"]
@@ -259,12 +265,17 @@ final class RemoteVan {
         reachedServer = .now
         // A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
         func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }
+        var fanSpeeds = [Double?](repeating: 0, count: 48)
+        for (part, speed) in [(13...16, 4.0), (24...26, 5), (27...33, 8), (34...37, 5), (43...47, 3)] {
+            for i in part { fanSpeeds[i] = speed }
+        }
         day = HubDay(
             battery: .init(p: wave { 70 + 29 * min(1, max(0, ($0 - 0.35) * 3)) }, lo: 70, hi: 99),
             inside: .init(p: wave { 66 + 14 * sin(.pi * $0) }, lo: 66, hi: 80),
             solar: .init(p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200),
             fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39),
-            air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340))
+            air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340),
+            fan: .init(p: fanSpeeds, lo: 0, hi: 8))
         var h = HubHealth()
         h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
         h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52

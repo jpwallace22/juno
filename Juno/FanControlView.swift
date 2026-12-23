@@ -1,0 +1,200 @@
+#if canImport(JunoKit)
+import JunoKit
+#endif
+import SwiftUI
+
+/// The fan's sheet (approved mockups, docs/FAN-PLAN.md): every control in view, those that don't work in this
+/// mode dimmed.
+struct FanControlView: View {
+    let van: Van
+    let day: HubDay.Series?
+    @State private var askResync = false
+
+    var body: some View {
+        ScrollView {
+            let f = van.fan ?? Van.placeholderFan
+            VStack(spacing: 14) {
+                header(f)
+                StaleNote(updated: van.fanUpdated, connecting: true, staleAfter: van.staleAfter(.fan))
+                VStack(spacing: 14) {
+                    modes
+                    hero(f).readingStyle(skeleton: false, updated: van.fanUpdated, staleAfter: van.staleAfter(.fan))
+                    speed(f)
+                    HStack(spacing: 10) {
+                        pair("Air", ("Air out", true), ("Air in", false), f.canAir ? f.airOut : nil, works: f.canAir) {
+                            van.fan(.init(airOut: $0))
+                        }
+                        pair("Lid", ("Lid open", true), ("Closed", false), f.lidOpen, works: f.canLid) { van.fan(.init(lidOpen: $0)) }
+                    }
+                    timer(f)
+                }
+                .disabled(!van.fanControllable)
+                PanelSection(title: "Speed, last 24 hours") {
+                    Sparkline(series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true, maxWidth: .infinity)
+                        .frame(height: 64)
+                }
+                resync(f)
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .panelStyle(full: true)
+        .tint(Theme.teal)
+        .alert("Resync the fan?", isPresented: $askResync) {
+            Button("Cancel", role: .cancel) {}
+            Button("Resync") { van.fan(.init(resync: true)) }
+        } message: {
+            Text("The lid will move and the fan may run and beep for up to a minute.")
+        }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-askResync") { askResync = true } }
+        #endif
+    }
+
+    private func header(_ f: VanSnapshot.Fan) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Fan", systemImage: Theme.Icon.fan)
+                    .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.teal)
+                if !f.reading.isEmpty {
+                    Text("· \(f.reading)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                }
+                if van.fanControl.waiting { ProgressView().controlSize(.small).tint(Theme.teal) }
+                Spacer()
+                Text(f.watts).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(Theme.muted)
+            }
+            if let n = van.fanControl.notice {
+                Label(n, systemImage: "exclamationmark.circle").font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
+            }
+        }
+    }
+
+    // MARK: Mode
+
+    private var modes: some View {
+        Picker("Mode", selection: Binding(get: { van.fanControl.mode }, set: { if let m = $0 { van.fanMode(m) } })) {
+            Text("Off").tag(VanSnapshot.Fan.Mode?.some(.off))
+            Text("Vent").tag(VanSnapshot.Fan.Mode?.some(.vent))
+            Text("Auto").tag(VanSnapshot.Fan.Mode?.some(.auto))
+            Text("Manual").tag(VanSnapshot.Fan.Mode?.some(.manual))
+        }
+        .pickerStyle(.segmented)
+        .sensoryFeedback(.impact, trigger: van.fanControl.mode)
+    }
+
+    // MARK: The big number: Auto's temperature, Manual's speed
+
+    private func hero(_ f: VanSnapshot.Fan) -> some View {
+        HStack {
+            step("minus", "Lower", size: 64) { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+            Spacer()
+            VStack(spacing: 0) {
+                Text(f.hero).font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: f.hero)
+                Text(f.heroWord).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            step("plus", "Raise", size: 64) { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+        }
+        .disabled(f.stopped && !f.canSet)
+    }
+
+    private func step(_ icon: String, _ label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font((size > 50 ? Font.title2 : .body).weight(.bold))
+                .frame(width: size, height: size)
+                .foregroundStyle(Theme.teal)
+                .background(Circle().fill(size > 50 ? Theme.card : Theme.background))
+                .overlay(Circle().strokeBorder(Theme.cardEdge, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    // MARK: Speed
+
+    private func speed(_ f: VanSnapshot.Fan) -> some View {
+        PanelSection(title: "Speed", trailing: f.mode == .manual ? nil : "\(f.speed)") {
+            GeometryReader { g in
+                let fill = f.speed > 0 ? CGFloat(f.speed) / 10 : 0.07
+                ZStack(alignment: .leading) {
+                    Theme.track
+                    Capsule().fill(f.mode == .manual ? Theme.teal : Theme.muted.opacity(0.35))
+                        .overlay(alignment: .trailing) {
+                            if f.canSpeed {
+                                Capsule().fill(Theme.background.opacity(0.45)).frame(width: 5, height: 22).padding(.trailing, 9)
+                            }
+                        }
+                        .frame(width: g.size.width * fill)
+                        .animation(.snappy(duration: 0.15), value: f.speed)
+                }
+                .clipShape(Capsule())
+                .contentShape(Capsule())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { van.dragFan(Int((($0.location.x / g.size.width) * 10).rounded(.up))) }
+                    .onEnded { _ in van.releaseFan() }, isEnabled: f.canSpeed)
+            }
+            .frame(height: 44)
+            .sensoryFeedback(.selection, trigger: f.speed)
+            .accessibilityElement()
+            .accessibilityLabel("Speed")
+            .accessibilityValue("\(f.speed)")
+            .accessibilityAdjustableAction { d in
+                guard f.canSpeed else { return }
+                van.dragFan(f.speed + (d == .increment ? 1 : -1))
+                van.releaseFan()
+            }
+        }
+    }
+
+    // MARK: Air and lid
+
+    /// Two choices, as the mode picker; `on` nil: neither means anything now.
+    private func pair(_ name: String, _ a: (String, Bool), _ b: (String, Bool), _ on: Bool?, works: Bool,
+                      pick: @escaping (Bool) -> Void) -> some View {
+        Picker(name, selection: Binding(get: { on }, set: { if let v = $0 { pick(v) } })) {
+            Text(a.0).tag(Bool?.some(a.1))
+            Text(b.0).tag(Bool?.some(b.1))
+        }
+        .pickerStyle(.segmented)
+        .disabled(!works)
+        .opacity(works ? 1 : 0.7)  // iOS already fades it when disabled
+    }
+
+    // MARK: Timer
+
+    private func timer(_ f: VanSnapshot.Fan) -> some View {
+        HStack {
+            step("minus", "Timer: less", size: 44) { van.stepFanTimer(up: false) }
+            Spacer()
+            VStack(spacing: 2) {
+                Text("Timer").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text(f.timerText).font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
+            }
+            Spacer()
+            step("plus", "Timer: more", size: 44) { van.stepFanTimer(up: true) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+        .disabled(!f.canTimer)
+        .opacity(f.canTimer ? 1 : 0.55)
+    }
+
+    private func resync(_ f: VanSnapshot.Fan) -> some View {
+        Button { askResync = true } label: {
+            Text(f.resyncing ? "Resyncing…" : "Resync")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(f.resyncing || !van.fanControllable)
+    }
+}
+
+#Preview {
+    Color.clear.sheet(isPresented: .constant(true)) { FanControlView(van: Van(demo: true), day: nil) }
+}

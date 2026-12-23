@@ -10,7 +10,7 @@ import Observation
 /// and the screens show it.
 @Observable
 final class Van {
-    enum Device: String, CaseIterable { case battery, solar, heater, propane, fridge, air }
+    enum Device: String, CaseIterable { case battery, solar, heater, propane, fridge, air, fan }
     enum HubLevel: String { case good, low, critical }
 
     // MARK: Readings, each with when it was taken
@@ -110,10 +110,53 @@ final class Van {
         if let a = s.air, let d = newer(VanSnapshot.readingDate(at: at, age: a.age), than: airUpdated) {
             air = a; airUpdated = d
         }
+        // The fan is the hub's state, not only a reading: the latest snapshot's, whenever its board was last heard.
+        if fanControl.apply(s.fan, at: at) { fanUpdated = s.fan.flatMap { VanSnapshot.readingDate(at: at, age: $0.age) } }
         let schedule: [(Device, Double?)] = [(.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
                                              (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
-                                             (.fridge, s.fridge?.freshS), (.air, s.air?.freshS)]
+                                             (.fridge, s.fridge?.freshS), (.air, s.air?.freshS), (.fan, s.fan?.freshS)]
         for (device, f) in schedule { if let f { hubFreshFor[device] = f } }
+    }
+
+    // MARK: The roof fan (JunoKit FanControl: what's shown, and taps waiting for the hub)
+
+    private(set) var fanControl = FanControl()
+    private(set) var fanUpdated: Date?
+    /// The fan as shown; nil while the hub has none, and then neither do the screens.
+    var fan: VanSnapshot.Fan? { fanControl.shown }
+    /// Sends a fan command through the hub, with its id; nil until a way is up.
+    var remoteFan: ((RemoteFanCommand, String) -> Void)?
+    var fanControllable: Bool { fan != nil && (remoteFan != nil || demo) }
+    @ObservationIgnored private var fanSend: Task<Void, Never>?
+
+    func fan(_ command: RemoteFanCommand) {
+        guard fanControllable else { return }
+        let id = UUID().uuidString
+        fanControl.ask(command, id: id)
+        if let remoteFan { remoteFan(command, id) } else { demoFanResponds(to: command, id: id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in self?.fanControl.giveUp(id) }
+    }
+    func fanMode(_ m: VanSnapshot.Fan.Mode) { if fanControl.wants(m) { fan(.init(mode: m)) } }
+
+    func dragFan(_ speed: Int) { fanSend?.cancel(); fanControl.drag(speed) }
+    func releaseFan() { fanSend?.cancel(); if let c = fanControl.takeDraft() { fan(c) } }
+    /// −/+ and the timer: sent once left alone for a moment, as the heater's temperature is.
+    func stepFan(up: Bool) { fanControl.step(up: up); sendFanSoon() }
+    func stepFanTimer(up: Bool) { fanControl.stepTimer(up: up); sendFanSoon() }
+    func cycleFanTimer() { fanControl.cycleTimer(); sendFanSoon() }
+    private func sendFanSoon() {
+        fanSend?.cancel()
+        fanSend = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            self?.releaseFan()
+        }
+    }
+
+    /// The hub's answer to a command: the fan's or the heater's.
+    func ack(_ a: ServerMessage.HeaterAck) {
+        guard fanControl.answer(a) else { return heaterAck(a) }
+        if a.ok, a.fan != nil { fanUpdated = .now }
     }
 
     // MARK: Heater commands, through the hub
@@ -187,7 +230,7 @@ final class Van {
     }
 
     /// The hub's answer to a heater command: the heater's state read back, or why it failed.
-    func heaterAck(_ a: ServerMessage.HeaterAck) {
+    private func heaterAck(_ a: ServerMessage.HeaterAck) {
         outstanding = max(0, outstanding - 1)
         if a.ok, let h = a.heater, var s = rawHeaterStatus {
             s.machineState = h.state; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear; s.fault = h.fault
@@ -250,14 +293,42 @@ final class Van {
         demoTimer?.invalidate()
         demoTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             // The heater keeps its own state, so the demo's controls can change it.
-            self?.apply(Self.demoSnapshot(heater: false), at: .now)
-            self?.heaterUpdated = .now
+            guard let self else { return }
+            var s = Self.demoSnapshot(heater: false)
+            s.fan = demoFan
+            apply(s, at: .now)
+            heaterUpdated = .now
         }
     }
 
     func stop() {
         demoTimer?.invalidate()
         demoTimer = nil
+    }
+
+    @ObservationIgnored private lazy var demoFan = Self.demoSnapshot().fan ?? Self.placeholderFan
+
+    /// Simulator stand-in for the hub: takes the command and answers, as the hub's own logic would.
+    private func demoFanResponds(to c: RemoteFanCommand, id: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            var f = demoFan
+            if let m = c.mode, m != f.mode {
+                f.mode = m; f.airOut = true; f.timerS = 0
+                f.running = m == .auto || m == .manual; f.lidOpen = m != .off
+                f.speed = m == .auto ? 3 : m == .manual ? 6 : 0
+            }
+            if let v = c.speed { f.speed = v }
+            if let v = c.airOut { f.airOut = v }
+            if let v = c.lidOpen { f.lidOpen = v }
+            if let v = c.set { f.set = v }
+            if let v = c.timer { f.timerS = v * 60 }
+            f.w = [0, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57][f.speed]
+            f.resyncing = c.resync ?? false
+            demoFan = f
+            if f.resyncing { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.demoFan.resyncing = false } }
+            ack(.init(id: id, ok: true, why: nil, heater: nil, fan: f, lastSeen: nil))
+        }
     }
 
     /// Simulator stand-in for the hub: the "heater" confirms after a realistic delay.

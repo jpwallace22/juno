@@ -65,6 +65,13 @@ final class HubBLE: NSObject {
         return true
     }
 
+    /// Sends a fan command; false if not signed in.
+    func send(_ command: RemoteFanCommand, id: String) -> Bool {
+        guard state == .signedIn, let data = try? command.message(id: id) else { return false }
+        write(data)
+        return true
+    }
+
     /// Snapshots every 5 s while Juno is on screen; off in the background (only problems matter there).
     func setLive(_ on: Bool) {
         guard state == .signedIn else { return }

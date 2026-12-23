@@ -33,7 +33,9 @@ extension Van {
                 "age":0,"freshS":150},
      "fridge":{"state":"cold","f":38.1,"rh":41,"bat":96,"lo":{"f":35.2,"agoS":21600},"hi":{"f":39.4,"agoS":3600},
                "age":0,"freshS":150},
-     "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30}}
+     "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30},
+     "fan":{"mode":"auto","running":true,"speed":3,"lidOpen":true,"airOut":true,"set":72,"timerS":0,
+            "timerSteps":[15,30,45,60,90,120,180,240],"w":8,"busy":false,"resyncing":false,"age":0,"freshS":30}}
     """
 
     /// One demo snapshot, with the jitter of live readings.
@@ -49,11 +51,21 @@ extension Van {
         s.heater?.room? += Int.random(in: -1...1)
         s.fridge?.f += Double.random(in: -0.3...0.3)
         if !heater { s.heater = nil }
+        // `-demoFan manual|vent|off|waiting|none`: the other states (auto is the usual one).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-demoFan"), i + 1 < args.count, var f = s.fan {
+            f.running = args[i + 1] == "manual"
+            f.speed = f.running ? 6 : 0; f.w = f.running ? 23 : 0; f.timerS = f.running ? 2700 : 0
+            f.lidOpen = f.running || args[i + 1] == "vent"
+            f.mode = .init(rawValue: args[i + 1]) ?? .auto
+            s.fan = args[i + 1] == "none" ? nil : f
+        }
         if ProcessInfo.processInfo.arguments.contains("-demoWarnings") {  // each warning, as the hub words them
             s.battery?.warn = "BMS fault 0x00000004"
             s.solar?.warn = "Charger error 2: Battery voltage too high"
             s.heater?.fault = 14
             s.heater?.warn = "Fault 14: CO exceeded"
+            s.fan?.note = "no change"
         }
         return s
     }
@@ -65,5 +77,6 @@ extension Van {
     static let placeholderHeaterSensors = shapes.heater!.sensors
     static let placeholderPropane = shapes.propane!.reading
     static let placeholderFridge = shapes.fridge!.reading
+    static let placeholderFan = shapes.fan!
     static let placeholderSolar = shapes.solar!.reading
 }

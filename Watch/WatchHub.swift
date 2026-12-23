@@ -34,6 +34,7 @@ final class WatchHub {
         self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
         van.remoteHeater = { [weak self] command in self?.send(command) }
+        van.remoteFan = { [weak self] command, id in self?.send(command, id: id) }
         searchingSince = .now
         way = .searching
         bluetooth.start()
@@ -71,7 +72,7 @@ final class WatchHub {
     private func handle(_ m: ServerMessage) {
         switch m {
         case let .snap(at, snapshot, _): van?.apply(snapshot, at: at)
-        case .ack(let a): van?.heaterAck(a)
+        case .ack(let a): van?.ack(a)
         default: break
         }
     }
@@ -79,7 +80,18 @@ final class WatchHub {
     /// A heater command: over Bluetooth in the van, else `POST /cmd` (its reply is the hub's ack).
     private func send(_ command: Velit.Command) {
         if way == .bluetooth, bluetooth.send(command) { return }
-        guard let body = try? command.remote.message(id: UUID().uuidString) else { return }
+        let id = UUID().uuidString
+        post(try? command.remote.message(id: id), id: id)
+    }
+
+    /// A fan command, the same way.
+    private func send(_ command: RemoteFanCommand, id: String) {
+        if way == .bluetooth, bluetooth.send(command, id: id) { return }
+        post(try? command.message(id: id), id: id)
+    }
+
+    private func post(_ body: Data?, id: String) {
+        guard let body else { return }
         var r = request("/cmd")
         r.httpMethod = "POST"
         r.httpBody = body
@@ -87,9 +99,9 @@ final class WatchHub {
             guard let self else { return }
             let reply = try? await session.data(for: r)
             if let data = reply?.0, case .ack(let a) = ServerMessage.decode(data) {
-                van?.heaterAck(a)
+                van?.ack(a)
             } else {
-                van?.heaterAck(.init(id: "", ok: false, why: "no-answer", heater: nil, lastSeen: nil))
+                van?.ack(.init(id: id, ok: false, why: "no-answer", heater: nil, lastSeen: nil))
             }
         }
     }

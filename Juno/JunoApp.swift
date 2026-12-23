@@ -48,9 +48,10 @@ struct JunoApp: App {
                             spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
                         }
                     }
-                    remote.onAck = { [van] ack in van.heaterAck(ack) }
+                    remote.onAck = { [van] ack in van.ack(ack) }
                     // Heater commands go through the hub: Bluetooth in the van, the server away.
                     if !van.demo { van.remoteHeater = { [hubLink, remote] in hubLink.send($0, viaServer: remote) } }
+                    if !van.demo { van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) } }
                     // The hub over Bluetooth speaks the server's messages: same handling.
                     hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
                     // Settings are the hub's (notification switches): edits go to it.
