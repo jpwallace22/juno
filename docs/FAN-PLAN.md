@@ -185,7 +185,7 @@ The lid takes about 7 seconds each way, so a change that closes and reopens it t
 | They | Juno |
 |---|---|
 | Start or stop the fan, change its speed, or turn on Auto | Sees it and shows it. If they stop the fan, the timer is cancelled |
-| Move the lid, reverse the air, or change the temperature | Can't see it, until Resync or the next mode change |
+| Move the lid, reverse the air, or change the temperature | Can't see it. Starting or stopping the fan puts the lid right, entering Auto puts the air right, and Resync puts everything right. Until then, going between Vent and Off would move the lid the wrong way |
 
 ### Resync
 
@@ -302,7 +302,7 @@ Until step 6 the fan stays hidden on every screen, so nothing shows a device tha
 | Low speeds draw too little to tell apart | Juno counts presses as well, and uses the measurement to tell running from stopped |
 | A fifth device crowds the hub's Bluetooth | The slot is already reserved. The checklist runs right after step 4, and the fan can be switched off in the hub's settings |
 | The board is out of reach of the hub, or a bad update leaves it silent | Signal strength is checked before it's mounted for good; the old version comes back by itself; the USB adapter is the last resort |
-| Juno's idea of the lid or air is wrong | Every mode change resets the lid, and Resync resets everything |
+| Juno's idea of the lid or air is wrong | Starting or stopping the fan puts the lid right, entering Auto puts the air right, and Resync puts everything right. Going between Vent and Off doesn't: that only toggles the lid |
 
 ---
 
