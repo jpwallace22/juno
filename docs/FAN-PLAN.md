@@ -189,7 +189,8 @@ The lid takes about 7 seconds each way, so a change that closes and reopens it t
 
 ### Resync
 
-One button at the bottom of the phone's fan sheet. It holds Auto to reset the thermostat to 78°F and the air
+One button at the bottom of the phone's fan sheet. **It asks first:** "Resync the fan? The lid will move and
+the fan may run and beep for up to a minute." Cancel does nothing. Resync holds Auto to reset the thermostat to 78°F and the air
 to out, turns the fan off to close the lid, then puts back the mode, speed, lid, air, temperature and timer
 Juno shows. Expect under a minute, with the lid moving and a run of beeps. The button reads "Resyncing…"
 meanwhile, and any other tap cancels it in favour of what you tapped.
@@ -237,6 +238,7 @@ Button presses, calibration and the tests above need the cable.
 | Lid buttons work only in Manual; dimmed in Off, Vent and Auto | Decided 2026-12-23 |
 | On the hub dashboard the fan takes Air's tile, and Air moves into Inside | Decided 2026-12-23 |
 | The fan's colour is teal | Decided 2026-12-23 |
+| Resync asks for confirmation first | Decided 2026-12-23 |
 | Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
