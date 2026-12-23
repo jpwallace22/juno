@@ -19,7 +19,7 @@ tasks:
 
   test:
     desc: Run every test (JunoKit, hub, server)
-    deps: [kit:test, hub:test, server:test]
+    deps: [kit:test, hub:test, fan:test, server:test]
 
   # ---- App (iPhone + watch)
 
@@ -106,6 +106,28 @@ tasks:
     dir: scripts
     cmds:
       - go run ./logs -since 14d -src hub | go run ./crash
+
+  # ---- Roof fan's board (docs/FAN-PLAN.md)
+
+  fan:test:
+    desc: Fan board tests on the Mac
+    dir: fan-board
+    cmds:
+      - pio test -e native
+
+  fan:update:
+    desc: Update the fan's board over the van Wi-Fi (Mac on the Starlink Wi-Fi)
+    dir: fan-board
+    cmds:
+      - pio run -e board -t upload
+
+  fan:flash:
+    desc: Flash the fan's board over the 3.3 V serial adapter (hold CALIBRATE while powering up)
+    dir: fan-board
+    cmds:
+      - FAN_SERIAL=1 pio run -e board -t upload
+
+  # ---- Hub again
 
   hub:findable:
     desc: Can Juno find the hub over Bluetooth? The app's exact search, from this Mac near the hub (after any Bluetooth change)

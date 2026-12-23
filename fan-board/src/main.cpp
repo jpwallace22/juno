@@ -1,0 +1,174 @@
+// The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/FAN-PLAN.md §4. So far only the base:
+// every fan button released, the van Wi-Fi with firmware updates, and what the board measures. Pressing
+// buttons and the Bluetooth link to the hub come next (step 2); the Wi-Fi then only comes on when asked.
+#include <Arduino.h>
+#include <ArduinoOTA.h>
+#include <ESPmDNS.h>
+#include <WiFi.h>
+#include <Wire.h>
+#include <esp_ota_ops.h>
+#include <esp_task_wdt.h>
+
+#include "prove.h"
+#include "secrets.h"
+
+// Arduino marks a new firmware good at boot unless this returns true; Prove decides instead.
+extern "C" bool verifyRollbackLater() { return true; }
+
+namespace {
+constexpr const char* kName = "junofan";  // junofan.local
+
+// VanTurtle's custom firmware specification.
+constexpr uint8_t kButtons[] = {0, 1, 3, 4, 5, 6};  // direction, auto, on/off, faster, beep, slower: high presses
+constexpr uint8_t kRed = 2, kGreen = 8;             // low lights them; both must be high as the chip starts
+constexpr uint8_t kAutoLight = 7;                   // low: the fan is in Auto
+constexpr uint8_t kSda = 18, kScl = 19;
+constexpr uint8_t kSensor = 0x44;                   // INA226 power sensor (undocumented; found 2026-12-23)
+constexpr uint32_t kRetryMs = 30'000, kWatchdogMs = 30'000;
+
+std::unique_ptr<board::Prove> prove;
+WiFiServer console(23);
+bool online = false;
+uint32_t triedAt = 0;
+
+const char* resetReason() {
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON: return "power on";
+        case ESP_RST_SW: return "software";
+        case ESP_RST_PANIC: return "crash";
+        case ESP_RST_BROWNOUT: return "brownout";
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT: return "watchdog";
+        default: return "other";
+    }
+}
+
+/// A 16-bit register of the power sensor; false if it doesn't answer.
+bool sensor(uint8_t reg, uint16_t& out) {
+    Wire.beginTransmission(kSensor);
+    Wire.write(reg);
+    if (Wire.endTransmission() != 0 || Wire.requestFrom(kSensor, uint8_t(2)) != 2) return false;
+    out = uint16_t(Wire.read()) << 8;
+    out |= uint8_t(Wire.read());
+    return true;
+}
+
+void report(Print& to) {
+    uint16_t maker = 0, die = 0, shunt = 0, bus = 0;
+    const bool heard = sensor(0xFE, maker) && sensor(0xFF, die) && sensor(1, shunt) && sensor(2, bus);
+    to.printf("junofan built %s %s, slot %s, up %lu s, reset: %s\n", __DATE__, __TIME__,
+              esp_ota_get_running_partition()->label, millis() / 1000, resetReason());
+    if (heard)
+        to.printf("power sensor: maker %04X, die %04X, %.2f V, shunt %.1f uV\n", maker, die, bus * 0.00125,
+                  int16_t(shunt) * 2.5);
+    else
+        to.printf("power sensor: no answer\n");
+    to.printf("auto light: %s, CALIBRATE: %s, wifi: %s %d dBm, heap %lu KB\n", digitalRead(kAutoLight) ? "off" : "on",
+              digitalRead(9) ? "up" : "pressed", online ? WiFi.localIP().toString().c_str() : "not joined",
+              online ? WiFi.RSSI() : 0, (unsigned long)(ESP.getFreeHeap() / 1024));
+}
+
+/// iPhones type a curly apostrophe where a straight one is expected; treat them as equal (as the hub does).
+String plain(String s) {
+    s.replace("\xE2\x80\x99", "'");
+    s.replace("\xE2\x80\x98", "'");
+    return s;
+}
+
+/// Looks for the van network, by name or by its router, and joins it.
+void join() {
+    triedAt = millis();
+    WiFi.disconnect();
+    const int n = WiFi.scanNetworks(false, false, false, 120);
+    for (int i = 0; i < n; i++) {
+        if (plain(WiFi.SSID(i)) != plain(WIFI_SSID) && !WiFi.BSSIDstr(i).equalsIgnoreCase(WIFI_ROUTER_MAC)) continue;
+        Serial.printf("wifi: found the van network, %d dBm, joining\n", WiFi.RSSI(i));
+        WiFi.begin(WiFi.SSID(i).c_str(), WIFI_PASSWORD, WiFi.channel(i), WiFi.BSSID(i));
+        WiFi.scanDelete();
+        return;
+    }
+    Serial.printf("wifi: van network not seen (%d networks)\n", n);
+    WiFi.scanDelete();
+}
+
+void wifi() {
+    const bool up = WiFi.status() == WL_CONNECTED;
+    if (up && !online) {
+        online = true;
+        if (MDNS.begin(kName)) MDNS.enableArduino(3232, true);
+        ArduinoOTA.begin();
+        console.begin();
+        Serial.printf("wifi: joined, ready for updates\n");
+        report(Serial);
+    } else if (!up && online) {
+        online = false;
+        ArduinoOTA.end();
+        console.end();
+        MDNS.end();
+        Serial.printf("wifi: lost\n");
+    }
+    digitalWrite(kGreen, up ? LOW : HIGH);
+    if (!up && millis() - triedAt >= kRetryMs) join();
+}
+}  // namespace
+
+void setup() {
+    // First of all: no button held. A held one blocks the fan's own keypad and remote.
+    for (uint8_t pin : kButtons) digitalWrite(pin, LOW), pinMode(pin, OUTPUT), digitalWrite(pin, LOW);
+    for (uint8_t pin : {kRed, kGreen}) digitalWrite(pin, HIGH), pinMode(pin, OUTPUT), digitalWrite(pin, HIGH);
+    pinMode(kAutoLight, INPUT_PULLUP);
+    pinMode(9, INPUT_PULLUP);
+
+    esp_task_wdt_config_t dog = {.timeout_ms = kWatchdogMs, .idle_core_mask = 0, .trigger_panic = true};
+    if (esp_task_wdt_reconfigure(&dog) != ESP_OK) esp_task_wdt_init(&dog);
+    esp_task_wdt_add(nullptr);
+
+    Serial.begin(115200);
+    Wire.begin(kSda, kScl);
+
+    esp_ota_img_states_t state;
+    const bool pending = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+                         state == ESP_OTA_IMG_PENDING_VERIFY;
+    prove = std::make_unique<board::Prove>(pending);
+    Serial.printf("\n%s\n", pending ? "firmware: new, on trial" : "firmware: established");
+    report(Serial);
+
+    ArduinoOTA.setHostname(kName);
+    ArduinoOTA.setPassword(OTA_PASSWORD);
+    ArduinoOTA.setMdnsEnabled(false);  // wifi() announces it
+    ArduinoOTA.onProgress([](unsigned, unsigned) {
+        esp_task_wdt_reset();  // an update takes longer than the watchdog allows
+        digitalWrite(kRed, millis() / 100 % 2);
+    });
+    ArduinoOTA.onError([](ota_error_t e) { Serial.printf("update failed (%d)\n", int(e)); digitalWrite(kRed, HIGH); });
+
+    WiFi.persistent(false);
+    WiFi.setHostname(kName);
+    WiFi.mode(WIFI_STA);
+    join();
+}
+
+void loop() {
+    esp_task_wdt_reset();
+    wifi();
+    if (online) {
+        ArduinoOTA.handle();
+        if (WiFiClient c = console.accept()) report(c), c.stop();
+    }
+    switch (prove->update(millis(), online)) {
+        case board::Verdict::good:
+            esp_ota_mark_app_valid_cancel_rollback();
+            Serial.printf("firmware: good\n");
+            break;
+        case board::Verdict::rollBack:
+            Serial.printf("firmware: never got online, going back to the last one\n");
+            Serial.flush();
+            esp_ota_mark_app_invalid_rollback_and_reboot();
+            break;
+        case board::Verdict::wait: break;
+    }
+    static uint32_t saidAt = 0;
+    if (millis() - saidAt >= 10'000) saidAt = millis(), report(Serial);
+    delay(5);
+}
