@@ -17,23 +17,27 @@ keypad and an infrared remote.
 
 ## 1. What you can do
 
-Juno always shows the fan in one of five states, and you can go straight from any one to any other.
+The fan has four main states, and you can go straight from any one to any other.
 
-| State | Fan | Lid | You can set |
-|---|---|---|---|
-| **Off** | Stopped | Closed | |
-| **Vent** | Stopped | Open | |
-| **Air out / Air in** | Running | Open | Speed 1–10, direction |
-| **Circulate** | Running | Closed | Speed 1–10. Air only blows down into the van, so there's no direction |
-| **Auto** | The fan decides | The fan decides | Temperature 29–99°F, direction |
+| State | Fan | Lid | Air | You can set |
+|---|---|---|---|---|
+| **Off** | Stopped | Closed | | |
+| **Vent** | Stopped | Open | | |
+| **Auto** | The fan decides | The fan decides | Out | Temperature 29–99°F |
+| **Manual** | Running | Open | Out | Speed 1–10 |
+
+Inside Manual there are two secondary options, both off whenever Manual starts:
+
+- **Air in** instead of out.
+- **Lid closed** with the fan running, to move air around inside. Air then only blows down into the van.
 
 ### Features
 
-1. **On and off.** On returns to the last speed and direction. Off also closes the lid.
-2. **Speed 1–10.** Pick any speed; the board steps the fan there. The fan beeps once per step.
-3. **Air out or air in.** The fan pauses about 2 seconds while it reverses.
-4. **Open or close the lid** at any time, fan running or not. It takes about 7 seconds.
-5. **Auto on or off, with a set temperature** you can see and change. The fan beeps once per degree, and a
+1. **Pick a state.** Manual starts at the last speed, air out, lid open. Off also closes the lid.
+2. **Speed 1–10** in Manual. Pick any speed; the board steps the fan there. The fan beeps once per step.
+3. **Air in** as an option in Manual. The fan pauses about 2 seconds while it reverses.
+4. **Open or close the lid** with the fan stopped (Vent) or running (Manual). It takes about 7 seconds.
+5. **Auto, with a set temperature** you can see and change. The fan beeps once per degree, and a
    change takes a few seconds (§2). The fan uses its own thermostat: it
    opens the lid and speeds up as the van warms, then stops and closes the lid once it's cool.
 6. **Live power draw** in watts.
@@ -45,9 +49,9 @@ Juno always shows the fan in one of five states, and you can go straight from an
 
 | | Hub | Phone | Watch |
 |---|---|---|---|
-| State, speed, lid, direction | Yes | Yes | Yes |
-| On/off, speed, lid, direction | Yes | Yes | Yes |
-| Auto and set temperature | Yes | Yes | Yes |
+| See the state, speed, lid, air direction and set temperature | Yes | Yes | Yes |
+| Change the state, speed and set temperature | Yes | Yes | Yes |
+| Air in and lid closed (Manual) | Yes | Yes | Yes |
 | Power draw | Yes | Yes | No |
 
 ### Not in the first version
@@ -122,8 +126,9 @@ Button presses, calibration and the tests above need the cable.
 | Auto can be switched on and off, and its set temperature changed | Decided 2026-12-23 |
 | Where the state can't be measured, Juno assumes it's the only controller | Decided 2026-12-23 |
 | Version one uses the wall port only. Infrared may be added later, so the design leaves room for it | Decided 2026-12-23 |
-| The five states in §1 | **Open** |
-| What's left out of the first version | **Open** |
+| Four main states: Off, Vent, Auto (air out), Manual (air out) | Decided 2026-12-23 |
+| Air in and lid closed stay as options inside Manual | **Open** |
+| Graph, timer and automations: which are in the first version | **Open** |
 
 ---
 
