@@ -46,8 +46,7 @@ You can go straight from any mode to any other.
 - **Auto** uses the fan's own thermostat: it opens the lid and speeds up as the van warms, then stops and
   closes the lid once it's cool.
 - **Timer:** shows the time left everywhere the fan is shown. Changing the speed, air or lid keeps it
-  running; leaving Manual cancels it. The fan board does the counting, so it still ends if the hub or
-  phone is away.
+  running; leaving Manual cancels it. The hub runs it and keeps it through a restart.
 
 ### Also
 
@@ -81,6 +80,11 @@ What Juno does to keep it down: it waits until you let go of the slider, then pr
 ---
 
 ## 2. How Juno controls the fan and knows its state
+
+**The hub is the source.** It holds everything Juno knows about the fan: mode, speed, lid, air direction,
+set temperature and timer. The phone, watch and server ask the hub for changes and show what it says. The
+fan board decides nothing: it presses the buttons the hub asks for and reports what it measures (power
+draw and the Auto light), like the heater and battery report theirs.
 
 The board plugs into the fan's wall-panel port over Ethernet and presses its buttons: on/off, faster,
 slower, in/out, Auto, and open/close (faster and slower together). Most are toggles, so Juno keeps track
@@ -120,8 +124,8 @@ fan itself, so it isn't planned.
 The fan's remote sends the complete state in every message, so an infrared LED on the board would set the
 lid, direction and temperature outright, with no counting or stepping. To keep that open:
 
-- The hub and apps always ask for a **state** ("lid open, speed 6"), never a button press. Only the
-  board's firmware would change.
+- The phone, watch and server always ask the hub for a **state** ("lid open, speed 6"), never a button
+  press. Adding infrared would change the hub and the board, not the apps or the server.
 - One spare pin on the board stays free for the LED.
 
 ---
@@ -153,6 +157,7 @@ Button presses, calibration and the tests above need the cable.
 | Air in is allowed in Auto too | Decided 2026-12-23 |
 | Speed is a slider | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
+| The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
 | No beeping wanted: quiet the buzzer when the fan is down for the cable? | **Open** |
 | 24-hour graph in the first version, automations later | Proposed |
 
