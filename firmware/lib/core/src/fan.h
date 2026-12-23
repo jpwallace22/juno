@@ -1,0 +1,178 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+
+#include "core_time.h"
+
+/// The roof fan (docs/FAN-PLAN.md): what it's doing, and which button to press next to get it where it was
+/// asked. The board on the fan only presses buttons and reports what it measures; everything it means is
+/// here. No Bluetooth, no clock of its own: the caller passes the time. Tested against a simulated fan
+/// (test/test_fan).
+namespace hub::fan {
+
+enum class Mode : uint8_t { off, vent, automatic, manual };
+
+/// The fan's own buttons, as wired to the board. `hold` is Auto held past 3 s (thermostat back to 78°F);
+/// `lid` is faster and slower together.
+enum class Button : uint8_t { none, power, faster, slower, direction, automatic, hold, lid };
+
+struct Press {
+    uint32_t number = 0;  // rising; the board reports the last one it finished
+    Button button = Button::none;
+};
+
+/// What the board measures, about once a second.
+struct Report {
+    double volts = 0, amps = 0;
+    bool autoLight = false;
+    uint32_t boot = 0;       // different after every restart of the board
+    uint32_t lastPress = 0;  // number of the last press it finished; 0 since its restart
+    bool powerCut = false;   // it started because power came back (the fan lost it too: same wires)
+};
+
+/// Current at each speed, measured once (calibrate()). Draw follows the battery's voltage, so it's scaled.
+struct Calibration {
+    double volts = 0;              // 0: not calibrated
+    std::array<double, 11> amps{};  // [1..10]
+    bool done() const { return volts > 0; }
+    bool running(double v, double a) const;
+    /// The speed, or nothing when two speeds are too close to tell apart (or it isn't calibrated).
+    std::optional<int> speed(double v, double a) const;
+};
+
+/// What someone asked for. A state, never a button press; any combination.
+struct Request {
+    std::optional<Mode> mode;
+    std::optional<int> speed;      // 1-10; starts Manual from Off or Vent
+    std::optional<bool> airOut;    // Auto and Manual, with the lid open
+    std::optional<bool> lidOpen;   // Manual
+    std::optional<int> setTemp;    // °F; Auto
+    std::optional<int> timerMin;   // Manual; 0 cancels it
+    bool resync = false;
+};
+
+enum class Answer : uint8_t { accepted, nothing, notResponding };
+
+/// What every screen shows.
+struct View {
+    bool known = false;      // the board has been heard
+    bool reachable = false;  // and still is
+    Mode mode = Mode::off;
+    bool running = false;    // Auto without it: standby
+    int speed = 0;           // 0 stopped
+    bool lidOpen = false, airOut = true;
+    int setTemp = 78;
+    int timerLeftS = 0;
+    double watts = 0;
+    bool busy = false, resyncing = false, calibrating = false;
+    std::string note;        // why the last request didn't happen: "no change", "fan not responding"
+};
+
+/// What survives a restart of the hub, a power cut included.
+struct Saved {
+    bool autoOn = false, running = false;
+    bool lidOpen = false, airOut = true;
+    int speed = 0;
+    int lastSpeed = 5;                // Manual starts at this
+    int wantedTemp = 78;              // what Auto should aim for
+    std::optional<int> fanTemp;       // what the fan's thermostat is on; unknown until first set
+    int timerLeftS = 0;
+    uint32_t lastNumber = 0;          // press numbers carry on
+    Button inFlight = Button::none;   // sent, not yet reported done
+    uint32_t boot = 0;                // the board's last start seen: a power cut meanwhile shows
+    Calibration calibration;
+};
+
+/// The next timer step from the time left: up to the next of 15, 30, 45, 60, 90, 120, 180, 240 minutes,
+/// or down to the one below (0: off).
+int timerStep(int leftS, bool up);
+
+class Controller {
+public:
+    /// `awayS`: how long the hub was off (the timer kept running).
+    explicit Controller(const Saved& s = {}, int awayS = 0);
+
+    void report(const Report& r, Millis now);
+    Answer request(const Request& q, Millis now);
+    Answer calibrate(Millis now);  // about a minute: runs through all ten speeds
+    /// The next button to press, or none. Each is given out once; ask again until it says none.
+    Press next(Millis now);
+    /// The press never reached the board (so it certainly didn't happen).
+    void notSent(uint32_t number, Millis now);
+
+    View view(Millis now) const;
+    Saved saved(Millis now) const;
+
+private:
+    struct Target {
+        Mode mode = Mode::off;
+        int speed = 5;
+        bool airOut = true, lidOpen = false;
+    };
+    // What the fan is doing, as far as anyone can know: measured, or followed press by press.
+    bool auto_ = false, running_ = false, lidOpen_ = false, airOut_ = true;
+    int speed_ = 0;
+    std::optional<int> fanTemp_;
+
+    Target target_;
+    bool busy_ = false;
+    int wantedTemp_ = 78, lastSpeed_ = 5;
+    std::string note_;
+    int tries_ = 0, corrections_ = 0;
+    bool speedPressed_ = false;  // since the speed was last checked against the power
+
+    int resync_ = 0;             // steps to go: hold Auto, then off
+    struct Calibrating {
+        bool on = false;
+        int slower = 0, speed = 0;  // presses to go to get to 1; then the speed being measured
+        Millis from = 0;
+        double volts = 0, amps = 0;
+        int n = 0;
+        Calibration c;
+    } cal_;
+    Calibration calibration_;
+
+    // The press under way: sent, then reported done, then (if it can be measured) seen to have worked.
+    Press sent_;
+    Millis sentAt_ = 0;
+    Button check_ = Button::none;
+    bool checkStart_ = false;    // the power press was to start it
+    Millis checkBy_ = 0;
+    Millis readyAt_ = 0, lidBusy_ = 0;
+    uint32_t number_ = 0;
+
+    Report last_;
+    Millis lastAt_ = 0;
+    uint32_t boot_ = 0;
+    // Changes nobody asked for (the keypad) count once they've lasted.
+    int odd_ = 0;
+    Millis oddSince_ = 0;
+    int oddSpeed_ = 0;
+    Millis oddSpeedSince_ = 0, stillSince_ = 0;
+
+    bool timerOn_ = false, timerSet_ = false, timerOff_ = false;  // timerOff_: it ran out, turning off
+    Millis timerEnd_ = 0, retryAt_ = 0;
+    int timerLeft_ = 0;          // until the first call gives the time
+
+    Mode mode() const { return auto_ ? Mode::automatic : running_ ? Mode::manual : lidOpen_ ? Mode::vent : Mode::off; }
+    Mode shown() const { return busy_ ? target_.mode : mode(); }
+    bool reachable(Millis now) const;
+    bool turning() const { return calibration_.running(last_.volts, last_.amps); }
+    std::optional<int> measuredSpeed() const;
+    void aim();
+    void enter(Mode m);
+    void clock(Millis now);
+    void stopTimer() { timerOn_ = timerOff_ = false; }
+    void finished(Button b, Millis now);
+    void worked(Button b, Millis now);
+    void powerLost();
+    void watch(Millis now);
+    bool checked(Millis now);
+    void giveUp(const char* why, Millis now);
+    Button plan(Millis now);
+    Button planCalibration(Millis now);
+};
+
+}  // namespace hub::fan

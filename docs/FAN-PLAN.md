@@ -1,14 +1,13 @@
 # Roof fan: plan
 
-Status: **features, screens and behaviour settled 2026-12-23; firmware plan drafted, for review.** Nothing is built, and nothing gets built until every
-stage is approved.
+Status: **features, screens and behaviour and firmware plan settled 2026-12-23. Building: step 1 of 6 done (section 4).** 
 
 | Stage | What it settles | Status |
 |---|---|---|
 | 1. Features | What the fan does in Juno | **Settled 2026-12-23** |
 | 2. Screens | Hub, phone and watch mockups: "Roof fan" on [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-MainFan) | **Settled 2026-12-23** |
 | 3. Behaviour | What every tap, failure and offline case does (section 3) | **Settled 2026-12-23** |
-| 4. Firmware | The fan board, then the hub, server and apps (section 4) | **Draft, for review** |
+| 4. Firmware | The fan board, then the hub, server and apps (section 4) | **Settled 2026-12-23**, being built |
 
 **The fan:** MaxxAir MaxxFan Deluxe 7500K. Motorized lid, 10 speeds, air in or out, its own thermostat, a
 keypad and an infrared remote.
@@ -286,7 +285,7 @@ Each step ends with its tests passing and a commit.
 
 | # | Step | Needs |
 |---|---|---|
-| 1 | The hub's fan module and the simulated fan, on the Mac | |
+| 1 | The hub's fan module and the simulated fan, on the Mac. **Done 2026-12-23**: `firmware/lib/core/src/fan.h`, `firmware/test/test_fan` | |
 | 2 | The board's firmware. Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi | Board, USB adapter |
 | 3 | Server, history and messages | You deploy the server |
 | 4 | Hub: hears and controls the board. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |

@@ -1,0 +1,445 @@
+#include "fan.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace hub::fan {
+
+namespace {
+constexpr Millis kUnreachable = 10 * kSecond;  // no report for this long
+constexpr Millis kLidMoves = 7500;             // nothing that moves the lid while it's moving
+constexpr Millis kReverses = 3 * kSecond;      // it stops for 2 s in between
+constexpr Millis kGap = 300;                   // between presses
+constexpr Millis kStarts = 10 * kSecond, kStops = 4 * kSecond, kLights = 3 * kSecond;  // longest a press takes to show
+constexpr Millis kSettles = 1500;              // a new speed, before its power means anything
+constexpr Millis kStoppedByHand = 5 * kSecond, kChangedByHand = 2 * kSecond;  // longer than a reversal
+constexpr Millis kTimerRetry = 30 * kSecond;
+constexpr Millis kMeasureFrom = 3 * kSecond, kMeasureFor = 2 * kSecond;  // calibrating: each speed
+constexpr int kColdest = 29, kWarmest = 99, kReset = 78;
+constexpr int kTimerSteps[] = {15, 30, 45, 60, 90, 120, 180, 240};
+
+bool pressesLid(Button b) {
+    return b == Button::power || b == Button::lid || b == Button::automatic || b == Button::hold;
+}
+}  // namespace
+
+// ---- Speed from power
+
+bool Calibration::running(double v, double a) const {
+    if (!done()) return v * a > 1;  // it idles at a tenth of a watt; speed 1 takes a few
+    return v > 0 && a * volts / v > amps[1] / 2;
+}
+
+std::optional<int> Calibration::speed(double v, double a) const {
+    if (!done() || !running(v, a)) return std::nullopt;
+    const double at = a * volts / v;
+    int best = 1;
+    for (int s = 2; s <= 10; s++)
+        if (std::fabs(amps[s] - at) < std::fabs(amps[best] - at)) best = s;
+    for (int s = 1; s <= 10; s++)
+        if (s != best && std::fabs(amps[s] - amps[best]) < amps[best] * 0.06) return std::nullopt;
+    return best;
+}
+
+int timerStep(int leftS, bool up) {
+    const int left = (leftS + 59) / 60;
+    if (up) {
+        for (int s : kTimerSteps)
+            if (s > left) return s;
+        return kTimerSteps[7];
+    }
+    int below = 0;
+    for (int s : kTimerSteps)
+        if (s < left) below = s;
+    return below;
+}
+
+// ---- Saved, shown
+
+Controller::Controller(const Saved& s, int awayS)
+    : auto_(s.autoOn), running_(s.running), lidOpen_(s.lidOpen), airOut_(s.airOut), speed_(s.speed),
+      fanTemp_(s.fanTemp), wantedTemp_(s.wantedTemp), lastSpeed_(s.lastSpeed), calibration_(s.calibration),
+      sent_{s.lastNumber, s.inFlight}, number_(s.lastNumber), boot_(s.boot), timerOn_(s.timerLeftS > 0),
+      timerLeft_(std::max(0, s.timerLeftS - awayS)) {}
+
+Saved Controller::saved(Millis now) const {
+    Saved s;
+    s.autoOn = auto_, s.running = running_, s.lidOpen = lidOpen_, s.airOut = airOut_;
+    s.speed = speed_, s.lastSpeed = lastSpeed_, s.wantedTemp = wantedTemp_, s.fanTemp = fanTemp_;
+    if (timerOn_) s.timerLeftS = !timerSet_ ? std::max(1, timerLeft_) : now < timerEnd_ ? int((timerEnd_ - now + 999) / kSecond) : 1;
+    s.lastNumber = number_, s.inFlight = sent_.button, s.boot = boot_;
+    s.calibration = calibration_;
+    return s;
+}
+
+View Controller::view(Millis now) const {
+    View v;
+    v.known = lastAt_ > 0;
+    v.reachable = reachable(now);
+    v.busy = busy_ || (v.reachable && (sent_.button != Button::none || check_ != Button::none));
+    v.resyncing = resync_ > 0 || (busy_ && resync_ < 0);
+    v.calibrating = cal_.on;
+    const bool asked = busy_ && !timerOff_;  // a timer that ran out shows the fan as it is until it stops
+    v.mode = asked ? target_.mode : mode();
+    v.running = v.mode == Mode::manual || (v.mode == Mode::automatic && auto_ && running_);
+    v.lidOpen = v.mode == Mode::vent || (v.mode == Mode::automatic ? v.running : v.mode == Mode::manual && (asked ? target_.lidOpen : lidOpen_));
+    v.airOut = asked ? target_.airOut : airOut_;
+    v.speed = !v.running ? 0 : asked && v.mode == Mode::manual ? target_.speed : speed_;
+    v.setTemp = asked || !auto_ ? wantedTemp_ : fanTemp_.value_or(wantedTemp_);
+    if (timerOn_) v.timerLeftS = !timerSet_ ? timerLeft_ : now < timerEnd_ ? int((timerEnd_ - now + 999) / kSecond) : 0;
+    v.watts = last_.volts * last_.amps;
+    v.note = note_;
+    return v;
+}
+
+bool Controller::reachable(Millis now) const { return lastAt_ > 0 && now - lastAt_ <= kUnreachable; }
+
+/// The calibration was made with the lid open and air out; otherwise the draw means something else.
+std::optional<int> Controller::measuredSpeed() const {
+    if (!auto_ && !(lidOpen_ && airOut_)) return std::nullopt;
+    return calibration_.speed(last_.volts, last_.amps);
+}
+
+void Controller::clock(Millis now) {
+    if (timerOn_ && !timerSet_) timerEnd_ = now + timerLeft_ * kSecond;
+    timerSet_ = true;
+}
+
+// ---- Requests
+
+/// Start from what it's doing now, then change what was asked.
+void Controller::aim() {
+    if (busy_) return;
+    target_.mode = mode();
+    target_.speed = running_ && !auto_ ? speed_ : lastSpeed_;
+    target_.airOut = airOut_;
+    target_.lidOpen = lidOpen_;
+}
+
+void Controller::enter(Mode m) {
+    target_.mode = m;
+    target_.airOut = true;
+    target_.lidOpen = m != Mode::off;
+    target_.speed = lastSpeed_;
+    stopTimer();
+}
+
+Answer Controller::request(const Request& q, Millis now) {
+    clock(now);
+    if (!reachable(now)) return note_ = "fan not responding", Answer::notResponding;
+    const bool special = resync_ != 0 || cal_.on;
+    const Mode at = shown();
+    const Mode to = q.speed && at != Mode::automatic && !q.mode ? Mode::manual : q.mode.value_or(at);
+    const bool changes = to != at;
+    const bool lid = to == Mode::manual && (changes || (busy_ ? target_.lidOpen : lidOpen_));
+    const bool moves = lid || (to == Mode::automatic && (changes || running_));
+
+    const bool useSpeed = q.speed && to == Mode::manual, useTemp = q.setTemp && to == Mode::automatic;
+    const bool useAir = q.airOut && moves, useLid = q.lidOpen && to == Mode::manual;
+    const bool useTimer = q.timerMin && to == Mode::manual;
+    const bool cancels = special && q.mode;  // any tap ends a resync, the mode it's in included
+    if (!changes && !useSpeed && !useTemp && !useAir && !useLid && !useTimer && !q.resync && !cancels) return Answer::nothing;
+
+    note_.clear();
+    if (changes || useSpeed || useTemp || useAir || useLid || q.resync || cancels) {
+        aim();
+        if (timerOff_) stopTimer();
+        resync_ = 0, cal_.on = false;
+        if (changes) enter(to);
+        if (useSpeed) target_.speed = lastSpeed_ = std::clamp(*q.speed, 1, 10);
+        if (useTemp) wantedTemp_ = std::clamp(*q.setTemp, kColdest, kWarmest);
+        if (useAir) target_.airOut = *q.airOut;
+        if (useLid) target_.lidOpen = *q.lidOpen;
+        if (q.resync) resync_ = 2;
+        busy_ = true, tries_ = corrections_ = 0;
+    }
+    if (useTimer) {
+        timerOff_ = false;
+        timerOn_ = *q.timerMin > 0;
+        timerEnd_ = now + *q.timerMin * kMinute;
+    }
+    return Answer::accepted;
+}
+
+Answer Controller::calibrate(Millis now) {
+    clock(now);
+    if (!reachable(now)) return note_ = "fan not responding", Answer::notResponding;
+    aim();
+    resync_ = 0;
+    cal_ = {};
+    cal_.on = true, cal_.slower = 10;
+    busy_ = true, tries_ = corrections_ = 0;
+    note_.clear();
+    return Answer::accepted;
+}
+
+// ---- What the board says
+
+void Controller::report(const Report& r, Millis now) {
+    clock(now);
+    const bool restarted = boot_ != 0 && r.boot != boot_;
+    if (!lastAt_) stillSince_ = now;
+    last_ = r, lastAt_ = now, boot_ = r.boot;
+    number_ = std::max(number_, r.lastPress);
+    if (restarted && r.powerCut) return powerLost();
+    if (sent_.button == Button::none) return;
+    const Button b = sent_.button;
+    if (r.lastPress >= sent_.number) {
+        sent_.button = Button::none;
+        finished(b, now);
+    } else if (restarted) {
+        // It may have happened. A hold can be done again safely; the rest count as pressed, never twice.
+        sent_.button = Button::none;
+        if (b == Button::hold) fanTemp_.reset();
+        else finished(b, now);
+    } else if (now - sentAt_ > kUnreachable && sentAt_ > 0) {
+        sent_.button = Button::none;  // it never got there
+    }
+}
+
+void Controller::notSent(uint32_t number, Millis now) {
+    if (sent_.button == Button::none || sent_.number != number) return;
+    sent_.button = Button::none;
+    if (check_ != Button::none) check_ = Button::none;
+    readyAt_ = std::max(readyAt_, now + 500);
+}
+
+/// The board pressed it. What can't be measured counts as done; the rest waits to be seen.
+void Controller::finished(Button b, Millis now) {
+    if (!sentAt_) sentAt_ = now;  // sent before a restart of the hub
+    readyAt_ = std::max(readyAt_, now + kGap);
+    switch (b) {
+        case Button::faster:
+        case Button::slower: {
+            const int d = b == Button::faster ? 1 : -1;
+            if (auto_) {
+                if (fanTemp_) fanTemp_ = std::clamp(*fanTemp_ + d, kColdest, kWarmest);
+            } else {
+                speed_ = std::clamp(speed_ + d, 1, 10), speedPressed_ = true;
+            }
+            break;
+        }
+        case Button::direction:
+            airOut_ = !airOut_;
+            readyAt_ = std::max(readyAt_, now + kReverses);
+            break;
+        case Button::lid: lidOpen_ = !lidOpen_; break;
+        case Button::hold:
+            fanTemp_ = kReset;
+            if (auto_) {
+                if (resync_ == 2) resync_ = 1;
+                break;
+            }
+            [[fallthrough]];
+        case Button::automatic: check_ = b, checkBy_ = now + kLights; break;
+        case Button::power:
+            check_ = b, checkStart_ = !auto_ && !running_;
+            checkBy_ = now + (checkStart_ ? kStarts : kStops);
+            break;
+        case Button::none: break;
+    }
+}
+
+/// A measured press was seen to work.
+void Controller::worked(Button b, Millis now) {
+    tries_ = 0;
+    if (b == Button::power) {
+        if (checkStart_) {
+            running_ = lidOpen_ = true;
+            speed_ = lastSpeed_;  // until its power says
+            speedPressed_ = false;
+            readyAt_ = std::max(readyAt_, now + kSettles);
+            stillSince_ = now;
+        } else {
+            auto_ = running_ = lidOpen_ = false;
+            if (resync_ == 1) resync_ = -1;  // reset; now back to how it was
+        }
+    } else {
+        const bool was = running_;
+        auto_ = true, airOut_ = true;
+        running_ = was && turning();
+        stillSince_ = now;  // the lid stays as it was until the thermostat decides
+        if (resync_ == 2 && b == Button::hold) resync_ = 1;
+    }
+}
+
+/// The fan and board lost power together: it's stopped, the lid is where it was last sent, 78°F.
+void Controller::powerLost() {
+    const Button b = sent_.button != Button::none ? sent_.button : check_;
+    const bool starting = check_ != Button::none ? checkStart_ : !auto_ && !running_;
+    if (b == Button::power) lidOpen_ = starting;
+    if (sent_.button == Button::lid) lidOpen_ = !lidOpen_;
+    if (sent_.button == Button::direction) airOut_ = !airOut_;
+    sent_.button = check_ = Button::none;
+    auto_ = running_ = false;
+    fanTemp_ = kReset;
+    busy_ = false, resync_ = 0, cal_.on = false, odd_ = 0;
+    stopTimer();
+}
+
+/// Changes nobody asked for: the keypad, or presses from before a lost connection.
+void Controller::watch(Millis now) {
+    const bool light = last_.autoLight, turns = turning();
+    if (auto_ && light) {  // Auto runs and stops by itself; the lid goes with it
+        if (turns) {
+            if (!running_) lidBusy_ = std::max(lidBusy_, now + kLidMoves);
+            running_ = lidOpen_ = true, stillSince_ = now;
+            if (const auto s = measuredSpeed()) speed_ = *s;
+        } else if ((running_ || lidOpen_) && now - stillSince_ >= kStoppedByHand) {  // cool: it's waiting
+            running_ = lidOpen_ = false, lidBusy_ = std::max(lidBusy_, now + kLidMoves);
+        }
+        odd_ = 0;
+        return;
+    }
+    const int odd = light != auto_ ? (light ? 1 : 2) : turns && !running_ ? 3 : !turns && running_ ? 4 : 0;
+    if (odd != odd_) odd_ = odd, oddSince_ = now;
+    if (odd) {
+        if (now - oddSince_ < (odd == 4 ? kStoppedByHand : kChangedByHand)) return;
+        lidBusy_ = std::max(lidBusy_, now + kLidMoves);
+        if (odd == 1) {
+            auto_ = airOut_ = true, running_ = running_ && turns, stillSince_ = now;
+        } else if (odd == 3) {
+            running_ = lidOpen_ = true, speed_ = calibration_.speed(last_.volts, last_.amps).value_or(lastSpeed_);
+        } else {
+            auto_ = running_ = lidOpen_ = false;
+            if (turns) running_ = lidOpen_ = true, speed_ = calibration_.speed(last_.volts, last_.amps).value_or(lastSpeed_);
+        }
+        odd_ = 0;
+        if (!busy_ && mode() != Mode::manual) stopTimer();
+        return;
+    }
+    // Its speed changed by hand.
+    const auto s = running_ && !busy_ ? measuredSpeed() : std::nullopt;
+    if (!s || *s == speed_) return void(oddSpeed_ = 0);
+    if (*s != oddSpeed_) oddSpeed_ = *s, oddSpeedSince_ = now;
+    else if (now - oddSpeedSince_ >= kChangedByHand) speed_ = lastSpeed_ = *s, oddSpeed_ = 0;
+}
+
+void Controller::giveUp(const char* why, Millis now) {
+    busy_ = false, resync_ = 0, cal_.on = false;
+    tries_ = corrections_ = 0;
+    note_ = why;
+    if (timerOff_) retryAt_ = now + kTimerRetry;
+}
+
+/// Whether the press being checked is settled: seen to work, or not in time.
+bool Controller::checked(Millis now) {
+    if (check_ == Button::none) return true;
+    if (lastAt_ <= sentAt_) return false;
+    const bool ok = check_ != Button::power ? last_.autoLight
+                    : checkStart_           ? turning() && !last_.autoLight
+                                            : !turning() && !last_.autoLight;
+    const Button b = check_;
+    if (ok) {
+        check_ = Button::none;
+        worked(b, now);
+    } else if (lastAt_ >= checkBy_) {  // judged on a report, not on silence
+        check_ = Button::none;
+        if (b == Button::hold) fanTemp_.reset();
+        if (++tries_ >= 2) giveUp("no change", now);
+    }
+    return check_ == Button::none;
+}
+
+// ---- The next button
+
+Button Controller::plan(Millis now) {
+    const bool lidStill = now >= lidBusy_;
+    auto whenStill = [&](Button b) { return lidStill ? b : Button::none; };
+    const Button wait = Button::none;
+
+    if (resync_ == 2) return whenStill(Button::hold);
+    if (resync_ == 1) return whenStill(Button::power);
+    if (cal_.on) return planCalibration(now);
+
+    switch (target_.mode) {
+        case Mode::off:
+        case Mode::vent:
+            if (auto_ || running_) return whenStill(Button::power);
+            if (lidOpen_ != (target_.mode == Mode::vent)) return whenStill(Button::lid);
+            break;
+        case Mode::automatic:
+            if (!auto_) return whenStill(fanTemp_ ? Button::automatic : Button::hold);
+            if (!fanTemp_) return whenStill(Button::hold);
+            if (*fanTemp_ != wantedTemp_) return *fanTemp_ < wantedTemp_ ? Button::faster : Button::slower;
+            if (airOut_ != target_.airOut) return Button::direction;
+            break;
+        case Mode::manual:
+            if (auto_ || !running_) return whenStill(Button::power);
+            if (!speedPressed_)
+                if (const auto s = measuredSpeed()) speed_ = *s;
+            if (airOut_ != target_.airOut) return Button::direction;
+            if (speed_ != target_.speed) return speed_ < target_.speed ? Button::faster : Button::slower;
+            if (speedPressed_) {  // there by counting; does its power agree?
+                if (lastAt_ < sentAt_ + kSettles + kGap) return wait;
+                speedPressed_ = false;
+                const auto s = measuredSpeed();
+                if (s && *s != speed_) {
+                    speed_ = *s;
+                    if (++corrections_ > 1) giveUp("no change", now);
+                    return wait;
+                }
+            }
+            if (lidOpen_ != target_.lidOpen) return whenStill(Button::lid);
+            break;
+    }
+    busy_ = false, resync_ = 0, corrections_ = 0;
+    if (running_ && !auto_) lastSpeed_ = speed_;
+    if (mode() != Mode::manual) stopTimer();
+    return Button::none;
+}
+
+/// Manual, lid open, air out; down to speed 1; then each speed measured in turn, and back as it was.
+Button Controller::planCalibration(Millis now) {
+    if (auto_ || !running_) return now >= lidBusy_ ? Button::power : Button::none;
+    if (!airOut_) return Button::direction;
+    if (!lidOpen_) return now >= lidBusy_ ? Button::lid : Button::none;
+    if (cal_.slower > 0) return cal_.slower--, Button::slower;
+    if (!cal_.speed) cal_.speed = 1, cal_.from = now;
+    if (now < cal_.from + kMeasureFrom) return Button::none;
+    if (now < cal_.from + kMeasureFrom + kMeasureFor) {
+        cal_.volts += last_.volts, cal_.amps += last_.amps, cal_.n++;
+        return Button::none;
+    }
+    const double volts = cal_.volts / cal_.n, amps = cal_.amps / cal_.n;
+    if (cal_.speed == 1) cal_.c.volts = volts;
+    cal_.c.amps[cal_.speed] = amps * cal_.c.volts / volts;
+    cal_.volts = cal_.amps = 0, cal_.n = 0;
+    cal_.from = now;
+    if (cal_.speed++ < 10) return Button::faster;
+    cal_.on = false;
+    calibration_ = cal_.c;
+    speed_ = 10, speedPressed_ = false;
+    return Button::none;
+}
+
+Press Controller::next(Millis now) {
+    clock(now);
+    if (!reachable(now)) {
+        // Given up: nothing moves later by surprise. (A press already sent is settled by the next report.)
+        if (busy_ || check_ != Button::none) giveUp("fan not responding", now);
+        check_ = Button::none;
+        return {};
+    }
+    if (sent_.button != Button::none || !checked(now)) return {};
+    if (now < readyAt_) return {};
+    watch(now);
+    if (odd_) return {};  // something's different: see what first
+    if (timerOn_ && now >= timerEnd_ && !timerOff_) {
+        if (shown() != Mode::manual) stopTimer();
+        else aim(), timerOff_ = true, retryAt_ = 0;
+    }
+    if (timerOff_ && now >= retryAt_ && !(busy_ && target_.mode == Mode::off)) {
+        if (mode() == Mode::off) stopTimer();
+        else target_.mode = Mode::off, busy_ = true, resync_ = 0, cal_.on = false, tries_ = 0;
+    }
+    if (!busy_) return {};
+    const Button b = plan(now);
+    if (b == Button::none) return {};
+    sent_ = {++number_, b};
+    sentAt_ = now;
+    if (pressesLid(b)) lidBusy_ = now + kLidMoves + (b == Button::hold ? 3500 : 0);
+    return sent_;
+}
+
+}  // namespace hub::fan
