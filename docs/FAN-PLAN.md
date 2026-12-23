@@ -1,12 +1,12 @@
 # Roof fan: plan
 
-Status: **draft, stage 1 (features)**, 2026-12-23. Nothing is built, and nothing gets built until every
+Status: **features settled 2026-12-23; screens next.** Nothing is built, and nothing gets built until every
 stage is approved.
 
 | Stage | What it settles | Status |
 |---|---|---|
-| 1. Features | What the fan does in Juno | **Draft, for review** |
-| 2. Screens | Hub, phone and watch mockups, on the design canvas | Not started |
+| 1. Features | What the fan does in Juno | **Settled 2026-12-23** |
+| 2. Screens | Hub, phone and watch mockups, on the design canvas | In progress |
 | 3. Behaviour | What every tap, failure and offline case does | Not started |
 | 4. Firmware | The fan board, then the hub, server and apps | Not started |
 
@@ -51,7 +51,7 @@ You can go straight from any mode to any other.
 ### Also
 
 - **Live power draw** in watts.
-- **24-hour graph** of the fan's speed, recorded from day one (proposed).
+- **24-hour graph** of the fan's speed, recorded from day one.
 - **Control from anywhere the heater can be controlled:** the hub, the phone and the watch in the van, and
   the phone from away while Space Beam is on.
 - **"Fan not heard"**, a silent notification like the other devices have.
@@ -61,7 +61,7 @@ You can go straight from any mode to any other.
 | Modes and all controls | Yes | Yes | Yes |
 | Power draw and graph | Yes | Yes | No |
 
-**Not in the first version:** automations, such as running the fan when CO₂ is high (proposed).
+**Not in the first version:** automations, such as running the fan when CO₂ is high.
 
 ### Beeping
 
@@ -158,8 +158,7 @@ Button presses, calibration and the tests above need the cable.
 | Speed is a slider | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
-| No beeping wanted: quiet the buzzer when the fan is down for the cable? | **Open** |
-| 24-hour graph in the first version, automations later | Proposed |
+| 24-hour graph in the first version, automations later | Decided 2026-12-23 |
 
 ---
 
