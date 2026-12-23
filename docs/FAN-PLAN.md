@@ -30,10 +30,11 @@ Juno always shows the fan in one of five states, and you can go straight from an
 ### Features
 
 1. **On and off.** On returns to the last speed and direction. Off also closes the lid.
-2. **Speed 1–10.** Pick any speed directly. The fan gets one message and beeps once, not once per step.
+2. **Speed 1–10.** Pick any speed; the board steps the fan there. The fan beeps once per step.
 3. **Air out or air in.** The fan pauses about 2 seconds while it reverses.
 4. **Open or close the lid** at any time, fan running or not. It takes about 7 seconds.
-5. **Auto on or off, with a set temperature** you can see and change. The fan uses its own thermostat: it
+5. **Auto on or off, with a set temperature** you can see and change. The fan beeps once per degree, and a
+   change takes a few seconds (§2). The fan uses its own thermostat: it
    opens the lid and speeds up as the van warms, then stops and closes the lid once it's cool.
 6. **Live power draw** in watts.
 7. **Control from anywhere the heater can be controlled:** the hub, the phone and the watch in the van,
@@ -57,31 +58,45 @@ Juno always shows the fan in one of five states, and you can go straight from an
 
 ---
 
-## 2. How Juno knows the state
+## 2. How Juno controls the fan and knows its state
 
-The wall-panel port only has toggle buttons ("change the lid"), so it can never say which way the lid is.
-The fan's **infrared remote** is different: every message carries the complete state (on/off, speed, lid,
-direction, Auto, set temperature). So the fan board will act as the remote: it tells the fan exactly what
-to be, rather than pressing toggles and keeping count.
+The board plugs into the fan's wall-panel port over Ethernet and presses its buttons: on/off, faster,
+slower, in/out, Auto, and open/close (faster and slower together). Most are toggles, so Juno keeps track
+of the state. Three things keep that honest:
 
-| | How it's set | How it's confirmed |
+- **Power draw is measured.** It shows whether the fan is running and, after a one-minute calibration, at
+  what speed.
+- **The fan's Auto light is read** directly over the cable.
+- **The fan has known reset points** (its manual): holding Auto for 3 seconds sets the thermostat to
+  exactly 78°F; On opens the lid and Off closes it; entering Auto switches to air out.
+
+| | How it's set | How Juno knows |
 |---|---|---|
-| On/off | Exact | Measured: power draw |
-| Speed | Exact | Measured: power draw, after a one-minute calibration |
-| Lid | Exact | Probably: the lid motor's own draw while it moves (**to be tested**) |
-| Direction | Exact | Probably: the 2-second pause in power draw (**to be tested**) |
-| Auto | Exact | Measured: the fan's Auto light, over the Ethernet cable |
-| Set temperature | Exact | Not measurable |
+| On/off | One press | **Measured** |
+| Speed | One press per step | **Measured** |
+| Auto on/off | One press on; Off leaves Auto | **Measured** |
+| Set temperature | Hold Auto (78°F), then one press per degree. After that, only the difference | **Known exactly** after Juno sets it |
+| Lid | Open/close press | **Known** each time the fan starts or stops in manual; **counted** when moved on its own |
+| Direction | In/out press | **Known** on entering Auto; otherwise **counted** |
 
-**What's certain:** infrared is one-way, so the fan never answers. Juno knows exactly what it asked for,
-and power draw shows whether a fan that should be running is.
+**When it can be wrong:** only if someone moves the lid, reverses the air or changes the temperature from
+the keypad or original remote. Juno assumes it's the only controller (decided 2026-12-23).
 
-**If someone uses the keypad or the original remote:** on/off and speed changes show up through power draw.
-A lid, direction or temperature change may not. The next command from Juno sets everything again, so it
-can't stay wrong. Otherwise Juno assumes it's the only controller (decided 2026-12-23).
+**Putting it right:** a **Resync** action takes the fan through its reset points and back to what Juno
+shows. It runs the fan briefly, so it only happens when asked for.
 
-**If that isn't enough:** a small magnetic switch on the lid would measure open or closed directly. The
-board should have a pin left for it. Not planned unless testing shows a need.
+**To be tested on the fan:** whether the lid motor (about 7 s) and the 2-second pause when reversing show
+in the power draw. If they do, Juno would also notice lid and direction changes it didn't make. Also: that
+open/close works through the port on this fan, and that air out stays selected after leaving Auto.
+
+### Room for infrared later (possible, not planned)
+
+The fan's remote sends the complete state in every message, so an infrared LED on the board would set the
+lid, direction and temperature outright, with no counting or stepping. To keep that open:
+
+- The hub and apps always ask for a **state** ("lid open, speed 6"), never a button press. Only the
+  board's firmware would change.
+- One spare pin on the board stays free for the LED.
 
 ---
 
@@ -91,13 +106,12 @@ board should have a pin left for it. Not planned unless testing shows a need.
 |---|---|
 | VanTurtle Smart Controller, unlocked | Have it |
 | 3.3 V USB-to-serial adapter | Have it |
-| **Infrared LED (940 nm) and a resistor**, wired to a spare pin on the board and aimed at the fan's receiver window | **To buy**, a few dollars |
-| Ethernet cable: short plug, all 8 conductors, about 1 m | Not here yet. Now only needed to confirm Auto and as a backup way to press buttons |
+| Ethernet cable: short plug, all 8 conductors, about 1 m | **Needed**, not here yet. All control goes through it |
 
-The fan's power wires still run through the VanTurtle board: that powers it and measures the draw.
+The fan's power wires run through the VanTurtle board: that powers it and measures the draw.
 
-**Main risk:** the infrared message was decoded by other people from a 7500K remote, and several projects
-use it on this model. We haven't tried it on this fan yet.
+**Before the cable arrives** the board can be flashed and its power sensor, lights and Bluetooth checked.
+Button presses, calibration and the tests above need the cable.
 
 ---
 
@@ -107,7 +121,7 @@ use it on this model. We haven't tried it on this fan yet.
 |---|---|
 | Auto can be switched on and off, and its set temperature changed | Decided 2026-12-23 |
 | Where the state can't be measured, Juno assumes it's the only controller | Decided 2026-12-23 |
-| Add the infrared LED | **Open.** Without it: no set temperature on screen, and lid and direction are only counted |
+| Version one uses the wall port only. Infrared may be added later, so the design leaves room for it | Decided 2026-12-23 |
 | The five states in §1 | **Open** |
 | What's left out of the first version | **Open** |
 
@@ -118,10 +132,11 @@ use it on this model. We haven't tried it on this fan yet.
 - [VanTurtle custom firmware spec](https://vanturtle.com/vtsc-docs/custom-firmware-specification/) (pins,
   power sensor) and [port differences](https://vanturtle.com/vtafc-docs/differences-between-maxxfan-rj45-and-rj11-ports/)
 - [MaxxFan Deluxe manual](https://wayfarervans.com/wp-content/uploads/2024/01/Manual_MaxxAir-Vent-Fan_7500K_2024.pdf)
-  (keypad, remote, Auto)
-- [7500K remote, decoded](https://github.com/skypeachblue/maxxfan-reversing) and
+  (keypad, remote, Auto, reset to 78°F)
+- For infrared later: [7500K remote, decoded](https://github.com/skypeachblue/maxxfan-reversing) and
   [the full message layout](https://github.com/brown-studios/esphome-maxxfan-protocol)
-- [Infrared LED at the fan](https://github.com/samba09/camper-maxxfan-ir), a working build with mounting notes
+- For infrared later: [LED at the fan](https://github.com/samba09/camper-maxxfan-ir), a working build with
+  mounting notes
 - [Lid motor current](https://github.com/brown-studios/minuet/blob/main/hardware/minuet/v4/design-and-errata.md):
   about 0.1–0.6 A while moving; the fan has no lid switch
 - [Two 7000K/7500K fans on VanTurtle controllers](https://github.com/Born2Ski/MaxxFanBridge): On opens the
