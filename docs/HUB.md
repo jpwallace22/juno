@@ -48,6 +48,8 @@ more than one user or van.
 | WidgetKit budget | ~40–70 refreshes/day for a widget you look at often | Apple WWDC21 |
 | Redodo, Velit | One GATT connection at a time | Juno RESEARCH.md |
 | Fan (coming) | A VanTurtle fan module running our own custom firmware; two-way over BLE (status and commands), so it takes a connection like the heater | The user, 2026-12-13 |
+| Fan board | VanTurtle **Smart Controller** (ESP32-C3, 4 MB flash), ordered **without firmware**, so it isn't locked. Flashed over its UART pins with a 3.3 V USB-to-serial adapter, which the user has (never 5 V); hold CALIBRATE while powering up for download mode. It presses the MaxxAir's buttons through optocouplers and measures the fan's voltage and current (INA226) | The user, 2026-12-23; [VanTurtle's custom firmware spec](https://vanturtle.com/vtsc-docs/custom-firmware-specification/) |
+| Fan cable | Short-plug Ethernet with all 8 conductors, about 1 m. **Not here yet** (2026-12-23): the board can be flashed without it, but no button press can be tested | The user; VanTurtle's install guide |
 | Connections while watching | Up to 5: battery, heater, fan, Juno on the phone, Juno on the watch. Solar, propane and fridge are broadcasts and use none | Derived |
 | Shelly BLU H&T | Broadcasts every 60 s | Juno |
 | Toolchain | PlatformIO with pioarduino 55.03.313 (Arduino core 3.3 on ESP-IDF 5.5) | `platformio.ini` |
