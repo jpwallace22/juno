@@ -34,7 +34,7 @@ You can go straight from any mode to any other.
 
 | Control | What it does | Works in |
 |---|---|---|
-| **Speed** | A slider, 1–10 | Manual. Moving it in any other mode starts Manual at that speed |
+| **Speed** | A slider, 1–10 | Manual. Moving it in Off or Vent starts Manual at that speed. In Auto it's gray and locked, and shows the speed the fan is really running at |
 | **Air out / in** | Reverses the fan, with a pause of about 2 seconds | Auto and Manual |
 | **Lid** | Opens or closes it, about 7 seconds | Off, Vent and Manual. In Auto the fan moves it |
 | **Set temperature** | What Auto aims for, 29–99°F | Auto |
@@ -156,6 +156,7 @@ Button presses, calibration and the tests above need the cable.
 | All controls sit beside the modes on one screen, not inside Manual | Decided 2026-12-23 |
 | Air in is allowed in Auto too | Decided 2026-12-23 |
 | Speed is a slider | Decided 2026-12-23 |
+| In Auto the speed slider is read-only: gray, locked, showing the measured speed | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
 | 24-hour graph in the first version, automations later | Decided 2026-12-23 |
