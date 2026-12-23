@@ -158,6 +158,7 @@ Button presses, calibration and the tests above need the cable.
 | Speed is a slider | Decided 2026-12-23 |
 | In Auto the speed slider is read-only: gray, locked, showing the measured speed | Decided 2026-12-23 |
 | The biggest thing on every fan screen: set temperature in Auto, speed in Manual. Air direction is a small reading | Decided 2026-12-23 |
+| Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
 | 24-hour graph in the first version, automations later | Decided 2026-12-23 |
