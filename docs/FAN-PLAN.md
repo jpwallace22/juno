@@ -17,48 +17,66 @@ keypad and an infrared remote.
 
 ## 1. What you can do
 
-The fan has four main states, and you can go straight from any one to any other.
+One fan screen shows the **modes and every control together**. Nothing is tucked inside a mode.
 
-| State | Fan | Lid | Air | You can set |
-|---|---|---|---|---|
-| **Off** | Stopped | Closed | | |
-| **Vent** | Stopped | Open | | |
-| **Auto** | The fan decides | The fan decides | Out | Temperature 29–99°F |
-| **Manual** | Running | Open | Out | Speed 1–10 |
+### Modes
 
-Inside Manual there are two secondary options, both off whenever Manual starts:
+| Mode | Fan | Lid | Air |
+|---|---|---|---|
+| **Off** | Stopped | Closed | |
+| **Vent** | Stopped | Open | |
+| **Auto** | The fan decides | The fan decides | Out to start with |
+| **Manual** | Running at your speed | Open to start with | Out to start with |
 
-- **Air in** instead of out.
-- **Lid closed** with the fan running, to move air around inside. Air then only blows down into the van.
+You can go straight from any mode to any other.
 
-### Features
+### Controls
 
-1. **Pick a state.** Manual starts at the last speed, air out, lid open. Off also closes the lid.
-2. **Speed 1–10** in Manual. Pick any speed; the board steps the fan there. The fan beeps once per step.
-3. **Air in** as an option in Manual. The fan pauses about 2 seconds while it reverses.
-4. **Open or close the lid** with the fan stopped (Vent) or running (Manual). It takes about 7 seconds.
-5. **Auto, with a set temperature** you can see and change. The fan beeps once per degree, and a
-   change takes a few seconds (§2). The fan uses its own thermostat: it
-   opens the lid and speeds up as the van warms, then stops and closes the lid once it's cool.
-6. **Live power draw** in watts.
-7. **Control from anywhere the heater can be controlled:** the hub, the phone and the watch in the van,
-   and the phone from away while Space Beam is on.
-8. **"Fan not heard"**, a silent notification like the other devices have.
+| Control | What it does | Works in |
+|---|---|---|
+| **Speed** | A slider, 1–10 | Manual. Moving it in any other mode starts Manual at that speed |
+| **Air out / in** | Reverses the fan, with a pause of about 2 seconds | Auto and Manual |
+| **Lid** | Opens or closes it, about 7 seconds | Off, Vent and Manual. In Auto the fan moves it |
+| **Set temperature** | What Auto aims for, 29–99°F | Auto |
+| **Timer** | Turns the fan off and closes the lid when time runs out | Manual only |
 
-### Where each feature appears
+- Opening the lid while Off is the same as Vent, and closing it in Vent is the same as Off.
+- Closing the lid in Manual keeps the fan running to move air around inside. Air then only blows down into
+  the van, so air out / in has no effect until the lid opens.
+- **Auto** uses the fan's own thermostat: it opens the lid and speeds up as the van warms, then stops and
+  closes the lid once it's cool.
+- **Timer:** shows the time left everywhere the fan is shown. Changing the speed, air or lid keeps it
+  running; leaving Manual cancels it. The fan board does the counting, so it still ends if the hub or
+  phone is away.
+
+### Also
+
+- **Live power draw** in watts.
+- **24-hour graph** of the fan's speed, recorded from day one (proposed).
+- **Control from anywhere the heater can be controlled:** the hub, the phone and the watch in the van, and
+  the phone from away while Space Beam is on.
+- **"Fan not heard"**, a silent notification like the other devices have.
 
 | | Hub | Phone | Watch |
 |---|---|---|---|
-| See the state, speed, lid, air direction and set temperature | Yes | Yes | Yes |
-| Change the state, speed and set temperature | Yes | Yes | Yes |
-| Air in and lid closed (Manual) | Yes | Yes | Yes |
-| Power draw | Yes | Yes | No |
+| Modes and all controls | Yes | Yes | Yes |
+| Power draw and graph | Yes | Yes | No |
 
-### Not in the first version
+**Not in the first version:** automations, such as running the fan when CO₂ is high (proposed).
 
-- Automations, such as running the fan when CO₂ is high.
-- Timers and schedules.
-- Fan history graphs.
+### Beeping
+
+The fan beeps at every button press, and there's no setting to stop it. The port is wired straight to the
+fan's own keypad, so the fan can't tell our presses from a finger. Over this port, speed and temperature
+can only be stepped: one press, and one beep, per step.
+
+What Juno does to keep it down: it waits until you let go of the slider, then presses only the difference.
+70°F to 72°F is two beeps. Going back to 78°F to count from there only happens the first time and in Resync.
+
+| To get rid of the beeps | Result |
+|---|---|
+| **Quiet the buzzer on the fan's circuit board.** One owner filled it with hot glue and reports it almost silent. The fan has to come down to plug in the Ethernet cable anyway | Almost silent. Also quiets the fan's own warning beeps, such as for low voltage |
+| **Infrared, later** | Sets speed and temperature outright: probably one beep per change, not one per step |
 
 ---
 
@@ -90,8 +108,12 @@ the keypad or original remote. Juno assumes it's the only controller (decided 20
 shows. It runs the fan briefly, so it only happens when asked for.
 
 **To be tested on the fan:** whether the lid motor (about 7 s) and the 2-second pause when reversing show
-in the power draw. If they do, Juno would also notice lid and direction changes it didn't make. Also: that
-open/close works through the port on this fan, and that air out stays selected after leaving Auto.
+in the power draw. If they do, Juno would also notice lid and direction changes it didn't make. Also:
+that air out stays selected after leaving Auto. (Open/close through this port is documented for the 7500K.)
+
+**A way to measure direction, if ever needed:** the two wires to the fan motor show it. One carries full
+voltage and the other varies with speed, and they swap when the air reverses. That means wiring into the
+fan itself, so it isn't planned.
 
 ### Room for infrared later (possible, not planned)
 
@@ -126,14 +148,20 @@ Button presses, calibration and the tests above need the cable.
 | Auto can be switched on and off, and its set temperature changed | Decided 2026-12-23 |
 | Where the state can't be measured, Juno assumes it's the only controller | Decided 2026-12-23 |
 | Version one uses the wall port only. Infrared may be added later, so the design leaves room for it | Decided 2026-12-23 |
-| Four main states: Off, Vent, Auto (air out), Manual (air out) | Decided 2026-12-23 |
-| Air in and lid closed stay as options inside Manual | **Open** |
-| Graph, timer and automations: which are in the first version | **Open** |
+| Four modes: Off, Vent, Auto and Manual; Auto and Manual start with air out | Decided 2026-12-23 |
+| All controls sit beside the modes on one screen, not inside Manual | Decided 2026-12-23 |
+| Air in is allowed in Auto too | Decided 2026-12-23 |
+| Speed is a slider | Decided 2026-12-23 |
+| A timer, in Manual only | Decided 2026-12-23 |
+| No beeping wanted: quiet the buzzer when the fan is down for the cable? | **Open** |
+| 24-hour graph in the first version, automations later | Proposed |
 
 ---
 
 ## Sources
 
+- [The wall port, traced](https://zef.studio/projects/maxxfan/): wired to the keypad, open/close on the
+  7000K and 7500K, hot glue in the buzzer, motor wire voltages
 - [VanTurtle custom firmware spec](https://vanturtle.com/vtsc-docs/custom-firmware-specification/) (pins,
   power sensor) and [port differences](https://vanturtle.com/vtafc-docs/differences-between-maxxfan-rj45-and-rj11-ports/)
 - [MaxxFan Deluxe manual](https://wayfarervans.com/wp-content/uploads/2024/01/Manual_MaxxAir-Vent-Fan_7500K_2024.pdf)
