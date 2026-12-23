@@ -1,6 +1,6 @@
 // The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/FAN-PLAN.md §4. So far only the base:
-// every fan button released, the van Wi-Fi with firmware updates, and what the board measures. Pressing
-// buttons and the Bluetooth link to the hub come next (step 2); the Wi-Fi then only comes on when asked.
+// the van Wi-Fi with firmware updates, what the board measures, and the fan's buttons (buttons.h), pressed
+// from the serial header only. The Bluetooth link to the hub comes next; the Wi-Fi then only comes on when asked.
 #include <Arduino.h>
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
@@ -9,6 +9,7 @@
 #include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 
+#include "buttons.h"
 #include "prove.h"
 #include "secrets.h"
 
@@ -19,8 +20,7 @@ namespace {
 constexpr const char* kName = "junofan";  // junofan.local
 
 // VanTurtle's custom firmware specification.
-constexpr uint8_t kButtons[] = {0, 1, 3, 4, 5, 6};  // direction, auto, on/off, faster, beep, slower: high presses
-constexpr uint8_t kRed = 2, kGreen = 8;             // low lights them; both must be high as the chip starts
+constexpr uint8_t kRed = buttons::kLight, kGreen = 8;  // low lights them; both must be high as the chip starts
 constexpr uint8_t kAutoLight = 7;                   // low: the fan is in Auto
 constexpr uint8_t kSda = 18, kScl = 19;
 constexpr uint8_t kSensor = 0x44;                   // INA226 power sensor (undocumented; found 2026-12-23)
@@ -111,11 +111,25 @@ void wifi() {
     digitalWrite(kGreen, up ? LOW : HIGH);
     if (!up && millis() - triedAt >= kRetryMs) join();
 }
+/// Serial commands, for the bench: over Wi-Fi the board only says how it is.
+void command(const String& line) {
+    unsigned tap, power, hold, gap;
+    if (line == "report") report(Serial);
+    else if (line == "test") buttons::selfTest(Serial);
+    else if (line == "freeze") buttons::freezeTest(Serial, false);
+    else if (line == "freeze hard") buttons::freezeTest(Serial, true);
+    else if (sscanf(line.c_str(), "timing %u %u %u %u", &tap, &power, &hold, &gap) == 4)
+        buttons::set({uint16_t(tap), uint16_t(power), uint16_t(hold), uint16_t(gap)}), Serial.printf("timing set\n");
+    else if (line.startsWith("press ")) Serial.printf("%s\n", buttons::pressNamed(line.substring(6).c_str()));
+    else if (line.length())
+        Serial.printf("report | test | press <power|faster|slower|direction|auto|hold|lid> | "
+                      "timing <tap> <power> <hold> <gap> | freeze [hard]\n");
+}
 }  // namespace
 
 void setup() {
     // First of all: no button held. A held one blocks the fan's own keypad and remote.
-    for (uint8_t pin : kButtons) digitalWrite(pin, LOW), pinMode(pin, OUTPUT), digitalWrite(pin, LOW);
+    buttons::begin();
     for (uint8_t pin : {kRed, kGreen}) digitalWrite(pin, HIGH), pinMode(pin, OUTPUT), digitalWrite(pin, HIGH);
     pinMode(kAutoLight, INPUT_PULLUP);
     pinMode(9, INPUT_PULLUP);
@@ -170,5 +184,11 @@ void loop() {
     }
     static uint32_t saidAt = 0;
     if (millis() - saidAt >= 10'000) saidAt = millis(), report(Serial);
+    static String line;
+    while (Serial.available()) {
+        const char c = char(Serial.read());
+        if (c != '\n' && c != '\r') line += c;
+        else command(line), line = "";
+    }
     delay(5);
 }
