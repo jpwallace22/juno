@@ -24,7 +24,7 @@ server sends Juno's push notifications (`NOTIFICATIONS.md`).
 5. **Free to run.** Free Cloudflare tier. Push is Juno's own, through Apple (the paid developer
    program). No third-party push apps.
 
-**Non-goals:** cloud history and charts, hours of live viewing, controlling anything but the heater,
+**Non-goals:** cloud history and charts, hours of live viewing, controlling anything but the heater and (planned, `FAN-PLAN.md`) the roof fan,
 more than one user or van.
 
 ---

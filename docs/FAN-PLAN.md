@@ -1,14 +1,14 @@
 # Roof fan: plan
 
-Status: **features and screens settled 2026-12-23; behaviour drafted, for review.** Nothing is built, and nothing gets built until every
+Status: **features, screens and behaviour settled 2026-12-23; firmware plan drafted, for review.** Nothing is built, and nothing gets built until every
 stage is approved.
 
 | Stage | What it settles | Status |
 |---|---|---|
 | 1. Features | What the fan does in Juno | **Settled 2026-12-23** |
 | 2. Screens | Hub, phone and watch mockups: "Roof fan" on [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-MainFan) | **Settled 2026-12-23** |
-| 3. Behaviour | What every tap, failure and offline case does (section 3) | **Draft, for review** |
-| 4. Firmware | The fan board, then the hub, server and apps | Not started |
+| 3. Behaviour | What every tap, failure and offline case does (section 3) | **Settled 2026-12-23** |
+| 4. Firmware | The fan board, then the hub, server and apps (section 4) | **Draft, for review** |
 
 **The fan:** MaxxAir MaxxFan Deluxe 7500K. Motorized lid, 10 speeds, air in or out, its own thermostat, a
 keypad and an infrared remote.
@@ -207,7 +207,106 @@ These are what the table above assumes. If one is wrong, the button order change
 
 ---
 
-## 4. What it needs
+## 4. Firmware
+
+### Who does what
+
+| Piece | Its job |
+|---|---|
+| **Fan board** | Presses one button when told. Measures volts, amps and the Auto light, and reports them. Nothing else |
+| **Hub** | Everything it means: the mode, what to press next, whether it worked, the timer, speed from power, history, notifications |
+| **Server** | Passes the fan's state out and requests in, as for the heater |
+| **Phone, watch, hub screen** | Show what the hub says, and ask it for a state ("Manual, speed 6") |
+
+### Hub to board: Bluetooth
+
+Bluetooth works with Space Beam off; Wi-Fi in the van doesn't exist then. The hub's firmware already
+reserves a connection for the fan beside the battery, heater, phone and watch.
+
+- **Measurements are broadcast** about once a second, like the solar charger's. The hub hears them without
+  connecting, so keypad changes show up at any time and the graph gets a point every minute.
+- **Presses go over a connection.** The hub holds it while someone is watching, and opens it on demand
+  otherwise, which adds a second or two to the first tap, as with the heater.
+- **One press at a time, each answered.** That's what lets the latest tap win. Each press is numbered, so
+  if the connection drops in the middle, the hub asks which number was done last instead of pressing again.
+- **The board only obeys the hub.** It wants a secret first, as the hub does from the phone.
+
+### The fan board
+
+- **Its own small firmware project** in this repo, on the same toolchain and Bluetooth library as the hub.
+- **A press can never stick.** While one button is held, the fan ignores its keypad and remote. So the
+  board times every release itself, and all buttons are released at start-up and after any fault.
+- **Lights:** green means the hub is in contact; red flashes on each press.
+- **Updates without taking it down.** Told by the hub, the board joins the van's Wi-Fi for ten minutes and
+  takes a password-protected update from the Mac. If the new version can't reach the hub, it goes back to the
+  old one. The first install is over the USB adapter.
+- **The two serial pins stay unused**, so there's room for an infrared LED later.
+
+### The hub
+
+- **One module decides the next press** from what's wanted, what's known and what's measured. It knows
+  nothing about Bluetooth, so all of it can be tested on the Mac.
+- **What it remembers** (mode, lid, air, set temperature, last speed, timer) is saved whenever it changes
+  and survives a power cut. After one, the timer resumes from its last save, at most 15 minutes old.
+- **Speed from power:** a calibration steps through all ten speeds once, about a minute, and the hub keeps
+  the result. It allows for battery voltage, which changes the draw. It's started from the hub's console at
+  install.
+- **Console:** see the fan, send any request, press one button, calibrate, and simulate the fan on the bench.
+
+### History, server and apps
+
+- Two values join each minute of history: speed and mode. Older rows simply don't have them.
+- The new history layout makes the hub start its week fresh once, then restore it from the server. So that
+  update goes on with Space Beam up.
+- The server's command route takes a fan request beside the heater's. The server is updated first, then the
+  hub, then the apps; each step works with the older ones after it.
+- The teal, the fan icon and the mockup links go into the design tokens, so all three screens share them.
+
+### Tests, written first
+
+**A simulated fan** that follows the manual: every button, the toggles, the lid's 7 seconds, the thermostat,
+the 78°F reset, a power cut. The hub's module drives it on the Mac.
+
+| Test | Proves |
+|---|---|
+| Every mode to every other, with the lid and air in each position | The fan ends up where it was asked |
+| A new request at every step of every change | The latest one wins, and nothing is left halfway |
+| Lost connection, board restart, hub restart and power cut at every step | Section 3's table, line by line |
+| A press the fan ignores | One retry when it's measured, none when it isn't |
+| Keypad use, seen and unseen | What's shown matches the fan, or Resync fixes it |
+| Timer through a restart, and with the board unreachable | The fan always ends up off |
+| Every button on the board | Released on time, even if the firmware hangs |
+| Snapshot, history and command messages | The hub, server and app all read them the same |
+
+The simulated fan is only as right as the manual. The checks in section 3 correct it once the cable is here.
+
+### Order of work
+
+Each step ends with its tests passing and a commit.
+
+| # | Step | Needs |
+|---|---|---|
+| 1 | The hub's fan module and the simulated fan, on the Mac | |
+| 2 | The board's firmware. Flash it and check its broadcast, power sensor, button outputs and an update over Wi-Fi | Board, USB adapter |
+| 3 | Server, history and messages | You deploy the server |
+| 4 | Hub: hears and controls the board. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1) | In the van, Space Beam up |
+| 5 | Hub screen, then phone and watch, from the mockups | You deploy the apps |
+| 6 | On the real fan: section 3's checks, calibration, then every mode from every screen | **Ethernet cable** |
+
+Until step 6 the fan stays hidden on every screen, so nothing shows a device that isn't there.
+
+### Risks
+
+| Risk | What covers it |
+|---|---|
+| Low speeds draw too little to tell apart | Juno counts presses as well, and uses the measurement to tell running from stopped |
+| A fifth device crowds the hub's Bluetooth | The slot is already reserved. The checklist runs right after step 4, and the fan can be switched off in the hub's settings |
+| The board is out of reach of the hub, or a bad update leaves it silent | Signal strength is checked before it's mounted for good; the old version comes back by itself; the USB adapter is the last resort |
+| Juno's idea of the lid or air is wrong | Every mode change resets the lid, and Resync resets everything |
+
+---
+
+## 5. What it needs
 
 | Part | Status |
 |---|---|
@@ -222,7 +321,7 @@ Button presses, calibration and the tests above need the cable.
 
 ---
 
-## 5. Decisions
+## 6. Decisions
 
 | Decision | Status |
 |---|---|
@@ -239,6 +338,7 @@ Button presses, calibration and the tests above need the cable.
 | On the hub dashboard the fan takes Air's tile, and Air moves into Inside | Decided 2026-12-23 |
 | The fan's colour is teal | Decided 2026-12-23 |
 | Resync asks for confirmation first | Decided 2026-12-23 |
+| After losing power the fan stays off | Decided 2026-12-23 |
 | Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
