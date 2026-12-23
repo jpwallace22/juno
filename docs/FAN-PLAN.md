@@ -6,7 +6,7 @@ stage is approved.
 | Stage | What it settles | Status |
 |---|---|---|
 | 1. Features | What the fan does in Juno | **Settled 2026-12-23** |
-| 2. Screens | Hub, phone and watch mockups, on the design canvas | In progress |
+| 2. Screens | Hub, phone and watch mockups: "Roof fan" on [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-MainFan) | **Draft, for review** |
 | 3. Behaviour | What every tap, failure and offline case does | Not started |
 | 4. Firmware | The fan board, then the hub, server and apps | Not started |
 
