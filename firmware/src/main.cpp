@@ -451,6 +451,7 @@ void printHelp() {
                    "  fan [on|off|calibrate]    the roof fan: its board, the link and the card; the setting\n"
                    "  fan {\"mode\":\"vent\"}       a command as Juno sends it (docs/HUB.md 8.10)\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+                   "  fan stress <n>            test: n writes to the fan's board while it's reporting; presses nothing (12/24 crash)\n"
                    "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
                    "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
                    "  keep on|off               keep the history, log and clock through a restart (default on)\n"

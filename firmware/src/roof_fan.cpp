@@ -4,6 +4,7 @@
 #include <NimBLEDevice.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <esp_timer.h>
 
 #include <atomic>
 #include <mutex>
@@ -67,10 +68,15 @@ std::optional<double> peakAmps(const fanlink::Report& r) {
     return shunt ? std::optional(*shunt * kShuntStep / kShuntOhms) : std::nullopt;
 }
 
+/// The board said something: the task's wait ends at once.
+void wake() {
+    if (worker) xTaskNotifyGive(worker);
+}
+
 void take(const fanlink::Report& r) {
     std::lock_guard<std::mutex> lock(mu);
     latest = last = r, heardAt = nowMs(), reports++;
-    if (worker) xTaskNotifyGive(worker);  // the next press goes out at once
+    wake();  // the next press goes out at once
 }
 
 void onTell(NimBLERemoteCharacteristic*, uint8_t* d, size_t n, bool) {
@@ -92,6 +98,37 @@ std::optional<fanlink::Result> say(const fanlink::Ask& a) {
             return fanlink::Result(answer.load());
     }
     return std::nullopt;
+}
+
+/// How long the buttons are pressed. Presses nothing.
+std::optional<fanlink::Result> sayTiming() {
+    fanlink::Ask timing;
+    timing.kind = fanlink::Ask::Kind::timing;
+    timing.tap = kTap, timing.power = kPower, timing.hold = kHold, timing.gap = kPause;
+    return say(timing);
+}
+
+// Test (console "fan stress <n>"): n writes of the timing message, which presses nothing, with the task woken
+// every 5 ms as the board's reports wake it. The crashes of 2026-12-23 and 24 came from a report landing
+// while a write waited for its reply (docs/BUGS.md 7); this makes that happen all the time. This task only.
+std::atomic<int> stressWrites{0};
+
+void stress(int n) {
+    esp_timer_handle_t waker = nullptr;
+    esp_timer_create_args_t args{};
+    args.callback = [](void*) { wake(); };
+    args.name = "fan stress";
+    if (esp_timer_create(&args, &waker) != ESP_OK) return log::error("fan stress: couldn't start");
+    log::info("fan stress: %d writes", n);
+    const uint32_t from = millis();
+    int done = 0, answeredOk = 0;
+    esp_timer_start_periodic(waker, 5000);
+    for (; done < n && !stopped && client->isConnected(); done++)
+        if (sayTiming() == fanlink::Result::ok) answeredOk++;
+    esp_timer_stop(waker);
+    esp_timer_delete(waker);
+    log::info("fan stress: %d of %d writes done, %d answered (%lu ms)", done, n, answeredOk,
+              (unsigned long)(millis() - from));
 }
 
 void close() {
@@ -125,10 +162,7 @@ const char* open() {
         const auto r = say(hello);
         if (!r) return "no answer to the sign-in";
         if (*r != fanlink::Result::ok) return "sign-in refused";
-        fanlink::Ask timing;  // it forgets when it restarts
-        timing.kind = fanlink::Ask::Kind::timing;
-        timing.tap = kTap, timing.power = kPower, timing.hold = kHold, timing.gap = kPause;
-        return say(timing) == fanlink::Result::ok ? nullptr : "timing refused";
+        return sayTiming() == fanlink::Result::ok ? nullptr : "timing refused";  // it forgets when it restarts
     }();
     gatt::resumeScan();
     if (why) close();
@@ -240,6 +274,7 @@ void round() {
 
 void task(void*) {
     while (true) {
+        if (const int n = stressWrites.exchange(0); n && isOpen && !stopped) stress(n);
         if (!stopped) round();
         else if (isOpen) close();
         ulTaskNotifyTake(pdTRUE, stopped ? pdMS_TO_TICKS(500) : kEvery);  // or as soon as the board says something
@@ -338,6 +373,10 @@ bool handleCommand(const std::string& line) {
         std::lock_guard<std::mutex> lock(mu);
         const bool ok = controller.calibrate(nowMs()) == fan::Answer::accepted;
         console.printf("fan: %s\n", ok ? "calibrating, about a minute" : "not responding");
+    } else if (int n; sscanf(rest.c_str(), "stress %d", &n) == 1 && n > 0) {
+        if (isOpen) stressWrites = n;
+        console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log"
+                                           : "not connected (it is while the screen is on or Juno is open)");
     } else if (!rest.empty() && rest[0] == '{') {
         const auto r = command(rest);
         console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());
