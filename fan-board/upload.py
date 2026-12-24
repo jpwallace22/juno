@@ -9,9 +9,8 @@ import runpy
 import subprocess
 import sys
 
-firmware = sys.argv[1]
+firmware, core = sys.argv[1:3]  # core: where its tools are (core_dir in platformio.ini)
 build = os.path.dirname(firmware)
-core = os.environ.get("PLATFORMIO_CORE_DIR") or os.path.expanduser("~/.platformio")
 arduino = core + "/packages/framework-arduinoespressif32/tools"
 
 if os.environ.get("FAN_SERIAL"):
