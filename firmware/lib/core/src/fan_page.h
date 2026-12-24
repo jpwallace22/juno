@@ -39,7 +39,7 @@ public:
     void drag(int speed) { drag_ = speed; }
     std::optional<fan::Request> release();
     void stepSet(int by, const fan::View& v, Millis now);
-    void stepTimer(bool up, const fan::View& v, Millis now);
+    void stepTimer(bool up, const fan::View& v, Millis now, bool big = false);
     std::optional<fan::Request> due(Millis now);  // call often
     fan::View over(fan::View v) const;            // the fan with what's not been asked yet on top
     void drop() { *this = {}; }                   // the page was left, or a mode was tapped

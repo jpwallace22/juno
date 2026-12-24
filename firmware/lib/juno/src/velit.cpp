@@ -27,7 +27,7 @@ std::optional<Status> parseStatus(const std::vector<uint8_t>& p) {
     s.thermostatMode = p[1] == 2;
     s.gear = p[2];
     s.setTemp = p[3];
-    s.fahrenheit = p[3] >= 61;
+    s.fahrenheit = p[3] >= 40;  // it takes 4-37 °C or 40-99 °F
     s.machineState = p[4];
     return s;
 }

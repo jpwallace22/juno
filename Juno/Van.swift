@@ -142,7 +142,7 @@ final class Van {
     func releaseFan() { fanSend?.cancel(); if let c = fanControl.takeDraft() { fan(c) } }
     /// −/+ and the timer: sent once left alone for a moment, as the heater's temperature is.
     func stepFan(up: Bool) { fanControl.step(up: up); sendFanSoon() }
-    func stepFanTimer(up: Bool) { fanControl.stepTimer(up: up); sendFanSoon() }
+    func stepFanTimer(up: Bool, big: Bool) { fanControl.stepTimer(up: up, big: big); sendFanSoon() }
     func cycleFanTimer() { fanControl.cycleTimer(); sendFanSoon() }
     private func sendFanSoon() {
         fanSend?.cancel()

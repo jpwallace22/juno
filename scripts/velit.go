@@ -62,7 +62,7 @@ func printVelit(fn byte, p []byte, fahrenheit *bool) {
 		if len(p) < 7 {
 			break
 		}
-		*fahrenheit = p[3] >= 61
+		*fahrenheit = p[3] >= 40 // it takes 4-37 °C or 40-99 °F
 		mode := map[byte]string{1: "Manual", 2: "Thermostat"}[p[1]]
 		unit := "C"
 		if *fahrenheit {

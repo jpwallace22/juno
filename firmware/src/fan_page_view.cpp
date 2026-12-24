@@ -141,15 +141,15 @@ void onLid(lv_event_t* e) {
     send(q);
 }
 
-void onSet(lv_event_t* e) {
+void onSet(int by, bool) {
     if (!ready()) return;
-    controls.stepSet(tag(e), *seen, nowMs());
+    controls.stepSet(by, *seen, nowMs());
     render();
 }
 
-void onTimer(lv_event_t* e) {
+void onTimer(int by, bool big) {
     if (!ready()) return;
-    controls.stepTimer(tag(e) > 0, *seen, nowMs());
+    controls.stepTimer(by > 0, *seen, nowMs(), big);
     render();
 }
 
@@ -217,8 +217,8 @@ lv_obj_t* rightOf(lv_obj_t* parent, const lv_font_t* f, lv_color_t c, int x, int
     return l;
 }
 
-/// -, a title over a value, +.
-lv_obj_t* stepper(lv_obj_t* scr, int x, const char* title, lv_event_cb_t onTap, lv_obj_t*& value) {
+/// -, a title over a value, +. Hold one down to go quickly.
+lv_obj_t* stepper(lv_obj_t* scr, int x, const char* title, Hold::Kind kind, ui::OnStep onStep, lv_obj_t*& value) {
     constexpr int h = kBottom - kStepY, key = size::touchTarget;
     lv_obj_t* p = ui::panel(scr, x, kStepY, kHalfW, h);
     for (int side : {-1, 1}) {
@@ -232,7 +232,7 @@ lv_obj_t* stepper(lv_obj_t* scr, int x, const char* title, lv_event_cb_t onTap, 
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);
         ui::pressable(b);
-        lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, (void*)intptr_t(side));
+        ui::stepButton(b, kind, side, onStep);
         lv_obj_center(ui::label(b, font::iconLarge(), ink(), side < 0 ? icon::minus : icon::plus));
     }
     centred(p, font::title(), muted(), title, kHalfW - 2, h / 2 - 11);
@@ -348,17 +348,20 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     air.build(airPanel, kHalfW, kPairH, false, {"Air out", "Air in"}, onAir);
     lidPanel = ui::panel(scr, kRightX + kHalfW + kG, kPairY, kHalfW, kPairH);
     lids.build(lidPanel, kHalfW, kPairH, false, {"Lid open", "Closed"}, onLid);
-    setPanel = stepper(scr, kRightX, "SET", onSet, setValue);
-    timerPanel = stepper(scr, kRightX + kHalfW + kG, "TIMER", onTimer, timerValue);
+    setPanel = stepper(scr, kRightX, "SET", Hold::Kind::degrees, onSet, setValue);
+    timerPanel = stepper(scr, kRightX + kHalfW + kG, "TIMER", Hold::Kind::timer, onTimer, timerValue);
 }
 
 void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const ui::Status& s, Millis now) {
     bar.apply(s);
+    const Mode was = seen ? seen->mode : Mode::off;
     seen = v, seenAt = at, seenDay = day;
-    if (const auto q = controls.due(now); q && ready()) return send(*q);
+    if (!ready() || seen->mode != was) ui::letGo();  // the button held down is another mode's now
+    if (!ui::holding())
+        if (const auto q = controls.due(now); q && ready()) return send(*q);
     render();
 }
 
-void reset() { controls.drop(); }
+void reset() { ui::letGo(), controls.drop(); }
 
 }  // namespace hub::fanpage

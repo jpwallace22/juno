@@ -394,6 +394,7 @@ development; Juno never uses it.
 | `settings` | Show the hub's settings (JSON, with its version) |
 | `propane full [mm]` | Set the tank's full mark: with no number, the hub's current confident reading ("set as full" after a refill) |
 | `propane sensor ID` | Which Mopeka sensor is the tank (its 6-hex-digit ID) |
+| `touch hold X Y MS` | A finger held on the screen there, to test a button |
 | `touch log on` / `off` | Print where each touch lands (and which ones only woke the screen) |
 | `screen stress N` | Redraw the whole screen every 100 ms for N s: the worst case, for checking drift |
 

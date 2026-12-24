@@ -8,6 +8,7 @@
 #include <string>
 
 #include "dashboard.h"
+#include "hold.h"
 
 namespace hub::ui {
 
@@ -29,6 +30,13 @@ void shown(lv_obj_t* o, bool on);
 /// Pressing in: while pressed the object's background shrinks by `shrink` px a side, over 80 ms each
 /// way. Drawn directly (a scale would draw it off-screen first, every frame).
 void pressable(lv_obj_t* o, int shrink = 3);
+
+/// Makes `b` a - or + button (`by`: -1 or 1): a tap is one step, holding it down repeats (lib/core hold.h) until
+/// it's let go or the finger slides off.
+using OnStep = void (*)(int by, bool big);
+void stepButton(lv_obj_t* b, Hold::Kind kind, int by, OnStep onStep);
+bool holding();  // a step button is down: nothing is sent yet
+void letGo();    // the button that's down no longer means anything
 
 /// A reading's status dot, in the card's colour: filled while live, an outline once stale.
 void statusDot(lv_obj_t* dot, lv_color_t colour, bool live);

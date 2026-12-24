@@ -85,7 +85,7 @@ struct FanControlView: View {
 
     private func hero(_ f: VanSnapshot.Fan) -> some View {
         HStack {
-            step("minus", "Lower", size: 64) { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+            step("minus", "Lower", size: 64, heroKind(f)) { _ in van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
             Spacer()
             VStack(spacing: 0) {
                 Text(f.hero).font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
@@ -94,13 +94,15 @@ struct FanControlView: View {
                 Text(f.heroWord).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
             }
             Spacer()
-            step("plus", "Raise", size: 64) { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+            step("plus", "Raise", size: 64, heroKind(f)) { _ in van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
         }
         .disabled(f.stopped && !f.canSet)
     }
 
-    private func step(_ icon: String, _ label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func heroKind(_ f: VanSnapshot.Fan) -> Hold.Kind { f.mode == .auto ? .degrees : .few }
+
+    private func step(_ icon: String, _ label: String, size: CGFloat, _ kind: Hold.Kind, action: @escaping (_ big: Bool) -> Void) -> some View {
+        HoldButton(kind, step: action) {
             Image(systemName: icon)
                 .font((size > 50 ? Font.title2 : .body).weight(.bold))
                 .frame(width: size, height: size)
@@ -108,7 +110,6 @@ struct FanControlView: View {
                 .background(Circle().fill(size > 50 ? Theme.card : Theme.background))
                 .overlay(Circle().strokeBorder(Theme.cardEdge, lineWidth: 1))
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
@@ -166,14 +167,14 @@ struct FanControlView: View {
 
     private func timer(_ f: VanSnapshot.Fan) -> some View {
         HStack {
-            step("minus", "Timer: less", size: 44) { van.stepFanTimer(up: false) }
+            step("minus", "Timer: less", size: 44, .timer) { van.stepFanTimer(up: false, big: $0) }
             Spacer()
             VStack(spacing: 2) {
                 Text("Timer").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                 Text(f.timerText).font(.system(.title2, design: .rounded).weight(.bold).monospacedDigit())
             }
             Spacer()
-            step("plus", "Timer: more", size: 44) { van.stepFanTimer(up: true) }
+            step("plus", "Timer: more", size: 44, .timer) { van.stepFanTimer(up: true, big: $0) }
         }
         .padding(.horizontal, 10).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))

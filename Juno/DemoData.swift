@@ -35,7 +35,7 @@ extension Van {
                "age":0,"freshS":150},
      "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30},
      "fan":{"mode":"auto","running":true,"speed":3,"lidOpen":true,"airOut":true,"set":72,"timerS":0,
-            "timerSteps":[15,30,45,60,90,120,180,240],"w":8,"busy":false,"resyncing":false,"age":0,"freshS":30}}
+            "timerSteps":[\(stride(from: 5, through: 240, by: 5).map(String.init).joined(separator: ","))],"w":8,"busy":false,"resyncing":false,"age":0,"freshS":30}}
     """
 
     /// One demo snapshot, with the jitter of live readings.

@@ -163,6 +163,11 @@ fan, no press was missed in 36 at that pause, nor at half of it.
 
 ### Timer
 
+- **Steps:** − and + go to the next multiple of 5 minutes, up to 4 hours; below 5 is Off.
+- **Holding − or +** (every one on the hub, phone and watch, the heater's too): after 0.4 s it repeats, 8 a second. After
+  2 s the timer goes 15 minutes at a time and temperatures 12 a second. Speed and gear go 5 a second. Only
+  the last value is sent, once you let go. Sliding off, or a change of mode, stops it.
+
 - **+** goes to the next step up and **−** to the next step down, counted from the time left: with 37
   minutes left, 45 or 30. **−** below 15 minutes turns it off.
 - At zero the hub turns the fan off, exactly like tapping Off. If the board doesn't answer, the hub keeps
@@ -350,6 +355,8 @@ Button presses, calibration and the tests above need the cable.
 | After losing power the fan stays off | Decided 2026-12-23 |
 | Phone card order: Battery, Solar, Fan, Heater, then Fridge, Propane, Space Beam, Air | Decided 2026-12-23 |
 | A timer, in Manual only | Decided 2026-12-23 |
+| Timer in 5-minute steps; hold any − or + to go quickly | Decided 2026-12-24. On the hub; in the phone and watch apps |
+| Setting the timer on the watch with its − and + | Mockup waiting for approval (canvas, Fan 16 and 17) |
 | The hub holds the fan's state and runs the timer; the board only presses and measures | Decided 2026-12-23 |
 | 24-hour graph in the first version, automations later | Decided 2026-12-23 |
 

@@ -587,15 +587,18 @@ void test_set_temp_comes_back_after_a_power_cut() {
 // ---- Timer
 
 void test_timer_steps() {
-    TEST_ASSERT_EQUAL(45, fan::timerStep(37 * 60, true));
-    TEST_ASSERT_EQUAL(30, fan::timerStep(37 * 60, false));
-    TEST_ASSERT_EQUAL(15, fan::timerStep(0, true));
-    TEST_ASSERT_EQUAL(0, fan::timerStep(14 * 60, false));
-    TEST_ASSERT_EQUAL(0, fan::timerStep(15 * 60, false));
-    TEST_ASSERT_EQUAL(45, fan::timerStep(30 * 60, true));
-    TEST_ASSERT_EQUAL(240, fan::timerStep(239 * 60, true));
-    TEST_ASSERT_EQUAL(240, fan::timerStep(240 * 60, true));
-    TEST_ASSERT_EQUAL(180, fan::timerStep(240 * 60, false));
+    // Every 5 minutes, from the time left; held, every 15.
+    const struct { int left; bool up; int by, to; } all[] = {
+        {37, true, 5, 40},   {37, false, 5, 35},   {0, true, 5, 5},      {40, true, 5, 45},   {40, false, 5, 35},
+        {5, false, 5, 0},    {3, false, 5, 0},     {0, false, 5, 0},     {239, true, 5, 240}, {240, true, 5, 240},
+        {240, false, 5, 235}, {40, true, 15, 45},  {40, false, 15, 30},  {45, true, 15, 60},  {10, false, 15, 0},
+        {235, true, 15, 240},
+    };
+    for (const auto& c : all) {
+        const int got = fan::timerStep(c.left * 60, c.up, c.by);
+        CHECK(got == c.to, "%d %s by %d: %d, not %d", c.left, c.up ? "up" : "down", c.by, got, c.to);
+    }
+    TEST_ASSERT_EQUAL(40, fan::timerStep(36 * 60 + 1, true));  // 36:01 left shows as 37
 }
 
 void test_timer_turns_it_off() {

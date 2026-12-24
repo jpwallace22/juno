@@ -67,8 +67,8 @@ void FanControls::stepSet(int by, const View& v, Millis now) {
     pressedAt_ = now;
 }
 
-void FanControls::stepTimer(bool up, const View& v, Millis now) {
-    timerMin_ = fan::timerStep(timerMin_ ? *timerMin_ * 60 : v.timerLeftS, up);
+void FanControls::stepTimer(bool up, const View& v, Millis now, bool big) {
+    timerMin_ = fan::timerStep(timerMin_ ? *timerMin_ * 60 : v.timerLeftS, up, big ? 15 : fan::kTimerEvery);
     pressedAt_ = now;
 }
 

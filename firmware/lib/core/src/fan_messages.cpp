@@ -28,7 +28,7 @@ void write(JsonObject o, const View& v) {
     o["set"] = v.setTemp;
     o["timerS"] = v.timerLeftS;
     JsonArray steps = o["timerSteps"].to<JsonArray>();  // the hub's, so no screen keeps its own list
-    for (int s : kTimerSteps) steps.add(s);
+    for (int s = kTimerEvery; s <= kTimerMost; s += kTimerEvery) steps.add(s);
     o["w"] = std::round(v.watts * 10) / 10;
     o["busy"] = v.busy;
     o["resyncing"] = v.resyncing;

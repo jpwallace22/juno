@@ -122,7 +122,7 @@ struct HeaterControlView: View {
         let shown = draftTemp ?? s.setTemp
         return HStack {
             // No limits: whatever you choose is sent; the heater decides what it accepts.
-            stepButton("minus", enabled: true) { adjust(by: -1, from: shown) }
+            stepButton("minus") { adjust(by: -1) }
             Spacer()
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -134,11 +134,12 @@ struct HeaterControlView: View {
             .contentTransition(.numericText())
             .animation(.snappy, value: shown)
             Spacer()
-            stepButton("plus", enabled: true) { adjust(by: 1, from: shown) }
+            stepButton("plus") { adjust(by: 1) }
         }
     }
 
-    private func adjust(by delta: Int, from current: Int) {
+    private func adjust(by delta: Int) {
+        guard let current = draftTemp ?? status?.setTemp else { return }
         let next = current + delta
         draftTemp = next
         sendTask?.cancel()
@@ -176,8 +177,8 @@ struct HeaterControlView: View {
         }
     }
 
-    private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func stepButton(_ icon: String, step: @escaping () -> Void) -> some View {
+        HoldButton(.degrees, step: { _ in step() }) {
             Image(systemName: icon)
                 .font(.title2.weight(.bold))
                 .frame(width: 64, height: 64)
@@ -185,9 +186,6 @@ struct HeaterControlView: View {
                 .background(Circle().fill(Theme.card))
                 .overlay(Circle().strokeBorder(Theme.cardEdge, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
         .sensoryFeedback(.selection, trigger: draftTemp)
     }
 }

@@ -119,6 +119,8 @@ volatile bool awake = true;
 volatile Millis lastTouch = 0;
 bool swallowing = false;  // the touch that woke the screen: not passed on until the finger lifts
 volatile bool logTouches = false;
+volatile int fingerX = 0, fingerY = 0;  // console "touch hold": a finger there until fingerUntil
+volatile Millis fingerUntil = 0;
 volatile bool sleepRequested = false;  // from another task: the screen task does it
 
 void wake() {
@@ -140,7 +142,8 @@ void sleep(bool asked) {
 void readTouch(lv_indev_t*, lv_indev_data_t* data) {
     static bool wasDown = false;
     int x = 0, y = 0;
-    const bool down = touch::read(x, y);
+    bool down = touch::read(x, y);
+    if (!down && nowMs() < fingerUntil) x = fingerX, y = fingerY, down = true;
     if (down) {
         lastTouch = nowMs();
         if (!awake) {
@@ -357,7 +360,7 @@ bool begin() {
     lv_timer_handler();
     expander::backlight(true);  // once there's something to see
 
-    xTaskCreatePinnedToCore(task, "screen", 10 * 1024, nullptr, 1, &taskHandle, 1);  // ~3 KB was left at 8
+    xTaskCreatePinnedToCore(task, "screen", 12 * 1024, nullptr, 1, &taskHandle, 1);  // 1.3 KB was left at 10
     // On restart, stop the panel first: with its DMA still streaming from PSRAM, a software restart
     // stalled and the chip's 1 s safety watchdog reset it instead (reason "watchdog", every update).
     esp_register_shutdown_handler([] { stop(); });  // a backstop; updates stop it earlier
@@ -403,6 +406,7 @@ void stop() {
 bool isAwake() { return awake; }
 void sleepNow() { sleepRequested = true; }
 void setTouchLog(bool on) { logTouches = on; }
+void finger(int x, int y, uint32_t ms) { fingerX = x, fingerY = y, fingerUntil = nowMs() + ms; }
 
 void resetStats() { stats = Stats{}, stats.since = nowMs(); }
 bool page(const std::string& name) {

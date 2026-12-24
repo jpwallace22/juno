@@ -94,10 +94,10 @@ public struct FanControl: Equatable, Sendable {
         if f.mode == .manual { drag(f.speed + (up ? 1 : -1)) }
     }
 
-    /// To the hub's next step above or below the time left.
-    public mutating func stepTimer(up: Bool) {
-        guard let f = shown, let steps = f.timerSteps, let most = steps.last else { return }
-        let left = f.timerMinutes
+    /// To the hub's next step above or below the time left; held a while (big), to its next quarter of an hour.
+    public mutating func stepTimer(up: Bool, big: Bool = false) {
+        guard let f = shown, let all = f.timerSteps, let most = all.last else { return }
+        let left = f.timerMinutes, steps = big ? all.filter { $0 % 15 == 0 } : all
         let next = up ? steps.first { $0 > left } ?? most : steps.last { $0 < left } ?? 0
         if next != left { edit { $0.timer = next } }
     }

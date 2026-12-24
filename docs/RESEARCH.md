@@ -190,7 +190,8 @@ Writes with response work; one notification per reply.
 | `0x07` fan gear | 1–5 | Manual mode |
 
 - **Temperatures:** °C mode raw − 50, °F mode raw − 60 ✓ (inlet 86 °F matched a thermometer). The unit
-  follows the set temp: 16–30 → °C, 61–86 → °F.
+  follows the set temp: 4–37 → °C, 40–99 → °F ✓ (2026-12-24: set to 54, the room read 57 °F as °F; sent 29, it
+  answered 84, so a Celsius number is converted).
 - **Altitude:** correct on the second read ✓; the first read after a connect can be garbage (4779 seen),
   so it's discarded.
 - **Supply voltage** reads ~1.3 V under the battery (wire drop or heater calibration).

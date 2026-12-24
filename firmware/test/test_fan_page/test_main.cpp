@@ -121,14 +121,31 @@ void test_timer_steps_from_the_time_left() {
     View v = a(Mode::manual, 6);
     v.timerLeftS = 37 * 60;
     c.stepTimer(true, v, T);
-    TEST_ASSERT_EQUAL(45 * 60, c.over(v).timerLeftS);
+    TEST_ASSERT_EQUAL(40 * 60, c.over(v).timerLeftS);
     c.stepTimer(true, v, T + 100);
     const auto q = c.due(T + 1600);
-    TEST_ASSERT_TRUE(q && q->timerMin == 60);
-    v.timerLeftS = 10 * 60;
+    TEST_ASSERT_TRUE(q && q->timerMin == 45);
+    c.stepTimer(true, v, T, true);  // held a while
+    TEST_ASSERT_EQUAL(45 * 60, c.over(v).timerLeftS);
+    c.stepTimer(true, v, T, true);
+    TEST_ASSERT_EQUAL(60 * 60, c.over(v).timerLeftS);
+    c.drop();
+    v.timerLeftS = 5 * 60;
     c.stepTimer(false, v, T);
     const auto off = c.due(T + 1500);
     TEST_ASSERT_TRUE(off && off->timerMin == 0);
+}
+
+/// Held down for as long as you like, the end of the range included: nothing goes out until it's let go.
+void test_nothing_is_asked_while_held() {
+    FanControls c;
+    const View v = a(Mode::automatic, 3);
+    for (Millis t = 0; t < 20 * kSecond; t += 100) {
+        c.stepSet(1, v, T + t);
+        TEST_ASSERT_FALSE(c.due(T + t + 90).has_value());
+    }
+    TEST_ASSERT_EQUAL(fan::kWarmest, c.over(v).setTemp);
+    TEST_ASSERT_TRUE(c.due(T + 22 * kSecond)->setTemp == fan::kWarmest);
 }
 
 void test_leaving_drops_what_wasnt_asked() {
@@ -189,6 +206,7 @@ int main(int, char**) {
     RUN_TEST(test_slider);
     RUN_TEST(test_set_temperature_waits_for_the_last_tap);
     RUN_TEST(test_timer_steps_from_the_time_left);
+    RUN_TEST(test_nothing_is_asked_while_held);
     RUN_TEST(test_leaving_drops_what_wasnt_asked);
     RUN_TEST(test_tile);
     RUN_TEST(test_air_moves_into_inside);

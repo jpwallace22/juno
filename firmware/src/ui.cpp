@@ -1,9 +1,11 @@
 #include "ui.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "theme.h"
+#include "uptime.h"
 
 namespace hub::ui {
 
@@ -138,6 +140,34 @@ void pressable(lv_obj_t* o, int shrink) {
     lv_obj_set_style_transform_width(o, -shrink, LV_STATE_PRESSED);
     lv_obj_set_style_transform_height(o, -shrink, LV_STATE_PRESSED);
 }
+
+namespace {
+struct Stepping {
+    Hold hold;
+    OnStep onStep = nullptr;
+    int by = 0;
+} stepping;  // one finger, one button
+}  // namespace
+
+void stepButton(lv_obj_t* b, Hold::Kind kind, int by, OnStep onStep) {
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_PRESS_LOCK);  // sliding off it lets go
+    lv_obj_set_user_data(b, (void*)onStep);
+    lv_obj_add_event_cb(b, [](lv_event_t* e) {
+        const int tag = int(intptr_t(lv_event_get_user_data(e)));  // the kind, signed by the direction
+        stepping.onStep = OnStep(lv_obj_get_user_data(lv_event_get_target_obj(e))), stepping.by = tag > 0 ? 1 : -1;
+        stepping.hold.press(Hold::Kind(std::abs(tag) - 1), nowMs());
+    }, LV_EVENT_PRESSED, (void*)intptr_t(by * (int(kind) + 1)));
+    lv_obj_add_event_cb(b, [](lv_event_t*) {
+        if (const auto s = stepping.hold.held(nowMs()); s.now) stepping.onStep(stepping.by, s.big);
+    }, LV_EVENT_PRESSING, nullptr);
+    lv_obj_add_event_cb(b, [](lv_event_t*) {
+        if (stepping.hold.release()) stepping.onStep(stepping.by, false);
+    }, LV_EVENT_RELEASED, nullptr);
+    lv_obj_add_event_cb(b, [](lv_event_t*) { letGo(); }, LV_EVENT_PRESS_LOST, nullptr);
+}
+
+bool holding() { return stepping.hold.down(); }
+void letGo() { stepping.hold.release(); }
 
 void statusDot(lv_obj_t* dot, lv_color_t colour, bool live) {
     bgColour(dot, colour);

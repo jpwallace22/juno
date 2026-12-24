@@ -269,7 +269,7 @@ private struct FanPage: View {
 
     private func hero(_ f: VanSnapshot.Fan) -> some View {
         HStack {
-            step("minus", "Less") { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+            step("minus", "Less", f) { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
             VStack(spacing: -4) {
                 Text(f.hero)
                     .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
@@ -279,7 +279,7 @@ private struct FanPage: View {
                 caption(f).font(.caption2.weight(.medium)).lineLimit(1).fixedSize()
             }
             .frame(maxWidth: .infinity)
-            step("plus", "More") { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+            step("plus", "More", f) { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
         }
         .disabled(f.stopped)
     }
@@ -298,14 +298,13 @@ private struct FanPage: View {
         }
     }
 
-    private func step(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func step(_ icon: String, _ label: String, _ f: VanSnapshot.Fan, action: @escaping () -> Void) -> some View {
+        HoldButton(f.mode == .auto ? .degrees : .few, step: { _ in action() }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.teal)
                 .pill(Color.gray.opacity(0.25), height: 40)
                 .frame(width: 40)
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 
@@ -431,7 +430,7 @@ private struct HeaterPage: View {
         let r = range(s)
         let value = current(s)
         return HStack {
-            stepButton("minus", enabled: value > r.lowerBound) { set(value - 1, s) }
+            stepButton("minus", s, enabled: value > r.lowerBound) { step(-1) }
             VStack(spacing: -2) {
                 Text(s.thermostatMode ? "\(value)°" : "\(value)")
                     .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
@@ -457,18 +456,22 @@ private struct HeaterPage: View {
                 extendEditing()
             }
             .onChange(of: crownFocused) { _, focused in if !focused && editing { stopEditing() } }
-            stepButton("plus", enabled: value < r.upperBound) { set(value + 1, s) }
+            stepButton("plus", s, enabled: value < r.upperBound) { step(1) }
         }
     }
 
-    private func stepButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func step(_ by: Int) {
+        guard let s = status, range(s).contains(current(s) + by) else { return }
+        set(current(s) + by, s)
+    }
+
+    private func stepButton(_ icon: String, _ s: Velit.Status, enabled: Bool, action: @escaping () -> Void) -> some View {
+        HoldButton(s.thermostatMode ? .degrees : .few, step: { _ in action() }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.apricot)
                 .pill(Color.gray.opacity(0.25), height: 40)
                 .frame(width: 40)
         }
-        .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
     }

@@ -52,17 +52,9 @@ std::optional<int> Calibration::speed(double v, double a) const {
     return best;
 }
 
-int timerStep(int leftS, bool up) {
-    const int left = (leftS + 59) / 60;
-    if (up) {
-        for (int s : kTimerSteps)
-            if (s > left) return s;
-        return kTimerSteps[7];
-    }
-    int below = 0;
-    for (int s : kTimerSteps)
-        if (s < left) below = s;
-    return below;
+int timerStep(int leftS, bool up, int by) {
+    const int left = (leftS + 59) / 60;  // as shown
+    return up ? std::min((left / by + 1) * by, kTimerMost) : std::max((left - 1) / by * by, 0);
 }
 
 // ---- Saved, shown

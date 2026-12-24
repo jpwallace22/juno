@@ -87,11 +87,11 @@ struct Saved {
 };
 
 inline constexpr int kColdest = 29, kWarmest = 99;  // its thermostat, °F
-inline constexpr int kTimerSteps[] = {15, 30, 45, 60, 90, 120, 180, 240};  // minutes
+inline constexpr int kTimerEvery = 5, kTimerMost = 240;  // minutes
 
-/// The next timer step from the time left: up to the next of kTimerSteps,
-/// or down to the one below (0: off).
-int timerStep(int leftS, bool up);
+/// The next timer step from the time left: the next multiple of `by` minutes up (at most kTimerMost), or
+/// down (0: off).
+int timerStep(int leftS, bool up, int by = kTimerEvery);
 
 class Controller {
 public:

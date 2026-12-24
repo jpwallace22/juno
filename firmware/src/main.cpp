@@ -559,6 +559,10 @@ void handleCommand(const std::string& input) {
         hub::screen::setTouchLog(line.back() == 'n');
         return void(hub::console.printf("touch log %s\n", line.back() == 'n' ? "on" : "off"));
     }
+    if (int x = 0, y = 0, ms = 0; sscanf(line.c_str(), "touch hold %d %d %d", &x, &y, &ms) == 3) {
+        hub::screen::finger(x, y, uint32_t(ms));
+        return void(hub::console.printf("touch: a finger at %d, %d for %d ms\n", x, y, ms));
+    }
     if (line == "ble retry") return hub::ble::testRetry();
     if (line == "clients") return void(hub::console.printf("clients: %s\n", hub::ble::describe().c_str()));
     if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));

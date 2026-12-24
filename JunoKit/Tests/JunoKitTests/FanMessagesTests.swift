@@ -23,7 +23,7 @@ final class FanMessagesTests: XCTestCase {
         XCTAssertEqual(fan.speed, 6)
         XCTAssertEqual(fan.set, 72)
         XCTAssertEqual(fan.timerS, 2220)
-        XCTAssertEqual(fan.timerSteps, [15, 30, 45, 60, 90, 120, 180, 240])
+        XCTAssertEqual(fan.timerSteps, Array(stride(from: 5, through: 240, by: 5)))
         XCTAssertEqual(fan.w, 31.2)
         XCTAssertEqual(fan.note, "no change")
         XCTAssertEqual(fan.freshS, 60)

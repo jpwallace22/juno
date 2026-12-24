@@ -97,7 +97,7 @@ lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, int radius, const
     lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);  // cheap: only the fill dims
     ui::pressable(b, w >= 200 ? 4 : 3);
     lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, data);
+    if (onTap) lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, data);
     lv_obj_t* l = ui::label(b, font, ink(), s);
     lv_obj_center(l);
     return b;
@@ -138,10 +138,10 @@ void onMode(lv_event_t* e) {
     rollbackNote.clear();
 }
 
-void onStep(lv_event_t* e) {
+void onStep(int by, bool) {
     if (!last.known) return;
     if (!expect.tempSet || expect.tempSent) expect.temp = expect.tempSet ? expect.temp : last.setTemp;
-    expect.temp += lv_event_get_user_data(e) ? 1 : -1;
+    expect.temp += by;
     expect.tempSet = true, expect.tempSent = false;
     expect.tempPressedAt = expect.at = lv_tick_get();
     rollbackNote.clear();
@@ -238,8 +238,10 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     lv_obj_remove_style_all(tempRow);
     lv_obj_clear_flag(tempRow, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(tempRow, kRightW - 2, innerH);
-    button(tempRow, 16, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::minus, font::iconLarge(), onStep, nullptr);
-    button(tempRow, kRightW - 2 - 16 - key, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::plus, font::iconLarge(), onStep, (void*)1);
+    ui::stepButton(button(tempRow, 16, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::minus, font::iconLarge(), nullptr),
+                   Hold::Kind::degrees, -1, onStep);
+    ui::stepButton(button(tempRow, kRightW - 2 - 16 - key, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::plus, font::iconLarge(), nullptr),
+                   Hold::Kind::degrees, 1, onStep);
     lv_obj_t* setTitle = ui::label(tempRow, font::title(), muted(), "SET");
     lv_obj_set_width(setTitle, kRightW - 2);
     lv_obj_set_style_text_align(setTitle, LV_TEXT_ALIGN_CENTER, 0);
@@ -271,7 +273,7 @@ void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st,
     const uint32_t tick = lv_tick_get();
 
     // A temperature goes out once the presses stop.
-    if (expect.tempSet && !expect.tempSent && tick - expect.tempPressedAt >= kTempSettle) {
+    if (expect.tempSet && !expect.tempSent && !ui::holding() && tick - expect.tempPressedAt >= kTempSettle) {
         char json[24];
         snprintf(json, sizeof json, "{\"temp\":%d}", expect.temp);
         commands::submit(json, "temp");

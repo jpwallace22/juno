@@ -9,7 +9,7 @@ final class FanControlTests: XCTestCase {
     private func fan(_ mode: Fan.Mode, running: Bool? = nil, speed: Int = 0, lid: Bool = false, out: Bool = true,
                      set: Int = 72, timerS: Int = 0, w: Double = 0, note: String? = nil) -> Fan {
         Fan(mode: mode, running: running ?? (speed > 0), speed: speed, lidOpen: lid, airOut: out, set: set, timerS: timerS,
-            timerSteps: [15, 30, 45, 60, 90, 120, 180, 240], w: w, busy: false, resyncing: false, note: note, age: 0, freshS: 30)
+            timerSteps: Array(stride(from: 5, through: 240, by: 5)), w: w, busy: false, resyncing: false, note: note, age: 0, freshS: 30)
     }
     private func control(_ f: Fan) -> FanControl { var c = FanControl(); c.apply(f, at: t0); return c }
     private func ack(_ id: String, _ ok: Bool, why: String? = nil, _ f: Fan? = nil) -> ServerMessage.HeaterAck {
@@ -153,23 +153,25 @@ final class FanControlTests: XCTestCase {
 
     /// From the time left, by the hub's own steps.
     func testTimerSteps() {
-        func next(_ leftS: Int, up: Bool) -> Int? {
+        func next(_ leftS: Int, up: Bool, big: Bool = false) -> Int? {
             var c = control(fan(.manual, speed: 5, lid: true, timerS: leftS))
-            c.stepTimer(up: up)
+            c.stepTimer(up: up, big: big)
             return c.takeDraft()?.timer
         }
-        XCTAssertEqual(next(2220, up: true), 45); XCTAssertEqual(next(2220, up: false), 30)
-        XCTAssertEqual(next(0, up: true), 15); XCTAssertEqual(next(600, up: false), 0)
-        XCTAssertEqual(next(2690, up: true), 60)  // reads "45m"
+        XCTAssertEqual(next(2220, up: true), 40); XCTAssertEqual(next(2220, up: false), 35)
+        XCTAssertEqual(next(0, up: true), 5); XCTAssertEqual(next(300, up: false), 0)
+        XCTAssertEqual(next(2690, up: true), 50)  // reads "45m"
+        XCTAssertEqual(next(2220, up: true, big: true), 45); XCTAssertEqual(next(2220, up: false, big: true), 30)
+        XCTAssertEqual(next(600, up: false, big: true), 0); XCTAssertEqual(next(235 * 60, up: true, big: true), 240)
         XCTAssertNil(next(240 * 60, up: true)); XCTAssertNil(next(0, up: false))
     }
 
     /// The watch has one timer button: up a step at a time, then off.
     func testTheWatchsTimerButtonGoesRound() {
-        var c = control(fan(.manual, speed: 5, lid: true, timerS: 180 * 60))
+        var c = control(fan(.manual, speed: 5, lid: true, timerS: 235 * 60))
         c.cycleTimer(); XCTAssertEqual(c.shown?.timerText, "4h")
         c.cycleTimer(); XCTAssertEqual(c.shown?.timerText, "Off")
-        c.cycleTimer(); XCTAssertEqual(c.takeDraft(), .init(timer: 15))
+        c.cycleTimer(); XCTAssertEqual(c.takeDraft(), .init(timer: 5))
     }
 
     func testAModeTapDropsWhatWasntSent() {

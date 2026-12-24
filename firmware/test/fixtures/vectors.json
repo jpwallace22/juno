@@ -18,7 +18,13 @@
   ],
   "velitStatus": [
     {"hex": "AA14000000010000002D53460A000201440050000226", "function": 10,
-     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 68, "fahrenheit": true, "state": 0}
+     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 68, "fahrenheit": true, "state": 0},
+    {"hex": "AA14000000010000002D53460A000201360050000218", "function": 10,
+     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 54, "fahrenheit": true, "state": 0},
+    {"hex": "AA14000000010000002D53460A00020128005000020A", "function": 10,
+     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 40, "fahrenheit": true, "state": 0},
+    {"hex": "AA14000000010000002D53460A000201250050000207", "function": 10,
+     "fault": 0, "thermostat": true, "gear": 1, "setTemp": 37, "fahrenheit": false, "state": 0}
   ],
   "velitSensors": [
     {"hex": "AA1A000000010000002D53460B00008000000092006D006300F6046E", "function": 11, "fahrenheit": true,
