@@ -299,10 +299,9 @@ Each step ends with its tests passing and a commit.
 | 3 | Server, history and messages (`HUB.md` §8.5, §8.7, §8.10). **Built and tested 2026-12-23;** the server still has to be deployed. One set of example messages, `firmware/test/fixtures/fan.json`, is read by the hub's, server's and app's tests | You deploy the server |
 | 4 | Hub: hears and controls the board, and runs the `fan` command. One install, then the Bluetooth checklist (`HUB-FIRST.md` §3.1). **Done 2026-12-23** with the board on the desk: the hub signs in 1.5 s after it's needed, and is back 2 s after the board restarts; press numbers and the lid carry on through restarts of either; a command sent as Juno sends it over Bluetooth is answered in 0.1 s; with no fan attached, Manual and Auto are tried twice, then dropped with "no change". The link stays up while someone's watching and is opened on demand otherwise. Console: `fan`, `fan release` (leaves the board to the Mac for ten minutes; `fan take` ends it), `fan calibrate`, `fan {"mode":"vent"}` | In the van, Space Beam up |
 | 5 | Hub screen, then phone and watch, from the mockups. **Hub screen built and installed 2026-12-23**: the page and dashboard tile show while the `fan` setting is on; what they say and what works in each mode is `firmware/lib/core/src/fan_page.h`, tested. **Phone and watch built 2026-12-23**: what they say and ask is `JunoKit/Sources/JunoKit/FanControl.swift`, tested; they show the fan while the hub sends one. The watch's Timer button goes up a step per tap, and to Off after 4 h | You deploy the apps |
-| 6 | On the real fan: section 3's checks, calibration, then every mode from every screen. **From the hub's console, 2026-12-23:** calibrated, and every mode right except the timer, which wasn't run. Still to do: from each screen | The fan wired up |
+| 6 | On the real fan: section 3's checks, calibration, then every mode from every screen. **From the hub's console, 2026-12-23:** calibrated, and every mode right except the timer, which wasn't run. **Checked from the hub's screen, phone and watch, 2026-12-23.** Still to do: the timer | The fan wired up |
 
-Until step 6 the fan stays hidden on every screen, so nothing shows a device that isn't there: the hub's `fan`
-setting stays off, and with it the snapshot card and the notification.
+The `fan` setting that hid it until step 6 has been removed: its card is always there.
 
 ### Risks
 
