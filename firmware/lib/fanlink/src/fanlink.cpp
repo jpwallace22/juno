@@ -63,7 +63,9 @@ Bytes write(const Ask& a) {
     switch (a.kind) {
         case Ask::Kind::hello: to = std::copy(a.secret.begin(), a.secret.end(), to); break;
         case Ask::Kind::press: put(to, a.number), put(to, a.button); break;
-        case Ask::Kind::timing: put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap); break;
+        case Ask::Kind::timing: put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap);
+            if (a.step || a.stepGap) put(to, a.step), put(to, a.stepGap);  // an older board can't read it with these
+            break;
         case Ask::Kind::update: break;
     }
     b.n = size_t(to - b.d.data());
@@ -84,8 +86,9 @@ std::optional<Ask> readAsk(const uint8_t* d, size_t n) {
             a.number = get<uint32_t>(d), a.button = *d;
             return a;
         case Ask::Kind::timing:
-            if (n != 9) return std::nullopt;
+            if (n != 9 && n != 13) return std::nullopt;
             a.tap = get<uint16_t>(d), a.power = get<uint16_t>(d), a.hold = get<uint16_t>(d), a.gap = get<uint16_t>(d);
+            if (n == 13) a.step = get<uint16_t>(d), a.stepGap = get<uint16_t>(d);
             return a;
         case Ask::Kind::update:
             if (n != 1) return std::nullopt;

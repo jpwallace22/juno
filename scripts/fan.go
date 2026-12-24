@@ -69,6 +69,7 @@ func fanPress(number uint32, button byte) []byte {
 	return append(binary.LittleEndian.AppendUint32([]byte{2}, number), button)
 }
 
+// fanTiming: tap, power, hold, gap, then faster and slower's own hold and pause (left out: the tap's and the gap).
 func fanTiming(ms ...uint16) []byte {
 	b := []byte{3}
 	for _, v := range ms {
@@ -229,7 +230,7 @@ func runFan(d time.Duration, args []string) error {
 		return l.update(func(r fanReport) bool { return r.wifi }, "on the van Wi-Fi, ready for an update")
 	case args[0] == "proven":
 		return l.update(func(r fanReport) bool { return !r.trial }, "the new version can be updated again: it stays")
-	case args[0] == "timing" && len(args) == 5:
+	case args[0] == "timing" && (len(args) == 5 || len(args) == 7):
 		var ms []uint16
 		for _, a := range args[1:] {
 			v, err := strconv.ParseUint(a, 10, 16)
@@ -256,7 +257,7 @@ func runFan(d time.Duration, args []string) error {
 		}
 		return l.press(button, count)
 	}
-	return fmt.Errorf("fan [press <button> [n] | do <button|seconds>... | times <hold>/<pause>... [presses] | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
+	return fmt.Errorf("fan [press <button> [n] | do <button|seconds>... | times <hold>/<pause>... [presses] | update | proven | timing <tap> <power> <hold> <gap> [<step> <step gap>] | stranger]")
 }
 
 // waitForTrial waits to hear the board running a new version.
@@ -432,8 +433,8 @@ func fanFault(from, want, got int) string {
 }
 
 func (l *fanLink) setTimes(t fanTimes) error {
-	const power, hold = 750, 3500 // the board's own (fan-board/lib/board/src/press.h)
-	if a, err := l.say(fanTiming(t.held, power, hold, t.pause)); err != nil || a != "ok" {
+	const tap, power, hold, gap = 150, 750, 3500, 100 // the other buttons', as the hub sets them (firmware/src/roof_fan.cpp)
+	if a, err := l.say(fanTiming(tap, power, hold, gap, t.held, t.pause)); err != nil || a != "ok" {
 		return fmt.Errorf("timing: %s %v", a, err)
 	}
 	return nil
@@ -504,27 +505,37 @@ func (l *fanLink) back(at int) error {
 	return nil
 }
 
-// presses sends each press as soon as the last is reported done, as the hub does, and says how long they took.
+// presses keeps the board one press ahead (it takes the next while one is under way), and says how long they took.
 func (l *fanLink) presses(button byte, count int) (time.Duration, error) {
-	number, start := l.last.lastPress, time.Now()
-	defer func() { l.last.lastPress = number }()
-	for i := 0; i < count; i++ {
-		number++
-		a, err := l.say(fanPress(number, button))
-		if err != nil {
-			return 0, err
-		}
-		if a != "ok" {
-			return 0, fmt.Errorf("press %d: %s", number, a)
-		}
-		late := time.After(8 * time.Second)
-		for done := false; !done; {
-			select {
-			case r := <-l.reports:
-				done = r.lastPress == number
-			case <-late:
-				return 0, fmt.Errorf("press %d: never reported done", number)
+	done, start := l.last.lastPress, time.Now()
+	sent, end := done, done+uint32(count)
+	full := false // it has as many as it takes, until one's done
+	late := time.After(time.Duration(count)*time.Second + 8*time.Second)
+	for done < end {
+		if sent < end && !full {
+			switch a, err := l.say(fanPress(sent+1, button)); {
+			case err != nil:
+				return 0, err
+			case a == "ok":
+				sent++
+				full = sent-done >= 2
+			case a == "busy":
+				full = true
+			default:
+				return 0, fmt.Errorf("press %d: %s", sent+1, a)
 			}
+			if !full {
+				continue
+			}
+		}
+		select {
+		case r := <-l.reports:
+			if r.lastPress > done && r.lastPress <= end {
+				done, full = r.lastPress, false
+				l.last.lastPress = done
+			}
+		case <-late:
+			return 0, fmt.Errorf("press %d: never reported done", done+1)
 		}
 	}
 	return time.Since(start), nil

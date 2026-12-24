@@ -73,15 +73,18 @@ void test_asks() {
     Ask timing;
     timing.kind = Ask::Kind::timing, timing.tap = 150, timing.power = 750, timing.hold = 3500, timing.gap = 300;
     check(write(timing), {3, 0x96, 0, 0xEE, 2, 0xAC, 0x0D, 0x2C, 1});
+    Ask steps = timing;  // faster and slower with their own
+    steps.gap = 100, steps.step = 100, steps.stepGap = 50;
+    check(write(steps), {3, 0x96, 0, 0xEE, 2, 0xAC, 0x0D, 0x64, 0, 0x64, 0, 0x32, 0});
     Ask update;
     update.kind = Ask::Kind::update;
     check(write(update), {4});
-    for (const Ask& a : {hello, press, timing, update}) {
+    for (const Ask& a : {hello, press, timing, steps, update}) {
         const Bytes b = write(a);
         const auto back = readAsk(b.d.data(), b.n);
         TEST_ASSERT_TRUE(back.has_value() && back->kind == a.kind && back->secret == a.secret && back->number == a.number &&
                          back->button == a.button && back->tap == a.tap && back->power == a.power && back->hold == a.hold &&
-                         back->gap == a.gap);
+                         back->gap == a.gap && back->step == a.step && back->stepGap == a.stepGap);
         TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n - 1).has_value());  // cut short
         TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n + 1).has_value());  // or more than it should be
     }

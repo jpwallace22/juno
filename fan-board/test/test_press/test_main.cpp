@@ -133,10 +133,88 @@ void test_waiting_out_the_gap_counts_as_under_way() {
     TEST_ASSERT_EQUAL(0, b.pins);  // not yet
     TEST_ASSERT_TRUE(b.p.busy());
     TEST_ASSERT_TRUE(b.press(2, Button::slower) == Answer::already);
-    TEST_ASSERT_TRUE(b.press(3, Button::slower) == Answer::busy);
+    TEST_ASSERT_TRUE(b.press(3, Button::lid) == Answer::busy);
     TEST_ASSERT_EQUAL(1, b.p.lastDone());
     b.run(300);
     TEST_ASSERT_EQUAL(kSlower, b.pins);
+}
+
+void test_one_step_in_advance() {
+    // Ten degrees, the next always sent while one is under way: the pauses are exact, however slow the messages.
+    Bench b;
+    Timing t;
+    t.step = 100, t.stepGap = 50;
+    b.p.set(t);
+    const uint32_t start = b.now;
+    uint32_t sent = 1;
+    b.press(1, Button::faster);
+    while (b.p.lastDone() < 10) {
+        if (sent < 10 && sent - b.p.lastDone() < 2) TEST_ASSERT_TRUE(b.press(++sent, Button::faster) == Answer::pressing);
+        b.run(20);
+    }
+    TEST_ASSERT_EQUAL(10, b.holds.size());
+    for (size_t i = 0; i < 10; i++) {
+        TEST_ASSERT_EQUAL(kFaster, b.holds[i].pins);
+        TEST_ASSERT_EQUAL(100, b.holds[i].ms());
+        if (i) TEST_ASSERT_EQUAL(50, b.holds[i].from - b.holds[i - 1].to);
+    }
+    TEST_ASSERT_EQUAL(10 * 100 + 9 * 50, b.holds.back().to - start);
+}
+
+void test_only_one_and_only_steps_in_advance() {
+    Bench b;
+    b.press(1, Button::faster);
+    TEST_ASSERT_TRUE(b.press(2, Button::lid) == Answer::busy);  // a toggle waits its turn
+    TEST_ASSERT_TRUE(b.press(2, Button::slower) == Answer::pressing);
+    TEST_ASSERT_TRUE(b.press(3, Button::faster) == Answer::busy);
+    TEST_ASSERT_TRUE(b.press(2, Button::slower) == Answer::already);  // sent again: never twice
+    TEST_ASSERT_TRUE(b.press(1, Button::faster) == Answer::already);
+    TEST_ASSERT_EQUAL(kFaster, b.pins);
+    b.run(150);
+    TEST_ASSERT_EQUAL(1, b.p.lastDone());  // each reported as it's done
+    TEST_ASSERT_TRUE(b.p.busy());
+    b.run(2000);
+    TEST_ASSERT_EQUAL(2, b.p.lastDone());
+    TEST_ASSERT_FALSE(b.p.busy());
+    TEST_ASSERT_EQUAL(2, b.holds.size());
+    TEST_ASSERT_EQUAL(kSlower, b.holds[1].pins);
+    for (Button first : {Button::power, Button::hold, Button::lid, Button::automatic, Button::direction}) {
+        Bench c;
+        c.press(1, first);
+        TEST_ASSERT_TRUE(c.press(2, Button::faster) == Answer::busy);
+    }
+}
+
+void test_steps_have_their_own_times() {
+    Timing t;
+    t.tap = 150, t.gap = 100, t.step = 90, t.stepGap = 40;
+    const struct { Button first, then; uint32_t held, pause, held2; } all[] = {
+        {Button::faster, Button::slower, 90, 40, 90},
+        {Button::faster, Button::lid, 90, 100, 150},  // next to another button, the longer pause
+        {Button::lid, Button::faster, 150, 100, 90},
+        {Button::direction, Button::automatic, 150, 100, 150},
+    };
+    for (const auto& c : all) {
+        Bench b;
+        b.p.set(t);
+        b.press(1, c.first), b.run(c.held);
+        TEST_ASSERT_EQUAL(1, b.p.lastDone());
+        TEST_ASSERT_TRUE(b.press(2, c.then) == Answer::pressing);
+        b.run(1000);
+        TEST_ASSERT_EQUAL(c.held, b.holds[0].ms());
+        TEST_ASSERT_EQUAL(c.pause, b.holds[1].from - b.holds[0].to);
+        TEST_ASSERT_EQUAL(c.held2, b.holds[1].ms());
+    }
+    Bench late;  // past the steps' pause but not a toggle's
+    late.p.set(t);
+    late.press(1, Button::faster), late.run(90 + 60);
+    late.press(2, Button::lid), late.run(1000);
+    TEST_ASSERT_EQUAL(100, late.holds[1].from - late.holds[0].to);
+    Bench at;  // and a step then goes at once
+    at.p.set(t);
+    at.press(1, Button::faster), at.run(90 + 60);
+    at.press(2, Button::faster);
+    TEST_ASSERT_EQUAL(kFaster, at.pins);
 }
 
 void test_no_such_button() {
@@ -151,7 +229,7 @@ void test_no_such_button() {
 void test_timing_can_be_set() {
     Bench b;
     Timing t;
-    t.tap = 100, t.gap = 150, t.power = 200;
+    t.tap = t.step = 100, t.gap = t.stepGap = 150, t.power = 200;
     b.press(1, Button::faster);
     b.p.set(t);
     b.run(1000);
@@ -164,7 +242,7 @@ void test_timing_can_be_set() {
 
 void test_never_stuck_whatever_the_timing() {
     Timing t;
-    t.tap = t.power = t.hold = t.gap = 65535;
+    t.tap = t.power = t.hold = t.gap = t.step = t.stepGap = 65535;
     Bench b;
     b.p.set(t);
     b.press(1, Button::power), b.run(kLongestPress);
@@ -172,8 +250,11 @@ void test_never_stuck_whatever_the_timing() {
     b.press(2, Button::hold), b.run(2 * kLongestPress);
     TEST_ASSERT_EQUAL(0, b.pins);
     TEST_ASSERT_EQUAL(2, b.p.lastDone());
+    b.press(3, Button::faster), b.press(4, Button::faster), b.run(5 * kLongestPress);
+    TEST_ASSERT_EQUAL(0, b.pins);
+    TEST_ASSERT_EQUAL(4, b.p.lastDone());
     t = Timing();
-    t.tap = 0;
+    t.step = t.stepGap = 0;
     Bench z;
     z.p.set(t);
     z.press(1, Button::faster), z.run(10);
@@ -220,6 +301,9 @@ int main(int, char**) {
     RUN_TEST(test_one_at_a_time);
     RUN_TEST(test_same_number_is_never_pressed_twice);
     RUN_TEST(test_waiting_out_the_gap_counts_as_under_way);
+    RUN_TEST(test_one_step_in_advance);
+    RUN_TEST(test_only_one_and_only_steps_in_advance);
+    RUN_TEST(test_steps_have_their_own_times);
     RUN_TEST(test_no_such_button);
     RUN_TEST(test_timing_can_be_set);
     RUN_TEST(test_never_stuck_whatever_the_timing);

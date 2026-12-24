@@ -62,7 +62,7 @@ func usage() {
 		"       fan do <button|seconds>...  presses and waits in order, printing what it draws\n"+
 		"       fan times <hold>/<pause>... [presses]  how quick presses can be (running at speed 3; 36 at each)\n"+
 		"       fan update                turn its Wi-Fi on for an update (then: proven)\n"+
-		"       fan timing <tap> <power> <hold> <gap>\n"+
+		"       fan timing <tap> <power> <hold> <gap> [<step> <step gap>]\n"+
 		"       fan stranger              no secret, a wrong one, silence: the board must hang up each time")
 	os.Exit(2)
 }

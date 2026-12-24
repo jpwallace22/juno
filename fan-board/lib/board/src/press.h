@@ -2,7 +2,9 @@
 #include <cstdint>
 #include <optional>
 
-/// The fan's buttons, one press at a time (docs/FAN-PLAN.md §4). Decides which pins are held and until
+/// The fan's buttons, one press at a time (docs/FAN-PLAN.md §4). Faster and slower come many in a row, so one more of
+/// those is taken while one is under way: the pause between is then exact, not as long as a message takes.
+/// Decides which pins are held and until
 /// when; the caller sets the pins and calls back on a timer of its own, so a press ends on time whatever
 /// else the board is doing. No hardware here; tested in test/test_press.
 namespace board {
@@ -18,13 +20,15 @@ struct Timing {
     uint16_t power = 750;  // VanTurtle: On/Off needs about this on some fans
     uint16_t hold = 3500;  // Auto held: past 3 s puts the thermostat back to 78°F
     uint16_t gap = 300;    // released between presses, or two would count as one
+    uint16_t step = 150;     // faster and slower: quicker (docs/FAN-SPEED-PLAN.md)
+    uint16_t stepGap = 300;  // between two of them; next to any other button, the gap
 };
 constexpr uint16_t kLongestPress = 5000;  // a held button blocks the fan's own keypad
 
 enum class Answer : uint8_t {
-    pressing,  // started, or will once the gap is over
+    pressing,  // started, or will as soon as it can
     already,   // this number is under way or done: not pressed again
-    busy,      // another press is under way
+    busy,      // another press is under way (and it can't be taken in advance)
     refused,   // an older number, or no such button
 };
 
@@ -44,11 +48,16 @@ private:
     enum class State : uint8_t { idle, waiting, held, gap };
     State state_ = State::idle;
     uint32_t since_ = 0, for_ = 0;  // when this state began, and how long it lasts
-    uint8_t pins_ = 0;              // of the press under way
-    uint16_t length_ = 0;
-    uint32_t number_ = 0, done_ = 0;
+    struct One {
+        uint32_t number = 0;  // 0: none
+        Button button = Button::none;
+    };
+    One now_, next_;  // under way (or the last one, in the gap); taken in advance
+    uint32_t done_ = 0;
     Timing timing_;
 
+    uint32_t length(Button b) const;
+    uint32_t pause(Button after, Button before) const;
     void enter(State s, uint32_t now, uint32_t lasts) { state_ = s, since_ = now, for_ = lasts; }
 };
 

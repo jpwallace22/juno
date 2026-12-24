@@ -131,6 +131,10 @@ void test_timing_and_nonsense() {
     t.kind = Ask::Kind::timing, t.tap = 100, t.power = 200, t.hold = 3300, t.gap = 150;
     TEST_ASSERT_TRUE(b.say(t).result == Result::ok);
     TEST_ASSERT_TRUE(b.timing && b.timing->tap == 100 && b.timing->power == 200 && b.timing->hold == 3300 && b.timing->gap == 150);
+    TEST_ASSERT_TRUE(b.timing->step == 100 && b.timing->stepGap == 150);  // from a hub that doesn't say: as the others
+    t.step = 90, t.stepGap = 40;
+    TEST_ASSERT_TRUE(b.say(t).result == Result::ok);
+    TEST_ASSERT_TRUE(b.timing->tap == 100 && b.timing->gap == 150 && b.timing->step == 90 && b.timing->stepGap == 40);
     const uint8_t junk[] = {2, 1, 2};
     TEST_ASSERT_TRUE(b.s.received(junk, 3).result == Result::unreadable);
     TEST_ASSERT_TRUE(b.s.received(nullptr, 0).result == Result::unreadable);

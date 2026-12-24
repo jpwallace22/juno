@@ -122,6 +122,9 @@ func TestFanMessages(t *testing.T) {
 	if got := hexs(fanTiming(150, 750, 3500, 300)); got != "039600EE02AC0D2C01" {
 		t.Errorf("timing: got %s", got)
 	}
+	if got := hexs(fanTiming(150, 750, 3500, 100, 100, 50)); got != "039600EE02AC0D640064003200" {
+		t.Errorf("timing with the steps' own: %s", got)
+	}
 }
 
 func TestFanTimes(t *testing.T) {

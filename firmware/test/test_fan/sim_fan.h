@@ -140,6 +140,7 @@ struct Van {
         return s;
     }
 
+    struct { uint32_t press = 0; bool light = false; double amps = 0; } told;
     bool up() const { return link && now >= b.downUntil; }
 
     void step() {
@@ -152,7 +153,13 @@ struct Van {
             if (now >= b.until) b.lastPress = b.holding->number, b.holding.reset();
         }
         b.peak = std::max(b.peak, f.amps(now));
-        if (up() && !deaf && now - lastReport >= 500) {
+        // As the real board: every second, or at once (its sensor averages 0.3 s) when a press is done, the light changes
+        // or the draw does (fan-board news.h).
+        const double amps = f.amps(now);
+        const bool pressed = b.lastPress != told.press || f.autoOn != told.light;
+        const bool drew = now - lastReport >= 300 && std::fabs(amps - told.amps) >= std::max(0.05, std::fabs(told.amps) / 10);
+        if (up() && !deaf && (now - lastReport >= 1000 || pressed || drew)) {
+            told = {b.lastPress, f.autoOn, amps};
             lastReport = now;
             hub.report({f.volts, f.amps(now), f.autoOn, b.boot, b.lastPress, b.powerCut,
                         b.peaks ? std::optional(b.peak) : std::nullopt}, now);

@@ -8,6 +8,7 @@
 
 #include "broadcast.h"
 #include "buttons.h"
+#include "news.h"
 #include "secrets.h"
 #include "session.h"
 
@@ -101,9 +102,7 @@ void poll(const fanlink::Report& r) {
     }
     if (drop != kNobody) NimBLEDevice::getServer()->disconnect(drop);
 
-    const bool news = r.lastPress != last.lastPress || r.autoLight != last.autoLight || r.wifi != last.wifi ||
-                      r.trial != last.trial;
-    if (!news && millis() - lastAt < kEveryMs) return;
+    if (!board::news(r, last) && millis() - lastAt < kEveryMs) return;
     lastAt = millis(), last = r;
     air(r);
     if (alone && !NimBLEDevice::getAdvertising()->isAdvertising() && NimBLEDevice::startAdvertising()) restarts++;

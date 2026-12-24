@@ -52,6 +52,7 @@ struct Ask {
     uint32_t number = 0;                          // press
     uint8_t button = 0;
     uint16_t tap = 0, power = 0, hold = 0, gap = 0;  // timing, ms
+    uint16_t step = 0, stepGap = 0;  // faster and slower's own; both 0: not said (older hubs), the tap's and the gap
 };
 struct Bytes {
     std::array<uint8_t, 20> d{};

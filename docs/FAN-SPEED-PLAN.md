@@ -1,6 +1,6 @@
 # Fan: faster presses
 
-Status: 2026-12-24. Step 1 done: 0.10 s. Step 2 is next.
+Status: 2026-12-24. Step 1 done: 0.10 s. Step 2 built and tested on the Mac, not installed yet.
 
 **Goal:** as quick as the fan allows, with no missed presses. Ten degrees on the wall screen goes from about 5 s to about 2.
 
@@ -71,7 +71,7 @@ One install, everything in it tested on the Mac first.
 
 The new board firmware still understands today's hub, so the board can be updated first.
 
-**Do first:** bug 4 in `BUGS.md` (the board's own PlatformIO folder). This is the next switch between the two builds.
+**Built 2026-12-24,** not installed yet. Until the hub is updated (step 4) it presses with the times it uses now.
 
 ## Step 3: how short can the pause be?
 
@@ -87,6 +87,8 @@ about 8%. Any failure: add 0.02 s to both and start the 300 again.
 records ten steps and counts the beeps, five times over. Not tried yet; if the beeps can't be told apart, temperature keeps a longer pause.
 
 ## Step 4: the hub
+
+**Goes in the same install:** bug 8 in `BUGS.md` (presses made while the lid is opening).
 
 One install, tests first, against the simulated fan (which learns the times found above, and to miss presses that are too short).
 
