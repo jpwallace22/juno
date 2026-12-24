@@ -140,7 +140,7 @@ Same rules as the heater wherever the heater has one.
 3. The hub's answer decides what stays on screen. If the fan didn't do it, the screen goes back to what the
    fan is really doing, with a short reason, as on the heater.
 
-- **Slider:** sent when you let go. **−/+:** sent once you stop tapping (1.5 s on the hub, 0.9 s on the
+- **Slider:** sent when you let go. **−/+:** on the hub each tap is sent at once (since 2026-12-24); elsewhere once you stop tapping (0.9 s on the
   phone, as for the heater).
 - **Tapping again before it's finished:** the latest request wins. The press in progress completes, then the
   hub goes straight to the newest request and skips anything in between.
@@ -232,7 +232,7 @@ reserves a connection for the fan beside the battery, heater, phone and watch.
 
 - **Measurements are broadcast** about once a second, like the solar charger's. The hub hears them without
   connecting, so keypad changes show up at any time and the graph gets a point every minute.
-- **Presses go over a connection.** The hub holds it while someone is watching, and opens it on demand
+- **Presses go over a connection.** The hub always holds it (since 2026-12-24; before, only while someone was watching), and reopens it on demand
   otherwise, which adds a second or two to the first tap, as with the heater.
 - **One press at a time, each answered.** That's what lets the latest tap win. Each press is numbered, so
   if the connection drops in the middle, the hub asks which number was done last instead of pressing again.
