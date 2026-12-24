@@ -23,8 +23,11 @@ seen, so the times are chosen as if nothing could be corrected.
 
 Today it's 0.15 s, VanTurtle's minimum. They say the fan looks at its buttons about every 0.05 s. Shorter has never been tried.
 
-**Build:** `fan hold <ms>...` in the Mac tool (`scripts/fan.go`), beside `fan pause`. The board already takes any hold time, so it needs
-no new firmware. Both commands also get a run length, for the proof in step 3.
+**Build (done 2026-12-24):** `fan times <hold>/<pause>... [presses]` in the Mac tool (`scripts/fan.go`), instead of `fan pause`. The board
+already takes any hold time, so it needs no new firmware. It stops at the first press missed or counted twice and takes the fan
+back to speed 3 with slow presses. The same command does step 3 and its 300 presses.
+
+    go run . fan times 150/100 120/100 100/100 80/100 60/100
 
 **Before it starts:** fan in Manual at speed 3, lid open, air out. `fan release` on the hub's console lends the board to the Mac for ten
 minutes; `fan take` gives it back.

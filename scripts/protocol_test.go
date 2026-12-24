@@ -123,3 +123,32 @@ func TestFanMessages(t *testing.T) {
 		t.Errorf("timing: got %s", got)
 	}
 }
+
+func TestFanTimes(t *testing.T) {
+	list, presses, err := parseFanTimes([]string{"150/100", "80/70"})
+	if err != nil || presses != 36 || len(list) != 2 || list[0] != (fanTimes{150, 100}) || list[1] != (fanTimes{80, 70}) {
+		t.Errorf("two to try: %v %d %v", list, presses, err)
+	}
+	if _, presses, err := parseFanTimes([]string{"100/50", "300"}); err != nil || presses != 300 {
+		t.Errorf("300 presses: %d %v", presses, err)
+	}
+	if _, presses, _ := parseFanTimes([]string{"100/50", "40"}); presses != 48 { // it always ends at speed 3
+		t.Errorf("40 presses became %d", presses)
+	}
+	for _, bad := range [][]string{{}, {"36"}, {"36", "100/50"}, {"100/"}, {"0/50"}, {"100/50", "-1"}, {"70000/50"}} {
+		if _, _, err := parseFanTimes(bad); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+}
+
+func TestFanFault(t *testing.T) {
+	for _, c := range []struct {
+		from, want, got int
+		say             string
+	}{{3, 9, 9, ""}, {9, 3, 3, ""}, {3, 9, 8, "1 missed"}, {9, 3, 5, "2 missed"}, {3, 9, 10, "1 too many"}, {9, 3, 2, "1 too many"}} {
+		if got := fanFault(c.from, c.want, c.got); got != c.say {
+			t.Errorf("%d to %d, wanted %d: %q, not %q", c.from, c.got, c.want, got, c.say)
+		}
+	}
+}

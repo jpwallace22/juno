@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"tinygo.org/x/bluetooth"
@@ -199,6 +200,14 @@ func runFan(d time.Duration, args []string) error {
 		fmt.Printf("%d broadcasts in %.0f s\n", n, time.Since(start).Seconds())
 		return err
 	}
+	var times []fanTimes
+	var presses int
+	if args[0] == "times" { // checked before connecting
+		var err error
+		if times, presses, err = parseFanTimes(args[1:]); err != nil {
+			return err
+		}
+	}
 	if args[0] == "stranger" {
 		return fanStranger()
 	}
@@ -234,8 +243,8 @@ func runFan(d time.Duration, args []string) error {
 		return err
 	case args[0] == "do" && len(args) >= 2:
 		return l.do(args[1:])
-	case args[0] == "pause" && len(args) >= 2:
-		return l.pauses(args[1:])
+	case args[0] == "times" && len(args) >= 2:
+		return l.times(times, presses)
 	case args[0] == "press" && len(args) >= 2:
 		button, ok := fanButtons[args[1]]
 		if !ok {
@@ -247,7 +256,7 @@ func runFan(d time.Duration, args []string) error {
 		}
 		return l.press(button, count)
 	}
-	return fmt.Errorf("fan [press <button> [n] | do <button|seconds>... | pause <ms>... | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
+	return fmt.Errorf("fan [press <button> [n] | do <button|seconds>... | times <hold>/<pause>... [presses] | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
 }
 
 // waitForTrial waits to hear the board running a new version.
@@ -353,88 +362,144 @@ func (l *fanLink) speed(settle time.Duration) (int, float64) {
 	}
 }
 
-// pauses finds how short the pause between presses can be: with the fan running at speed 3 (lid open, air
-// out), six faster and six slower at each, three times over, and the speed it ends at read from its power.
-func (l *fanLink) pauses(list []string) error {
-	const tap, power, hold, gap = 150, 750, 3500, 300 // the board's own (fan-board/lib/board/src/press.h)
+// fanTimes: how long faster and slower are held, and the pause after, in ms.
+type fanTimes struct{ held, pause uint16 }
+
+func (t fanTimes) String() string { return fmt.Sprintf("held %d, pause %d", t.held, t.pause) }
+
+// The slowest, known to work: to get back to a speed after a miss, and what the board is left with.
+var fanSafe = fanTimes{150, 300}
+
+const fanRun = 6 // presses from speed 3 to 9, or back
+
+// parseFanTimes reads "150/100 120/100 36": the times to try, then the presses at each (36 if not given),
+// rounded up to whole runs there and back.
+func parseFanTimes(args []string) (list []fanTimes, presses int, err error) {
+	presses = 36
+	for i, a := range args {
+		held, pause, pair := strings.Cut(a, "/")
+		if !pair {
+			n, err := strconv.Atoi(a)
+			if err != nil || n < 1 || i != len(args)-1 {
+				return nil, 0, fmt.Errorf("times: %q isn't <hold>/<pause>, or a number of presses at the end", a)
+			}
+			presses = n
+			continue
+		}
+		h, err1 := strconv.ParseUint(held, 10, 16)
+		p, err2 := strconv.ParseUint(pause, 10, 16)
+		if err1 != nil || err2 != nil || h == 0 {
+			return nil, 0, fmt.Errorf("times: %q isn't <hold>/<pause> in ms", a)
+		}
+		list = append(list, fanTimes{uint16(h), uint16(p)})
+	}
+	if len(list) == 0 {
+		return nil, 0, fmt.Errorf("times: nothing to try")
+	}
+	const both = 2 * fanRun
+	return list, (presses + both - 1) / both * both, nil
+}
+
+// fanFault says what went wrong in a run from one speed to another: nothing, presses missed, or counted twice.
+func fanFault(from, want, got int) string {
+	short := want - got
+	if want < from {
+		short = -short
+	}
+	switch {
+	case short > 0:
+		return fmt.Sprintf("%d missed", short)
+	case short < 0:
+		return fmt.Sprintf("%d too many", -short)
+	}
+	return ""
+}
+
+func (l *fanLink) setTimes(t fanTimes) error {
+	const power, hold = 750, 3500 // the board's own (fan-board/lib/board/src/press.h)
+	if a, err := l.say(fanTiming(t.held, power, hold, t.pause)); err != nil || a != "ok" {
+		return fmt.Errorf("timing: %s %v", a, err)
+	}
+	return nil
+}
+
+// times finds how quick presses can be (docs/FAN-SPEED-PLAN.md): with the fan running at speed 3 (lid open, air
+// out), six faster then six slower, over and over, the speed after each six read from its power. Stops at the
+// first press missed or counted twice, and leaves the fan at speed 3.
+func (l *fanLink) times(list []fanTimes, presses int) (err error) {
 	defer func() {
-		a, err := l.say(fanTiming(tap, power, hold, gap))
-		fmt.Println("timing put back:", a, err)
+		if e := l.setTimes(fanSafe); e != nil {
+			fmt.Println("timing NOT put back (the hub sets it when it connects):", e)
+		}
 	}()
 	at, w := l.speed(time.Second)
 	fmt.Printf("start: speed %d (%.1f W)\n", at, w)
 	if at != 3 {
-		return fmt.Errorf("start it at speed 3 first")
+		return fmt.Errorf("start it at speed 3 first: lid open, air out")
 	}
-	for _, text := range list {
-		ms, err := strconv.ParseUint(text, 10, 16)
-		if err != nil {
+	for _, t := range list {
+		if err := l.setTimes(t); err != nil {
 			return err
 		}
-		if a, err := l.say(fanTiming(tap, power, hold, uint16(ms))); err != nil || a != "ok" {
-			return fmt.Errorf("timing: %s %v", a, err)
-		}
-		missed := 0
-		for i := 0; i < 6; i++ {
-			button, step, settle := fanButtons["faster"], 6, 3*time.Second
-			if i%2 == 1 {
-				button, step, settle = fanButtons["slower"], -6, 5*time.Second
+		var took time.Duration
+		for done := 0; done < presses; done += fanRun {
+			button, want, settle := fanButtons["faster"], 9, 3*time.Second
+			if at == 9 {
+				button, want, settle = fanButtons["slower"], 3, 5*time.Second
 			}
-			fmt.Printf("  pause %d: ", ms)
-			if err := l.press(button, 6); err != nil {
+			d, err := l.presses(button, fanRun)
+			if err != nil {
 				return err
 			}
+			took += d
 			got, w := l.speed(settle)
-			fmt.Printf("    speed %d to %d (%.1f W), expected %d\n", at, got, w, at+step)
-			if d := at + step - got; d != 0 {
-				missed += max(d, -d)
+			fmt.Printf("  %v: %3d of %d, speed %d to %d (%.1f W), %d ms each\n", t, done+fanRun, presses, at, got, w,
+				d.Milliseconds()/fanRun)
+			if fault := fanFault(at, want, got); fault != "" {
+				fmt.Printf("%v: FAILED, %s in presses %d to %d\n", t, fault, done+1, done+fanRun)
+				return l.back(got)
 			}
 			at = got
-			if at != 3 && at != 9 {
-				if err := l.back(&at, i%2 == 0); err != nil {
-					return err
-				}
-			}
 		}
-		fmt.Printf("pause %d ms: %d of 36 presses missed\n", ms, missed)
+		fmt.Printf("%v: %d presses, none missed or counted twice, %d ms each\n", t, presses, int(took.Milliseconds())/presses)
 	}
 	return nil
 }
 
-// back steps to speed 9 or 3 one slow press at a time, after presses were missed.
-func (l *fanLink) back(at *int, up bool) error {
-	want := 3
-	if up {
-		want = 9
+// back steps to speed 3 one slow press at a time, after a fault.
+func (l *fanLink) back(at int) error {
+	if err := l.setTimes(fanSafe); err != nil {
+		return err
 	}
-	for tries := 0; *at != want && tries < 12; tries++ {
+	for tries := 0; at != 3 && tries < 12; tries++ {
 		button := fanButtons["faster"]
-		if *at > want {
+		if at > 3 {
 			button = fanButtons["slower"]
 		}
-		if err := l.press(button, 1); err != nil {
+		if _, err := l.presses(button, 1); err != nil {
 			return err
 		}
-		*at, _ = l.speed(4 * time.Second)
+		at, _ = l.speed(4 * time.Second)
 	}
-	if *at != want {
-		return fmt.Errorf("couldn't get back to speed %d", want)
+	if at != 3 {
+		return fmt.Errorf("couldn't get back to speed 3: it's at %d", at)
 	}
+	fmt.Println("back at speed 3")
 	return nil
 }
 
-// press sends each press as soon as the last is reported done, as the hub does.
-func (l *fanLink) press(button byte, count int) error {
+// presses sends each press as soon as the last is reported done, as the hub does, and says how long they took.
+func (l *fanLink) presses(button byte, count int) (time.Duration, error) {
 	number, start := l.last.lastPress, time.Now()
 	defer func() { l.last.lastPress = number }()
 	for i := 0; i < count; i++ {
 		number++
 		a, err := l.say(fanPress(number, button))
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if a != "ok" {
-			return fmt.Errorf("press %d: %s", number, a)
+			return 0, fmt.Errorf("press %d: %s", number, a)
 		}
 		late := time.After(8 * time.Second)
 		for done := false; !done; {
@@ -442,13 +507,20 @@ func (l *fanLink) press(button byte, count int) error {
 			case r := <-l.reports:
 				done = r.lastPress == number
 			case <-late:
-				return fmt.Errorf("press %d: never reported done", number)
+				return 0, fmt.Errorf("press %d: never reported done", number)
 			}
 		}
 	}
-	total := time.Since(start)
+	return time.Since(start), nil
+}
+
+func (l *fanLink) press(button byte, count int) error {
+	total, err := l.presses(button, count)
+	if err != nil {
+		return err
+	}
 	fmt.Printf("%d presses done in %.2f s (%.0f ms each)\n", count, total.Seconds(), float64(total.Milliseconds())/float64(count))
-	a, err := l.say(fanPress(number, button))
+	a, err := l.say(fanPress(l.last.lastPress, button))
 	fmt.Printf("the last one sent again: %s\n", a)
 	return err
 }
