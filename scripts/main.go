@@ -59,6 +59,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "usage: go run . scan|victron|battery|heater|hub|fan [-t 30s] [-key HEX] [-name PREFIX]\n"+
 		"       fan                       its broadcast\n"+
 		"       fan press <button> [n]    as the hub does: sign in, press, time it\n"+
+		"       fan pause <ms>...         how short the pause between presses can be (running at speed 3)\n"+
 		"       fan update                turn its Wi-Fi on for an update (then: proven)\n"+
 		"       fan timing <tap> <power> <hold> <gap>\n"+
 		"       fan stranger              no secret, a wrong one, silence: the board must hang up each time")

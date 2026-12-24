@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strconv"
@@ -231,6 +232,8 @@ func runFan(d time.Duration, args []string) error {
 		a, err := l.say(fanTiming(ms...))
 		fmt.Println("timing:", a)
 		return err
+	case args[0] == "pause" && len(args) >= 2:
+		return l.pauses(args[1:])
 	case args[0] == "press" && len(args) >= 2:
 		button, ok := fanButtons[args[1]]
 		if !ok {
@@ -242,7 +245,7 @@ func runFan(d time.Duration, args []string) error {
 		}
 		return l.press(button, count)
 	}
-	return fmt.Errorf("fan [press <button> [n] | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
+	return fmt.Errorf("fan [press <button> [n] | pause <ms>... | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
 }
 
 // waitForTrial waits to hear the board running a new version.
@@ -276,9 +279,107 @@ func (l *fanLink) update(wanted func(fanReport) bool, then string) error {
 	}
 }
 
+// The real fan's watts at each speed, lid open and air out (measured 2026-12-23).
+var fanWatts = []float64{0, 2, 3.6, 6.3, 11, 16, 19, 23, 31, 40, 50}
+
+// speed waits for the fan to settle, then tells its speed from two seconds of its power.
+func (l *fanLink) speed(settle time.Duration) (int, float64) {
+	var sum float64
+	n, from, end := 0, time.Now().Add(settle), time.After(settle+2500*time.Millisecond)
+	for {
+		select {
+		case r := <-l.reports:
+			l.last = r
+			if time.Now().After(from) {
+				sum += float64(r.millivolts) / 1000 * float64(r.shunt) * 2.5e-6 / 0.010
+				n++
+			}
+		case <-end:
+			w, best := sum/float64(max(n, 1)), 0
+			for s := range fanWatts {
+				if math.Abs(fanWatts[s]-w) < math.Abs(fanWatts[best]-w) {
+					best = s
+				}
+			}
+			return best, w
+		}
+	}
+}
+
+// pauses finds how short the pause between presses can be: with the fan running at speed 3 (lid open, air
+// out), six faster and six slower at each, three times over, and the speed it ends at read from its power.
+func (l *fanLink) pauses(list []string) error {
+	const tap, power, hold, gap = 150, 750, 3500, 300 // the board's own (fan-board/lib/board/src/press.h)
+	defer func() {
+		a, err := l.say(fanTiming(tap, power, hold, gap))
+		fmt.Println("timing put back:", a, err)
+	}()
+	at, w := l.speed(time.Second)
+	fmt.Printf("start: speed %d (%.1f W)\n", at, w)
+	if at != 3 {
+		return fmt.Errorf("start it at speed 3 first")
+	}
+	for _, text := range list {
+		ms, err := strconv.ParseUint(text, 10, 16)
+		if err != nil {
+			return err
+		}
+		if a, err := l.say(fanTiming(tap, power, hold, uint16(ms))); err != nil || a != "ok" {
+			return fmt.Errorf("timing: %s %v", a, err)
+		}
+		missed := 0
+		for i := 0; i < 6; i++ {
+			button, step, settle := fanButtons["faster"], 6, 3*time.Second
+			if i%2 == 1 {
+				button, step, settle = fanButtons["slower"], -6, 5*time.Second
+			}
+			fmt.Printf("  pause %d: ", ms)
+			if err := l.press(button, 6); err != nil {
+				return err
+			}
+			got, w := l.speed(settle)
+			fmt.Printf("    speed %d to %d (%.1f W), expected %d\n", at, got, w, at+step)
+			if d := at + step - got; d != 0 {
+				missed += max(d, -d)
+			}
+			at = got
+			if at != 3 && at != 9 {
+				if err := l.back(&at, i%2 == 0); err != nil {
+					return err
+				}
+			}
+		}
+		fmt.Printf("pause %d ms: %d of 36 presses missed\n", ms, missed)
+	}
+	return nil
+}
+
+// back steps to speed 9 or 3 one slow press at a time, after presses were missed.
+func (l *fanLink) back(at *int, up bool) error {
+	want := 3
+	if up {
+		want = 9
+	}
+	for tries := 0; *at != want && tries < 12; tries++ {
+		button := fanButtons["faster"]
+		if *at > want {
+			button = fanButtons["slower"]
+		}
+		if err := l.press(button, 1); err != nil {
+			return err
+		}
+		*at, _ = l.speed(4 * time.Second)
+	}
+	if *at != want {
+		return fmt.Errorf("couldn't get back to speed %d", want)
+	}
+	return nil
+}
+
 // press sends each press as soon as the last is reported done, as the hub does.
 func (l *fanLink) press(button byte, count int) error {
 	number, start := l.last.lastPress, time.Now()
+	defer func() { l.last.lastPress = number }()
 	for i := 0; i < count; i++ {
 		number++
 		a, err := l.say(fanPress(number, button))
