@@ -50,7 +50,9 @@ fan::Saved stored;
 Millis savedAt = 0;
 fan::LinkKeeper keeper;
 
-TaskHandle_t worker = nullptr;
+// Ends the task's wait. Not a task notification: the Bluetooth library waits on this task's for a write's reply,
+// and takes any as the reply. The real one then crashed the hub (2026-12-24, docs/BUGS.md 7).
+SemaphoreHandle_t news = nullptr;
 Preferences prefs;
 std::atomic<bool> stopped{false};
 bool ready = false;
@@ -70,7 +72,7 @@ std::optional<double> peakAmps(const fanlink::Report& r) {
 
 /// The board said something: the task's wait ends at once.
 void wake() {
-    if (worker) xTaskNotifyGive(worker);
+    if (news) xSemaphoreGive(news);
 }
 
 void take(const fanlink::Report& r) {
@@ -277,7 +279,7 @@ void task(void*) {
         if (const int n = stressWrites.exchange(0); n && isOpen && !stopped) stress(n);
         if (!stopped) round();
         else if (isOpen) close();
-        ulTaskNotifyTake(pdTRUE, stopped ? pdMS_TO_TICKS(500) : kEvery);  // or as soon as the board says something
+        xSemaphoreTake(news, stopped ? pdMS_TO_TICKS(500) : kEvery);  // or as soon as the board says something
     }
 }
 
@@ -285,6 +287,7 @@ void task(void*) {
 
 void begin() {
     answered = xSemaphoreCreateBinary();
+    news = xSemaphoreCreateBinary();
     prefs.begin("fan", false);
     int away = 0;
     if (const auto r = fan::fromJson(prefs.getString("saved", "").c_str())) {
@@ -293,7 +296,7 @@ void begin() {
         stored = r->saved;
     }
     controller = fan::Controller(stored, away);
-    ready = answered && xTaskCreatePinnedToCore(task, "fan", 6 * 1024, nullptr, 1, &worker, 1) == pdPASS;
+    ready = answered && news && xTaskCreatePinnedToCore(task, "fan", 6 * 1024, nullptr, 1, nullptr, 1) == pdPASS;
     if (!ready) log::error("fan: couldn't start");
 }
 
