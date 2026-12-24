@@ -3,7 +3,7 @@ Secrets.swift
 Juno/Secrets.swift
 *.local.*
 docs/DEVICES.local.md
-docs/PORTFOLIO.md
+docs/internal/
 firmware/include/secrets.h
 firmware/ota.ini
 server/.dev.vars

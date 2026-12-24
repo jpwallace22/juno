@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The fan's sheet (approved mockups, docs/FAN-PLAN.md): every control in view, those that don't work in this
+/// The fan's sheet (approved mockups, docs/internal/FAN-PLAN.md): every control in view, those that don't work in this
 /// mode dimmed.
 struct FanControlView: View {
     let van: Van

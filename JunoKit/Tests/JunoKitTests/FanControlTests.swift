@@ -1,7 +1,7 @@
 import XCTest
 @testable import JunoKit
 
-/// What the phone and watch show of the roof fan and what their controls ask the hub (docs/FAN-PLAN.md §2-3).
+/// What the phone and watch show of the roof fan and what their controls ask the hub (docs/internal/FAN-PLAN.md §2-3).
 final class FanControlTests: XCTestCase {
     typealias Fan = VanSnapshot.Fan
     private let t0 = Date(timeIntervalSince1970: 1_790_000_000)

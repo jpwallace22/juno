@@ -107,7 +107,7 @@ tasks:
     cmds:
       - go run ./logs -since 14d -src hub | go run ./crash
 
-  # ---- Roof fan's board (docs/FAN-PLAN.md)
+  # ---- Roof fan's board (docs/internal/FAN-PLAN.md)
 
   fan:test:
     desc: Fan board tests on the Mac

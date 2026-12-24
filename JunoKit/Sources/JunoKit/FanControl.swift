@@ -1,6 +1,6 @@
 import Foundation
 
-/// The roof fan on the phone and watch (docs/FAN-PLAN.md): the hub's state, with what's been asked for and not
+/// The roof fan on the phone and watch (docs/internal/FAN-PLAN.md): the hub's state, with what's been asked for and not
 /// answered yet on top. The hub decides everything; this only holds the taps in between. Tested in FanControlTests.
 public struct FanControl: Equatable, Sendable {
     public typealias Fan = VanSnapshot.Fan

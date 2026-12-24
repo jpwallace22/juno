@@ -4,7 +4,7 @@
 #include "fan.h"
 #include "uplink.h"
 
-/// The roof fan (docs/FAN-PLAN.md): hears its board's broadcasts, runs the fan's logic (lib/core fan.h) and
+/// The roof fan (docs/internal/FAN-PLAN.md): hears its board's broadcasts, runs the fan's logic (lib/core fan.h) and
 /// presses its buttons over Bluetooth. On a task of its own, so a heater command, which takes seconds, never
 /// holds up a press or the timer. Does nothing while the `fan` setting is off. Thread-safe.
 namespace hub::rooffan {

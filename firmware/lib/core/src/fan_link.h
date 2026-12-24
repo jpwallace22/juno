@@ -1,7 +1,7 @@
 #pragma once
 #include "core_time.h"
 
-/// When the hub connects to the fan's board, and when it lets go (docs/FAN-PLAN.md §4). Its measurements are
+/// When the hub connects to the fan's board, and when it lets go (docs/internal/FAN-PLAN.md §4). Its measurements are
 /// broadcast, so the connection is only for pressing. It's always kept, so a tap takes effect at once: connecting
 /// takes 2 s, and up to 4. No Bluetooth here; tested in test/test_fan_link.
 namespace hub::fan {

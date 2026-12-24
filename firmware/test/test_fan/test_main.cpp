@@ -1,5 +1,5 @@
 // The roof fan (lib/core fan.h) against a simulated one: every change of mode, interrupted at every step,
-// through lost connections, restarts and power cuts. docs/FAN-PLAN.md §3 is the behaviour under test.
+// through lost connections, restarts and power cuts. docs/internal/FAN-PLAN.md §3 is the behaviour under test.
 #include <unity.h>
 
 #include <cstdio>

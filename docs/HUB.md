@@ -24,7 +24,7 @@ server sends Juno's push notifications (`NOTIFICATIONS.md`).
 5. **Free to run.** Free Cloudflare tier. Push is Juno's own, through Apple (the paid developer
    program). No third-party push apps.
 
-**Non-goals:** cloud history and charts, hours of live viewing, controlling anything but the heater and (planned, `FAN-PLAN.md`) the roof fan,
+**Non-goals:** cloud history and charts, hours of live viewing, controlling anything but the heater and (planned, `internal/FAN-PLAN.md`) the roof fan,
 more than one user or van.
 
 ---
@@ -48,7 +48,7 @@ more than one user or van.
 | WidgetKit budget | ~40–70 refreshes/day for a widget you look at often | Apple WWDC21 |
 | Redodo, Velit | One GATT connection at a time | Juno RESEARCH.md |
 | Fan (coming) | A VanTurtle fan module running our own custom firmware; two-way over BLE (status and commands), so it takes a connection like the heater | The user, 2026-12-13 |
-| Fan | MaxxAir MaxxFan Deluxe **7500K**: motorized lid, 10 speeds, air in/out, own thermostat, keypad and infrared remote. Plan: `FAN-PLAN.md` | The user, 2026-12-23 |
+| Fan | MaxxAir MaxxFan Deluxe **7500K**: motorized lid, 10 speeds, air in/out, own thermostat, keypad and infrared remote. Plan: `internal/FAN-PLAN.md` | The user, 2026-12-23 |
 | Fan board | VanTurtle **Smart Controller** (ESP32-C3, 4 MB flash), ordered **without firmware**, so it isn't locked. Flashed over its UART pins with a 3.3 V USB-to-serial adapter, which the user has (never 5 V); hold CALIBRATE while powering up for download mode. It presses the MaxxAir's buttons through optocouplers and measures the fan's voltage and current (INA226) | The user, 2026-12-23; [VanTurtle's custom firmware spec](https://vanturtle.com/vtsc-docs/custom-firmware-specification/) |
 | Fan board, checked | Blank and unlocked as delivered (secure boot and flash encryption off). Name on the van Wi-Fi: `junofan.local`. INA226 power sensor at I2C address **0x44** (VanTurtle doesn't document it). Adapter: CP2102N; keep it at 115200 baud (faster dropped) | Read from the board, 2026-12-23 |
 | Fan cable | Short-plug Ethernet with all 8 conductors, about 1 m. **Not here yet** (2026-12-23): the board can be flashed without it, but no button press can be tested | The user; VanTurtle's install guide |

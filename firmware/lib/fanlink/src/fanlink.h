@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-/// What the hub and the fan's board say to each other over Bluetooth (docs/FAN-PLAN.md §4). One copy,
+/// What the hub and the fan's board say to each other over Bluetooth (docs/internal/FAN-PLAN.md §4). One copy,
 /// compiled into both. Numbers are little-endian; every message fits the smallest Bluetooth packet (20 bytes).
 namespace fanlink {
 
