@@ -26,6 +26,7 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var reassembler = HubFraming.Reassembler()
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
+    @ObservationIgnored private var live = HubLive()
 
     private let client: String  // "phone" or "watch": how the hub names this connection
     private let serviceID = CBUUID(string: HubService.service)
@@ -54,6 +55,7 @@ final class HubBLE: NSObject {
         if let hub { central?.cancelPeripheralConnection(hub) }
         hub = nil
         rx = nil
+        live.lost()
         state = .off
     }
 
@@ -73,9 +75,9 @@ final class HubBLE: NSObject {
     }
 
     /// Snapshots every 5 s while Juno is on screen; off in the background (only problems matter there).
+    /// Remembered when not signed in, and for later sign-ins.
     func setLive(_ on: Bool) {
-        guard state == .signedIn else { return }
-        write(HubMessage.live(on))
+        if let message = live.set(on) { write(message) }
     }
 
     /// Tells the hub this phone showed a problem episode itself.
@@ -114,6 +116,7 @@ final class HubBLE: NSObject {
         hub = nil
         rx = nil
         reassembler = HubFraming.Reassembler()
+        live.lost()
         state = .off
         scan()  // and try again, if still wanted
     }
@@ -135,7 +138,9 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn { scan() } else { state = .off }
+        if central.state == .poweredOn { return scan() }
+        live.lost()
+        state = .off
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
@@ -178,7 +183,10 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, let chunk = c.value, let message = reassembler.add(chunk) else { return }
         lastHeard = .now
-        if HubMessage.type(of: message) == "welcome" { state = .signedIn }
+        if HubMessage.type(of: message) == "welcome" {
+            state = .signedIn
+            if let off = live.welcomed() { write(off) }
+        }
         onMessage?(ServerMessage.decode(message))
     }
 }

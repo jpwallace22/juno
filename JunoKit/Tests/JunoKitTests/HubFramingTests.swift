@@ -65,6 +65,45 @@ final class HubFramingTests: XCTestCase {
         XCTAssertNil(HubMessage.type(of: Data("nope".utf8)))
     }
 
+    // Signing in turns live updates on at the hub, so Juno corrects it when nobody is looking.
+
+    func testSignInOffScreenTurnsLiveOff() {
+        var live = HubLive()
+        XCTAssertNil(live.welcomed())
+        XCTAssertEqual(live.set(false), HubMessage.live(false))
+        live.lost()
+        XCTAssertEqual(live.welcomed(), HubMessage.live(false))
+        XCTAssertEqual(live.set(true), HubMessage.live(true))
+    }
+
+    func testSignInOnScreenSendsNothingExtra() {
+        var live = HubLive()
+        XCTAssertNil(live.set(true))  // not signed in yet
+        XCTAssertNil(live.welcomed())
+        live.lost()
+        XCTAssertNil(live.welcomed())
+    }
+
+    func testLeavingWhileConnectingTurnsLiveOffAfterWelcome() {
+        var live = HubLive()
+        XCTAssertNil(live.set(true))
+        XCTAssertNil(live.set(false))
+        XCTAssertEqual(live.welcomed(), HubMessage.live(false))
+    }
+
+    func testLeavingAndComingBackWhileConnectingSendsNothingExtra() {
+        var live = HubLive()
+        XCTAssertNil(live.set(false))
+        XCTAssertNil(live.set(true))
+        XCTAssertNil(live.welcomed())
+    }
+
+    /// The watch never calls `set`: it disconnects when it leaves the screen.
+    func testNeverSetStaysLive() {
+        var live = HubLive()
+        XCTAssertNil(live.welcomed())
+    }
+
     /// A real hub snapshot (from the bench hub over Bluetooth) decodes as the server's `snap`.
     func testSnapFromTheHubDecodes() {
         let snap = Data(#"{"t":"snap","at":0,"s":{"battery":{"soc":78,"v":13.29,"a":-4.4,"ah":218.4,"cap":280,"tC":19,"cells":[3310,3312],"fault":0,"cycles":41,"health":100,"age":1},"air":{"co2":720,"tC":31.4,"rh":38,"age":2}},"h":{"fw":"0.6.0","heapKB":149}}"#.utf8)

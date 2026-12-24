@@ -91,6 +91,31 @@ public enum HubMessage {
     }
 }
 
+/// Whether Juno wants live updates (it's on screen), kept across connections. Signing in turns them on
+/// at the hub, so a sign-in in the background has to be followed by `live` off. Each call returns the
+/// message to send, if any.
+public struct HubLive {
+    private var wanted = true
+    private var signedIn = false
+
+    public init() {}
+
+    /// Juno came on screen or left it.
+    public mutating func set(_ on: Bool) -> Data? {
+        wanted = on
+        return signedIn ? HubMessage.live(on) : nil
+    }
+
+    /// The hub accepted the sign-in.
+    public mutating func welcomed() -> Data? {
+        signedIn = true
+        return wanted ? nil : HubMessage.live(false)
+    }
+
+    /// The connection is gone; what's wanted stays.
+    public mutating func lost() { signedIn = false }
+}
+
 /// The hub's `glance` characteristic (docs/HUB-FIRST.md §3.3): 31 bytes, little-endian, readable
 /// without signing in. For the watch complication. A reading whose age is 0xFFFF is unknown (nil).
 public struct HubGlance: Equatable, Sendable {
