@@ -39,4 +39,17 @@ final class HoldTests: XCTestCase {
         XCTAssertNotNil(h.held(3))
         XCTAssertNil(h.held(3.02))
     }
+
+    /// The hub says where the heater's temperature ends.
+    func testTheHeaterStopsAtItsRange() throws {
+        func status(_ more: String) throws -> Velit.Status {
+            let j = #"{"state":0,"on":false,"thermo":true,"set":70,"f":true,"gear":3,"fault":0"# + more + "}"
+            return try JSONDecoder().decode(VanSnapshot.Heater.self, from: Data(j.utf8)).status
+        }
+        let s = try status(#","setLo":40,"setHi":99"#)
+        XCTAssertTrue(s.goesOn(from: 41, up: false) && s.goesOn(from: 98, up: true))
+        XCTAssertFalse(s.goesOn(from: 40, up: false) || s.goesOn(from: 99, up: true) || s.goesOn(from: 38, up: false))
+        XCTAssertTrue(s.goesOn(from: 40, up: true) && s.goesOn(from: 99, up: false))
+        XCTAssertFalse(try status("").goesOn(from: 70, up: false))  // a hub that doesn't say: taps only
+    }
 }

@@ -138,8 +138,9 @@ void onMode(lv_event_t* e) {
     rollbackNote.clear();
 }
 
-void onStep(int by, bool) {
+void onStep(int by, bool, bool held) {
     if (!last.known) return;
+    if (held && !last.goesOn(expect.tempSet ? expect.temp : last.setTemp, by)) return;  // the end of its range
     if (!expect.tempSet || expect.tempSent) expect.temp = expect.tempSet ? expect.temp : last.setTemp;
     expect.temp += by;
     expect.tempSet = true, expect.tempSent = false;

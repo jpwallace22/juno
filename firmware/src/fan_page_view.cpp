@@ -141,13 +141,13 @@ void onLid(lv_event_t* e) {
     send(q);
 }
 
-void onSet(int by, bool) {
+void onSet(int by, bool, bool) {
     if (!ready()) return;
     controls.stepSet(by, *seen, nowMs());
     render();
 }
 
-void onTimer(int by, bool big) {
+void onTimer(int by, bool big, bool) {
     if (!ready()) return;
     controls.stepTimer(by > 0, *seen, nowMs(), big);
     render();

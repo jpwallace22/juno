@@ -67,6 +67,9 @@ struct HeaterPage {
     bool on = false, thermostat = true, fahrenheit = true;
     bool coolingDown = false;  // after "Turn off": the fan runs on for a while
     int setTemp = 0, gear = 0;
+    int lowest = 0, highest = 0;  // where holding - or + stops; a tap goes on
+    /// Holding goes on from `temp` in this direction.
+    bool goesOn(int temp, int by) const { return by < 0 ? temp > lowest : temp < highest; }
 };
 HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching = false, const Day& day = {});
 

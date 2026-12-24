@@ -430,7 +430,7 @@ private struct HeaterPage: View {
         let r = range(s)
         let value = current(s)
         return HStack {
-            stepButton("minus", s, enabled: value > r.lowerBound) { step(-1) }
+            stepButton("minus", s, enabled: value > r.lowerBound, up: false)
             VStack(spacing: -2) {
                 Text(s.thermostatMode ? "\(value)°" : "\(value)")
                     .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
@@ -456,8 +456,13 @@ private struct HeaterPage: View {
                 extendEditing()
             }
             .onChange(of: crownFocused) { _, focused in if !focused && editing { stopEditing() } }
-            stepButton("plus", s, enabled: value < r.upperBound) { step(1) }
+            stepButton("plus", s, enabled: value < r.upperBound, up: true)
         }
+    }
+
+    private func goesOn(up: Bool) -> Bool {
+        guard let s = status else { return false }
+        return !s.thermostatMode || s.goesOn(from: current(s), up: up)
     }
 
     private func step(_ by: Int) {
@@ -465,8 +470,8 @@ private struct HeaterPage: View {
         set(current(s) + by, s)
     }
 
-    private func stepButton(_ icon: String, _ s: Velit.Status, enabled: Bool, action: @escaping () -> Void) -> some View {
-        HoldButton(s.thermostatMode ? .degrees : .few, step: { _ in action() }) {
+    private func stepButton(_ icon: String, _ s: Velit.Status, enabled: Bool, up: Bool) -> some View {
+        HoldButton(s.thermostatMode ? .degrees : .few, goesOn: { goesOn(up: up) }, step: { _ in step(up ? 1 : -1) }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.apricot)
                 .pill(Color.gray.opacity(0.25), height: 40)

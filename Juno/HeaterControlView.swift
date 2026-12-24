@@ -122,7 +122,7 @@ struct HeaterControlView: View {
         let shown = draftTemp ?? s.setTemp
         return HStack {
             // No limits: whatever you choose is sent; the heater decides what it accepts.
-            stepButton("minus") { adjust(by: -1) }
+            stepButton("minus", up: false)
             Spacer()
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -134,7 +134,7 @@ struct HeaterControlView: View {
             .contentTransition(.numericText())
             .animation(.snappy, value: shown)
             Spacer()
-            stepButton("plus") { adjust(by: 1) }
+            stepButton("plus", up: true)
         }
     }
 
@@ -177,8 +177,9 @@ struct HeaterControlView: View {
         }
     }
 
-    private func stepButton(_ icon: String, step: @escaping () -> Void) -> some View {
-        HoldButton(.degrees, step: { _ in step() }) {
+    private func stepButton(_ icon: String, up: Bool) -> some View {
+        HoldButton(.degrees, goesOn: { status.map { $0.goesOn(from: draftTemp ?? $0.setTemp, up: up) } ?? false },
+                   step: { _ in adjust(by: up ? 1 : -1) }) {
             Image(systemName: icon)
                 .font(.title2.weight(.bold))
                 .frame(width: 64, height: 64)

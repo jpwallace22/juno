@@ -98,6 +98,7 @@ void buildSnapshot(JsonObject s) {
         h["thermo"] = v.heater->thermostatMode;
         h["set"] = v.heater->setTemp;
         h["f"] = v.heater->fahrenheit;
+        h["setLo"] = v.heater->lowest(), h["setHi"] = v.heater->highest();  // where holding - or + stops
         h["gear"] = v.heater->gear;
         h["fault"] = v.heater->fault;
         if (v.heaterSensors && v.heaterSensors->roomTemp) h["room"] = *v.heaterSensors->roomTemp;

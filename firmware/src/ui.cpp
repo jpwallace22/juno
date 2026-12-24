@@ -158,10 +158,10 @@ void stepButton(lv_obj_t* b, Hold::Kind kind, int by, OnStep onStep) {
         stepping.hold.press(Hold::Kind(std::abs(tag) - 1), nowMs());
     }, LV_EVENT_PRESSED, (void*)intptr_t(by * (int(kind) + 1)));
     lv_obj_add_event_cb(b, [](lv_event_t*) {
-        if (const auto s = stepping.hold.held(nowMs()); s.now) stepping.onStep(stepping.by, s.big);
+        if (const auto s = stepping.hold.held(nowMs()); s.now) stepping.onStep(stepping.by, s.big, true);
     }, LV_EVENT_PRESSING, nullptr);
     lv_obj_add_event_cb(b, [](lv_event_t*) {
-        if (stepping.hold.release()) stepping.onStep(stepping.by, false);
+        if (stepping.hold.release()) stepping.onStep(stepping.by, false, false);
     }, LV_EVENT_RELEASED, nullptr);
     lv_obj_add_event_cb(b, [](lv_event_t*) { letGo(); }, LV_EVENT_PRESS_LOST, nullptr);
 }

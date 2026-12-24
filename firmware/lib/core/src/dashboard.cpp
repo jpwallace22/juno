@@ -90,6 +90,7 @@ HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching, const Da
     p.thermostat = h.thermostatMode;
     p.fahrenheit = h.fahrenheit;
     p.setTemp = h.setTemp;
+    p.lowest = h.lowest(), p.highest = h.highest();
     p.gear = h.gear;
     return p;
 }

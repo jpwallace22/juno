@@ -41,6 +41,8 @@ struct Status {
     int setTemp = 0;
     bool fahrenheit = false;
     int machineState = 0;
+    int lowest() const { return fahrenheit ? 40 : 4; }  // the set temperatures it takes, in its unit
+    int highest() const { return fahrenheit ? 99 : 37; }
     bool isOn() const { return machineState == 1 || machineState == 3; }
 };
 

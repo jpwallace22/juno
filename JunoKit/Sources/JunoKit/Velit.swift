@@ -21,8 +21,15 @@ public enum Velit {
         public var setTemp: Int          // in `unit`
         public var unit: Unit
         public var machineState: Int
+        /// The set temperatures it takes, from the hub.
+        public var takes: ClosedRange<Int>?
 
         public var stateName: String { Velit.states[machineState] ?? "State \(machineState)" }
+        /// Holding − or + goes on from `temp`: it stops at the ends of what the heater takes. A tap always goes on.
+        public func goesOn(from temp: Int, up: Bool) -> Bool {
+            guard let takes else { return false }
+            return up ? temp < takes.upperBound : temp > takes.lowerBound
+        }
         /// Running, or idling in thermostat overtemp standby (still "on").
         public var isOn: Bool { machineState == 1 || machineState == 3 }
     }

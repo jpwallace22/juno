@@ -258,6 +258,22 @@ void test_heater_page() {
     TEST_ASSERT_TRUE(makeHeaterPage(v, kNow).coolingDown);
 }
 
+/// Holding - or + stops at the ends of what the heater takes: 37 and below is Celsius to it, so 29 set it to 84.
+void test_holding_the_heaters_temperature_stops_at_its_range() {
+    VanState v;
+    juno::velit::Status h;
+    h.setTemp = 70, h.fahrenheit = true;
+    v.heater = h, v.heaterAt = kNow;
+    HeaterPage p = makeHeaterPage(v, kNow);
+    TEST_ASSERT_TRUE(p.goesOn(41, -1) && p.goesOn(98, 1));
+    TEST_ASSERT_FALSE(p.goesOn(40, -1) || p.goesOn(99, 1) || p.goesOn(38, -1));
+    TEST_ASSERT_TRUE(p.goesOn(40, 1) && p.goesOn(99, -1) && p.goesOn(38, 1));  // back from an end
+    v.heater->setTemp = 20, v.heater->fahrenheit = false;
+    p = makeHeaterPage(v, kNow);
+    TEST_ASSERT_TRUE(p.goesOn(5, -1) && p.goesOn(36, 1));
+    TEST_ASSERT_FALSE(p.goesOn(4, -1) || p.goesOn(37, 1));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
@@ -273,5 +289,6 @@ int main(int, char**) {
     RUN_TEST(test_propane_as_percent_and_pounds);
     RUN_TEST(test_propane_uses_the_hubs_full_mark);
     RUN_TEST(test_heater_page);
+    RUN_TEST(test_holding_the_heaters_temperature_stops_at_its_range);
     return UNITY_END();
 }

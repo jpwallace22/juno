@@ -32,8 +32,8 @@ void shown(lv_obj_t* o, bool on);
 void pressable(lv_obj_t* o, int shrink = 3);
 
 /// Makes `b` a - or + button (`by`: -1 or 1): a tap is one step, holding it down repeats (lib/core hold.h) until
-/// it's let go or the finger slides off.
-using OnStep = void (*)(int by, bool big);
+/// it's let go or the finger slides off. `held`: from holding, not a tap; `big`: a big step.
+using OnStep = void (*)(int by, bool big, bool held);
 void stepButton(lv_obj_t* b, Hold::Kind kind, int by, OnStep onStep);
 bool holding();  // a step button is down: nothing is sent yet
 void letGo();    // the button that's down no longer means anything

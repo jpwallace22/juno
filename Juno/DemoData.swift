@@ -27,7 +27,7 @@ extension Van {
     {"battery":{"soc":100,"v":14.08,"a":0,"ah":286.7,"cap":286,"tC":17,"cells":[3525,3524,3511,3522],
                 "cycles":18,"health":100,"level":"good","eta":{"k":"full"},"age":0,"freshS":30},
      "solar":{"w":36,"state":4,"yieldWh":500,"v":14.2,"a":2.5,"err":0,"age":0,"freshS":30},
-     "heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"gear":3,"fault":0,"room":64,"v":12.9,
+     "heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"setLo":40,"setHi":99,"gear":3,"fault":0,"room":64,"v":12.9,
                "alt":120,"age":0,"freshS":30},
      "propane":{"mm":140,"mmAge":0,"pct":60,"lb":6.3,"level":"good","q":3,"tC":12,"batV":2.9,"id":"AABBCC",
                 "age":0,"freshS":150},

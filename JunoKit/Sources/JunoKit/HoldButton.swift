@@ -3,9 +3,11 @@ import SwiftUI
 /// A − or + button: a tap takes one step, holding it down repeats (Hold) until it's let go, the finger slides off,
 /// or it stops meaning the same thing (disabled, another `kind`, off the screen).
 ///
-/// `step` runs many times from one press, so it must read the value it changes, not capture it.
+/// `goesOn` false stops the repeating, at the end of a range; a tap still steps. Both closures run many times from one
+/// press, so they must read the value, not capture it.
 public struct HoldButton<Label: View>: View {
     private let kind: Hold.Kind
+    private let goesOn: () -> Bool
     private let step: (_ big: Bool) -> Void
     private let label: Label
     @Environment(\.isEnabled) private var isEnabled
@@ -13,8 +15,8 @@ public struct HoldButton<Label: View>: View {
     /// This press has already repeated: letting go adds nothing.
     @State private var repeated = false
 
-    public init(_ kind: Hold.Kind, step: @escaping (_ big: Bool) -> Void, @ViewBuilder label: () -> Label) {
-        self.kind = kind; self.step = step; self.label = label()
+    public init(_ kind: Hold.Kind, goesOn: @escaping () -> Bool = { true }, step: @escaping (_ big: Bool) -> Void, @ViewBuilder label: () -> Label) {
+        self.kind = kind; self.goesOn = goesOn; self.step = step; self.label = label()
     }
 
     public var body: some View {
@@ -34,7 +36,10 @@ public struct HoldButton<Label: View>: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(20))
                 guard !Task.isCancelled else { return }
-                if let s = hold.held((clock.now - from) / .seconds(1)) { repeated = true; step(s.big) }
+                if let s = hold.held((clock.now - from) / .seconds(1)) {
+                    repeated = true
+                    if goesOn() { step(s.big) }
+                }
             }
         }
     }

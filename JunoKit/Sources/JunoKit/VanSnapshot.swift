@@ -134,6 +134,9 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var thermo: Bool
         public var set: Int
         public var f: Bool
+        /// The ends of what the heater takes, in its unit: where holding − or + stops.
+        public var setLo: Int?
+        public var setHi: Int?
         public var gear: Int
         public var fault: Int
         public var room: Int?
@@ -147,7 +150,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
 
         public var status: Velit.Status {
             Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
-                         unit: f ? .fahrenheit : .celsius, machineState: state)
+                         unit: f ? .fahrenheit : .celsius, machineState: state,
+                         takes: setLo.flatMap { lo in setHi.flatMap { lo <= $0 ? lo...$0 : nil } })
         }
         public var sensors: Velit.Sensors {
             Velit.Sensors(fault: fault, supplyVolts: v, roomTemp: room, altitude: alt)
