@@ -15,7 +15,7 @@ std::string toJson(const Saved& s, uint32_t epoch) {
     d["auto"] = s.autoOn, d["run"] = s.running, d["lid"] = s.lidOpen, d["out"] = s.airOut;
     d["speed"] = s.speed, d["last"] = s.lastSpeed, d["want"] = s.wantedTemp;
     if (s.fanTemp) d["temp"] = *s.fanTemp;
-    d["timer"] = s.timerLeftS, d["num"] = s.lastNumber, d["press"] = uint8_t(s.inFlight), d["boot"] = s.boot;
+    d["timer"] = s.timerLeftS, d["num"] = s.lastNumber, d["press"] = uint8_t(s.inFlight), d["ahead"] = uint8_t(s.ahead), d["boot"] = s.boot;
     if (s.calibration.done()) {
         d["calV"] = s.calibration.volts;
         for (int i = 1; i <= 10; i++) d["calA"].add(s.calibration.amps[i]);
@@ -38,6 +38,8 @@ std::optional<Restored> fromJson(const std::string& json) {
     s.timerLeftS = d["timer"] | 0, s.lastNumber = d["num"] | 0u, s.boot = d["boot"] | 0u;
     const int press = d["press"] | 0;
     if (press > 0 && press <= int(Button::lid)) s.inFlight = Button(press);
+    const int ahead = d["ahead"] | 0;
+    if (ahead > 0 && ahead <= int(Button::lid)) s.ahead = Button(ahead);
     const JsonArrayConst amps = d["calA"];
     if (d["calV"].is<double>() && amps.size() == 10) {
         s.calibration.volts = d["calV"];

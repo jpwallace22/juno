@@ -12,7 +12,6 @@ using fan::Mode;
 using fan::View;
 
 namespace {
-constexpr Millis kSettle = 1500;  // -/+ taps wait this long for another before they're sent
 std::string degrees(int f) { return std::to_string(f) + "°"; }
 }  // namespace
 
@@ -62,18 +61,16 @@ std::optional<fan::Request> FanControls::release() {
     return q;
 }
 
-void FanControls::stepSet(int by, const View& v, Millis now) {
+void FanControls::stepSet(int by, const View& v) {
     set_ = std::clamp(set_.value_or(v.setTemp) + by, fan::kColdest, fan::kWarmest);
-    pressedAt_ = now;
 }
 
-void FanControls::stepTimer(bool up, const View& v, Millis now, bool big) {
+void FanControls::stepTimer(bool up, const View& v, bool big) {
     timerMin_ = fan::timerStep(timerMin_ ? *timerMin_ * 60 : v.timerLeftS, up, big ? 15 : fan::kTimerEvery);
-    pressedAt_ = now;
 }
 
-std::optional<fan::Request> FanControls::due(Millis now) {
-    if ((!set_ && !timerMin_) || now - pressedAt_ < kSettle) return std::nullopt;
+std::optional<fan::Request> FanControls::steps() {
+    if (!set_ && !timerMin_) return std::nullopt;
     fan::Request q;
     q.setTemp = set_, q.timerMin = timerMin_;
     set_.reset(), timerMin_.reset();

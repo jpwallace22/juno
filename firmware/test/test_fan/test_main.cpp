@@ -291,6 +291,105 @@ void test_slider_moved_again_before_done() {
     }
 }
 
+// ---- One step in advance
+
+/// Ten steps one after the other, the next always at the board before it's needed.
+void test_steps_dont_wait_for_messages() {
+    for (bool queues : {true, false}) {
+        Van v = in(Mode::automatic);
+        v.b.queues = queues;
+        const int before = v.f.presses;
+        const Millis from = v.now;
+        v.ask(temp(68));
+        while (v.f.setTemp != 68 && v.now < from + kMinute) v.step();
+        if (queues) TEST_ASSERT_LESS_OR_EQUAL(10 * 200 + 200, v.now - from);
+        TEST_ASSERT_TRUE(v.finish());
+        TEST_ASSERT_EQUAL(10, v.f.presses - before);
+        agrees(v, queues ? "in advance" : "older board");
+        if (!queues) TEST_ASSERT_EQUAL(1, v.refused);  // asked once: that one doesn't
+        v.refused = 0, v.ask(temp(75)), v.finish();
+        TEST_ASSERT_EQUAL(0, v.refused);
+        agrees(v, "back");
+    }
+}
+
+/// Tap by tap, changing direction at any moment: every tap counts, and it ends on the last one.
+void test_every_tap_as_it_comes() {
+    for (Mode m : {Mode::automatic, Mode::manual})
+        for (Millis every : {100, 200, 300, 500})
+            for (int turn = 1; turn < 8; turn++) {
+                Van v = in(m);
+                int want = m == Mode::automatic ? 78 : 5;
+                if (m == Mode::manual) v.ask(speed(5)), v.finish();
+                for (int i = 0; i < 8; i++) {
+                    want += (i < turn ? 1 : -1);
+                    if (m == Mode::manual) want = std::clamp(want, 1, 10);
+                    v.ask(m == Mode::automatic ? temp(want) : speed(want)), v.run(every);
+                }
+                TEST_ASSERT_TRUE(v.finish());
+                TEST_ASSERT_EQUAL(want, m == Mode::automatic ? v.f.setTemp : v.f.speed);
+                agrees(v, "tap by tap");
+            }
+}
+
+/// Another mode asked for while two steps are at the board.
+void test_a_mode_right_after_steps() {
+    for (Mode m : {Mode::automatic, Mode::manual})
+        for (Mode to : kModes)
+            for (Millis at = 100; at < 2 * kSecond; at += 100) {
+                if (m == to) continue;
+                Van v = in(m);
+                v.ask(m == Mode::automatic ? temp(70) : speed(1)), v.run(at), v.ask(to);
+                TEST_ASSERT_TRUE(v.finish());
+                CHECK(v.f.mode() == to, "%s %d ms into steps: fan is %s", name(to), int(at), name(v.f.mode()));
+                agrees(v, "mode after steps");
+            }
+}
+
+/// Things go wrong with two at the board: what's counted is what was pressed.
+void test_faults_with_a_step_in_advance() {
+    const std::pair<const char*, void (*)(Van&)> faults[] = {
+        {"dropout", [](Van& v) { v.link = false, v.run(4 * kSecond), v.link = true; }},
+        {"long dropout", [](Van& v) { v.link = false, v.run(30 * kSecond), v.link = true; }},
+        {"unheard", [](Van& v) { v.deaf = true, v.run(4 * kSecond), v.deaf = false; }},
+        {"hub restart", [](Van& v) { v.hubRestart(); }},
+        {"board restart", [](Van& v) { v.boardRestart(); }},
+        {"power cut", [](Van& v) { v.powerCut(); }},
+    };
+    for (Mode m : {Mode::automatic, Mode::manual})
+        for (const auto& [what, fault] : faults)
+            for (Millis at = 100; at < 3 * kSecond; at += 100) {
+                Van v = in(m);
+                v.ask(m == Mode::automatic ? temp(68) : speed(10)), v.run(at);
+                fault(v);
+                char w[80];
+                snprintf(w, sizeof w, "%s %d ms into steps in %s", what, int(at), name(m));
+                CHECK(v.finish(), "%s: never settled", w);
+                agrees(v, w);
+                v.ask(m), v.finish();
+                v.ask(m == Mode::automatic ? temp(74) : speed(4));
+                CHECK(v.finish(), "%s: then never settled", w);
+                CHECK((m == Mode::automatic ? v.f.setTemp : v.f.speed) == (m == Mode::automatic ? 74 : 4), "%s: then wrong", w);
+                agrees(v, w);
+            }
+}
+
+/// No answer to a press (it may not have got there): nothing's sent on top of it, or a miss would count as done.
+void test_nothing_in_advance_of_an_unanswered_press() {
+    fan::Controller c(Van::start());
+    Millis now = kMinute;
+    c.report({13.2, 0.02, true, 1, 0, false, 0.0}, now);
+    for (int i = 0; i < 100; i++) c.report({13.2, 0.02, true, 1, 0, false, 0.0}, now += 100), c.next(now);
+    TEST_ASSERT_TRUE(c.view(now).mode == Mode::automatic);
+    c.request(temp(70), now);
+    const fan::Press p = c.next(now);
+    TEST_ASSERT_TRUE(p.button == Button::slower);
+    TEST_ASSERT_TRUE(c.next(now + 50).button == Button::none);
+    c.taken(p.number);
+    TEST_ASSERT_TRUE(c.next(now + 100).button == Button::slower);
+    TEST_ASSERT_TRUE(c.next(now + 150).button == Button::none);  // one at most
+}
+
 // ---- Presses the fan ignores
 
 void test_measured_press_is_tried_once_more() {
@@ -804,6 +903,11 @@ int main(int, char**) {
     RUN_TEST(test_air_and_lid);
     RUN_TEST(test_new_request_at_every_step);
     RUN_TEST(test_slider_moved_again_before_done);
+    RUN_TEST(test_steps_dont_wait_for_messages);
+    RUN_TEST(test_every_tap_as_it_comes);
+    RUN_TEST(test_a_mode_right_after_steps);
+    RUN_TEST(test_faults_with_a_step_in_advance);
+    RUN_TEST(test_nothing_in_advance_of_an_unanswered_press);
     RUN_TEST(test_measured_press_is_tried_once_more);
     RUN_TEST(test_missed_speed_press_is_made_up);
     RUN_TEST(test_unmeasured_press_is_never_repeated);

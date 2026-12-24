@@ -116,6 +116,8 @@ struct Board {
     std::optional<fan::Press> holding;
     Millis until = 0, downUntil = 0;
     bool acted = false;
+    bool queues = true;  // false: a board from before it took one step in advance
+    std::optional<fan::Press> ahead;
     bool peaks = true;  // false: a board from before it reported them
     double peak = 0;
 };
@@ -146,12 +148,7 @@ struct Van {
     void step() {
         now += 100;
         f.thermostat(now);
-        if (b.holding && now >= b.downUntil) {
-            // A tap acts as it goes down; holding Auto acts at 3 s.
-            const bool hold = b.holding->button == Button::hold;
-            if (!b.acted && (!hold || now + 500 >= b.until)) f.press(b.holding->button, now), b.acted = true;
-            if (now >= b.until) b.lastPress = b.holding->number, b.holding.reset();
-        }
+        if (now >= b.downUntil) pressing();
         b.peak = std::max(b.peak, f.amps(now));
         // As the real board: every second, or at once (its sensor averages 0.3 s) when a press is done, the light changes
         // or the draw does (fan-board news.h).
@@ -167,10 +164,31 @@ struct Van {
         }
         const fan::Press p = hub.next(now);
         if (p.button == Button::none) return;
-        if (!up() || b.holding) return hub.notSent(p.number, now);
+        sent++;
+        if (!up()) return hub.notSent(p.number, now);
+        if (b.holding) {
+            const bool steps = isStep(p.button) && isStep(b.holding->button);
+            if (!b.queues || !steps || b.ahead) return refused++, hub.notSent(p.number, now, true);
+            b.ahead = p;
+        } else {
+            start(p);
+        }
+        hub.taken(p.number);
+    }
+    int sent = 0, refused = 0;  // by the board: busy
+    static bool isStep(Button x) { return x == Button::faster || x == Button::slower; }
+    void start(const fan::Press& p) {
         b.holding = p, b.acted = false;
         b.until = now + (p.button == Button::hold ? 3500 : 200);
         if (p.button != Button::hold) f.press(p.button, now), b.acted = true;
+    }
+    /// The board's own buttons, connected or not. A tap acts as it goes down; holding Auto acts at 3 s.
+    void pressing() {
+        if (!b.holding) return;
+        if (!b.acted && now + 500 >= b.until) f.press(b.holding->button, now), b.acted = true;
+        if (now < b.until) return;
+        b.lastPress = b.holding->number, b.holding.reset();
+        if (b.ahead) start(*b.ahead), b.ahead.reset();
     }
     void run(Millis ms) {
         for (const Millis end = now + ms; now < end;) step();
@@ -190,19 +208,22 @@ struct Van {
         run(20 * kSecond);
         return done && !hub.view(now).busy;
     }
-    void boardRestart() { const bool p = b.peaks; b = {b.boot + 1, 0, false, std::nullopt, 0, now + kSecond, false, p}; }
+    void boardRestart() { blank(false, kSecond); }
+    void blank(bool cut, Millis down) {
+        Board fresh;
+        fresh.boot = b.boot + 1, fresh.powerCut = cut, fresh.downUntil = now + down, fresh.peaks = b.peaks, fresh.queues = b.queues;
+        b = fresh;
+    }
     void powerCut() {
         f.powerCut();
-        const bool p = b.peaks;
-        b = {b.boot + 1, 0, true, std::nullopt, 0, now + 2 * kSecond, false, p};
+        blank(true, 2 * kSecond);
     }
     void hubRestart(int awayS = 10) {
         const fan::Saved s = hub.saved(now);
         const int presses = f.presses;
         for (int i = 0; i < awayS * 10; i++) {  // the fan and board carry on without it
             now += 100, f.thermostat(now);
-            if (b.holding && !b.acted && now + 500 >= b.until) f.press(b.holding->button, now), b.acted = true;
-            if (b.holding && now >= b.until) b.lastPress = b.holding->number, b.holding.reset();
+            pressing();
         }
         (void)presses;
         hub = fan::Controller(s, awayS);

@@ -49,6 +49,9 @@ std::string lastError;
 fan::Saved stored;
 Millis savedAt = 0;
 fan::LinkKeeper keeper;
+Millis askedAt = 0;  // the request being carried out, for the log; 0: none
+uint32_t pressesBefore = 0;
+std::mutex publishing;  // one at a time, or an older state could overwrite a newer one and a quick tap count from it
 
 // Ends the task's wait. Not a task notification: the Bluetooth library waits on this task's for a write's reply,
 // and takes any as the reply. The real one then crashed the hub (2026-12-24, docs/BUGS.md 7).
@@ -70,7 +73,7 @@ std::optional<double> peakAmps(const fanlink::Report& r) {
     return shunt ? std::optional(*shunt * kShuntStep / kShuntOhms) : std::nullopt;
 }
 
-/// The board said something: the task's wait ends at once.
+/// The board said something, or someone asked for something: the task's wait ends at once.
 void wake() {
     if (news) xSemaphoreGive(news);
 }
@@ -179,8 +182,9 @@ void press(const fan::Press& p) {
     std::lock_guard<std::mutex> lock(mu);
     presses++;
     // No answer: it may have happened, so the controller waits for the board's own count to say.
-    if (!r || *r == fanlink::Result::ok || *r == fanlink::Result::already) return;
-    controller.notSent(p.number, nowMs());
+    if (!r) return;
+    if (*r == fanlink::Result::ok || *r == fanlink::Result::already) return controller.taken(p.number);
+    controller.notSent(p.number, nowMs(), *r == fanlink::Result::busy);
 }
 
 /// What a power cut would lose goes to flash at once; the rest within a few seconds.
@@ -197,7 +201,13 @@ void save(Millis now) {
     prefs.putString("saved", json.c_str());
 }
 
+/// Someone asked: how long it takes goes to the log. A later request joins the one under way. `mu` is held.
+void asking(Millis now) {
+    if (!askedAt && controller.view(now).busy) askedAt = now, pressesBefore = presses;
+}
+
 void publish(Millis now) {
+    std::lock_guard<std::mutex> one(publishing);
     fan::View v;
     Millis at;
     {
@@ -227,6 +237,10 @@ void round() {
         latest.reset();
         p = controller.next(now);
         busy = controller.view(now).busy, reachable = controller.view(now).reachable;
+        if (askedAt && !busy) {
+            log::info("fan: done in %.1f s, %lu presses", (now - askedAt) / 1000.0, (unsigned long)(presses - pressesBefore));
+            askedAt = 0;
+        }
     }
     const bool asked = p.button != fan::Button::none, seen = watching();
     {
@@ -319,6 +333,7 @@ uplink::CommandResult command(const std::string& json) {
     const Millis now = nowMs();
     std::lock_guard<std::mutex> lock(mu);
     const fan::Answer a = controller.request(*c.request, now);
+    asking(now), wake();
     r.ok = a != fan::Answer::notResponding;
     if (!r.ok) r.why = "fan-not-responding";
     JsonDocument card;
@@ -332,6 +347,7 @@ fan::View ask(const fan::Request& q) {
     {
         std::lock_guard<std::mutex> lock(mu);
         controller.request(q, now);
+        asking(now), wake();
         log::info("screen: fan request%s", controller.view(now).busy ? "" : " (nothing to do)");
     }
     publish(now);
@@ -379,7 +395,7 @@ bool handleCommand(const std::string& line) {
     } else if (int n; sscanf(rest.c_str(), "stress %d", &n) == 1 && n > 0) {
         if (isOpen) stressWrites = n;
         console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log"
-                                           : "not connected (it is while the screen is on or Juno is open)");
+                                           : "not connected");
     } else if (!rest.empty() && rest[0] == '{') {
         const auto r = command(rest);
         console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());

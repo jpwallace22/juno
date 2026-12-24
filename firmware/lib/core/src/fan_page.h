@@ -32,21 +32,20 @@ struct FanPage {
 };
 FanPage makeFanPage(const std::optional<fan::View>& v, Millis at, Millis now, const Series& day = {});
 
-/// The slider and the -/+ buttons, before the hub is asked: the slider asks when it's let go, the buttons once
-/// they've been left alone for 1.5 s (as the heater's temperature).
+/// The slider and the -/+ buttons, before the hub is asked: they ask as they're let go, so a tap goes out at
+/// once and holding one down asks only for where it ended.
 class FanControls {
 public:
     void drag(int speed) { drag_ = speed; }
     std::optional<fan::Request> release();
-    void stepSet(int by, const fan::View& v, Millis now);
-    void stepTimer(bool up, const fan::View& v, Millis now, bool big = false);
-    std::optional<fan::Request> due(Millis now);  // call often
+    void stepSet(int by, const fan::View& v);
+    void stepTimer(bool up, const fan::View& v, bool big = false);
+    std::optional<fan::Request> steps();          // the buttons let go: what they came to, once
     fan::View over(fan::View v) const;            // the fan with what's not been asked yet on top
     void drop() { *this = {}; }                   // the page was left, or a mode was tapped
 
 private:
     std::optional<int> drag_, set_, timerMin_;
-    Millis pressedAt_ = 0;
 };
 
 }  // namespace hub

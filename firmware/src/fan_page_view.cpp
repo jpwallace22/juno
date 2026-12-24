@@ -143,14 +143,20 @@ void onLid(lv_event_t* e) {
 
 void onSet(int by, bool, bool) {
     if (!ready()) return;
-    controls.stepSet(by, *seen, nowMs());
+    controls.stepSet(by, *seen);
     render();
 }
 
 void onTimer(int by, bool big, bool) {
     if (!ready()) return;
-    controls.stepTimer(by > 0, *seen, nowMs(), big);
+    controls.stepTimer(by > 0, *seen, big);
     render();
+}
+
+/// A - or + let go: after a tap, or after holding it.
+void onStepped(lv_event_t*) {
+    if (!ready()) return;
+    if (const auto q = controls.steps()) send(*q);
 }
 
 void onSlider(lv_event_t* e) {
@@ -233,6 +239,8 @@ lv_obj_t* stepper(lv_obj_t* scr, int x, const char* title, Hold::Kind kind, ui::
         lv_obj_set_style_bg_opa(b, LV_OPA_70, LV_STATE_PRESSED);
         ui::pressable(b);
         ui::stepButton(b, kind, side, onStep);
+        lv_obj_add_event_cb(b, onStepped, LV_EVENT_RELEASED, nullptr);  // after stepButton's own: the tap's step is in
+        lv_obj_add_event_cb(b, onStepped, LV_EVENT_PRESS_LOST, nullptr);
         lv_obj_center(ui::label(b, font::iconLarge(), ink(), side < 0 ? icon::minus : icon::plus));
     }
     centred(p, font::title(), muted(), title, kHalfW - 2, h / 2 - 11);
@@ -358,7 +366,7 @@ void apply(const std::optional<fan::View>& v, Millis at, const Series& day, cons
     seen = v, seenAt = at, seenDay = day;
     if (!ready() || seen->mode != was) ui::letGo();  // the button held down is another mode's now
     if (!ui::holding())
-        if (const auto q = controls.due(now); q && ready()) return send(*q);
+        if (const auto q = controls.steps(); q && ready()) return send(*q);  // its button stopped meaning anything
     render();
 }
 

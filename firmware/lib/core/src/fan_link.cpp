@@ -10,17 +10,16 @@ LinkKeeper::Do LinkKeeper::next(Millis now, bool open, bool needed, bool watchin
     }
     if (open) {
         tries_ = 0, failedAt_ = 0;
-        if (needed || watching || !usedAt_) usedAt_ = now;
-        return now - usedAt_ > kLinger ? Do::close : Do::nothing;
+        return Do::nothing;
     }
     if (!heard) return Do::nothing;
     if (needed) {
         if (tries_ >= kTries) return tries_ = 0, failedAt_ = 0, Do::giveUp;
         if (tries_ && now - failedAt_ < kBetween) return Do::nothing;
-    } else if (!watching || (failedAt_ && now - failedAt_ < kWatchingRetry)) {
+    } else if (failedAt_ && now - failedAt_ < (watching ? kWatchingRetry : kRetry)) {
         return Do::nothing;
     }
-    forRequest_ = needed, usedAt_ = now;
+    forRequest_ = needed;
     return Do::open;
 }
 

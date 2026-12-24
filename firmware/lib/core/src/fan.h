@@ -82,6 +82,7 @@ struct Saved {
     int timerLeftS = 0;
     uint32_t lastNumber = 0;          // press numbers carry on
     Button inFlight = Button::none;   // sent, not yet reported done
+    Button ahead = Button::none;      // sent in advance after it (then lastNumber is this one's)
     uint32_t boot = 0;                // the board's last start seen: a power cut meanwhile shows
     Calibration calibration;
 };
@@ -103,8 +104,10 @@ public:
     Answer calibrate(Millis now);  // about a minute: runs through all ten speeds
     /// The next button to press, or none. Each is given out once; ask again until it says none.
     Press next(Millis now);
-    /// The press never reached the board (so it certainly didn't happen).
-    void notSent(uint32_t number, Millis now);
+    /// The press never reached the board, or it said no (so it certainly didn't happen). `busy`: it already has one.
+    void notSent(uint32_t number, Millis now, bool busy = false);
+    /// The board said yes to it. Only then is the next one sent before it's done.
+    void taken(uint32_t number);
     /// It's heard, but can't be connected to: the request is dropped, as when it isn't heard.
     void cantConnect(Millis now) { giveUp("fan not responding", now); }
 
@@ -142,6 +145,10 @@ private:
 
     // The press under way: sent, then reported done, then (if it can be measured) seen to have worked.
     Press sent_;
+    // Faster and slower: one more, sent while that one is under way (a board that can; docs/FAN-SPEED-PLAN.md).
+    Press ahead_;
+    bool taken_ = false, aheadTaken_ = false;  // the board said yes
+    bool takesAhead_ = true;                   // until it says it's busy; asked again after it restarts
     Millis sentAt_ = 0;
     Button check_ = Button::none;
     bool checkStart_ = false;    // the power press was to start it
@@ -196,6 +203,7 @@ private:
     bool turnsRound(Millis now);
     Seen lidAfterStop();
     void giveUp(const char* why, Millis now);
+    Press nextAhead(Millis now);
     Button plan(Millis now);
     Button planCalibration(Millis now);
 };

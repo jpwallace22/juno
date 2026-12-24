@@ -1,6 +1,6 @@
 # Fan: faster presses
 
-Status: 2026-12-24. Step 1 done: 0.10 s. Step 2 built and tested on the Mac, not installed yet.
+Status: 2026-12-24. Step 1 done: 0.10 s. Steps 2 and 4 built and tested on the Mac, not installed yet. Step 4 came before step 3 because the delay was the bigger problem.
 
 **Goal:** as quick as the fan allows, with no missed presses. Ten degrees on the wall screen goes from about 5 s to about 2.
 
@@ -88,7 +88,8 @@ records ten steps and counts the beeps, five times over. Not tried yet; if the b
 
 ## Step 4: the hub
 
-**Goes in the same install:** bug 8 in `BUGS.md` (presses made while the lid is opening).
+**Built 2026-12-24,** not installed yet. It keeps today's press times (0.15 s and 0.10 s) until step 3 has proved shorter ones. With today's board it asks once
+whether a step can go in advance, is told no, and carries on as before. Bug 8 in `BUGS.md` gets checked again after this.
 
 One install, tests first, against the simulated fan (which learns the times found above, and to miss presses that are too short).
 

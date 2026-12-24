@@ -94,66 +94,66 @@ void test_slider() {
     c.drag(4), c.drag(7);
     const View seen = c.over(off);  // it looks like Manual while it's being dragged
     TEST_ASSERT_TRUE(seen.mode == Mode::manual && seen.speed == 7 && seen.running && seen.lidOpen);
-    TEST_ASSERT_FALSE(c.due(T + kMinute).has_value());  // not until it's let go
+    TEST_ASSERT_FALSE(c.steps().has_value());  // not until it's let go
     const auto q = c.release();
     TEST_ASSERT_TRUE(q && q->speed == 7 && !q->mode && !q->setTemp && !q->timerMin);
     TEST_ASSERT_FALSE(c.release().has_value());
     TEST_ASSERT_TRUE(c.over(off).mode == Mode::off);
 }
 
-void test_set_temperature_waits_for_the_last_tap() {
+/// Each tap is asked for as it comes, counting from the one before.
+void test_each_tap_is_asked_at_once() {
     FanControls c;
-    const View v = a(Mode::automatic, 3);
-    c.stepSet(1, v, T), c.stepSet(1, v, T + 1000), c.stepSet(1, v, T + 2000);
-    TEST_ASSERT_EQUAL(75, c.over(v).setTemp);
-    TEST_ASSERT_FALSE(c.due(T + 3400).has_value());
-    const auto q = c.due(T + 3500);
-    TEST_ASSERT_TRUE(q && q->setTemp == 75 && !q->mode && !q->speed);
-    TEST_ASSERT_FALSE(c.due(T + 9000).has_value());
-    View hot = v;
-    hot.setTemp = fan::kWarmest;
-    c.stepSet(1, hot, T);
-    TEST_ASSERT_EQUAL(fan::kWarmest, c.over(hot).setTemp);
+    View v = a(Mode::automatic, 3);
+    TEST_ASSERT_FALSE(c.steps().has_value());
+    for (int want : {73, 74, 75}) {
+        c.stepSet(1, v);
+        const auto q = c.steps();
+        TEST_ASSERT_TRUE(q && q->setTemp == want && !q->mode && !q->speed && !q->timerMin);
+        TEST_ASSERT_FALSE(c.steps().has_value());
+        v.setTemp = want;  // what the hub answers
+    }
+    v.setTemp = fan::kWarmest;
+    c.stepSet(1, v);
+    TEST_ASSERT_EQUAL(fan::kWarmest, c.over(v).setTemp);
 }
 
 void test_timer_steps_from_the_time_left() {
     FanControls c;
     View v = a(Mode::manual, 6);
     v.timerLeftS = 37 * 60;
-    c.stepTimer(true, v, T);
+    c.stepTimer(true, v);
     TEST_ASSERT_EQUAL(40 * 60, c.over(v).timerLeftS);
-    c.stepTimer(true, v, T + 100);
-    const auto q = c.due(T + 1600);
+    c.stepTimer(true, v);
+    const auto q = c.steps();
     TEST_ASSERT_TRUE(q && q->timerMin == 45);
-    c.stepTimer(true, v, T, true);  // held a while
+    c.stepTimer(true, v, true);  // held a while
     TEST_ASSERT_EQUAL(45 * 60, c.over(v).timerLeftS);
-    c.stepTimer(true, v, T, true);
+    c.stepTimer(true, v, true);
     TEST_ASSERT_EQUAL(60 * 60, c.over(v).timerLeftS);
     c.drop();
     v.timerLeftS = 5 * 60;
-    c.stepTimer(false, v, T);
-    const auto off = c.due(T + 1500);
+    c.stepTimer(false, v);
+    const auto off = c.steps();
     TEST_ASSERT_TRUE(off && off->timerMin == 0);
 }
 
-/// Held down for as long as you like, the end of the range included: nothing goes out until it's let go.
-void test_nothing_is_asked_while_held() {
+/// Held down, the steps add up; only where it ended is asked for.
+void test_held_asks_once() {
     FanControls c;
     const View v = a(Mode::automatic, 3);
-    for (Millis t = 0; t < 20 * kSecond; t += 100) {
-        c.stepSet(1, v, T + t);
-        TEST_ASSERT_FALSE(c.due(T + t + 90).has_value());
-    }
+    for (int i = 0; i < 100; i++) c.stepSet(1, v);
     TEST_ASSERT_EQUAL(fan::kWarmest, c.over(v).setTemp);
-    TEST_ASSERT_TRUE(c.due(T + 22 * kSecond)->setTemp == fan::kWarmest);
+    TEST_ASSERT_TRUE(c.steps()->setTemp == fan::kWarmest);
+    TEST_ASSERT_FALSE(c.steps().has_value());
 }
 
 void test_leaving_drops_what_wasnt_asked() {
     FanControls c;
     const View v = a(Mode::automatic, 3);
-    c.stepSet(1, v, T), c.drag(3);
+    c.stepSet(1, v), c.drag(3);
     c.drop();
-    TEST_ASSERT_FALSE(c.due(T + kMinute).has_value() || c.release().has_value());
+    TEST_ASSERT_FALSE(c.steps().has_value() || c.release().has_value());
     TEST_ASSERT_EQUAL(72, c.over(v).setTemp);
 }
 
@@ -204,9 +204,9 @@ int main(int, char**) {
     RUN_TEST(test_why_it_didnt_happen);
     RUN_TEST(test_timer_words);
     RUN_TEST(test_slider);
-    RUN_TEST(test_set_temperature_waits_for_the_last_tap);
+    RUN_TEST(test_each_tap_is_asked_at_once);
     RUN_TEST(test_timer_steps_from_the_time_left);
-    RUN_TEST(test_nothing_is_asked_while_held);
+    RUN_TEST(test_held_asks_once);
     RUN_TEST(test_leaving_drops_what_wasnt_asked);
     RUN_TEST(test_tile);
     RUN_TEST(test_air_moves_into_inside);

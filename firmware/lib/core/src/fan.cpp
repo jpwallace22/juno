@@ -62,7 +62,7 @@ int timerStep(int leftS, bool up, int by) {
 Controller::Controller(const Saved& s, int awayS)
     : auto_(s.autoOn), running_(s.running), lidOpen_(s.lidOpen), airOut_(s.airOut), speed_(s.speed),
       fanTemp_(s.fanTemp), wantedTemp_(s.wantedTemp), lastSpeed_(s.lastSpeed), calibration_(s.calibration),
-      sent_{s.lastNumber, s.inFlight}, number_(s.lastNumber), boot_(s.boot), timerOn_(s.timerLeftS > 0),
+      sent_{s.lastNumber - (s.ahead != Button::none), s.inFlight}, ahead_{s.lastNumber, s.ahead}, number_(s.lastNumber), boot_(s.boot), timerOn_(s.timerLeftS > 0),
       timerLeft_(std::max(0, s.timerLeftS - awayS)) {}
 
 Saved Controller::saved(Millis now) const {
@@ -70,7 +70,7 @@ Saved Controller::saved(Millis now) const {
     s.autoOn = auto_, s.running = running_, s.lidOpen = lidOpen_, s.airOut = airOut_;
     s.speed = speed_, s.lastSpeed = lastSpeed_, s.wantedTemp = wantedTemp_, s.fanTemp = fanTemp_;
     if (timerOn_) s.timerLeftS = !timerSet_ ? std::max(1, timerLeft_) : now < timerEnd_ ? int((timerEnd_ - now + 999) / kSecond) : 1;
-    s.lastNumber = number_, s.inFlight = sent_.button, s.boot = boot_;
+    s.lastNumber = number_, s.inFlight = sent_.button, s.ahead = ahead_.button, s.boot = boot_;
     s.calibration = calibration_;
     return s;
 }
@@ -213,22 +213,38 @@ void Controller::report(const Report& r, Millis now) {
     ampsBefore_ = last_.amps, last_ = r, lastAt_ = now, boot_ = r.boot;
     number_ = std::max(number_, r.lastPress);
     if (restarted && r.powerCut) return powerLost();
+    if (restarted) takesAhead_ = true;
+    if (sent_.button == Button::none) return;
+    while (sent_.button != Button::none && r.lastPress >= sent_.number) {
+        const Button done = sent_.button;
+        sent_ = ahead_, taken_ = aheadTaken_, ahead_ = {};
+        finished(done, now);
+        sentAt_ = sent_.button != Button::none ? now : sentAt_;
+    }
     if (sent_.button == Button::none) return;
     const Button b = sent_.button;
-    if (r.lastPress >= sent_.number) {
-        sent_.button = Button::none;
-        finished(b, now);
-    } else if (restarted) {
+    if (restarted) {
         // It may have happened. A hold can be done again safely; the rest count as pressed, never twice.
-        sent_.button = Button::none;
+        // One sent in advance hadn't begun: the board reports as the first is done.
+        sent_.button = Button::none, ahead_ = {};
         if (b == Button::hold) fanTemp_.reset();
         else finished(b, now);
     } else if (now - sentAt_ > kUnreachable && sentAt_ > 0) {
-        sent_.button = Button::none;  // it never got there
+        sent_.button = Button::none, ahead_ = {};  // it never got there
     }
 }
 
-void Controller::notSent(uint32_t number, Millis now) {
+void Controller::taken(uint32_t number) {
+    if (number == sent_.number) taken_ = true;
+    else if (number == ahead_.number) aheadTaken_ = true;
+}
+
+void Controller::notSent(uint32_t number, Millis now, bool busy) {
+    if (ahead_.button != Button::none && ahead_.number == number) {
+        ahead_ = {};
+        if (busy) takesAhead_ = false;
+        return;
+    }
     if (sent_.button == Button::none || sent_.number != number) return;
     sent_.button = Button::none;
     if (check_ != Button::none) check_ = Button::none;
@@ -306,7 +322,7 @@ void Controller::powerLost() {
     if (b == Button::power) lidOpen_ = starting;
     if (sent_.button == Button::lid) lidOpen_ = !lidOpen_;
     if (sent_.button == Button::direction) airOut_ = !airOut_;
-    sent_.button = check_ = Button::none;
+    sent_.button = check_ = Button::none, ahead_ = {};
     stop_ = {};
     auto_ = running_ = false;
     fanTemp_ = kReset;
@@ -504,6 +520,20 @@ Button Controller::planCalibration(Millis now) {
     return Button::none;
 }
 
+/// The step after the one under way, if there is one: at the board before it's needed, so the pause between is the
+/// board's, not a message's. Anything else waits until what's under way is done.
+Press Controller::nextAhead(Millis now) {
+    const bool up = sent_.button == Button::faster;
+    if (!takesAhead_ || !taken_ || ahead_.button != Button::none || (!up && sent_.button != Button::slower)) return {};
+    if (!busy_ || resync_ || cal_.on || target_.mode != mode() || airOut_ != target_.airOut || now < readyAt_) return {};
+    if (timerOn_ && now >= timerEnd_) return {};
+    if (auto_ ? !fanTemp_.has_value() : !running_) return {};
+    const int then = (auto_ ? *fanTemp_ : speed_) + (up ? 1 : -1), want = auto_ ? wantedTemp_ : target_.speed;
+    if (then == want) return {};
+    ahead_ = {++number_, then < want ? Button::faster : Button::slower}, aheadTaken_ = false;
+    return ahead_;
+}
+
 Press Controller::next(Millis now) {
     clock(now);
     if (!reachable(now)) {
@@ -512,7 +542,8 @@ Press Controller::next(Millis now) {
         check_ = Button::none, stop_ = {};
         return {};
     }
-    if (sent_.button != Button::none || !checked(now)) return {};
+    if (sent_.button != Button::none) return nextAhead(now);
+    if (!checked(now)) return {};
     if (now < readyAt_) return {};
     watch(now);
     if (odd_) return {};  // something's different: see what first
@@ -527,7 +558,7 @@ Press Controller::next(Millis now) {
     if (!busy_) return {};
     const Button b = plan(now);
     if (b == Button::none) return {};
-    sent_ = {++number_, b};
+    sent_ = {++number_, b}, taken_ = false;
     sentAt_ = now;
     if (b != Button::lid && (b != Button::power || auto_ || running_)) stop_ = {};
     if (pressesLid(b)) {

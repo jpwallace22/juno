@@ -20,26 +20,14 @@ Calibration calibrated() {
     return c;
 }
 
-void test_left_alone_when_nobody_needs_it() {
-    LinkKeeper k;
-    for (Millis t = T; t < T + kHour; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, false, false) == Do::nothing);
-}
-
-void test_held_while_watching_then_let_go() {
-    LinkKeeper k;
-    TEST_ASSERT_TRUE(k.next(T, false, false, true) == Do::open);
-    TEST_ASSERT_TRUE(k.next(T + kHour, true, false, true) == Do::nothing);
-    const Millis left = T + kHour + kSecond;
-    TEST_ASSERT_TRUE(k.next(left, true, false, false) == Do::nothing);
-    TEST_ASSERT_TRUE(k.next(left + 4 * kSecond, true, false, false) == Do::nothing);  // back in a moment? still there
-    TEST_ASSERT_TRUE(k.next(left + 6 * kSecond, true, false, false) == Do::close);
-}
-
-void test_kept_until_the_work_is_done() {
-    LinkKeeper k;
-    TEST_ASSERT_TRUE(k.next(T, false, true, false) == Do::open);  // at once
-    for (Millis t = T; t < T + kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, true, true, false) == Do::nothing);
-    TEST_ASSERT_TRUE(k.next(T + kMinute + 6 * kSecond, true, false, false) == Do::close);
+/// Kept for good, watched or not: a tap never waits for a connection (2 s, and up to 4).
+void test_always_connected() {
+    for (bool watching : {false, true}) {
+        LinkKeeper k;
+        TEST_ASSERT_TRUE(k.next(T, false, false, watching) == Do::open);
+        for (Millis t = T; t < T + kHour; t += kSecond) TEST_ASSERT_TRUE(k.next(t, true, false, watching) == Do::nothing);
+        TEST_ASSERT_TRUE(k.next(T + kHour, false, false, watching) == Do::open);  // dropped: straight back
+    }
 }
 
 void test_three_tries_for_a_request_then_gives_up_once() {
@@ -54,7 +42,6 @@ void test_three_tries_for_a_request_then_gives_up_once() {
         }
     }
     TEST_ASSERT_TRUE(k.next(t, false, true, false) == Do::giveUp);
-    TEST_ASSERT_TRUE(k.next(t + 100, false, false, false) == Do::nothing);
     TEST_ASSERT_TRUE(k.next(t + kSecond, false, true, false) == Do::open);  // the next tap tries again
 }
 
@@ -67,6 +54,10 @@ void test_watching_retries_slowly_but_a_tap_doesnt_wait() {
     LinkKeeper q;
     q.next(T, false, false, true), q.failed(T);
     TEST_ASSERT_TRUE(q.next(T + 16 * kSecond, false, false, true) == Do::open);
+    LinkKeeper idle;  // each try stops the hub listening for a few seconds: rarer with nobody there
+    idle.next(T, false, false, false), idle.failed(T);
+    TEST_ASSERT_TRUE(idle.next(T + 59 * kSecond, false, false, false) == Do::nothing);
+    TEST_ASSERT_TRUE(idle.next(T + 60 * kSecond, false, false, false) == Do::open);
 }
 
 // It broadcasts all the time, so one that isn't heard isn't there; and an attempt stops the hub listening for 5 s.
@@ -127,7 +118,7 @@ void test_saved_and_back() {
     Saved s;
     s.autoOn = true, s.running = true, s.lidOpen = true, s.airOut = false;
     s.speed = 7, s.lastSpeed = 6, s.wantedTemp = 71, s.fanTemp = 74, s.timerLeftS = 1234;
-    s.lastNumber = 4000000001u, s.inFlight = Button::lid, s.boot = 0xFEDCBA98u;
+    s.lastNumber = 4000000001u, s.inFlight = Button::lid, s.ahead = Button::slower, s.boot = 0xFEDCBA98u;
     s.calibration = calibrated();
     const auto r = fromJson(toJson(s, 1766500000));
     TEST_ASSERT_TRUE(r.has_value());
@@ -135,7 +126,7 @@ void test_saved_and_back() {
     TEST_ASSERT_EQUAL_UINT32(1766500000, r->epoch);
     TEST_ASSERT_TRUE(b.autoOn && b.running && b.lidOpen && !b.airOut);
     TEST_ASSERT_TRUE(b.speed == 7 && b.lastSpeed == 6 && b.wantedTemp == 71 && b.fanTemp == 74 && b.timerLeftS == 1234);
-    TEST_ASSERT_TRUE(b.lastNumber == 4000000001u && b.inFlight == Button::lid && b.boot == 0xFEDCBA98u);
+    TEST_ASSERT_TRUE(b.lastNumber == 4000000001u && b.inFlight == Button::lid && b.ahead == Button::slower && b.boot == 0xFEDCBA98u);
     TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.calibration.volts, b.calibration.volts);
     for (int i = 0; i <= 10; i++) TEST_ASSERT_DOUBLE_WITHIN(1e-3, s.calibration.amps[i], b.calibration.amps[i]);
 }
@@ -178,9 +169,7 @@ void test_whats_written_and_when() {
 
 int main(int, char**) {
     UNITY_BEGIN();
-    RUN_TEST(test_left_alone_when_nobody_needs_it);
-    RUN_TEST(test_held_while_watching_then_let_go);
-    RUN_TEST(test_kept_until_the_work_is_done);
+    RUN_TEST(test_always_connected);
     RUN_TEST(test_three_tries_for_a_request_then_gives_up_once);
     RUN_TEST(test_watching_retries_slowly_but_a_tap_doesnt_wait);
     RUN_TEST(test_a_dropped_connection_comes_back);
