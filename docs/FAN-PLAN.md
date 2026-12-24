@@ -163,13 +163,11 @@ fan, no press was missed in 36 at that pause, nor at half of it.
 
 ### Timer
 
-- **Steps:** − and + go to the next multiple of 5 minutes, up to 4 hours; below 5 is Off.
+- **Steps:** − and + go to the next multiple of 5 minutes from the time left: with 37 minutes left, 35 or 40.
+  Up to 4 hours; below 5 is Off.
 - **Holding − or +** (every one on the hub, phone and watch, the heater's too): after 0.4 s it repeats, 8 a second. After
   2 s the timer goes 15 minutes at a time and temperatures 12 a second. Speed and gear go 5 a second. Only
   the last value is sent, once you let go. Sliding off, or a change of mode, stops it.
-
-- **+** goes to the next step up and **−** to the next step down, counted from the time left: with 37
-  minutes left, 45 or 30. **−** below 15 minutes turns it off.
 - At zero the hub turns the fan off, exactly like tapping Off. If the board doesn't answer, the hub keeps
   trying until the fan is off, and every screen keeps showing it as running until then.
 - If the timer runs out while the hub is restarting, the fan goes off as soon as the hub is back.
