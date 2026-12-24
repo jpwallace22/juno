@@ -1,6 +1,6 @@
 # Fan: faster presses
 
-Status: plan, 2026-12-24. Nothing built, nothing run on the fan yet.
+Status: 2026-12-24. Step 1 done: 0.10 s. Step 2 is next.
 
 **Goal:** as quick as the fan allows, with no missed presses. Ten degrees on the wall screen goes from about 5 s to about 2.
 
@@ -40,6 +40,21 @@ A press counted twice is as bad as one missed, so either one is a failure.
 **Choose:** at least 0.05 s (one look by the fan) above the longest hold that failed. If none fail, 0.10 s: two looks.
 
 If it can't go below 0.15 s, the other steps still stand; ten steps then take about 2.1 s instead of 1.5 to 1.8.
+
+**Result (2026-12-24, the real fan, battery at 14.1 V):**
+
+| Held | Each press took | Missed or doubled |
+|---|---|---|
+| 0.15 s | 0.240 s | 0 of 36 |
+| 0.12 s | 0.209 s | 0 of 36 |
+| **0.10 s (chosen)** | **0.188 s** | **0 of 36** |
+| 0.08 s | 0.169 s | 0 of 36 |
+| 0.06 s | 0.149 s | 0 of 36 |
+
+None failed, so the limit wasn't found and the rule gives 0.10 s. It's proved with the pause, in step 3.
+
+While charging, the fan draws more at the same speed (43 W at speed 9, corrected, against 40), so the tool now corrects its readings for the
+battery's voltage.
 
 ## Step 2: the board's firmware
 

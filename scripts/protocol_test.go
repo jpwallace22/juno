@@ -152,3 +152,16 @@ func TestFanFault(t *testing.T) {
 		}
 	}
 }
+
+// Readings from the real fan (docs/fan-recordings.local, and 2026-12-24 while charging).
+func TestFanSpeedAtAnyVoltage(t *testing.T) {
+	for _, c := range []struct {
+		volts, amps float64
+		speed       int
+	}{{12.79, 0.485, 3}, {14.09, 0.5125, 3}, {13.35, 0.936, 4}, {12.27, 3.154, 9}, {12.25, 3.89, 10}} {
+		r := fanReport{millivolts: uint16(c.volts * 1000), shunt: int16(c.amps * 0.010 / 2.5e-6)}
+		if got := fanSpeed(r.watts()); got != c.speed {
+			t.Errorf("%.2f V %.3f A: speed %d, not %d (%.1f W)", c.volts, c.amps, got, c.speed, r.watts())
+		}
+	}
+}

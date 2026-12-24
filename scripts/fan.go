@@ -335,8 +335,29 @@ func (l *fanLink) do(steps []string) error {
 	return nil
 }
 
-// The real fan's watts at each speed, lid open and air out (measured 2026-12-23).
+// The real fan's watts at each speed, lid open and air out (measured 2026-12-23), with the battery at about 12.8 V.
 var fanWatts = []float64{0, 2, 3.6, 6.3, 11, 16, 19, 23, 31, 40, 50}
+
+// watts is what the fan draws, as it would at 12.8 V: charging (14 V), speed 9 draws nearly what 10 does otherwise.
+func (r fanReport) watts() float64 {
+	volts := float64(r.millivolts) / 1000
+	if volts == 0 {
+		return 0
+	}
+	amps := float64(r.shunt) * 2.5e-6 / 0.010
+	return volts * amps * (12.8 / volts) * (12.8 / volts)
+}
+
+// fanSpeed is the speed that draws nearest to w.
+func fanSpeed(w float64) int {
+	best := 0
+	for s := range fanWatts {
+		if math.Abs(fanWatts[s]-w) < math.Abs(fanWatts[best]-w) {
+			best = s
+		}
+	}
+	return best
+}
 
 // speed waits for the fan to settle, then tells its speed from two seconds of its power.
 func (l *fanLink) speed(settle time.Duration) (int, float64) {
@@ -347,17 +368,12 @@ func (l *fanLink) speed(settle time.Duration) (int, float64) {
 		case r := <-l.reports:
 			l.last = r
 			if time.Now().After(from) {
-				sum += float64(r.millivolts) / 1000 * float64(r.shunt) * 2.5e-6 / 0.010
+				sum += r.watts()
 				n++
 			}
 		case <-end:
-			w, best := sum/float64(max(n, 1)), 0
-			for s := range fanWatts {
-				if math.Abs(fanWatts[s]-w) < math.Abs(fanWatts[best]-w) {
-					best = s
-				}
-			}
-			return best, w
+			w := sum / float64(max(n, 1))
+			return fanSpeed(w), w
 		}
 	}
 }
