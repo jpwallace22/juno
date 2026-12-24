@@ -159,7 +159,7 @@ Same rules as the heater wherever the heater has one.
 The lid takes about 7 seconds each way. Turned round right after a stop, it is open again in about 2.
 
 A speed or temperature press takes about a quarter of a second: held 0.15 s, then a 0.10 s pause. On the real
-fan, no press was missed in 36 at that pause, nor at half of it.
+fan, no press was missed in 36 at that pause, nor at about 0.07 s. Making it quicker: `FAN-SPEED-PLAN.md`.
 
 ### Timer
 
