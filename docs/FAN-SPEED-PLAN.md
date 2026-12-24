@@ -1,6 +1,6 @@
 # Fan: faster presses
 
-Status: 2026-12-24. Step 1 done: 0.10 s. Steps 2 and 4 built and tested on the Mac, not installed yet. Step 4 came before step 3 because the delay was the bigger problem.
+Status: 2026-12-24. Step 1 done: 0.10 s. Steps 2 and 4 installed and in use: one press is done 0.2 s after the tap, nine in 2.2 s. Step 4 came before step 3 because the delay was the bigger problem.
 
 **Goal:** as quick as the fan allows, with no missed presses. Ten degrees on the wall screen goes from about 5 s to about 2.
 
@@ -71,7 +71,7 @@ One install, everything in it tested on the Mac first.
 
 The new board firmware still understands today's hub, so the board can be updated first.
 
-**Built 2026-12-24,** not installed yet. Until the hub is updated (step 4) it presses with the times it uses now.
+**Installed 2026-12-24.** Until the hub is updated (step 4) it presses with the times it uses now.
 
 ## Step 3: how short can the pause be?
 
@@ -88,7 +88,7 @@ records ten steps and counts the beeps, five times over. Not tried yet; if the b
 
 ## Step 4: the hub
 
-**Built 2026-12-24,** not installed yet. It keeps today's press times (0.15 s and 0.10 s) until step 3 has proved shorter ones. With today's board it asks once
+**Installed 2026-12-24.** It keeps today's press times (0.15 s and 0.10 s) until step 3 has proved shorter ones. With today's board it asks once
 whether a step can go in advance, is told no, and carries on as before. Bug 8 in `BUGS.md` gets checked again after this.
 
 One install, tests first, against the simulated fan (which learns the times found above, and to miss presses that are too short).
