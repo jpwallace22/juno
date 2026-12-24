@@ -13,12 +13,16 @@ public:
     /// `heard`: its broadcasts are reaching the hub.
     Do next(Millis now, bool open, bool needed, bool watching, bool heard = true);
     void failed(Millis now);  // an attempt to open didn't work
+    /// Leaves the board to someone else for a while (its update, the Mac's tests); 0 takes it back.
+    void release(Millis now, Millis lasts) { releasedUntil_ = now + lasts; }
+    bool released(Millis now) const { return now < releasedUntil_; }
 
 private:
     static constexpr int kTries = 3;
     static constexpr Millis kBetween = kSecond, kWatchingRetry = 15 * kSecond, kLinger = 5 * kSecond;
     int tries_ = 0;                    // failed, for the request at hand
     Millis failedAt_ = 0, usedAt_ = 0;  // 0: never
+    Millis releasedUntil_ = 0;
     bool forRequest_ = false;          // the last attempt was for something to press
 };
 

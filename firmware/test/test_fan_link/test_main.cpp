@@ -70,6 +70,21 @@ void test_watching_retries_slowly_but_a_tap_doesnt_wait() {
 }
 
 // It broadcasts all the time, so one that isn't heard isn't there; and an attempt stops the hub listening for 5 s.
+/// "fan release": the board is left to someone else (an update, a test from the Mac), then taken back.
+void test_released_then_taken_back() {
+    LinkKeeper k;
+    TEST_ASSERT_TRUE(k.next(T, false, false, true) == Do::open);
+    k.release(T + kSecond, 10 * kMinute);
+    TEST_ASSERT_TRUE(k.released(T + kSecond));
+    TEST_ASSERT_TRUE(k.next(T + kSecond, true, false, true) == Do::close);
+    for (Millis t = T + 2 * kSecond; t < T + 10 * kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, false, true) == Do::nothing);
+    TEST_ASSERT_TRUE(k.next(T + 5 * kMinute, false, true, true) == Do::giveUp);  // a tap meanwhile is dropped, not kept
+    TEST_ASSERT_FALSE(k.released(T + 11 * kMinute));
+    TEST_ASSERT_TRUE(k.next(T + 11 * kMinute, false, false, true) == Do::open);
+    k.release(T + kHour, 10 * kMinute), k.release(T + kHour, 0);  // or sooner
+    TEST_ASSERT_TRUE(k.next(T + kHour, true, false, true) == Do::nothing);
+}
+
 void test_only_a_board_thats_heard() {
     LinkKeeper k;
     for (Millis t = T; t < T + kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, true, true, false) == Do::nothing);
@@ -169,6 +184,7 @@ int main(int, char**) {
     RUN_TEST(test_three_tries_for_a_request_then_gives_up_once);
     RUN_TEST(test_watching_retries_slowly_but_a_tap_doesnt_wait);
     RUN_TEST(test_a_dropped_connection_comes_back);
+    RUN_TEST(test_released_then_taken_back);
     RUN_TEST(test_only_a_board_thats_heard);
     RUN_TEST(test_a_request_that_cant_connect_is_dropped);
     RUN_TEST(test_saved_and_back);

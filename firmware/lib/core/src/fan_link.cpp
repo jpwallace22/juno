@@ -4,6 +4,10 @@ namespace hub::fan {
 
 LinkKeeper::Do LinkKeeper::next(Millis now, bool open, bool needed, bool watching, bool heard) {
     if (!needed) tries_ = 0;
+    if (released(now)) {
+        tries_ = 0, failedAt_ = 0;
+        return open ? Do::close : needed ? Do::giveUp : Do::nothing;
+    }
     if (open) {
         tries_ = 0, failedAt_ = 0;
         if (needed || watching || !usedAt_) usedAt_ = now;

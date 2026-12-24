@@ -53,7 +53,7 @@ std::optional<double> insideF(const ProblemInputs& in) {
 constexpr const char* kUnplannedResets[] = {"crash", "task watchdog", "interrupt watchdog", "watchdog", "brownout"};
 }  // namespace
 
-void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash, bool fan) {
+void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* crash) {
     // One entry per notification, in the order Juno and the hub screen list them: grouped by device.
     // add(key, title, tap, group, groupTitle, name, level, detector, {example, exampleClear}, reminder, instant)
     // The example is the real wording with made-up readings (a test raised on demand shows it).
@@ -113,9 +113,8 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
         silent(&VanState::heaterAt, "Heater"), silentExample("Heater"));
 
     // Roof fan.
-    if (fan)
-        add("silent-fan", "Fan", "fan", "fan", "Fan", "Not heard", N::silent, silent(&VanState::fanAt, "Fan"),
-            silentExample("Fan"));
+    add("silent-fan", "Fan", "fan", "fan", "Fan", "Not heard", N::silent, silent(&VanState::fanAt, "Fan"),
+        silentExample("Fan"));
 
     // Fridge.
     Text warm = [](double v) { return fmt("Fridge warm: %.1f °F for 30 min", v); };

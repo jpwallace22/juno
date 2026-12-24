@@ -120,6 +120,8 @@ tasks:
     dir: fan-board
     cmds:
       - pio run -e board
+      - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
+      - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
       - cd ../scripts && go run . fan update   # its Wi-Fi is off until asked for over Bluetooth
       - pio run -e board -t upload
       - cd ../scripts && go run . fan proven   # or it goes back to the old version in ten minutes

@@ -232,6 +232,8 @@ func runFan(d time.Duration, args []string) error {
 		a, err := l.say(fanTiming(ms...))
 		fmt.Println("timing:", a)
 		return err
+	case args[0] == "do" && len(args) >= 2:
+		return l.do(args[1:])
 	case args[0] == "pause" && len(args) >= 2:
 		return l.pauses(args[1:])
 	case args[0] == "press" && len(args) >= 2:
@@ -245,7 +247,7 @@ func runFan(d time.Duration, args []string) error {
 		}
 		return l.press(button, count)
 	}
-	return fmt.Errorf("fan [press <button> [n] | pause <ms>... | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
+	return fmt.Errorf("fan [press <button> [n] | do <button|seconds>... | pause <ms>... | update | proven | timing <tap> <power> <hold> <gap> | stranger]")
 }
 
 // waitForTrial waits to hear the board running a new version.
@@ -277,6 +279,51 @@ func (l *fanLink) update(wanted func(fanReport) bool, then string) error {
 			return fmt.Errorf("gave up after 90 s: is Space Beam on?")
 		}
 	}
+}
+
+// do presses each button as soon as the board has done the last, waiting where a number of seconds is given,
+// and prints every report: what the fan draws meanwhile.
+func (l *fanLink) do(steps []string) error {
+	number, start := l.last.lastPress, time.Now()
+	show := func(r fanReport) {
+		light := ""
+		if r.autoLight {
+			light = "  auto light"
+		}
+		fmt.Printf("%5.1f s  %6.3f A  press %d%s\n", time.Since(start).Seconds(), float64(r.shunt)*2.5e-6/0.010, r.lastPress, light)
+	}
+	for _, step := range steps {
+		if wait, err := strconv.ParseFloat(step, 64); err == nil {
+			for end := time.After(time.Duration(wait * float64(time.Second))); end != nil; {
+				select {
+				case r := <-l.reports:
+					show(r)
+				case <-end:
+					end = nil
+				}
+			}
+			continue
+		}
+		button, ok := fanButtons[step]
+		if !ok {
+			return fmt.Errorf("no such button: %s", step)
+		}
+		number++
+		fmt.Printf("%5.1f s  -- %s (press %d)\n", time.Since(start).Seconds(), step, number)
+		if a, err := l.say(fanPress(number, button)); err != nil || a != "ok" {
+			return fmt.Errorf("%s: %s %v", step, a, err)
+		}
+		for late, done := time.After(8*time.Second), false; !done; {
+			select {
+			case r := <-l.reports:
+				show(r)
+				done = r.lastPress == number
+			case <-late:
+				return fmt.Errorf("%s: never reported done", step)
+			}
+		}
+	}
+	return nil
 }
 
 // The real fan's watts at each speed, lid open and air out (measured 2026-12-23).

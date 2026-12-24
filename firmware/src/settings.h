@@ -21,7 +21,6 @@ uint32_t version();
 std::string json();  // the whole object, with `v`
 PropaneTank tank();  // with the full mark, if set
 std::string propaneSensor();
-bool fan();   // the van has the roof fan ("fan on")
 bool keep();  // keep the history, log and clock through a restart (the "keep" switch)
 std::optional<Tilt> level();  // the tilt sensor's level ("tilt zero"), if set
 /// Notifications switched off, by key (the `notify` map; absent or true: on).

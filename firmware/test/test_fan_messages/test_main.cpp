@@ -164,18 +164,14 @@ void test_fresh_for_a_broadcast() {
     TEST_ASSERT_FALSE(readings::fresh(readings::Device::fan, kMinute, kMinute + 70 * kSecond, false));
 }
 
-// Hidden until the hub is told there's a fan.
 void test_not_heard_notification() {
-    ProblemTracker without, with;
-    addProblemCatalog(without, "power on");
-    addProblemCatalog(with, "power on", "", true);
-    TEST_ASSERT_EQUAL(without.kinds().size() + 1, with.kinds().size());
+    ProblemTracker with;
+    addProblemCatalog(with, "power on");
     auto find = [](const ProblemTracker& t) -> const ProblemKind* {
         for (const auto& k : t.kinds())
             if (k.key == "silent-fan") return &k;
         return nullptr;
     };
-    TEST_ASSERT_NULL(find(without));
     const ProblemKind* k = find(with);
     TEST_ASSERT_NOT_NULL(k);
     TEST_ASSERT_TRUE(k->level == NotifyLevel::silent);
@@ -204,13 +200,6 @@ void test_not_heard_notification() {
     TEST_ASSERT_EQUAL_STRING("Fan back", said[1].c_str());
 }
 
-void test_the_fan_is_off_in_settings_until_switched_on() {
-    SettingsStore s;
-    TEST_ASSERT_FALSE(s.fan());
-    s.edit(R"({"fan":true})");
-    TEST_ASSERT_TRUE(s.fan());
-}
-
 int main(int, char**) {
     std::ifstream f(FAN_MESSAGES_PATH);
     std::stringstream all;
@@ -228,6 +217,5 @@ int main(int, char**) {
     RUN_TEST(test_day_graph_of_the_speed);
     RUN_TEST(test_fresh_for_a_broadcast);
     RUN_TEST(test_not_heard_notification);
-    RUN_TEST(test_the_fan_is_off_in_settings_until_switched_on);
     return UNITY_END();
 }

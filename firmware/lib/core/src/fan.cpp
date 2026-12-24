@@ -12,7 +12,11 @@ constexpr Millis kLidMoves = 8 * kSecond;      // nothing that moves the lid whi
 constexpr Millis kLidArrives = 4 * kSecond;    // sooner than that, a peak isn't the lid reaching its end
 constexpr Millis kReverses = 6 * kSecond;      // it stops for 5 s in between
 constexpr double kLidPeak = 0.39;              // amps, just under one of the board's steps: the lid's motor at its end (0.7 to 1.5); moving, it draws 0.2
-constexpr Millis kGap = 300;                   // between presses
+// Stopping it starts its lid closing; a press at once turns it round, open again in 2 s.
+constexpr Millis kAtOnce = 1500;               // from one press to the other: later, it takes longer to come back
+constexpr Millis kTurnedRound = 4500;          // by then (3.3 from speed 9), but still closing if that press was missed
+constexpr Millis kStillDrawing = 9 * kSecond;  // longer than the lid ever takes: the fan never stopped
+constexpr double kStartsAbove = 0.25;          // amps: the lid's motor alone draws less until its end
 constexpr Millis kStarts = 10 * kSecond, kStops = 11 * kSecond, kLights = 3 * kSecond;  // longest a press takes to show
 constexpr Millis kSettlesFaster = 3 * kSecond, kSettlesSlower = 5 * kSecond;  // before its power means anything: it coasts
 constexpr Millis kSettlesReversed = 11 * kSecond, kSettlesStarted = 4 * kSecond;
@@ -242,8 +246,7 @@ void Controller::notSent(uint32_t number, Millis now) {
 /// The board pressed it. What can't be measured counts as done; the rest waits to be seen.
 void Controller::finished(Button b, Millis now) {
     if (!sentAt_) sentAt_ = now;  // sent before a restart of the hub
-    readyAt_ = std::max(readyAt_, now + kGap);
-    switch (b) {
+    switch (b) {  // the board itself keeps the pause between presses
         case Button::faster:
         case Button::slower: {
             const int d = b == Button::faster ? 1 : -1;
@@ -262,7 +265,7 @@ void Controller::finished(Button b, Millis now) {
             break;
         case Button::lid:
             lidOpen_ = !lidOpen_;
-            if (!running_ && !lidBlind_) check_ = b, checkBy_ = sentAt_ + kLidMoves + 2 * kSecond;
+            if (!running_ && (!lidBlind_ || stop_.unproven)) check_ = b, checkBy_ = sentAt_ + kLidMoves + 2 * kSecond;
             break;
         case Button::hold:
             fanTemp_ = kReset;
@@ -282,8 +285,8 @@ void Controller::finished(Button b, Millis now) {
 
 /// A measured press was seen to work.
 void Controller::worked(Button b, Millis now) {
-    tries_ = 0;
-    if (b == Button::lid) return;
+    if (b == Button::lid) return void(tries_ = 0);
+    if (b != Button::power || checkStart_ || !stop_.unproven) tries_ = 0;
     if (b == Button::power) {
         if (checkStart_) {
             running_ = lidOpen_ = true;
@@ -312,6 +315,7 @@ void Controller::powerLost() {
     if (sent_.button == Button::lid) lidOpen_ = !lidOpen_;
     if (sent_.button == Button::direction) airOut_ = !airOut_;
     sent_.button = check_ = Button::none;
+    stop_ = {};
     auto_ = running_ = false;
     fanTemp_ = kReset;
     busy_ = false, resync_ = 0, cal_.on = false, odd_ = 0;
@@ -365,15 +369,60 @@ void Controller::giveUp(const char* why, Millis now) {
     if (timerOff_) retryAt_ = now + kTimerRetry;
 }
 
+/// Stopping, with the lid wanted open: it's turned round at once instead of being left to close. Leaving Auto
+/// shows by its light; from Manual the stop is taken as done, and proved after the lid's press.
+bool Controller::turnsRound(Millis now) {
+    if (check_ != Button::power || checkStart_ || !busy_ || resync_ || cal_.on || last_.autoLight) return false;
+    const bool start = target_.mode == Mode::manual;
+    if (target_.mode != Mode::vent && !start) return false;
+    check_ = Button::none;
+    stop_ = {!auto_, lidOpen_, sentAt_};
+    worked(Button::power, now);
+    lidBusy_ = now;
+    return true;
+}
+
+/// The lid's press right after a stop. Its motor is done early if it turned round, late if that press was missed;
+/// still drawing after that, the fan never stopped.
+Controller::Seen Controller::lidAfterStop() {
+    const Millis since = lastAt_ - sentAt_;
+    const bool atOnce = sentAt_ - stop_.at < kAtOnce;
+    if (stop_.wasOpen && since < kTurnedRound) return Seen::notYet;
+    if (turning()) {
+        if (since < kStillDrawing) return stop_.closing = stop_.wasOpen && atOnce, Seen::notYet;
+        if (!stop_.unproven) return Seen::yes;
+        running_ = true;                   // Manual still, and the lid's press moved its lid
+        lidOpen_ = !stop_.wasOpen;
+        return Seen::no;
+    }
+    if (stop_.wasOpen) return stop_.closing ? (lidOpen_ = false, Seen::no) : Seen::yes;
+    if (lidSeen_ || lidBlind_) return Seen::yes;
+    return lastAt_ < checkBy_ ? Seen::notYet : (lidOpen_ = false, Seen::no);
+}
+
 /// Whether the press being checked is settled: seen to work, or not in time.
 bool Controller::checked(Millis now) {
     if (check_ == Button::none) return true;
+    if (turnsRound(now)) return true;
     if (lastAt_ <= sentAt_) return false;
+    if (check_ == Button::lid && stop_.at) {
+        const Seen seen = lidAfterStop();
+        if (seen == Seen::notYet) return false;
+        check_ = Button::none, stop_ = {};
+        if (seen == Seen::yes) worked(Button::lid, now);
+        else if (++tries_ >= 2) giveUp("no change", now);
+        return true;
+    }
+    if (check_ == Button::power && checkStart_ && stop_.at && stop_.wasOpen) {  // over the lid's motor, still closing
+        const Millis since = lastAt_ - sentAt_;
+        if (since < 1500 || (last_.amps < kStartsAbove && since < kStillDrawing - kSecond / 2)) return false;
+    }
     const bool ok = check_ == Button::lid    ? lidSeen_ || lidBlind_
                     : check_ != Button::power ? last_.autoLight
                     : checkStart_           ? turning() && !last_.autoLight
                                             : !turning() && !last_.autoLight;
     const Button b = check_;
+    if (ok || lastAt_ >= checkBy_) stop_ = {};
     if (ok) {
         check_ = Button::none;
         worked(b, now);
@@ -468,7 +517,7 @@ Press Controller::next(Millis now) {
     if (!reachable(now)) {
         // Given up: nothing moves later by surprise. (A press already sent is settled by the next report.)
         if (busy_ || check_ != Button::none) giveUp("fan not responding", now);
-        check_ = Button::none;
+        check_ = Button::none, stop_ = {};
         return {};
     }
     if (sent_.button != Button::none || !checked(now)) return {};
@@ -488,6 +537,7 @@ Press Controller::next(Millis now) {
     if (b == Button::none) return {};
     sent_ = {++number_, b};
     sentAt_ = now;
+    if (b != Button::lid && (b != Button::power || auto_ || running_)) stop_ = {};
     if (pressesLid(b)) {
         lidBusy_ = now + kLidMoves + (b == Button::hold ? 3500 : 0);
         settleAt_ = std::max(settleAt_, lidBusy_ + kSecond);

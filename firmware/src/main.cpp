@@ -107,7 +107,6 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         if (d->haveManufacturerData()) {
             const std::string m = d->getManufacturerData();
             if (mac == FAN_MAC) {
-                if (!hub::settings::fan()) return;
                 hub::rooffan::heard(reinterpret_cast<const uint8_t*>(m.data()), m.size(), rssi);
                 return record(mac, "fan", name, "", rssi);
             }

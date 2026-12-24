@@ -98,10 +98,8 @@ double PropaneTank::fraction(double mm) const {
     return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
 }
 
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, bool watching, const Day& day,
-                        bool hasFan) {
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, bool watching, const Day& day) {
     Dashboard d;
-    d.hasFan = hasFan;
     d.day = day;
 
     if (v.battery) {
@@ -211,27 +209,25 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         d.air = never();
     }
 
-    if (hasFan) {
-        if (v.fan) {
-            const fan::View& f = *v.fan;
-            const FanPage p = makeFanPage(f, v.fanAt, now);
-            Cell& c = d.fan = cell(Device::fan, v.fanAt, now, watching);
-            const bool automatic = f.mode == fan::Mode::automatic, manual = f.mode == fan::Mode::manual;
-            c.value = p.hero, c.word = !automatic && !manual;
-            c.unit = automatic ? "set" : manual ? "speed" : "";
-            c.left = automatic ? "Auto  " + (f.running ? "Speed " + std::to_string(f.speed) : airText(f))
-                     : manual  ? "Manual  " + (p.timerLeft.empty() ? airText(f) : p.timerLeft)
-                               : p.heroWord;
-            c.right = p.watts;
-        } else {
-            d.fan = never();
-        }
-        if (d.air.heard) {  // the air, as a line in Inside
-            std::string word = d.air.value;
-            word[0] = char(std::tolower(word[0]));
-            d.inside.subWord = "Air " + word, d.inside.subTone = d.air.tone;
-            d.inside.subLeft = fmt("%d ppm", v.air->co2Ppm), d.inside.subRight = fmt("%.0f%% RH", v.air->humidityPercent);
-        }
+    if (v.fan) {
+        const fan::View& f = *v.fan;
+        const FanPage p = makeFanPage(f, v.fanAt, now);
+        Cell& c = d.fan = cell(Device::fan, v.fanAt, now, watching);
+        const bool automatic = f.mode == fan::Mode::automatic, manual = f.mode == fan::Mode::manual;
+        c.value = p.hero, c.word = !automatic && !manual;
+        c.unit = automatic ? "set" : manual ? "speed" : "";
+        c.left = automatic ? "Auto  " + (f.running ? "Speed " + std::to_string(f.speed) : airText(f))
+                 : manual  ? "Manual  " + (p.timerLeft.empty() ? airText(f) : p.timerLeft)
+                           : p.heroWord;
+        c.right = p.watts;
+    } else {
+        d.fan = never();
+    }
+    if (d.air.heard) {  // the air, as a line in Inside
+        std::string word = d.air.value;
+        word[0] = char(std::tolower(word[0]));
+        d.inside.subWord = "Air " + word, d.inside.subTone = d.air.tone;
+        d.inside.subLeft = fmt("%d ppm", v.air->co2Ppm), d.inside.subRight = fmt("%.0f%% RH", v.air->humidityPercent);
     }
 
     return d;

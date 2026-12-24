@@ -275,7 +275,7 @@ void refresh() {
     else if (current == kNotifications) notifypage::apply(statusBar());
     else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
     else if (current == kFan) fanpage::apply(v.fan, v.fanAt, day.fan, statusBar(), nowMs());
-    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day, settings::fan()), statusBar());
+    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.
@@ -290,7 +290,6 @@ void task(void*) {
         const Millis now = nowMs();
         // The Level page stays on (you're watching it while you drive onto blocks); asked-for sleep still works.
         if (awake && (sleepRequested || (current != kLevel && now - lastTouch >= kSleepAfter))) sleep(sleepRequested);
-        if (current == kFan && !settings::fan()) wantPage = kDashboard;  // its setting was switched off
         if (const int p = wantPage; p >= 0) {
             wantPage = -1;
             showPage(Page(p));

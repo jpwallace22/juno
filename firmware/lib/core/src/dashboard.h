@@ -33,7 +33,6 @@ struct Cell {
 
 struct Dashboard {
     Cell battery, inside, solar, heater, fridge, propane, starlink, air, fan;
-    bool hasFan = false;  // the fan has the air card's place, and the air is a line in Inside
     Day day;  // the sparklines
 };
 
@@ -56,7 +55,7 @@ const char* airWord(int co2Ppm);
 /// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs. `watching`: the
 /// hub's mode, which sets the battery's, heater's and dish's schedules (readings::fresh).
 Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false,
-                        const Day& day = {}, bool hasFan = false);
+                        const Day& day = {});
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {

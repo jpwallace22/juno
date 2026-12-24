@@ -142,12 +142,12 @@ void test_leaving_drops_what_wasnt_asked() {
 
 // ---- The dashboard
 
-Dashboard dash(const View& v, bool hasFan = true) {
+Dashboard dash(const View& v) {
     VanState s;
     s.fan = v, s.fanAt = T;
     s.air = Air{890, 22.0, 47.0};
     s.airAt = T;
-    return makeDashboard(s, T, {}, false, {}, hasFan);
+    return makeDashboard(s, T);
 }
 
 void test_tile() {
@@ -168,15 +168,12 @@ void test_tile() {
 }
 
 void test_air_moves_into_inside() {
-    const Dashboard with = dash(a(Mode::off, 0, false)), without = dash(a(Mode::off, 0, false), false);
-    TEST_ASSERT_TRUE(with.hasFan && !without.hasFan);
-    SAYS("Air good", with.inside.subWord); SAYS("890 ppm", with.inside.subLeft); SAYS("47% RH", with.inside.subRight);
-    SAYS("", without.inside.subWord);
-    SAYS("Good", without.air.value);
+    const Dashboard d = dash(a(Mode::off, 0, false));
+    SAYS("Air good", d.inside.subWord); SAYS("890 ppm", d.inside.subLeft); SAYS("47% RH", d.inside.subRight);
     VanState s;
-    TEST_ASSERT_FALSE(makeDashboard(s, T, {}, false, {}, true).fan.heard);
+    TEST_ASSERT_FALSE(makeDashboard(s, T).fan.heard);  // its card stays, without a reading
     s.air = Air{2100, 22.0, 47.0}, s.airAt = T;
-    TEST_ASSERT_TRUE(makeDashboard(s, T, {}, false, {}, true).inside.subTone == Tone::bad);
+    TEST_ASSERT_TRUE(makeDashboard(s, T).inside.subTone == Tone::bad);
 }
 
 int main(int, char**) {

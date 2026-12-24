@@ -149,6 +149,14 @@ private:
     Millis readyAt_ = 0, lidBusy_ = 0;
     Millis settleAt_ = 0;        // its power says nothing about its speed until then
     bool lidSeen_ = false, lidBlind_ = false;  // since the lid was pressed: its motor seen; reports missed
+    /// The fan was stopped with its lid wanted open, and the next press opens it (turnsRound).
+    struct Stop {
+        bool unproven = false;  // nothing has shown yet that it did stop
+        bool wasOpen = false;   // so it began to close
+        Millis at = 0;          // when its press was sent; 0: none
+        bool closing = false;   // it went on closing
+    } stop_;
+    enum class Seen { notYet, yes, no };
     uint32_t number_ = 0;
 
     Report last_;
@@ -185,6 +193,8 @@ private:
     void powerLost();
     void watch(Millis now);
     bool checked(Millis now);
+    bool turnsRound(Millis now);
+    Seen lidAfterStop();
     void giveUp(const char* why, Millis now);
     Button plan(Millis now);
     Button planCalibration(Millis now);

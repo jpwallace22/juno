@@ -231,7 +231,7 @@ void test_catalogue() {
     Sim s;
     std::set<std::string> keys;
     for (const auto& k : s.t.kinds()) TEST_ASSERT_TRUE_MESSAGE(keys.insert(k.key).second, k.key.c_str());
-    TEST_ASSERT_EQUAL(16, int(keys.size()));
+    TEST_ASSERT_EQUAL(17, int(keys.size()));
     auto level = [&](const char* key) {
         for (const auto& k : s.t.kinds())
             if (k.key == key) return k.level;
@@ -260,7 +260,7 @@ void test_catalogue() {
             groups.push_back(k.group);
         }
     }
-    TEST_ASSERT_EQUAL(8, int(groups.size()));
+    TEST_ASSERT_EQUAL(9, int(groups.size()));
     for (const auto& k : s.t.kinds()) {
         if (k.key == "van-cold") TEST_ASSERT_EQUAL_STRING("air", k.group.c_str());
         if (k.key == "starlink-on-long") TEST_ASSERT_EQUAL_STRING("Space Beam", k.groupTitle.c_str());

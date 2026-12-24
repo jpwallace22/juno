@@ -23,15 +23,23 @@ struct Fan {
     double volts = 13.2;
     Millis pausedUntil = 0, startsAt = 0;
     int ignore = 0;        // drop this many presses
+    int skip = 0;          // after letting this many through
     int presses = 0, lidPresses = 0;
     Millis lidMovesUntil = 0, slowedAt = -kMinute, spunAt = -kMinute;
     bool lidOpening = false;
-    bool pressedDuringLid = false;  // power, lid or Auto while the lid was still moving
+    Millis lidMovesFrom = 0;
+    Millis lidClosing = 0;          // how long it has spent closing, in all
+    bool pressedDuringLid = false;  // power, lid or Auto while the lid was still moving, but to open it again
 
     bool turning(Millis now) const { return on && now >= pausedUntil && now >= startsAt; }
 
     void moveLid(bool open, Millis now) {
-        if (open != lidOpen) lidMovesUntil = now + 7 * kSecond, lidOpening = open;
+        if (open == lidOpen) return;
+        // Part way it turns round: 2 s, and back the way it came (recorded 2026-12-23).
+        const bool moving = now < lidMovesUntil;
+        const Millis takes = moving ? std::min<Millis>(now - lidMovesFrom + 2 * kSecond, 7 * kSecond) : 7 * kSecond;
+        if (!lidOpening && lidMovesFrom) lidClosing += std::min(now, lidMovesUntil) - lidMovesFrom;
+        lidMovesFrom = now, lidMovesUntil = now + takes, lidOpening = open;
         lidOpen = open;
     }
     void thermostat(Millis now) {  // Auto: runs while warmer than set, faster the warmer; else lid closed, stopped
@@ -44,8 +52,10 @@ struct Fan {
     }
     void press(Button b, Millis now) {
         presses++;
-        if (ignore > 0) return void(ignore--);
-        if ((b == Button::power || b == Button::lid || b == Button::automatic) && now < lidMovesUntil) pressedDuringLid = true;
+        if (skip > 0) skip--;
+        else if (ignore > 0) return void(ignore--);
+        const bool reopens = !lidOpening && !autoOn && (b == Button::lid || (b == Button::power && !on));
+        if ((b == Button::power || b == Button::lid || b == Button::automatic) && now < lidMovesUntil && !reopens) pressedDuringLid = true;
         switch (b) {
             case Button::power:  // toggles; the lid follows. Leaves Auto, off
                 if (autoOn || on) autoOn = on = false, moveLid(false, now);

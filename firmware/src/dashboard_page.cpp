@@ -9,8 +9,7 @@ using namespace theme;
 using ui::Card;
 
 ui::StatusBar bar;
-Card battery, inside, solar, heater, fridge, propane, starlink, air;
-Card fan, insideWithAir;  // in place of air and inside when the van has the fan
+Card battery, inside, solar, heater, fridge, propane, starlink, fan;  // the air is a line in Inside
 std::function<void()> heaterTap, bellTap, levelTap, fanTap;
 
 /// Tapping the card opens its page.
@@ -41,9 +40,7 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void(
     battery.build(scr, m, top, leftW, batteryH,
                   {icon::battery, "BATTERY", forest(), Card::Size::hero, true, true, {10, false}, false, true});
     inside.build(scr, m, top + batteryH + g, leftW, bottom - (top + batteryH + g),
-                 {icon::inside, "INSIDE", apricot(), Card::Size::hero, false, true, {6, false}});
-    insideWithAir.build(scr, m, top + batteryH + g, leftW, bottom - (top + batteryH + g),
-                        {icon::inside, "INSIDE", apricot(), Card::Size::hero, false, true, {6, false}, false, true});
+                 {icon::inside, "INSIDE", apricot(), Card::Size::hero, false, true, {6, false}, false, true});
 
     constexpr int x0 = m + leftW + g, colW = (800 - m - x0 - g) / 2, x1 = x0 + colW + g;
     constexpr int rowH = (bottom - top - 2 * g) / 3;
@@ -53,8 +50,6 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void(
     fridge.build(scr, x0, rowY(1), colW, rowH, {icon::fridge, "FRIDGE", glacier(), Card::Size::tile, false, true, {40, false}});
     propane.build(scr, x1, rowY(1), colW, rowH, {icon::propane, "PROPANE", teak(), Card::Size::tile, true});
     starlink.build(scr, x0, rowY(2), colW, rowH, {icon::starlink, "SPACE BEAM", dusk()});
-    air.build(scr, x1, rowY(2), colW, rowH, {icon::air, "AIR", muted(), Card::Size::tile, false, true, {300, false}});
-
     fan.build(scr, x1, rowY(2), colW, rowH, {icon::fan, "FAN", teal(), Card::Size::tile, false, true, {100, true, true}, true});
     opens(heater, heaterTap);
     opens(fan, fanTap);
@@ -63,16 +58,13 @@ void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void(
 void apply(const Dashboard& d, const ui::Status& s) {
     bar.apply(s);
     battery.apply(d.battery, &d.day.battery);
-    ui::shown(inside.obj(), !d.hasFan), ui::shown(insideWithAir.obj(), d.hasFan);
-    ui::shown(air.obj(), !d.hasFan), ui::shown(fan.obj(), d.hasFan);
-    (d.hasFan ? insideWithAir : inside).apply(d.inside, &d.day.inside);
+    inside.apply(d.inside, &d.day.inside);
     solar.apply(d.solar, &d.day.solar);
     heater.apply(d.heater);
     fridge.apply(d.fridge, &d.day.fridge);
     propane.apply(d.propane);
     starlink.apply(d.starlink);
-    if (d.hasFan) fan.apply(d.fan, &d.day.fan);
-    else air.apply(d.air, &d.day.air);
+    fan.apply(d.fan, &d.day.fan);
 }
 
 }  // namespace hub::page

@@ -66,6 +66,85 @@ void test_every_mode_to_every_other() {
             }
 }
 
+/// Stopping the fan starts its lid closing. When it's wanted open it's turned round at once, not closed first.
+void test_the_lid_isnt_closed_first() {
+    struct { Mode from, to; int presses; } cases[] = {{Mode::manual, Mode::vent, 2}, {Mode::automatic, Mode::vent, 2}, {Mode::automatic, Mode::manual, 2}};
+    for (auto c : cases)
+        for (int running : {1, 4, 10}) {
+            Van v = in(c.from);
+            if (c.from == Mode::manual) v.ask(speed(running)), v.finish();
+            const int presses = v.f.presses;
+            const Millis asked = v.now;
+            v.f.lidClosing = 0;
+            v.ask(c.to);
+            while (v.f.mode() != c.to || v.now < v.f.lidMovesUntil) {
+                v.step();
+                CHECK(v.now - asked < 6 * kSecond, "%s to %s at %d: the lid isn't open after 6 s", name(c.from), name(c.to), running);
+            }
+            CHECK(v.f.lidClosing <= kSecond, "%s to %s at %d: closed for %d ms", name(c.from), name(c.to), running, int(v.f.lidClosing));
+            CHECK(v.finish(), "%s to %s: never settled", name(c.from), name(c.to));
+            if (c.to == Mode::vent) TEST_ASSERT_EQUAL(c.presses, v.f.presses - presses);
+            TEST_ASSERT_EQUAL_STRING("", v.hub.view(v.now).note.c_str());
+            agrees(v, "turned round");
+        }
+}
+
+/// Vent with the lid already closed (recirculating, or Auto waiting): nothing to wait for either.
+void test_vent_from_a_closed_lid_opens_at_once() {
+    for (bool automatic : {false, true}) {
+        Van v = in(automatic ? Mode::automatic : Mode::manual, automatic ? 60 : 90);
+        if (!automatic) v.ask(lid(false)), v.finish();
+        TEST_ASSERT_FALSE(v.f.lidOpen);
+        v.ask(Mode::vent), v.run(3 * kSecond);
+        TEST_ASSERT_TRUE(v.f.lidOpen && !v.f.on && !v.f.autoOn);
+        TEST_ASSERT_TRUE(v.finish());
+        agrees(v, "from closed");
+    }
+}
+
+/// Either of the two presses is missed, at every speed: made up, once.
+void test_a_missed_press_while_turning_round() {
+    struct { Mode from, to; } cases[] = {{Mode::manual, Mode::vent}, {Mode::automatic, Mode::vent}, {Mode::automatic, Mode::manual}};
+    for (auto c : cases)
+        for (int skip : {0, 1})
+            for (int s = 1; s <= 10; s++)
+                for (bool shut : {false, true}) {
+                    if (shut && c.from != Mode::manual) continue;
+                    Van v = in(c.from);
+                    if (c.from == Mode::manual) v.ask(speed(s)), v.finish();
+                    if (shut) v.ask(lid(false)), v.finish();
+                    v.f.skip = skip, v.f.ignore = 1;
+                    v.ask(c.to);
+                    char w[90];
+                    snprintf(w, sizeof w, "%s (%d%s) to %s, press %d missed", name(c.from), s, shut ? ", shut" : "", name(c.to), skip + 1);
+                    CHECK(v.finish(), "%s: never settled", w);
+                    CHECK(v.f.mode() == c.to, "%s: fan is %s", w, name(v.f.mode()));
+                    agrees(v, w);
+                }
+}
+
+/// Ten degrees: each press goes out as soon as the board has done the last (it keeps the pause between them).
+void test_presses_follow_at_once() {
+    fan::Controller c(Van::start());
+    Millis t = kMinute;
+    uint32_t done = 0;
+    auto heard = [&](bool light) { c.report({13.2, 0.02, light, 1, done, false, 0.02}, t); };
+    heard(false);
+    TEST_ASSERT_TRUE(c.request(temp(70), t) == Answer::nothing);
+    fan::Request q;
+    q.mode = Mode::automatic, q.setTemp = 68;
+    c.request(q, t);
+    int steps = 0;
+    for (int i = 0; i < 40 && c.view(t).busy; i++) {
+        const fan::Press p = c.next(t);
+        if (p.button == Button::slower) steps++;
+        else TEST_ASSERT_FALSE(steps && steps < 10);  // none late
+        if (p.button != Button::none) done = p.number;
+        t += 200, heard(done > 0);
+    }
+    TEST_ASSERT_EQUAL(10, steps);
+}
+
 void test_same_mode_does_nothing() {
     for (Mode m : kModes) {
         Van v = in(m);
@@ -708,6 +787,10 @@ void test_one_press_at_a_time_numbered() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_every_mode_to_every_other);
+    RUN_TEST(test_the_lid_isnt_closed_first);
+    RUN_TEST(test_vent_from_a_closed_lid_opens_at_once);
+    RUN_TEST(test_a_missed_press_while_turning_round);
+    RUN_TEST(test_presses_follow_at_once);
     RUN_TEST(test_same_mode_does_nothing);
     RUN_TEST(test_shows_the_request_at_once);
     RUN_TEST(test_manual_starts_afresh);

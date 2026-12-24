@@ -52,7 +52,7 @@ bool begin(const char* resetReason, const char* crash) {
     if (!storage) return false;
     std::lock_guard<std::mutex> lock(mu);
     queue.attach(storage, kCapacity);
-    addProblemCatalog(tracker, resetReason, crash, settings::fan());
+    addProblemCatalog(tracker, resetReason, crash);
     return true;
 }
 
