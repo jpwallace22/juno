@@ -4,7 +4,7 @@ import Observation
 import JunoKit
 #endif
 
-/// The watch reading the van through the hub (docs/HUB-FIRST.md §4, phase 5): Bluetooth to the hub in
+/// The watch reading the van through the hub (docs/MESSAGES.md, "Over Bluetooth"): Bluetooth to the hub in
 /// the van, so it works with the phone away; the server away from the van, by polling `/snapshot`
 /// every 5 s while open, with heater commands by `POST /cmd` (watchOS allows apps no WebSockets).
 /// Readings go into the watch's Van through `apply`, the same path the phone uses; the watch

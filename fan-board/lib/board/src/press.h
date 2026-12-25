@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <optional>
 
-/// The fan's buttons, one press at a time (docs/internal/FAN-PLAN.md §4). Faster and slower come many in a row, so one more of
+/// The fan's buttons, one press at a time (docs/HUB.md, "Roof fan"). Faster and slower come many in a row, so one more of
 /// those is taken while one is under way: the pause between is then exact, not as long as a message takes.
 /// Decides which pins are held and until
 /// when; the caller sets the pins and calls back on a timer of its own, so a press ends on time whatever
@@ -20,7 +20,7 @@ struct Timing {
     uint16_t power = 750;  // VanTurtle: On/Off needs about this on some fans
     uint16_t hold = 3500;  // Auto held: past 3 s puts the thermostat back to 78°F
     uint16_t gap = 300;    // released between presses, or two would count as one
-    uint16_t step = 150;     // faster and slower: quicker (docs/internal/FAN-SPEED-PLAN.md)
+    uint16_t step = 150;     // faster and slower: quicker (docs/DEVICES.md, "MaxxFan and its board")
     uint16_t stepGap = 300;  // between two of them; next to any other button, the gap
 };
 constexpr uint16_t kLongestPress = 5000;  // a held button blocks the fan's own keypad

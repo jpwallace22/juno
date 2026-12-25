@@ -7,7 +7,7 @@ namespace hub::fan {
 
 namespace {
 constexpr Millis kUnreachable = 10 * kSecond;  // no report for this long
-// How the real fan behaves: recorded 2026-12-23 (docs/internal/FAN-PLAN.md).
+// How the real fan behaves: recorded 2026-12-23 (docs/HUB.md, "Roof fan").
 constexpr Millis kLidMoves = 8 * kSecond;      // nothing that moves the lid while it's moving; its motor draws for 7 s
 constexpr Millis kLidArrives = 4 * kSecond;    // sooner than that, a peak isn't the lid reaching its end
 constexpr Millis kReverses = 6 * kSecond;      // it stops for 5 s in between

@@ -440,7 +440,7 @@ func (l *fanLink) setTimes(t fanTimes) error {
 	return nil
 }
 
-// times finds how quick presses can be (docs/internal/FAN-SPEED-PLAN.md): with the fan running at speed 3 (lid open, air
+// times finds how quick presses can be (docs/DEVICES.md, "MaxxFan and its board"): with the fan running at speed 3 (lid open, air
 // out), six faster then six slower, over and over, the speed after each six read from its power. Stops at the
 // first press missed or counted twice, and leaves the fan at speed 3.
 func (l *fanLink) times(list []fanTimes, presses int) (err error) {

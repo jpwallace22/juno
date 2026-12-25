@@ -1,4 +1,4 @@
-// Juno server: relay + memory between the van's hub and Juno (docs/HUB.md §7).
+// Juno server: relay + memory between the van's hub and Juno (docs/MESSAGES.md).
 // Secrets (not in this file): HUB_TOKEN, APP_TOKEN. Locally from .dev.vars; in Cloudflare with
 // `wrangler secret put HUB_TOKEN` / `wrangler secret put APP_TOKEN`.
 {

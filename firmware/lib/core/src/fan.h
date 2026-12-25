@@ -6,7 +6,7 @@
 
 #include "core_time.h"
 
-/// The roof fan (docs/internal/FAN-PLAN.md): what it's doing, and which button to press next to get it where it was
+/// The roof fan (docs/HUB.md, "Roof fan"): what it's doing, and which button to press next to get it where it was
 /// asked. The board on the fan only presses buttons and reports what it measures; everything it means is
 /// here. No Bluetooth, no clock of its own: the caller passes the time. Tested against a simulated fan
 /// (test/test_fan).
@@ -145,7 +145,7 @@ private:
 
     // The press under way: sent, then reported done, then (if it can be measured) seen to have worked.
     Press sent_;
-    // Faster and slower: one more, sent while that one is under way (a board that can; docs/internal/FAN-SPEED-PLAN.md).
+    // Faster and slower: one more, sent while that one is under way (a board that can; docs/DEVICES.md, "MaxxFan and its board").
     Press ahead_;
     bool taken_ = false, aheadTaken_ = false;  // the board said yes
     bool takesAhead_ = true;                   // until it says it's busy; asked again after it restarts

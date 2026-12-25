@@ -11,7 +11,7 @@
 
 /// Every rule for what a reading means, in one place: the hub's screen, its notifications and its snapshot use
 /// these, and Juno (phone and watch) shows what the snapshot says. Nothing else decides "warm", "low",
-/// "old" or "time left" (docs/HUB-FIRST.md §9, #7–9). Thresholds agreed 2026-12-14.
+/// "old" or "time left" (docs/HUB.md, "What it reads"). Thresholds agreed 2026-12-14.
 namespace hub::readings {
 
 // ---- Levels: green / amber / red on every screen.

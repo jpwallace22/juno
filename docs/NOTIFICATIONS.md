@@ -1,108 +1,67 @@
-# Notifications: product requirements
+# Notifications
 
-Status: **agreed** (2026-12-17). Built once the paid Apple Developer Program is active.
-Needs the paid Apple Developer Program (docs/HUB.md §11).
+The hub decides what's wrong and words it. The server pushes it to every phone with Juno, and the watch gets it from the phone.
 
-## 1. Why
+- **Few, and worth it.** Only what you'd want to know now. Everything else is a log line.
+- **One problem, one notification.** Its recovery quietly updates the same one.
+- **What's wrong now is on the cards.** There's no list of alerts in Juno.
 
-The hub notices what matters (fridge warm, battery low, heater fault…), but today you only find out by
-opening Juno. A problem should reach you **when it happens**, wherever you are. And only problems: a
-notification you learn to ignore is worse than none.
+## The list
 
-## 2. Principles
+It's `firmware/lib/core/src/problem_catalog.cpp`, one entry each. The hub checks them every 5 s, online or not.
 
-1. **The hub decides** what's a problem and how serious. Every screen and notification uses its words.
-2. **Few and worth it.** Notify only when you'd want to know now. Everything else is just a log line.
-3. **One problem, one notification.** It notifies once when it starts; its recovery updates that same
-   notification instead of adding another.
-4. **Where things live:** what's wrong *now* is on the cards (a warning edge until it clears); what
-   happened is in Notification Centre; the detail is in the logs. No separate Alerts list.
+| Key | When | Level | Clears |
+|---|---|---|---|
+| `battery-critical` | Below 20 % for 1 min | Time-sensitive | 22 % |
+| `battery-low` | Below 25 % for 5 min | Time-sensitive | 30 % |
+| `battery-not-full` | Not 100 % in 3 days | Normal | At 100 % |
+| `heater-co` | Heater fault 14, CO | Time-sensitive | Fault gone |
+| `heater-fault` | Any other heater fault | Time-sensitive | Fault gone |
+| `fridge-warm` | Above 40 °F for 30 min | Normal | 38 °F |
+| `propane-low` | Below 15 % for 1 min. Again each day | Normal | 20 % |
+| `air-bad` | CO₂ at 2,000 ppm for 10 min | Normal | 1,800 ppm |
+| `van-cold` | Below 38 °F inside for 10 min | Normal | 40 °F |
+| `starlink-on-long` | Space Beam on for 24 h | Normal | Switched off |
+| `hub-crash` | A restart nobody asked for | Silent | — |
+| `silent-battery`, `silent-heater`, `silent-fan`, `silent-fridge`, `silent-propane`, `silent-solar` | Not heard for 30 min | Silent | Heard again |
 
-## 3. Who
+**Levels:** silent goes to Notification Centre only, normal makes a sound and a banner, time-sensitive breaks through Focus.
+Quiet hours are left to iOS.
 
-**Every phone with Juno installed** gets every notification, with no limit on how many. Each Apple
-Watch gets them through its paired iPhone (iOS mirrors notifications). Settings are the van's, the same
-on every phone.
+## How one gets to you
 
-## 4. Every notification
+```mermaid
+flowchart LR
+  C[The hub's check] --> P[Problem starts]
+  P -->|Space Beam on| S[Server]
+  S --> A[Apple] --> PH[Every phone]
+  P -->|off, phone in range| B[Bluetooth] --> PH1[That phone shows it itself]
+  PH1 -->|told| S
+  P -->|off, nobody near| Q[Kept on the hub] -->|back online| S
+```
 
-Levels: **silent** (Notification Centre only), **normal** (sound and banner), **time-sensitive** (breaks
-through Focus). Critical Alerts (through silent mode) are out of scope: they need Apple's special approval.
-"Clears" is the same notification updated, not a new one.
+- **An episode** is one start-to-clear of a problem. It keeps one Apple collapse id, so the clear replaces the original.
+- **Never twice.** The server remembers which phones were told about each episode, over Bluetooth too. A problem still open when the
+  hub restarts carries on as the same one.
+- **After being offline,** only what's still wrong is sent, with when it started if that was over 10 min ago. What came and went is
+  only in the logs.
+- **Over Bluetooth** is best effort. It works while Juno is running or in the background, not after it's been swiped away.
+- **The badge** counts what a phone hasn't seen. Opening Juno clears that phone's.
+- **Tapping** opens that device.
 
-| # | Notification | When | Example | Level | Clears to | Tap opens |
-|---|---|---|---|---|---|---|
-| 1 | Heater CO fault | The heater reports fault 14 | "Heater: fault 14, CO exceeded" | Time-sensitive | "Heater: fault cleared" | Heater |
-| 2 | Heater fault | Any other new fault | "Heater: fault 5" | Time-sensitive | "Heater: fault cleared" | Heater |
-| 3 | Battery critical (new) | Below 20 % | "Battery critical: 19 %" | Time-sensitive | "Battery back to 21 %" | Battery |
-| 4 | Battery low | Below 25 % for 5 min | "Battery low: 24 %" | Time-sensitive | "Battery back to 30 %" | Battery |
-| 5 | Fridge warm | Above 40 °F for 30 min | "Fridge warm: 42.1 °F for 30 min" | Normal | "Fridge cold again: 38 °F" | Fridge |
-| 6 | Propane low | Below 15 %, at most once a day | "Propane low: 14 %" | Normal | "Propane refilled: 100 %" | Propane |
-| 7 | Air bad (new) | CO2 2000 ppm or more for 10 min | "Air bad: 2140 ppm for 10 min" | Normal | "Air good again: 820 ppm" | Air |
-| 8 | Battery silent | Not heard for 30 min | "Battery not heard for 30 min" | Silent | "Battery back" | Battery |
-| 9 | Solar silent | Not heard for 30 min | "Solar charger not heard for 30 min" | Silent | "Solar charger back" | Solar |
-| 10 | Heater silent | Not heard for 30 min | "Heater not heard for 30 min" | Silent | "Heater back" | Heater |
-| 11 | Propane sensor silent | Not heard for 30 min | "Propane sensor not heard for 30 min" | Silent | "Propane sensor back" | Propane |
-| 12 | Fridge sensor silent | Not heard for 30 min | "Fridge sensor not heard for 30 min" | Silent | "Fridge sensor back" | Fridge |
-| 13 | Hub crashed | A restart that wasn't planned | "Hub restarted after a crash (watchdog)" | Silent | — | Hub |
-| 14 | Test | The Hub sheet's test button | "Test notification from Juno" | Normal | — | Hub |
-| 15 | Battery not full (new) | Hasn't reached 100 % in 3 days | "Battery hasn't been full in 3 days (best 92 %)" | Normal | "Battery full again" | Battery |
-| 16 | Space Beam on long (new) | On for more than 24 hours straight | "Space Beam on for 24 h" | Normal | "Space Beam off" | Space Beam |
-| 17 | Van cold (new) | Inside below 38 °F | "Van cold: 37 °F inside" | Normal | "Van warm again: 41 °F" | Heater |
+Each has a switch, in Juno's Hub sheet and in the hub's Settings. They're the hub's `notify` setting, the same on every phone. A
+problem that's switched off still shows on its card.
 
-New (3, 7, 15–17) means a new hub rule, so the cards show it too. Each notifies once per episode: the
-battery once until it's full again, Starlink once per time it's switched on, the van once until it's
-back above 40 °F. Never notified: heater on/off, planned
-restarts (updates, power on).
+## Adding or changing one
 
-## 5. Quiet hours
+One entry in the catalogue: key, words, level, what a tap opens, and a check built from the ready-made ones in `problems.h`
+(`threshold`, `silentFor`, `whenever`, `once`). The server and the apps know none by name, so nothing else changes. Never
+reuse or rename a key: the switches depend on it. Test it in `firmware/test/test_problems`, and add it to the list above.
 
-Out of scope: iOS's own notification settings (Focus, Sleep, per-app settings) handle it.
+## Trying one
 
-## 6. The notification
+On the hub's console, `problem raise KEY` sends the real thing in its real words, `problem clear KEY` ends it, and
+`problem release KEY` gives it back to its check. `problem kinds` lists the keys. Sends and Apple's answers are in `task logs`.
 
-- Says what and how much in the hub's words: "Fridge warm: 42.1 °F for 30 min". If it arrives late
-  (Starlink was off): "… (at 2:49 PM)".
-- A tap opens Juno on that device's details.
-- No action buttons (a faulting heater turns itself off).
-- **App badge**: Juno's home-screen icon shows the number of notifications you haven't seen yet. Opening
-  Juno on that phone clears that phone's badge; a recovery updating its notification doesn't add to it.
-
-## 7. In the van, away, offline
-
-- **Starlink on**, in the van or away: arrives within seconds; never twice.
-- **Starlink off, then back**: a problem that started meanwhile notifies only if it's **still**
-  happening (the fridge is still warm), saying when it started. One that came and went stays in the logs.
-  Some future notifications may need a different rule (e.g. "the fridge averaged below 34 °F for 24
-  hours" would still be worth knowing); each says so when it's added.
-- **Push through the server is the primary path.** It works in the van and away, whenever Starlink is on.
-- **Bluetooth is the backup, best effort**, for the van with Starlink off: Juno, kept connected to the hub
-  in the background, shows the notification itself, with the same text and level. It works while Juno is
-  running or in the background; not after you swipe Juno away, restart the phone, or toggle Bluetooth,
-  until Juno is opened again (iOS's rules). A phone already told over Bluetooth isn't pushed the same
-  problem again when Starlink comes back. Music to a Bluetooth speaker is unaffected.
-
-## 8. Settings
-
-A switch per notification, grouped by device (Battery, Heater, Fridge, Propane, Solar, Air, Space Beam,
-Hub; van cold sits under Air), in Juno's Hub sheet and on the hub screen (bell icon), both editing the
-same settings on the hub. Thresholds stay the hub's.
-
-## 9. Also
-
-- A **Send test notification** button in the Hub sheet.
-- Every notification sent appears in the logs.
-- When notifications ship, the in-app Alerts list and its unread badge are removed.
-- Later, not v1: a heater Live Activity.
-
-## 10. Done when
-
-1. A real "fridge warm" reaches the lock screen of every phone with Juno, within 30 s, with Juno closed,
-   away from the van.
-2. Its recovery updates that notification; a tap opens the fridge.
-3. A time-sensitive one sounds through a Focus mode; a silent one goes straight to Notification Centre.
-4. After an hour with Starlink off: a problem still happening notifies, saying when it started; one that
-   came and went doesn't.
-5. In the van with Starlink off, a problem notifies over Bluetooth, and doesn't again when Starlink returns.
-6. The test button works end to end.
-7. Two notifications put "2" on Juno's icon; opening Juno on one phone clears that phone's badge only.
+The server needs `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_TOPIC` as secrets. Apple takes only HTTP/2, which a deployed Worker
+speaks and `task server:dev` doesn't.

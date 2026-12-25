@@ -5,7 +5,7 @@
 
 #include "van_state.h"
 
-/// The hub's settings (docs/HUB-FIRST.md §3.6): one JSON object with a version `v`. The hub owns
+/// The hub's settings (docs/MESSAGES.md, "Settings"): one JSON object with a version `v`. The hub owns
 /// them; fields it doesn't know are kept and passed on. Plain C++ (ArduinoJson), tested natively.
 ///   propaneSensor  string   which Mopeka sensor is the tank (its 6-hex-digit ID)
 ///   propaneFullMM  number   level of a full tank, mm (from "set as full")

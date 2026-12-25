@@ -5,7 +5,7 @@
 #include <vector>
 
 /// Velit gasoline heater over GATT (FFE0 / notify FFE1 / write FFE2). Port of JunoKit/Velit.swift.
-/// Command values go out exactly as given; no clamping or checks (docs/HUB.md §1).
+/// Command values go out exactly as given; no clamping or checks (docs/HUB.md, "Commands").
 namespace juno::velit {
 
 constexpr const char* kNamePrefix = "VELIT";

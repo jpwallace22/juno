@@ -7,7 +7,7 @@
 #include "ring.h"
 #include "van_state.h"
 
-/// One per-minute history row (docs/HUB.md §5.5). A reading older than its device's stale window
+/// One per-minute history row (docs/HUB.md, "History"). A reading older than its device's stale window
 /// is recorded as unknown.
 namespace hub {
 

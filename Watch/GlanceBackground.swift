@@ -6,8 +6,8 @@ import WatchKit
 import JunoKit
 #endif
 
-/// Keeps the complication current while the watch app isn't open, from the hub (docs/HUB-FIRST.md
-/// §3.3). It never connects to the battery: the battery takes one connection at a time, and that's
+/// Keeps the complication current while the watch app isn't open, from the hub (docs/MESSAGES.md,
+/// "Glance"). It never connects to the battery: the battery takes one connection at a time, and that's
 /// the hub's.
 ///
 /// - Background App Refresh (about 4 an hour while the complication is on the active face): read the

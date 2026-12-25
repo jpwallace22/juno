@@ -33,7 +33,7 @@ extern "C" int ble_gap_slave_adv_reattempt(void);
 namespace hub::ble {
 
 namespace {
-// One base, numbered: service 1, rx 2, tx 3, glance 4 (recorded in HUB-FIRST.md §3.1).
+// One base, numbered: service 1, rx 2, tx 3, glance 4 (recorded in docs/MESSAGES.md, "Over Bluetooth").
 using advert::kService;
 constexpr const char* kRx = "7b2d0002-0e1d-4586-9787-30944a426a07";
 constexpr const char* kTx = "7b2d0003-0e1d-4586-9787-30944a426a07";
@@ -122,7 +122,7 @@ std::string dayJson() {
     return out;
 }
 
-/// The Bluetooth backup (docs/NOTIFICATIONS-PLAN.md §5): while the server is out of reach (Starlink off),
+/// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off),
 /// problem changes it doesn't have go to the signed-in phone, which shows them itself and says so
 /// (`told`). Only the phone (the watch mirrors its notifications); with the offline catch-up rule; with
 /// the hub's boot id, so the phone names the notification as the push would.

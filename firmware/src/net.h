@@ -2,7 +2,7 @@
 #include <string>
 
 /// The van Wi-Fi (Starlink Mini). Off by default; checks for the network once a minute and joins
-/// when it appears (docs/HUB.md §5.4). While joined: mDNS `junohub.local` and the TCP console.
+/// when it appears (docs/HUB.md, "Space Beam and the server"). While joined: mDNS `junohub.local` and the TCP console.
 namespace hub::net {
 
 void begin();

@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 
-/// One app client on the hub's Bluetooth link (docs/HUB-FIRST.md §3.4): decides what each incoming
+/// One app client on the hub's Bluetooth link (docs/MESSAGES.md, "Over Bluetooth"): decides what each incoming
 /// message does. Until a `hello` with the right token, the client gets nothing but a refusal to any
 /// `cmd`. Plain C++ with no radio code, so the rules are tested natively; the BLE module does the
 /// sending.

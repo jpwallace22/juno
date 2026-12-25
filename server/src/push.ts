@@ -1,6 +1,6 @@
-// Sending to Apple's push service (docs/NOTIFICATIONS-PLAN.md §3). Pure parts (the sign-in token, the
+// Sending to Apple's push service (docs/NOTIFICATIONS.md). Pure parts (the sign-in token, the
 // request, reading Apple's answer) are separate so they're tested directly; Van does the sending.
-// Apple accepts only HTTP/2; a deployed Worker reaches it (HUB.md build notes, 2026-12-17).
+// Apple accepts only HTTP/2; a deployed Worker reaches it (docs/NOTIFICATIONS.md).
 
 /// The account's push key and app, from Worker secrets/vars. Absent: push isn't set up yet.
 export interface PushConfig {

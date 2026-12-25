@@ -59,12 +59,11 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
         r.settings = json;
         return r;
     }
-    if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS-PLAN.md §5)
+    if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS.md)
         if (!d["episode"].is<long>()) return r.note = "told without an episode", r;
         r.told = d["episode"].as<long>();
         return r;
     }
-    // `hist` arrives with a later phase (HUB-FIRST §5).
     r.note = "'" + t + "' not handled yet";
     return r;
 }

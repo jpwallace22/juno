@@ -1,4 +1,4 @@
-// Messages between the hub, the server and Juno (docs/HUB.md §8). JSON over WebSockets.
+// Messages between the hub, the server and Juno (docs/MESSAGES.md). JSON over WebSockets.
 // Times are Unix seconds unless named otherwise.
 
 /// One card per device; each has `age` in seconds (null = never heard). Built by the hub.
@@ -49,7 +49,7 @@ export type FromHub =
   | { t: "notifyTest" }
   /// Phones that showed these problem episodes themselves over Bluetooth (Starlink was off).
   | { t: "told"; items: { episode: number; install: string }[] }
-  /// Problem changes (docs/NOTIFICATIONS-PLAN.md): started, cleared, reminder. The hub's words and level.
+  /// Problem changes (docs/NOTIFICATIONS.md): started, cleared, reminder. The hub's words and level.
   | { t: "problems"; changes: ProblemChange[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }

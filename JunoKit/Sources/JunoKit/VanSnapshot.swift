@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the hub sends through the Juno server (docs/HUB.md §8): one object per card, each with its
+/// What the hub sends through the Juno server (docs/MESSAGES.md): one object per card, each with its
 /// age in seconds. Built by the hub's firmware (`firmware/src/uplink.cpp`); the field names are short
 /// because they travel over Starlink. `reading` turns each into the device's reading type
 /// (JunoKit's Redodo, Velit, Victron, Mopeka, BTHome), which the screens show.
@@ -35,7 +35,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var tempF: Double? { tC.map { $0 * 9 / 5 + 32 } }
     }
 
-    /// The roof fan as the hub knows it (docs/HUB.md §8.5): shown as is, worked out nowhere else.
+    /// The roof fan as the hub knows it (docs/MESSAGES.md, "Snapshot"): shown as is, worked out nowhere else.
     public struct Fan: Codable, Equatable, Sendable {
         public enum Mode: String, Codable, Sendable {
             case off, vent, auto, manual
@@ -245,7 +245,7 @@ extension VanSnapshot {
     }
 }
 
-/// The hub's own health, sent with every snapshot (docs/HUB.md §5.8).
+/// The hub's own health, sent with every snapshot (docs/MESSAGES.md, "Health").
 public struct HubHealth: Codable, Equatable, Sendable {
     public var fw: String?
     /// Seconds since the hub started.
@@ -275,7 +275,7 @@ public struct HubHealth: Codable, Equatable, Sendable {
     }
 }
 
-/// Messages from the Juno server to the app (docs/HUB.md §8).
+/// Messages from the Juno server to the app (docs/MESSAGES.md).
 public enum ServerMessage: Equatable, Sendable {
     case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?)
     case snap(at: Date, snapshot: VanSnapshot, health: HubHealth?)
@@ -406,7 +406,7 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
     }
 }
 
-/// What to ask of the roof fan: a state to be in, any combination (docs/HUB.md §8.10).
+/// What to ask of the roof fan: a state to be in, any combination (docs/MESSAGES.md, "Commands").
 public struct RemoteFanCommand: Codable, Equatable, Sendable {
     public var mode: VanSnapshot.Fan.Mode?
     public var speed: Int?
@@ -463,7 +463,7 @@ public struct HubSettings: Codable, Equatable, Sendable {
     public var notify: [String: Bool]?
 }
 
-/// One problem change, as the hub words it (docs/NOTIFICATIONS-PLAN.md): Juno shows it as is.
+/// One problem change, as the hub words it (docs/NOTIFICATIONS.md): Juno shows it as is.
 public struct ProblemNotice: Codable, Equatable, Sendable {
     public var episode: Int
     public var type: String  // "started", "cleared", "reminder"
@@ -477,7 +477,7 @@ public struct ProblemNotice: Codable, Equatable, Sendable {
     public func identifier(boot: String) -> String { "\(key).\(boot).\(episode)" }
 }
 
-/// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS-PLAN.md §0):
+/// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS.md):
 /// Juno lists them as the hub sends them, grouped, knowing none by name.
 public struct ProblemKind: Codable, Equatable, Sendable, Identifiable {
     public var key: String

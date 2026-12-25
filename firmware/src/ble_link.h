@@ -3,7 +3,7 @@
 
 #include "uplink.h"
 
-/// The hub's Bluetooth service for Juno in the van (docs/HUB-FIRST.md §3): `rx` (app → hub, write),
+/// The hub's Bluetooth service for Juno in the van (docs/MESSAGES.md, "Over Bluetooth"): `rx` (app → hub, write),
 /// `tx` (hub → app, notify), `glance` (read, no session). Up to 2 app clients. Messages are the same
 /// JSON as the server link, framed into chunks (lib/core/framing); each client's rules live in
 /// lib/core/link_session. Waveshare build only.

@@ -1,0 +1,266 @@
+# Messages
+
+What the hub, the server and the apps say to each other. It's all JSON with its type in `t`, the same over the server and over
+Bluetooth. Times are Unix seconds unless it says otherwise.
+
+**Only ever add.** The hub, server and apps are updated at different times, so new fields are optional and nothing is renamed
+or reused. The steps are in the `/hub-message` skill.
+
+| Written in | File |
+|---|---|
+| The hub (C++) | `firmware/src/messages.cpp`, `firmware/lib/core/src/link_session.h` |
+| The server (TypeScript) | `server/src/protocol.ts` |
+| The apps (Swift) | `JunoKit/Sources/JunoKit/VanSnapshot.swift`, `JunoKit/Sources/JunoKit/HubProtocol.swift` |
+
+```mermaid
+sequenceDiagram
+  participant App as Juno
+  participant Srv as Server
+  participant Hub
+  Note over App,Hub: Away, Space Beam on
+  Hub->>Srv: hello
+  Srv-->>Hub: welcome (what it already has)
+  Hub->>Srv: hist, log, problems it lacks
+  App->>Srv: opens /app
+  Srv-->>App: state (the last snapshot)
+  Srv->>Hub: live on
+  Hub->>Srv: snap, every 5 s
+  Srv-->>App: snap
+  App->>Srv: cmd
+  Srv->>Hub: cmd
+  Hub-->>Srv: ack
+  Srv-->>App: ack
+  Note over App,Hub: In the van, over Bluetooth
+  App->>Hub: hello (token)
+  Hub-->>App: welcome, settings, snap, day, problemKinds
+  Hub-->>App: snap, every 5 s
+  App->>Hub: cmd
+  Hub-->>App: ack
+```
+
+The phone and watch use Bluetooth when the hub is in range, and the server after 5 s without finding it or 10 s without
+hearing it.
+
+## Server endpoints
+
+Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the app's for the rest.
+
+| Endpoint | Does |
+|---|---|
+| `GET /hub` | The hub's WebSocket. A new one replaces the old |
+| `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
+| `GET /snapshot` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`. For the watch, the complication and hub status |
+| `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
+| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets |
+| `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
+| `GET /logs` | `lines` from `since` to `until`, at most 5,000 |
+| `GET /health/history` | `samples` of the hub's health from `since`, one every 5 min |
+| `GET /problems` | The notification catalogue (`kinds`) and the problems open now |
+| `POST /devices` | A phone registering for push: `install`, `token`, `env` |
+| `POST /devices/seen` | Juno was opened on that phone: its badge goes to zero |
+| `POST /notify/test` | A test notification to every phone |
+
+**What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
+the hub's settings, and which phones were told about which problem. It has to stay on Cloudflare's free plan, so live snapshots
+are saved at most once a minute.
+
+## Hub to server
+
+| `t` | Carries | When |
+|---|---|---|
+| `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `h` ([health](#health)) | On connecting |
+| `beat` | `at`, `s` ([snapshot](#snapshot)), `h` | Every 15 min |
+| `snap` | The same | Every 5 s while `live` |
+| `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
+| `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
+| `day` | [The 24-hour graphs](#day) | When they change, about once a minute |
+| `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
+| `problems` | `changes`: `id`, `episode`, `type`, `key`, `title`, `tap`, `level`, `text`, `at`, `late` | As they happen, or when back online |
+| `problemKinds` | `kinds`: the notification catalogue | Once per connection |
+| `told` | `items`: `episode`, `install` | Phones that already showed a problem over Bluetooth |
+| `notifyTest` | Nothing | The test button on the hub's screen |
+| `settings` | `v` and every [setting](#settings) | After `welcome`, and on any change |
+| `ack` | `id`, `ok`, `why`, and `heater` or `fan` as it is now | After each `cmd` |
+
+`boot` matters because log ids, problem ids and episodes start again at each start of the hub.
+
+## Server to hub
+
+| `t` | Carries | When |
+|---|---|---|
+| `welcome` | `histUpTo`, `logsUpTo`, `problemsUpTo` (what it already has), `cfg` | Answers `hello` |
+| `live` | `on` | Someone started or stopped watching |
+| `cmd` | `id`, and `heater` or `fan`, exactly as the app sent it | A command |
+| `settings` | `v` and the settings | An edit made through the server |
+| `history` | `rows`, `more` | Answers `histReq` |
+
+## Server to phone
+
+| `t` | Carries |
+|---|---|
+| `state` | On connecting: `snapshot`, `at`, `lastSeen`, `hubOnline`, `health` |
+| `snap` | Each `beat` or `snap` from the hub |
+| `hub` | `online`, `lastSeen`, when the hub comes or goes |
+| `ack` | The hub's, or the server's own when the hub is offline (then with `lastSeen`) |
+| `day`, `settings`, `problemKinds` | The hub's latest, on connecting and when they change |
+
+The phone sends only `cmd`.
+
+## Over Bluetooth
+
+The hub advertises one service as "Juno Hub", and takes two apps at a time.
+
+| | UUID | Use |
+|---|---|---|
+| Service | `7b2d0001-0e1d-4586-9787-30944a426a07` | What the apps search for |
+| `rx` | `7b2d0002-0e1d-4586-9787-30944a426a07` | App to hub, written |
+| `tx` | `7b2d0003-0e1d-4586-9787-30944a426a07` | Hub to app, notified |
+| `glance` | `7b2d0004-0e1d-4586-9787-30944a426a07` | A 31-byte summary, readable without signing in |
+
+| App to hub | Carries |
+|---|---|
+| `hello` | `token` (the app token), `client` (`phone` or `watch`), `app` (version), `install` (the phone's push registration). Must come first: anything else is refused until then |
+| `live` | `on`: snapshots or not. Off in the background |
+| `cmd` | As through the server |
+| `settings` | The fields to change |
+| `told` | `episode`: this phone showed that problem itself |
+
+The hub sends `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds` and `ack`, and `problems` (with `boot`) to the
+phone while the server is out of reach.
+
+**Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
+A new message number drops an unfinished one. Written in `firmware/lib/core/src/framing.h`, JunoKit and the Go probe.
+
+### Glance
+
+For the watch complication. Little-endian; an age of `0xFFFF` means unknown.
+
+| Offset | Size | Field | Unit |
+|---|---|---|---|
+| 0 | 1 | Layout version | 1 |
+| 1 | 4 | Time | Unix seconds |
+| 5 | 1 | Battery | % |
+| 6 | 2 | Battery voltage | V × 100 |
+| 8 | 2 | Battery current, signed, + charging | A × 10 |
+| 10 | 2 | Battery age | s |
+| 12 | 1 | Heater state | Velit's number |
+| 13 | 1 | Heater flags | Bit 0 on, bit 1 thermostat, bit 2 °F |
+| 14 | 1 | Heater set temperature | Heater's unit |
+| 15 | 1 | Room temperature, signed | Heater's unit |
+| 16 | 2 | Heater age | s |
+| 18 | 2 | Fridge, signed | °F × 10 |
+| 20 | 2 | Fridge age | s |
+| 22 | 1 | Propane | % |
+| 23 | 2 | Propane age | s |
+| 25 | 2 | Solar | W |
+| 27 | 2 | Solar age | s |
+| 29 | 1 | Unused | 0 |
+| 30 | 1 | Hub flags | Bit 0 server connected, bit 1 watching |
+
+## Snapshot
+
+One object per device, missing until the hub has heard it. The apps show the hub's words and levels as they are.
+
+**On most cards:** `age` (seconds since heard; null: never), `freshS` (how long it stays fresh: older is shown as old),
+`level` (`good`, `low`, `critical`), and `warn` (a fault the device reports, in the hub's words; missing when there's none).
+
+| Card | Fields |
+|---|---|
+| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
+| `solar` | `w`, `state`, `yieldWh` today, `v`, `a`, `err`, `loadA`, `warn` |
+| `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
+| `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
+| `fridge` | `f` °F, `state` (`cold`, `warm`, `freezing`), `lo` and `hi` over 24 h (`f`, `agoS`), `rh` %, `bat` % |
+| `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW`, `powerAvgW`, `powerMinW`, `powerMaxW`, `dropouts` (`cause`, `count`, `seconds`), `alert`, `warn`. Shown to people as Space Beam |
+| `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left, `timerSteps` min, `w`, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen) |
+| `air` | `co2` ppm, `word` ("Fresh" to "Bad"), `level`, `tC` (warmed by the board), `rh` % |
+| `tilt` | `x`, `y`, `z`: gravity in g, on the board's axes |
+
+### Health
+
+Sent beside the snapshot as `h`.
+
+| Field | Meaning |
+|---|---|
+| `fw`, `up`, `reset` | Version, uptime in seconds, why it last restarted |
+| `heapKB`, `heapLowKB`, `psramKB` | Free internal RAM now and at its lowest, and free PSRAM |
+| `chipC` | The chip's temperature |
+| `history` | Minutes held |
+| `wifi`, `rssi` | Wi-Fi signal, and each device's Bluetooth signal at the hub |
+| `confirmed` | False while a new version is still proving itself |
+| `bench` | True on the bench build |
+
+### Day
+
+`bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p` (48 half-hour points, oldest first, null for
+unknown), `lo` and `hi`.
+
+### History row
+
+One array a minute, in this order. Null is unknown. New values go on the end, so older rows are shorter.
+
+| # | Value | Unit |
+|---|---|---|
+| 0 | Minute | Unix seconds ÷ 60 |
+| 1 | Battery | % |
+| 2 | Battery voltage | V × 100 |
+| 3 | Battery current | A × 10 |
+| 4 | Solar | W |
+| 5 | Solar today | Wh ÷ 10 |
+| 6 | Fridge | °F × 10 |
+| 7 | Propane | mm |
+| 8 | Room | Heater's unit |
+| 9 | Heater state | Velit's number |
+| 10 | Heater flags | Bit 0 thermostat, bit 1 on |
+| 11 | Dish state | In the snapshot's order, from 0 |
+| 12 | Dish latency | ms |
+| 13 | CO₂ | ppm |
+| 14 | Fan speed | 0–10 |
+| 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
+
+## Settings
+
+| Field | Meaning |
+|---|---|
+| `v` | The version: one higher after each edit |
+| `propaneSensor` | Which Mopeka sensor is the tank (6 hex digits) |
+| `propaneFullMM` | The level of a full tank |
+| `level` | The tilt reading when the van was level: `[x, y, z]` |
+| `keep` | Keep history, log and clock through a restart (true unless set) |
+| `screenSleepMin` | Minutes until the screen goes dark (2 unless set; 0: never) |
+| `tz` | POSIX time zone |
+| `notify` | Notification key to false, for those switched off |
+
+Unknown fields are kept.
+
+## Commands
+
+A `cmd` has an `id` and one of these objects. Any combination of fields works. The heater's are applied in the order shown.
+
+| `heater` | Meaning |
+|---|---|
+| `on` | Start (in the mode `thermostat` says, or thermostat) or stop |
+| `thermostat` | Without `on`: thermostat or manual |
+| `temp` | Set temperature, in the heater's unit |
+| `gear` | 1–5, in manual |
+
+| `fan` | Meaning |
+|---|---|
+| `mode` | `off`, `vent`, `auto`, `manual` |
+| `speed` | 1–10. Starts Manual from Off or Vent |
+| `airOut` | Air out, or in |
+| `lidOpen` | In Manual |
+| `set` | What Auto aims for, °F |
+| `timer` | Minutes, in Manual. 0 cancels it |
+| `resync` | True: take the fan through its known points |
+
+Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json`.
+
+| `why`, when `ok` is false | Meaning |
+|---|---|
+| `heater-not-responding`, `fan-not-responding` | No answer over Bluetooth |
+| `bad command` | It couldn't be read, so none of it was done |
+| `nothing to do` | No field it knows |
+| `not-authorized` | Over Bluetooth, before `hello` |
+| `van-offline` | From the server: the hub isn't connected |
+| `no-answer` | From `POST /cmd`: nothing from the hub in 20 s |

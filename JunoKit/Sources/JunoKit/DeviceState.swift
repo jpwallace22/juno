@@ -1,7 +1,7 @@
 import Foundation
 
 /// The heater or the fan as the phone shows it: the hub's state in words, and how it looks. Only wording: the hub
-/// decides the state (docs/HUB-FIRST.md §9). Tested in DeviceStateTests.
+/// decides the state (docs/HUB.md, "What it reads"). Tested in DeviceStateTests.
 public struct DeviceState: Equatable, Sendable {
     public enum Look: Equatable, Sendable {
         case unknown  // never heard

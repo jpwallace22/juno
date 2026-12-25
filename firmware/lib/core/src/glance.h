@@ -7,7 +7,7 @@
 #include "van_state.h"
 
 /// The `glance` characteristic: a 31-byte little-endian summary for the watch complication, readable
-/// with no session (docs/HUB-FIRST.md §3.3). An age of 0xFFFF means unknown (its fields are then 0).
+/// with no session (docs/MESSAGES.md, "Glance"). An age of 0xFFFF means unknown (its fields are then 0).
 namespace hub {
 
 constexpr uint8_t kGlanceVersion = 1;

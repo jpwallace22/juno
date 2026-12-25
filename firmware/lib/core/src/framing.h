@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-/// Message framing for the hub's Bluetooth link (docs/HUB-FIRST.md §3.2). A JSON message is split
+/// Message framing for the hub's Bluetooth link (docs/MESSAGES.md, "Over Bluetooth"). A JSON message is split
 /// into chunks that each fit one BLE write or notification; each chunk starts with a 3-byte header:
 /// message number (0–255, wraps), chunk index (0-based), chunk count (1–255).
 namespace hub::framing {

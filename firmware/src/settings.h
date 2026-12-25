@@ -7,7 +7,7 @@
 #include "dashboard.h"
 
 /// The hub's settings (lib/core/hub_settings): kept in flash, applied on the hub, versioned. Edited by
-/// Juno over Bluetooth or the console; the server's copy is taken when newer (docs/HUB-FIRST.md §3.6).
+/// Juno over Bluetooth or the console; the server's copy is taken when newer (docs/MESSAGES.md, "Settings").
 /// Thread-safe.
 namespace hub::settings {
 

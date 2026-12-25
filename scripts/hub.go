@@ -13,7 +13,7 @@ import (
 	"tinygo.org/x/bluetooth"
 )
 
-// The hub's Bluetooth service for Juno (docs/HUB-FIRST.md §3.1).
+// The hub's Bluetooth service for Juno (docs/MESSAGES.md, "Over Bluetooth").
 var (
 	hubService = mustUUID("7b2d0001-0e1d-4586-9787-30944a426a07")
 	hubRx      = mustUUID("7b2d0002-0e1d-4586-9787-30944a426a07")
@@ -48,7 +48,7 @@ func appToken() (string, error) {
 	return "", fmt.Errorf("APP_TOKEN not in server/.dev.vars")
 }
 
-// splitMessage frames a message into chunks: [number, index, count, payload...] (HUB-FIRST §3.2).
+// splitMessage frames a message into chunks: [number, index, count, payload...] (docs/MESSAGES.md, "Over Bluetooth").
 func splitMessage(number byte, msg []byte, maxChunk int) [][]byte {
 	per := maxChunk - 3
 	count := (len(msg) + per - 1) / per
@@ -149,7 +149,7 @@ func summarize(raw []byte, start time.Time) {
 }
 
 // runHub connects to the hub's Juno service, reads glance, signs in and prints what arrives. Each of `fan` is
-// a roof fan command (docs/HUB.md §8.10), sent 5 s apart as Juno sends it: go run . hub '{"mode":"vent"}'
+// a roof fan command (docs/MESSAGES.md, "Commands"), sent 5 s apart as Juno sends it: go run . hub '{"mode":"vent"}'
 func runHub(d time.Duration, fan []string) error {
 	token, err := appToken()
 	if err != nil {

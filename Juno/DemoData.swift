@@ -4,7 +4,7 @@ import JunoKit
 #endif
 
 /// Demo mode: the Simulator has no hub, so Juno shows a snapshot shaped like the hub's (as the
-/// firmware sends it, docs/HUB.md §8), with small jitter so values move. Readings from the van on
+/// firmware sends it, docs/MESSAGES.md), with small jitter so values move. Readings from the van on
 /// 2026-11-29.
 extension Van {
     static let isSimulator: Bool = {

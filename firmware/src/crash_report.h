@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 
-/// The crash report the chip saves to flash on every crash (core dump, docs/OBSERVABILITY-PLAN.md §1):
+/// The crash report the chip saves to flash on every crash (core dump, docs/HUB.md, "Seeing what happened"):
 /// the reason, the task, where it crashed and the calls that led there, and the fingerprint of the
 /// firmware that crashed. A report stays until the next crash replaces it.
 namespace hub::crashreport {

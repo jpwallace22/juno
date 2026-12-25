@@ -228,7 +228,7 @@ void sendTold() {
 }
 
 /// Sends problem changes the server doesn't have yet (this boot), oldest first. Catch-up rule
-/// (docs/NOTIFICATIONS.md §7): an episode that started and cleared while unsent (Starlink was off) is
+/// (docs/NOTIFICATIONS.md): an episode that started and cleared while unsent (Starlink was off) is
 /// logs only; one still active is sent, saying when it started if that was a while ago.
 void sendProblems() {
     std::vector<problems::Queued> unsent;  // oldest first

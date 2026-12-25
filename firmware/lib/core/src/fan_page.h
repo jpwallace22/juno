@@ -6,7 +6,7 @@
 #include "fan.h"
 #include "sample.h"
 
-/// The hub screen's fan page (docs/internal/FAN-PLAN.md §2, approved mockups "Fan 2-5"): what it says in each mode, and
+/// The hub screen's fan page (docs/HUB.md, "Roof fan", approved mockups "Fan 2-5"): what it says in each mode, and
 /// what its slider and -/+ buttons do before the hub is asked. No drawing here; tested in test/test_fan_page.
 namespace hub {
 

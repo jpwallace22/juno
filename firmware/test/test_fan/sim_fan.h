@@ -5,7 +5,7 @@
 
 #include "fan.h"
 
-/// A MaxxFan Deluxe 7500K as its manual describes it (sources: docs/internal/FAN-PLAN.md), the board on its wall
+/// A MaxxFan Deluxe 7500K as its manual describes it (sources: docs/HUB.md, "Roof fan"), the board on its wall
 /// port, and the hub's controller driving both on a simulated clock. Where the manual is silent, the
 /// assumption is marked "assumed" and is on the plan's list to check on the real fan. What it draws, and when,
 /// is from the real one (recorded 2026-12-23).

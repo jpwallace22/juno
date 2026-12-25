@@ -55,7 +55,7 @@ constexpr hub::Millis kPrintEvery = 10 * hub::kSecond;
 constexpr hub::Millis kFirstVisitAfter = 15 * hub::kSecond;  // the scanner has found the devices by then
 constexpr hub::Millis kHoldRetryEvery = 15 * hub::kSecond;   // a held device we couldn't connect to
 
-// Watching or idle (lib/core/modes.h, docs/HUB-FIRST.md §2).
+// Watching or idle (lib/core/modes.h, docs/HUB.md, "Watching and idle").
 hub::ModeMachine modes;
 volatile bool skipGrace = false;  // console "idle"
 hub::gatt::Link batteryLink(hub::gatt::Kind::battery), heaterLink(hub::gatt::Kind::heater);
@@ -262,7 +262,7 @@ using hub::gatt::resumeScan;
 
 // Test (console "scan cycles <n>"): the scan stopped and restarted n times, as the battery and heater
 // visits do, with adverts flowing 50-500 ms between stops. The 2026-12-21 crash came from a stop landing
-// inside a scan callback (docs/OBSERVABILITY-PLAN.md); during the test each callback lingers 5 ms, so a
+// inside a scan callback (docs/HUB.md, "Seeing what happened"); during the test each callback lingers 5 ms, so a
 // stop lands inside one far more often than the ~0.1 ms it takes normally.
 int scanTestDone = 0;
 
@@ -448,8 +448,10 @@ void printHelp() {
                    "  restart                   restart the hub\n"
                    "  idle                      screen off and skip the grace: idle now (testing)\n"
                    "  settings                  show the hub's settings\n"
-                   "  fan [on|off|calibrate]    the roof fan: its board, the link and the card; the setting\n"
-                   "  fan {\"mode\":\"vent\"}       a command as Juno sends it (docs/HUB.md 8.10)\n"
+                   "  fan                       the roof fan: its board, the link and the card\n"
+                   "  fan calibrate             measure its ten speeds, about a minute: RUNS THE FAN\n"
+                   "  fan release|take          leave its board to the Mac for ten minutes; take it back\n"
+                   "  fan {\"mode\":\"vent\"}       a command as Juno sends it: the REAL fan\n"
                    "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
                    "  fan stress <n>            test: n writes to the fan's board while it's reporting; presses nothing (12/24 crash)\n"
                    "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
@@ -646,15 +648,15 @@ void setup() {
     const bool unplanned = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
     hub::settings::begin();  // first: the "keep" switch
     // After a restart (not a power cut) the clock, history and log carry on from what was kept, unless
-    // a guard says start fresh (keep.h; docs/OBSERVABILITY-PLAN.md §3).
+    // a guard says start fresh (keep.h; docs/HUB.md, "History").
     const int64_t lastBootS = hub::keep::begin(powerCut, unplanned);
     hub::log::begin(lastBootS);
     hub::log::info("hub: started, firmware %s, reset: %s", hub::messages::kFirmware, resetReason());
     hub::keep::logDecision();
     // After a crash or watchdog, the chip's crash report: logged (task crash decodes it) and named in the
-    // crash notification (docs/OBSERVABILITY-PLAN.md §1).
+    // crash notification (docs/HUB.md, "Seeing what happened").
     const std::string crash = hub::crashreport::begin(unplanned);
-    hub::memwatch::begin(unplanned);  // the memory record; after a crash, the hours before it (plan §2)
+    hub::memwatch::begin(unplanned);  // the memory record; after a crash, the hours before it
     hub::ota::beginWatchdog();
 
     NimBLEDevice::init(HUB_HOSTNAME);
@@ -674,7 +676,7 @@ void setup() {
     // Only the van's devices, and the library keeps them: it never deletes an advert while a callback may
     // still be reading it. With "keep no list" (setMaxResults(0)), every stop deleted the adverts it held,
     // from the main loop, while the Bluetooth task could be inside onResult with one of them: the
-    // 2026-12-21 crash (docs/OBSERVABILITY-PLAN.md; reproduced with "scan cycles"). The radio's filter
+    // 2026-12-21 crash (docs/HUB.md, "Seeing what happened"; reproduced with "scan cycles"). The radio's filter
     // drops everything else, so the list holds at most these six, and it's never cleared (restarts keep
     // it). Both address types for each: the filter matches type too. A new device: its address in secrets.h.
     // The filter has room for 12: these six, twice.

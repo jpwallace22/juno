@@ -5,7 +5,7 @@
 #include <string>
 
 /// Log and command line on USB serial and, while the hub is on the van Wi-Fi, on TCP port 23
-/// (`nc junohub.local 23`). The Wi-Fi console avoids the S3's USB reopen quirk (docs/HUB.md build notes).
+/// (`nc junohub.local 23`). The Wi-Fi console avoids the S3's USB reopen quirk (docs/HUB.md, "Things that have bitten us").
 namespace hub {
 
 class Console : public Print {

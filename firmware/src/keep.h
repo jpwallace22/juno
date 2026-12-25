@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-/// Keeping the history, log and clock through a restart (docs/OBSERVABILITY-PLAN.md §3): the decision at
+/// Keeping the history, log and clock through a restart (docs/HUB.md, "History"): the decision at
 /// boot, with its guards (lib/core kept.h keepAtBoot): the "keep" switch, the restart-loop fail-safe, and
 /// a believable last boot. Restores the clock if it keeps.
 namespace hub::keep {

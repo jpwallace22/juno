@@ -5,7 +5,7 @@ import Observation
 import JunoKit
 #endif
 
-/// Juno's Bluetooth link to the hub in the van (docs/HUB-FIRST.md §3): finds the hub's Juno service,
+/// Juno's Bluetooth link to the hub in the van (docs/MESSAGES.md, "Over Bluetooth"): finds the hub's Juno service,
 /// signs in with the app token, and turns what the hub sends into the same messages the server sends
 /// (`ServerMessage`), so the rest of Juno handles both alike. Commands go back the same way.
 @Observable
@@ -41,7 +41,7 @@ final class HubBLE: NSObject {
     func start() {
         wanted = true
         // State restoration: iOS keeps the link to the hub for Juno in the background and relaunches it for
-        // the hub's messages (the Bluetooth backup for notifications, docs/NOTIFICATIONS-PLAN.md §5).
+        // the hub's messages (the Bluetooth backup for notifications, docs/NOTIFICATIONS.md).
         if central == nil {
             central = CBCentralManager(delegate: self, queue: .main,
                                        options: [CBCentralManagerOptionRestoreIdentifierKey: "juno.hub"])

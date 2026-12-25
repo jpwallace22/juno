@@ -1,4 +1,4 @@
-// Command crash turns the hub's latest crash report into source lines (docs/OBSERVABILITY-PLAN.md §1).
+// Command crash turns the hub's latest crash report into source lines (docs/HUB.md, "Seeing what happened").
 //
 //	go run ./logs -since 14d -src hub | go run ./crash
 //	task crash

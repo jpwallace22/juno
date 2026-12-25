@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-/// The hub's connection to the Juno server (docs/HUB.md §7–8): one WebSocket, dialled out while
+/// The hub's connection to the Juno server (docs/HUB.md, "Space Beam and the server"): one WebSocket, dialled out while
 /// the hub is on the van Wi-Fi. Sends hello, then only the history and events the server lacks;
 /// a heartbeat every 15 min; live snapshots every 5 s while Juno is watching. Commands from Juno
 /// are handed to `onCommand` exactly as sent.

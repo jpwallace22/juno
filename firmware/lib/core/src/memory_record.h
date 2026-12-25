@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-/// The hub's memory over the last 24 hours (docs/OBSERVABILITY-PLAN.md §2): a sample every 15 minutes in
+/// The hub's memory over the last 24 hours (docs/HUB.md, "Seeing what happened"): a sample every 15 minutes in
 /// a ring kept in the chip's restart-proof memory, so a slow drain shows hours before it could crash
 /// anything, and the hours before a crash survive it. Plain logic over a fixed block, tested natively;
 /// the hub places the block (RTC_NOINIT) and takes the samples.

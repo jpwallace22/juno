@@ -1,6 +1,6 @@
 import Foundation
 
-/// The hub's Bluetooth service for Juno (docs/HUB-FIRST.md §3): UUIDs and message framing. The same
+/// The hub's Bluetooth service for Juno (docs/MESSAGES.md, "Over Bluetooth"): UUIDs and message framing. The same
 /// rules as the hub's C++ (`firmware/lib/core/framing`), tested the same way.
 public enum HubService {
     public static let service = "7B2D0001-0E1D-4586-9787-30944A426A07"
@@ -116,7 +116,7 @@ public struct HubLive {
     public mutating func lost() { signedIn = false }
 }
 
-/// The hub's `glance` characteristic (docs/HUB-FIRST.md §3.3): 31 bytes, little-endian, readable
+/// The hub's `glance` characteristic (docs/MESSAGES.md, "Glance"): 31 bytes, little-endian, readable
 /// without signing in. For the watch complication. A reading whose age is 0xFFFF is unknown (nil).
 public struct HubGlance: Equatable, Sendable {
     public struct Battery: Equatable, Sendable {

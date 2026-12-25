@@ -1,4 +1,4 @@
-// The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/internal/FAN-PLAN.md §4. It presses
+// The roof fan's board (VanTurtle Smart Controller, ESP32-C3): docs/HUB.md, "Roof fan". It presses
 // the fan's buttons (buttons.h) when the hub asks over Bluetooth (hublink.h), and reports what it measures.
 // The van Wi-Fi comes on only for firmware updates, when asked (window.h).
 #include <Arduino.h>

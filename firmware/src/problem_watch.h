@@ -7,7 +7,7 @@
 
 /// Runs the problem catalogue (lib/core problems, problem_catalog) on the hub: checks every 5 s, logs each
 /// change, and queues it (PSRAM) for the server and Juno to deliver as notifications
-/// (docs/NOTIFICATIONS-PLAN.md). Thread-safe.
+/// (docs/NOTIFICATIONS.md). Thread-safe.
 namespace hub::problems {
 
 bool begin(const char* resetReason, const char* crash = "");  // crash: crashreport::begin

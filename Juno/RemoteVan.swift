@@ -4,7 +4,7 @@ import Observation
 import JunoKit
 #endif
 
-/// Juno's connection to the Juno server (docs/HUB.md §9). Two jobs:
+/// Juno's connection to the Juno server (docs/MESSAGES.md). Two jobs:
 /// - Hub status: asks `/snapshot` once a minute while Juno is open (a few KB), anywhere.
 /// - Remote view: while no van device has been heard over Bluetooth for ~10 s, keeps a WebSocket
 ///   open so the hub streams live snapshots and heater commands can go through it.

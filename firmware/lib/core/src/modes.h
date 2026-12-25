@@ -1,7 +1,7 @@
 #pragma once
 #include "core_time.h"
 
-/// Watching or idle (docs/HUB-FIRST.md §2): who holds the battery and heater, which accept one
+/// Watching or idle (docs/HUB.md, "Watching and idle"): who holds the battery and heater, which accept one
 /// connection at a time. Watching: someone is looking (a Juno client on Bluetooth, Juno's live view
 /// through the server, or the hub's screen awake), so the hub holds both and reads them every 5 s.
 /// Idle: it visits them every 5 min and leaves them free for the makers' apps in between. A watcher

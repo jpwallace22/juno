@@ -2,8 +2,7 @@
 #include <cstdint>
 #include <string>
 
-/// The new hub's 7″ screen (Waveshare build): the van at a glance, refreshed every second. Read-only
-/// for now (docs/HUB-FIRST.md §5, phase 0). Three layers:
+/// The hub's 7″ screen (docs/HUB.md, "The screen"), refreshed every second. Three layers:
 ///   display.cpp          the panel, LVGL and the screen task (the only code that touches LVGL)
 ///   dashboard_page.cpp   the layout: builds the widgets, applies a view model, redraws what changed
 ///   lib/core/dashboard   the view model: what each tile says and its tone, from the state store
@@ -16,7 +15,7 @@ bool begin();  // false if the panel failed
 void stop();
 std::string describe();             // console "screen": draw time, bytes copied, stack and pool use
 /// Backlight on. It goes off after a while without a touch (a setting, 2 minutes); a touch wakes it. While awake, the
-/// screen counts as someone watching (docs/HUB-FIRST.md §2).
+/// screen counts as someone watching (docs/HUB.md, "Watching and idle").
 bool isAwake();
 void sleepNow();                    // console "idle": backlight off now
 void setTouchLog(bool on);          // console "touch log on|off": print where each touch lands

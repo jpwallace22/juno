@@ -3,7 +3,7 @@ import Observation
 import UIKit
 import UserNotifications
 
-/// Push notifications on this phone (docs/NOTIFICATIONS-PLAN.md §4): its registration with the server,
+/// Push notifications on this phone (docs/NOTIFICATIONS.md): its registration with the server,
 /// what a tap opens, and its badge. Juno knows no notification by name: the words, level and tap target
 /// come from the hub; this only carries them.
 ///
@@ -53,7 +53,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         print("notifications: not registered (\(error.localizedDescription))")
     }
 
-    /// The Bluetooth backup (docs/NOTIFICATIONS-PLAN.md §5): a problem the hub sent this phone itself while
+    /// The Bluetooth backup (docs/NOTIFICATIONS.md): a problem the hub sent this phone itself while
     /// Starlink was off, shown as the push would show it (same name, so either replaces the other).
     func showLocally(boot: String, _ c: ProblemNotice) {
         let content = UNMutableNotificationContent()

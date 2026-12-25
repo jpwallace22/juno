@@ -70,7 +70,7 @@ func TestVictronDecryptAndParse(t *testing.T) {
 	}
 }
 
-// The hub link's framing (HUB-FIRST §3.2): same rules as firmware/lib/core/framing.
+// The hub link's framing (docs/MESSAGES.md, "Over Bluetooth"): same rules as firmware/lib/core/framing.
 func TestHubFramingRoundTrip(t *testing.T) {
 	for _, maxChunk := range []int{20, 182, 514} {
 		for _, n := range []int{0, 1, 700, 4000} {

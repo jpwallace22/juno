@@ -10,7 +10,7 @@
 #include "redodo.h"
 #include "velit.h"
 
-/// Battery and heater over GATT (docs/HUB.md §5.3, HUB-FIRST.md §2). A `Link` is one device's
+/// Battery and heater over GATT (docs/HUB.md, "Watching and idle"). A `Link` is one device's
 /// connection: opened and kept while someone is watching (read every 5 s, commands on the open link),
 /// or opened for one visit and closed. Blocking; use each Link from one task only. The caller pauses
 /// scanning while a link is being opened.

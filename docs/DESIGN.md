@@ -62,7 +62,7 @@ in the tokens file, never in a generated file.
 ## The heater and the fan
 
 Readable at a glance, without reading. The words and looks come from the hub's state alone: JunoKit's `DeviceState` in the app,
-`device_state.h` on the hub, tested against the same cases. A solid card has its own pressed shade.
+`device_state.h` on the hub: two copies, so change both. A solid card has its own pressed shade.
 
 | Look | Means |
 |---|---|

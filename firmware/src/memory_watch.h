@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 
-/// The hub's memory record (docs/OBSERVABILITY-PLAN.md §2; lib/core memory_record.h): a sample every 15
+/// The hub's memory record (docs/HUB.md, "Seeing what happened"; lib/core memory_record.h): a sample every 15
 /// minutes, logged and kept for 24 hours in the chip's restart-proof memory.
 namespace hub::memwatch {
 

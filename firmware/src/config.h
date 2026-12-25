@@ -1,6 +1,6 @@
 #pragma once
 // The network, server and name this build uses (values from secrets.h). The bench build never joins
-// Wi-Fi (mock data only, docs/HUB-FIRST.md §8.4); its own name keeps it from ever answering as the
+// Wi-Fi (mock data only, docs/HUB.md, "Updates"); its own name keeps it from ever answering as the
 // real hub over Bluetooth.
 #include "secrets.h"
 

@@ -467,7 +467,7 @@ export class Van extends DurableObject<Env> {
     }
   }
 
-  // ---- Notifications (docs/NOTIFICATIONS-PLAN.md §3). Nothing here knows a problem by name: the hub
+  // ---- Notifications (docs/NOTIFICATIONS.md). Nothing here knows a problem by name: the hub
   // sends its title, words, level and tap target; this keeps the ledger (never twice) and the badges.
 
   private testNotice(): Notice {

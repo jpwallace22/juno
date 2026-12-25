@@ -1,10 +1,9 @@
 # Juno Bluetooth probe (Mac)
 
-A Go tool for checking each van device's protocol from a Mac, before (and alongside) the app
-and hub code. It only reads, except for `fan`: the only heater messages it sends are status queries, and it
-never sends the hub a command.
+A Go tool for checking each van device's protocol from a Mac, for protocol work. It only reads, except for `fan`: the only heater messages it sends are status queries, and it
+never sends the hub a command unless you give one (`hub '{"mode":"vent"}'` **works the real fan**).
 
-**`fan press`, `fan do` and `fan times` press the real fan's buttons.** Someone may have their hands in it: check first.
+**`fan press`, `fan do`, `fan times` and `hub '{…}'` press the real fan's buttons.** Someone may have their hands in it: check first.
 
 Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` in this folder).
 
@@ -49,11 +48,11 @@ sequenceDiagram
   P->>D: disconnect
 ```
 
-Frame formats are in [`docs/RESEARCH.md`](../docs/RESEARCH.md).
+Frame formats are in [`docs/DEVICES.md`](../docs/DEVICES.md).
 
 ## How `hub` talks to the hub
 
-The hub's Bluetooth service for Juno (`docs/HUB-FIRST.md` §3). The app token comes from
+The hub's Bluetooth service for Juno ([`docs/MESSAGES.md`](../docs/MESSAGES.md#over-bluetooth)). The app token comes from
 `JUNO_APP_TOKEN`, else `server/.dev.vars` (`APP_TOKEN`), and is never printed.
 
 ```mermaid

@@ -1,7 +1,7 @@
 #pragma once
 #include "core_time.h"
 
-/// When to look for, join and drop the van Wi-Fi (docs/HUB.md §5.4). Pure logic: the hub carries
+/// When to look for, join and drop the van Wi-Fi (docs/HUB.md, "Space Beam and the server"). Pure logic: the hub carries
 /// out the returned actions with the real radio; tests drive it with a simulated clock.
 namespace hub {
 

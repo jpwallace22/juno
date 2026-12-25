@@ -52,7 +52,7 @@ constexpr size_t kDrawLines = 60;
 esp_lcd_panel_handle_t panelHandle = nullptr;
 TaskHandle_t taskHandle = nullptr;
 
-// ---- Pages and the page cache (docs/HUB.md build notes, 2026-12-15).
+// ---- Pages and the page cache (docs/HUB.md, "The screen").
 // The panel keeps three frame buffers (its maximum), each holding a page's last picture. The dashboard
 // always has slot 0; other pages share slots 1 and 2, least recently used first. Opening a page whose
 // picture is cached shows it at once and redraws it in place with current data (unchanged pixels stay
@@ -119,7 +119,7 @@ void showFan() { wantPage = kFan; }
 void showSettings() { wantPage = kSettings; }
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
-// someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
+// someone watching (docs/HUB.md, "Watching and idle"). A touch on a dark screen only wakes it.
 volatile int sleepMin = 2;  // the setting, as last read (refresh): 0, never
 volatile bool awake = true;
 volatile Millis lastTouch = 0;

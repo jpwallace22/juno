@@ -1,4 +1,4 @@
-// Problems (docs/NOTIFICATIONS-PLAN.md §1): start to clear, never twice, in simulated time.
+// Problems (docs/NOTIFICATIONS.md): start to clear, never twice, in simulated time.
 #include <unity.h>
 
 #include <algorithm>

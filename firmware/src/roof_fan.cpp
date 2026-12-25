@@ -54,7 +54,7 @@ uint32_t pressesBefore = 0;
 std::mutex publishing;  // one at a time, or an older state could overwrite a newer one and a quick tap count from it
 
 // Ends the task's wait. Not a task notification: the Bluetooth library waits on this task's for a write's reply,
-// and takes any as the reply. The real one then crashed the hub (2026-12-24, docs/internal/BUGS.md 7).
+// and takes any as the reply. The real one then crashed the hub (2026-12-24).
 SemaphoreHandle_t news = nullptr;
 Preferences prefs;
 std::atomic<bool> stopped{false};
@@ -115,7 +115,7 @@ std::optional<fanlink::Result> sayTiming() {
 
 // Test (console "fan stress <n>"): n writes of the timing message, which presses nothing, with the task woken
 // every 5 ms as the board's reports wake it. The crashes of 2026-12-23 and 24 came from a report landing
-// while a write waited for its reply (docs/internal/BUGS.md 7); this makes that happen all the time. This task only.
+// while a write waited for its reply; this makes that happen all the time. This task only.
 std::atomic<int> stressWrites{0};
 
 void stress(int n) {

@@ -5,7 +5,7 @@
 
 namespace hub::advert {
 
-/// Juno's service: what the phone and watch search for (docs/HUB-FIRST.md §3.1).
+/// Juno's service: what the phone and watch search for (docs/MESSAGES.md, "Over Bluetooth").
 constexpr const char* kService = "7b2d0001-0e1d-4586-9787-30944a426a07";
 
 /// "7b2d0001-…" as the library stores it: 16 bytes, lowest first.

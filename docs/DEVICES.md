@@ -1,65 +1,26 @@
-# Juno: device protocol research
+# Device protocols
 
-Started 2026-11-29 (feasibility for a sideloaded iPhone app). Updated 2026-12-09 with every device Juno
-now reads, and with what was confirmed on the real hardware.
+How each device in the van talks, byte by byte, with what was confirmed on the real hardware. The hub's decoders are
+`firmware/lib/juno`, tested against real captures in `firmware/test/fixtures/vectors.json`. How often the hub reads each one is in
+[`HUB.md`](HUB.md#what-it-reads).
 
-**Verdict: feasible, and built.** Every device is readable over CoreBluetooth (and by the ESP32 hub) with
-no MFi or private APIs. Confidence at the start was Victron high, Redodo medium-high, Velit medium (one
-hobbyist source); all three were then confirmed on the van with the Mac probe (`scripts/`).
-
----
-
-## Overview
-
-```mermaid
-flowchart LR
-  subgraph Passive["Broadcasts: listen only, never connect"]
-    VIC["Victron SmartSolar<br/>manufacturer data 0x02E1<br/>AES-128-CTR"]
-    MOP["Mopeka propane<br/>manufacturer data 0x0059"]
-    SHE["Shelly BLU H&T<br/>BTHome v2, service FCD2"]
-  end
-  subgraph GATT["Connect and poll: one connection at a time"]
-    RED["Redodo battery<br/>FFE0 / FFE1 / FFE2"]
-    VEL["Velit heater<br/>FFE0 / FFE1 / FFE2"]
-  end
-  subgraph LAN["Local network"]
-    DISH["Starlink Mini<br/>gRPC-Web over HTTP"]
-  end
-  Passive --> R[Reader: Juno or the hub]
-  GATT <--> R
-  DISH --> R
-```
-
-| Device | Transport | Source | Status |
+| Device | Transport | Source | Confirmed on the van |
 |---|---|---|---|
-| Victron SmartSolar MPPT 100/30 | Encrypted broadcast | Official Victron protocol | Confirmed 2026-11-29 |
-| Redodo 12 V 280 Ah LiFePO4 | GATT poll | Community reverse engineering | Confirmed 2026-11-29 |
-| Velit gasoline heater | GATT poll + commands | One hobbyist source | Confirmed 2026-11-29 (read), 2026-12-06 (commands) |
-| Mopeka propane sensor | Broadcast | ESPHome's format | In use since 2026-11 |
-| Shelly BLU H&T (fridge) | BTHome v2 broadcast | Open BTHome spec | In use since 2026-11 |
-| Starlink Mini | gRPC-Web on the dish's LAN | Unofficial; fields read from the dish by reflection | In use since 2026-11 |
+| Victron SmartSolar MPPT 100/30 | Encrypted Bluetooth broadcast | Victron's own protocol | Yes |
+| Redodo 12 V 280 Ah battery | Bluetooth connection, polled | Community reverse engineering | Yes, fields marked ✓ |
+| Velit gasoline heater | Bluetooth connection, polled, commands | One hobbyist's source | Yes, items marked ✓ |
+| Mopeka propane sensor | Bluetooth broadcast | ESPHome's format | In use |
+| Shelly BLU H&T (fridge) | Bluetooth broadcast, BTHome v2 | Open BTHome spec | In use |
+| Starlink Mini | gRPC-Web on the van's Wi-Fi | Unofficial, read from the dish itself | In use |
+| MaxxFan 7500K, through a VanTurtle board | Bluetooth, our own firmware | The manual, and measurements | Yes |
 
-## iOS and platform constraints
+- **The battery and heater take one connection at a time.** While the maker's app is connected nothing else can be, and the other
+  way round. Both use service `FFE0` (notify `FFE1`, write `FFE2`), a generic module, so tell them apart by address or name.
+- **Only the hub connects to them.** The Mac probe (`scripts/README.md`) can too, for protocol work.
 
-- **CoreBluetooth only.** Needs `NSBluetoothAlwaysUsageDescription` in Info.plist.
-- **No MAC addresses on iOS.** A peripheral's identifier is a per-phone UUID. Identify devices by
-  advertised name, service UUID or manufacturer data; remember the identifier after first discovery.
-  (The ESP32 sees real addresses, so the hub uses an address allowlist.)
-- **Redodo and Velit both use service `FFE0`** (notify `FFE1`, write `FFE2`), a generic HM-10-style
-  module. They're told apart by advertised name, not service.
-- **One connection at a time per device.** While the Redodo or Velit app is connected, nothing else can
-  connect, and the other way round.
-- **Foreground is the realistic mode on iOS.** Background scanning drops duplicate advertisements, which
-  breaks Victron's continuous readout.
-- **Sideloading:** a free Apple ID signs for 7 days; the paid program for a year.
-- **Crypto:** CryptoKit has no AES-CTR, so the keystream is built from AES-128-ECB with CommonCrypto
-  (mbedTLS AES on the hub).
+## Victron solar charger
 
----
-
-## 1. Victron SmartSolar MPPT: Instant Readout (passive)
-
-Official protocol, widely implemented (keshavdv/victron-ble, ESPHome, SignalK). Scan only, never connect.
+Victron calls it Instant Readout. Scan only, never connect.
 
 ```mermaid
 flowchart LR
@@ -102,10 +63,7 @@ The counter increments as a little-endian 128-bit integer.
 "Instant Readout Details" → Show. It stays fixed unless the controller's Bluetooth settings are reset.
 Kept in the gitignored secrets files, never in the repo.
 
-**Confirmed 2026-11-29:** the key decrypts; record type `0x01`. Sample: absorption, 14.19–14.22 V,
-+2.3–2.6 A, PV 36–37 W, 500 Wh today. A new broadcast every ~1–3 s.
-
-## 2. Redodo LiFePO4 battery: GATT poll
+## Redodo battery
 
 Reverse-engineered by the community (aiobmsble / BMS_BLE-HA, csabaala/esphome-redodo-bms); LiTime-family
 BMS. Advertised names like `R-12…`, `RO-12…`, `P-12…`, `L-12…` (this one `R-12280BNN200`); manufacturer
@@ -134,17 +92,16 @@ ID `0x585A` also seen.
 | 92 | u32 | Health % ✓ |
 | 96 | u32 | Cycles ✓ |
 
-On iOS the response can arrive split across notifications depending on MTU: buffer until the length
-matches. On the Mac it arrived as one notification.
+A reply can arrive split across notifications: buffer until the length matches.
 
-## 3. Velit gasoline heater: GATT poll and commands
+## Velit heater
 
 Single source: dwestcott/velit-ble (ESPHome, tested on firmware 3.80 only). Advertised names `VELIT`,
 `VLIT`, `D30` (this one `VELIT-VB52_FHJ/4/1`). No pairing.
 
 ```mermaid
 sequenceDiagram
-  participant R as Reader
+  participant R as Hub
   participant H as Heater
   R->>H: connect, subscribe FFE1
   R->>H: status query (function 0x0A)
@@ -200,7 +157,7 @@ Writes with response work; one notification per reply.
   sensor, fuel pump, fan, inlet sensor, glow plug, ambient temp, altitude, fan blockage, CO (14), LIN
   communication.
 
-## 4. Mopeka propane sensor (passive)
+## Mopeka propane sensor
 
 Mopeka Pro Check family, bottom-up LPG; ESPHome's format. Manufacturer data, company ID `0x0059`, 10
 bytes after the ID.
@@ -217,10 +174,9 @@ bytes after the ID.
 - **Level (mm)** = raw × (0.573045 − 0.002822 × T − 0.00000535 × T²), with T the raw temperature byte.
 - **Trusted** only at quality ≥ 2; lower-quality levels are ignored, and the last trusted one is kept
   with its age.
-- **Percent** needs the tank's full mark (mm), set in Juno. iOS has no addresses, so Juno claims the
-  sensor by its ID (press SYNC); the hub matches its address.
+- **Percent** needs the tank's full mark, which is one of the hub's settings ([`MESSAGES.md`](MESSAGES.md#settings)).
 
-## 5. Shelly BLU H&T in the fridge: BTHome v2 (passive)
+## Shelly fridge sensor
 
 Open spec (bthome.io). Service data under UUID `FCD2`. Unencrypted (an encrypted flag in the first byte
 is rejected). A broadcast every 60 s, per Shelly.
@@ -238,7 +194,7 @@ is rejected). A broadcast every 60 s, per Shelly.
 
 Other objects are skipped by their known sizes, so unknown sensors don't break the parse.
 
-## 6. Starlink Mini: local gRPC-Web
+## Starlink Mini
 
 Unofficial. The dish answers on its own LAN address (the standard Starlink dish address, port 9201) with
 gRPC-Web over plain HTTP. It's local only, so reading it uses no Starlink data. Field numbers were read
@@ -246,7 +202,7 @@ from the dish itself by gRPC reflection and decoded by hand (no protobuf library
 
 ```mermaid
 sequenceDiagram
-  participant R as Reader (Juno or hub)
+  participant R as Hub
   participant D as Dish
   R->>D: POST Device/Handle, get_status (request field 1004)
   D-->>R: status: uptime, latency, drop rate, downlink, obstruction, alerts, disablement
@@ -263,17 +219,32 @@ sequenceDiagram
 | Outage causes | starting up, stowed, overheated, no schedule, no satellites, obstructed, no downlink, network, moving, cable test, sleeping, searching sky, RF off |
 | Alerts | motors stuck, too hot (shut down or slowed), unexpected location, not level, slow Ethernet, update pending, melting snow, power supply too hot, power-save sleep, low motor current, weaker signal, obstruction map reset, water in dish or router, no Ethernet link |
 
-Juno's `NSAllowsLocalNetworking` allows the plain HTTP; the local-network permission covers the rest.
+## MaxxFan and its board
 
----
+The fan has no radio of its own. A VanTurtle Smart Controller plugs into its wall-panel port over an 8-wire Ethernet cable,
+presses its buttons and measures its power. What the hub does with that is in [`HUB.md`](HUB.md#roof-fan); the messages
+between them are in `firmware/lib/fanlink/src/fanlink.h`.
 
-## Tools
+| The board | |
+|---|---|
+| Chip | ESP32-C3, 4 MB flash |
+| Power sensor | INA226 at I2C 0x44, SDA = GPIO18, SCL = GPIO19. Its resistor isn't published: 10 mΩ is assumed, so watts are approximate |
+| Auto light | GPIO7, low when the fan is in Auto |
+| Lights | GPIO2 red, GPIO8 green, lit when low. Both must be high as the chip starts |
+| Flashing | Over the serial header with a **3.3 V** adapter at 115200 baud, holding CALIBRATE while powering up. After that, over Wi-Fi |
 
-- **The Mac probe** (`scripts/`, see its README) checked the Victron, Redodo and Velit protocols on the
-  van before any app code.
-- **nRF Connect** (free iOS app) shows names, services and raw bytes.
-- **Shared vectors:** real captures (IDs zeroed) in `JunoKit/Tests/JunoKitTests/Fixtures/vectors.json`
-  are decoded by both the Swift and the C++ tests.
+| The fan | Measured |
+|---|---|
+| Stopped | 0.3 W |
+| Speeds 1 to 10 | 2, 3.6, 6.3, 11, 16, 19, 23, 31, 40, 50 W |
+| Lid | About 7 s each way, ending with a peak of 6 to 19 W |
+| Reversing the air | Stops for about 5 s |
+| Slowing down | Coasts for about 4 s, so a reading taken sooner misleads |
+| A press | Held 150 ms, then 100 ms before the next. On/Off needs 750 ms, holding Auto 3.5 s |
+| Holding Auto | Sets its thermostat to exactly 78 °F |
+| After losing power | Stopped, lid where it was, thermostat at 78 °F |
+
+It beeps at every press, and speed and temperature move one step a press.
 
 ## Sources
 
@@ -286,3 +257,4 @@ Juno's `NSAllowsLocalNetworking` allows the plain HTTP; the local-network permis
 - https://github.com/dwestcott/velit-ble (PROTOCOL.md)
 - https://bthome.io/format/
 - ESPHome `mopeka_pro_check` component
+- https://vanturtle.com/vtsc-docs/custom-firmware-specification/

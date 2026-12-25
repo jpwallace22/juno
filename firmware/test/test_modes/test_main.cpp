@@ -1,4 +1,4 @@
-// Watching / idle (HUB-FIRST §2), on a simulated clock.
+// Watching / idle (docs/HUB.md, "Watching and idle"), on a simulated clock.
 #include <unity.h>
 
 #include "modes.h"

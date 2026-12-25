@@ -11,7 +11,7 @@
 #include "sample.h"
 #include "van_state.h"
 
-/// Problems: what's wrong in the van, each tracked from start to clear (docs/NOTIFICATIONS-PLAN.md §0–1).
+/// Problems: what's wrong in the van, each tracked from start to clear (docs/NOTIFICATIONS.md).
 /// A notification is one entry in the catalogue (problem_catalog.h): a ProblemKind with a Detector built
 /// from the building blocks below. The tracker turns detectors' answers into changes (started, cleared,
 /// reminder) that the hub sends on; nothing downstream knows a problem by name. Plain C++, tested natively.
@@ -114,7 +114,7 @@ private:
     uint32_t nextEpisode_ = 1;
 };
 
-/// The offline catch-up rule (docs/NOTIFICATIONS.md §7): of the changes not yet sent (oldest first),
+/// The offline catch-up rule (docs/NOTIFICATIONS.md): of the changes not yet sent (oldest first),
 /// which to send. An episode that both started and cleared while unsent came and went: none of its
 /// changes are sent (they're in the logs). Everything else goes.
 struct Unsent {

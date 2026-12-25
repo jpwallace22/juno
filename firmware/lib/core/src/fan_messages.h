@@ -5,7 +5,7 @@
 
 #include "fan.h"
 
-/// The fan as the server, phone and watch see it (docs/HUB.md §8.5, §8.10). Examples both ways:
+/// The fan as the server, phone and watch see it (docs/MESSAGES.md, "Snapshot" and "Commands"). Examples both ways:
 /// test/fixtures/fan.json, which the server's and Juno's tests read too.
 namespace hub::fan {
 
