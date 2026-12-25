@@ -1,0 +1,20 @@
+---
+paths:
+  - "Juno/**"
+  - "Watch/**"
+  - "WatchWidgets/**"
+  - "Shared/**"
+  - "JunoKit/**"
+---
+# iPhone and watch
+
+- **Show, don't work out.** No thresholds, estimates or states of the app's own: use the hub's `level`, `state`, `eta`, `warn` and
+  `freshS`. If the snapshot lacks something, add it on the hub (`/hub-message`). Formatting a value is fine.
+- **Don't keep hub data** in `UserDefaults` or anywhere else. The complication's last reading is the one exception.
+- **Taps are optimistic:** shown at once, kept until the hub's `ack`, rolled back with the reason if it fails (`Van.swift`, JunoKit
+  `FanControl`). Don't change this behaviour as a side effect of a visual change.
+- Logic goes in JunoKit, where `task kit:test` covers it; views stay thin.
+- Colours, type and spacing come from `Theme`. No raw `Color.gray` or `.system(size:)`.
+- **The simulators run demo data** (`DemoData.swift`). `-liveHub` connects to the real van: see Safety in `CLAUDE.md`.
+- Check watch screens on the 49 mm simulator only. No layouts for small watches.
+- A new file needs `xcodegen generate`; the watch's shared files are listed one by one in `project.yml`.

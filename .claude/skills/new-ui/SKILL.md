@@ -1,0 +1,37 @@
+---
+name: new-ui
+description: Add or change anything visible on the iPhone, watch, complication or hub screen - a card, page, chart, chip, label, colour or layout. Use before writing any UI code in Juno, including small additions.
+---
+# UI in Juno
+
+## 1. Find where each element was approved
+
+List every visible element you're about to add or change, with its source: an artboard on the design canvas (linked in
+`docs/DESIGN.md`) or an existing screen. If it already exists on another screen, copy it exactly: what's big, what's small, the
+words, the colours.
+
+**Anything without a source gets a mockup and the owner's yes before code.** Show the states too: live, stale, warning, fault
+and never heard. Look for what the owner has already said about that element.
+
+## 2. Check the content
+
+- Data only: no advice, explanation or filler. A word instead of a number the owner can't read ("Good", not only ppm).
+- The words, levels and states come from the hub. Missing one? `/hub-message`.
+- "Space Beam", never "Starlink". Ages never in seconds.
+- Solid colour means running, and nothing else.
+
+## 3. Build it
+
+- Values come from `design/tokens.json` (`task tokens`). A new one is part of the mockup's approval.
+- iPhone: `Pieces.swift` has the shared parts. Hub: `firmware/src/ui.cpp`; decisions and wording in `lib/core`, tested.
+- Leave taps, holds, slides, rollbacks and animations as they are unless that's the task. On the hub, `test_screen` covers them.
+
+## 4. Look at it
+
+| Screen | How |
+|---|---|
+| iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …` |
+| Watch | `task app:sim-watch` (49 mm), `-page N` |
+| Hub | `task hub:test` (`test_screen`), then the real one with `screen page NAME` |
+
+Take a screenshot of each state and compare it with the mockup before saying it's done. Update `docs/DESIGN.md` if a pattern changed.
