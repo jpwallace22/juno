@@ -87,7 +87,7 @@ and the Apple Developer Program (for push notifications).
 | `firmware/include/secrets.h` | `firmware/include/secrets.example.h` |
 | `firmware/ota.ini` | `firmware/ota.example.ini` |
 | `.env` | `.env.example` |
-| `server/.dev.vars` | Two lines: the hub token and the app token |
+| `server/.dev.vars` | `server/.dev.vars.example` |
 
 ## Tasks
 

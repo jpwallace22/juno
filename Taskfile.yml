@@ -216,9 +216,17 @@ tasks:
   hub:test:native:
     dir: firmware
     internal: true
+    deps: [hub:nimble]
     cmds:
-      - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare  # test_advert reads its source
       - pio test -e native
+
+  hub:nimble:
+    desc: The Bluetooth library's source, which test_advert and the fan board's test_broadcast build
+    dir: firmware
+    internal: true
+    run: once
+    cmds:
+      - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare
 
   hub:test:screen:
     dir: firmware
@@ -252,6 +260,7 @@ tasks:
   fan:test:
     desc: Fan board tests on the Mac
     dir: fan-board
+    deps: [hub:nimble]
     cmds:
       - pio test -e native
 
@@ -338,7 +347,7 @@ tasks:
     dir: server
     preconditions: *node22
     cmds:
-      - '{{.NPX}} wrangler types >/dev/null'
+      - '{{.NPX}} wrangler types --env-file .dev.vars.example >/dev/null'
       - '{{.NPX}} tsc --noEmit'
 
   server:dev:

@@ -118,7 +118,7 @@ func (c *checker) exists(p string) bool {
 			return true
 		}
 	}
-	return c.ignored(p)
+	return c.ignored(p) || c.ignored(p+"/") // "docs/internal/" is ignored only as a folder
 }
 
 var link = regexp.MustCompile(`\]\(([^)\s]+)\)`)
