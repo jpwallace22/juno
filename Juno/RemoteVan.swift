@@ -260,9 +260,10 @@ final class RemoteVan {
             k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),
         ]
         notifyOff = ["silent-propane"]
-        hubOnline = Van.demoScenario != .stale
-        lastSeen = Van.demoScenario == .stale ? .now - 3 * 3600 : .now - 4
+        hubOnline = Van.demoScenario == .live
+        lastSeen = Van.demoScenario == .live ? .now - 4 : Van.demoScenario == .stale ? .now - 7200 : nil
         reachedServer = .now
+        guard Van.demoScenario != .empty else { return }
         // A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
         func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }
         var fanSpeeds = [Double?](repeating: 0, count: 48)
@@ -271,7 +272,7 @@ final class RemoteVan {
         }
         day = HubDay(
             battery: .init(p: wave { 70 + 29 * min(1, max(0, ($0 - 0.35) * 3)) }, lo: 70, hi: 99),
-            inside: .init(p: wave { 66 + 14 * sin(.pi * $0) }, lo: 66, hi: 80),
+            inside: .init(p: wave { 60 + 14 * sin(.pi * $0) }, lo: 60, hi: 74),
             solar: .init(p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200),
             fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39),
             air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340),

@@ -36,6 +36,18 @@ type tokens struct {
 		Size int
 		Role string
 	}
+	// The app's alone: the hub's theme and fonts leave them out.
+	PhoneColours []struct{ Name, Light, Dark, Role string }
+	PhoneSizes   []struct {
+		Name  string
+		Value int
+		Role  string
+	}
+	PhoneType []struct {
+		Name string
+		Size int
+		Role string
+	}
 }
 
 const (
@@ -92,6 +104,17 @@ func writeSwift(path string, t tokens) error {
 	s.WriteString("    }\n\n    /// Each icon's SF Symbol (the hub draws the Lucide icon of the same name).\n    enum Icon {\n")
 	for _, i := range t.Icons {
 		fmt.Fprintf(&s, "        static let %s = %q\n", i.Name, i.SF)
+	}
+	s.WriteString("    }\n\n    /// The iPhone app's own.\n    enum Phone {\n")
+	for _, c := range t.PhoneColours {
+		fmt.Fprintf(&s, "        static let %s = Color(light: 0x%s, dark: 0x%s)   // %s\n", c.Name, c.Light, c.Dark, c.Role)
+	}
+	for _, z := range t.PhoneSizes {
+		fmt.Fprintf(&s, "        static let %s: CGFloat = %d   // %s\n", z.Name, z.Value, z.Role)
+	}
+	s.WriteString("    }\n\n    /// Text sizes on the iPhone (SF Rounded), at the standard text setting.\n    enum PhoneText: CGFloat {\n")
+	for _, f := range t.PhoneType {
+		fmt.Fprintf(&s, "        case %s = %d   // %s\n", f.Name, f.Size, f.Role)
 	}
 	s.WriteString("    }\n")
 	return os.WriteFile(path, []byte(src[:b]+s.String()+src[e:]), 0o644)

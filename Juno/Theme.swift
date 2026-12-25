@@ -53,6 +53,42 @@ enum Theme {
         static let warning = "exclamationmark.triangle.fill"
         static let notifications = "bell"
     }
+
+    /// The iPhone app's own.
+    enum Phone {
+        static let onHeater = Color(light: 0x33261C, dark: 0x1B2418)   // text on a solid heater tile
+        static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)   // text on a solid fan tile
+        static let margin: CGFloat = 16   // home screen edges
+        static let sheetMargin: CGFloat = 20   // sheet edges
+        static let sectionRadius: CGFloat = 16   // a sheet's sections
+        static let tileHeight: CGFloat = 148   // heater and fan tiles
+        static let stateBoxHeight: CGFloat = 112   // the state at the top of a sheet
+        static let barWidth: CGFloat = 12   // the speed or level bar
+        static let dot: CGFloat = 8   // the age dot
+    }
+
+    /// Text sizes on the iPhone (SF Rounded), at the standard text setting.
+    enum PhoneText: CGFloat {
+        case display = 124   // inside temperature
+        case sheetValue = 64   // a sheet's number
+        case control = 52   // the number a control changes
+        case sheetInside = 44   // inside, in the state box
+        case value = 40   // a card's number
+        case sheetState = 36   // the state, in the state box
+        case extreme = 34   // a low or high
+        case state = 30   // the state, on a tile
+        case sheetUnit = 26   // a sheet's unit
+        case smallValue = 25   // a small card's number
+        case brand = 24   // Juno
+        case stateLine = 21   // a tile's larger line
+        case sheetTitle = 20   // sheet titles, units, big buttons
+        case lead = 17   // Inside; beside a sheet's number
+        case line = 16   // a detail line
+        case title = 15   // card titles (sentence case), stats
+        case detail = 14   // a card's details
+        case age = 13   // ages, notes
+        case label = 12   // labels
+    }
     // END tokens
 
     /// A device's colour by its id (the hub's notification groups, tap targets): the cards' tints.

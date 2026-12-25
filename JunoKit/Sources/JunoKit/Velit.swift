@@ -21,6 +21,8 @@ public enum Velit {
         public var setTemp: Int          // in `unit`
         public var unit: Unit
         public var machineState: Int
+        /// The hub's answer: running, or at temperature and waiting.
+        public var isOn: Bool
         /// The set temperatures it takes, from the hub.
         public var takes: ClosedRange<Int>?
 
@@ -30,8 +32,6 @@ public enum Velit {
             guard let takes else { return false }
             return up ? temp < takes.upperBound : temp > takes.lowerBound
         }
-        /// Running, or idling in thermostat overtemp standby (still "on").
-        public var isOn: Bool { machineState == 1 || machineState == 3 }
     }
 
     public struct Sensors: Equatable, Sendable {

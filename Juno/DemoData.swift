@@ -41,6 +41,7 @@ extension Van {
     /// One demo snapshot, with the jitter of live readings.
     static func demoSnapshot(heater: Bool = true) -> VanSnapshot {
         var s = try! JSONDecoder().decode(VanSnapshot.self, from: Data(demoJSON.utf8))
+        let args = ProcessInfo.processInfo.arguments
         let amps = Double.random(in: -3.5...2.5)
         s.battery?.a = amps
         // Time left as the hub would send it for this current (firmware readings.cpp).
@@ -50,9 +51,13 @@ extension Van {
         s.solar?.w = 36 + Int.random(in: -1...1)
         s.heater?.room? += Int.random(in: -1...1)
         s.fridge?.f += Double.random(in: -0.3...0.3)
+        // `-demoHeater heating|manual|waiting|cooling|cleaning`: the other states (off is the usual one).
+        let states = ["heating": 1, "manual": 1, "waiting": 3, "cooling": 2, "cleaning": 4]
+        if let i = args.firstIndex(of: "-demoHeater"), i + 1 < args.count, let state = states[args[i + 1]] {
+            s.heater?.state = state; s.heater?.on = state == 1 || state == 3; s.heater?.thermo = args[i + 1] != "manual"
+        }
         if !heater { s.heater = nil }
         // `-demoFan manual|vent|off|waiting|none`: the other states (auto is the usual one).
-        let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-demoFan"), i + 1 < args.count, var f = s.fan {
             f.running = args[i + 1] == "manual"
             f.speed = f.running ? 6 : 0; f.w = f.running ? 23 : 0; f.timerS = f.running ? 2700 : 0
@@ -60,12 +65,13 @@ extension Van {
             f.mode = .init(rawValue: args[i + 1]) ?? .auto
             s.fan = args[i + 1] == "none" ? nil : f
         }
-        if ProcessInfo.processInfo.arguments.contains("-demoWarnings") {  // each warning, as the hub words them
+        if args.contains("-demoWarnings") {  // each warning, as the hub words them
             s.battery?.warn = "BMS fault 0x00000004"
             s.solar?.warn = "Charger error 2: Battery voltage too high"
             s.heater?.fault = 14
             s.heater?.warn = "Fault 14: CO exceeded"
             s.fan?.note = "no change"
+            s.propane?.pct = 12; s.propane?.lb = 1.3; s.propane?.level = "low"
         }
         return s
     }

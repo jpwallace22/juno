@@ -150,7 +150,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
 
         public var status: Velit.Status {
             Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
-                         unit: f ? .fahrenheit : .celsius, machineState: state,
+                         unit: f ? .fahrenheit : .celsius, machineState: state, isOn: on,
                          takes: setLo.flatMap { lo in setHi.flatMap { lo <= $0 ? lo...$0 : nil } })
         }
         public var sensors: Velit.Sensors {

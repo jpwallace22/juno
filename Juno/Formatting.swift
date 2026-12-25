@@ -19,6 +19,29 @@ extension Redodo.Reading.Estimate {
     }
 }
 
+extension Redodo.Reading.Estimate {
+    /// For a card: "Full", "Steady", "7h to full", "3 days".
+    var short: String {
+        let time = { (h: Double) in
+            h < 1 ? "\(max(1, Int((h * 60).rounded())))m" : h < 48 ? "\(Int(h.rounded()))h" : "\(Int((h / 24).rounded())) days"
+        }
+        switch self {
+        case .full: return "Full"
+        case .steady: return "Steady"
+        case .toFull(let h): return "\(time(h)) to full"
+        case .toEmpty(let h): return time(h)
+        }
+    }
+}
+
+/// "+3.9 A", "−3.9 A", "0.0 A".
+func signedAmps(_ a: Double) -> String {
+    let s = String(format: "%.1f A", abs(a))
+    return s == "0.0 A" ? s : (a > 0 ? "+" : "−") + s
+}
+
+func wattHours(_ wh: Int) -> String { wh >= 1000 ? String(format: "%.2f kWh", Double(wh) / 1000) : "\(wh) Wh" }
+
 func formatHours(_ h: Double) -> String {
     if h < 1 { return "~\(max(1, Int((h * 60).rounded()))) min" }
     if h < 10 { return String(format: "~%dh %02dm", Int(h), Int((h - h.rounded(.down)) * 60)) }

@@ -194,8 +194,8 @@ final class Van {
         if let v = heaterPending.setTemp { s.setTemp = v }
         if let g = heaterPending.gear { s.gear = g }
         if let on = heaterPending.power {
-            if on, !s.isOn { s.machineState = 1 }
-            if !on, s.isOn { s.machineState = 2 }
+            if on, !s.isOn { s.machineState = 1; s.isOn = true }
+            if !on, s.isOn { s.machineState = 2; s.isOn = false }
         }
         return s
     }
@@ -208,6 +208,12 @@ final class Van {
         case nil: heaterStatus?.stateName
         }
     }
+
+    /// The heater and the fan as the phone's tiles and sheets show them.
+    var heaterState: DeviceState {
+        .heater(heaterStatus, starting: heaterPending.power, problem: heaterWarning ?? heaterNotice)
+    }
+    var fanState: DeviceState { .fan(fan, problem: fanControl.notice) }
 
     func heater(_ command: Velit.Command) {
         guard let raw = rawHeaterStatus, remoteHeater != nil || demo else { return }
@@ -233,7 +239,7 @@ final class Van {
     private func heaterAck(_ a: ServerMessage.HeaterAck) {
         outstanding = max(0, outstanding - 1)
         if a.ok, let h = a.heater, var s = rawHeaterStatus {
-            s.machineState = h.state; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear; s.fault = h.fault
+            s.machineState = h.state; s.isOn = h.on; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear; s.fault = h.fault
             rawHeaterStatus = s
             heaterUpdated = .now
             reconcileHeater()
@@ -295,7 +301,7 @@ final class Van {
             // The heater keeps its own state, so the demo's controls can change it.
             guard let self else { return }
             var s = Self.demoSnapshot(heater: false)
-            s.fan = demoFan
+            if s.fan != nil { s.fan = demoFan }
             apply(s, at: .now)
             heaterUpdated = .now
         }
@@ -336,9 +342,9 @@ final class Van {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
             guard let self, var s = rawHeaterStatus else { return }
             switch command {
-            case .turnOn(let t): s.machineState = 1; s.thermostatMode = t
+            case .turnOn(let t): s.machineState = 1; s.isOn = true; s.thermostatMode = t
             case .turnOff:
-                s.machineState = 2
+                s.machineState = 2; s.isOn = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
                     self?.rawHeaterStatus?.machineState = 0
                 }

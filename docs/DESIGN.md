@@ -7,8 +7,8 @@ code.
 **Approved mockups:** [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk):
 [hub dashboard](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Main),
 [hub heater page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Heater),
-[phone cards, dark](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Phone) and
-[light](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneLight),
+[phone home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome) and its
+[heater and fan tiles](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneTileStates),
 [watch Air page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Watch),
 [token sheet](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Tokens).
 New UI is mocked up there and approved before it's built; a thing already designed on one screen is
@@ -26,15 +26,18 @@ in the tokens file, never in a generated file.
   the hub use dark.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
   keeps SF fonts on Apple hardware). Hub scale: hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
-  15, title 13 (capitals, spaced). Heavy weights; numbers in tabular figures.
-- **Shape and space.** Card radius 20, accent edge 5, card gap 10, screen margin 12, card padding 16,
+  15, title 15 (sentence case, not spaced), age 13. Heavy weights; numbers in tabular figures. (Decided 2026-12-24;
+  the hub still draws titles at 13 in capitals, and cards with a coloured left edge, until its redesign is
+  built.) The phone's own sizes and colours are the `phone…` sections of the tokens file: `Theme.Phone` and
+  `Theme.PhoneText` in the app; the hub's theme leaves them out.
+- **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.
 - **Icons.** SF Symbols in the app; Lucide line icons on the hub, mapped one-to-one in the tokens, each
   in its device's colour.
 
 ## A card
 
-- **Header:** icon and title (capitals) in the device's colour, an accent edge, and on the right a dot
+- **Header:** icon and title (sentence case) in the device's colour, and on the right a dot
   in the same colour (a chevron if it opens a page).
 - **Value:** big, its unit smaller and muted. Some cards lead with a word instead (air: "Good"; the
   heater's state), and the number goes on the detail line.
@@ -52,7 +55,24 @@ in the tokens file, never in a generated file.
 |---|---|
 | Live | Filled dot, no age |
 | Stale | Value faded, outlined dot, its age beside it ("1m", "2h", "1d"; never seconds) |
-| Warning | Value and edge amber (mustard) |
-| Critical | Value and edge rust |
-| Fault | Edge rust, the fault line (above) |
+| Warning | Value amber (mustard) |
+| Critical | Value rust |
+| Fault | Card outlined in rust, the fault line (above) |
 | Never heard | A dash, greyed, no dot |
+
+## The heater and the fan on the phone
+
+Readable at a glance, without reading. The words and looks are in JunoKit's `DeviceState`, from the hub's state alone.
+
+| Look | Means |
+|---|---|
+| Solid device colour | Running, and nothing else. Never an old reading |
+| Outlined in the device's colour | On and waiting, starting or cooling down |
+| Grey, no set temperature | Off |
+| Outlined in rust, the problem in words | A fault, or a command that didn't happen. If it's running it stays solid |
+
+The bar on the right is the fan's speed or, in Manual, the heater's level: higher is more. The inside temperature is
+the heater's sensor, and the section's one dot is its age; the air beside it is another sensor, so it says its own age when
+it alone is old. Space Beam is "Offline" when the hub can't reach the dish, and when the hub's last word on it is old. Controls are neutral:
+a device's colour never marks "Turn on" or a chosen mode. While the heater shuts down its button says "Cooling down", and a tap
+still turns it on.

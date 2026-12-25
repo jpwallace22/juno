@@ -49,4 +49,13 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(s.starlink?.freshS, 30)
         XCTAssertEqual(s.starlink?.age, 2)
     }
+
+    /// What the hub sends when it can't reach the dish (firmware messages.cpp).
+    func testUnreachableDish() throws {
+        let json = #"{"starlink":{"state":"offline","dishUptimeS":0,"dropouts":[],"age":0,"freshS":15}}"#
+        let d = try XCTUnwrap(JSONDecoder().decode(VanSnapshot.self, from: Data(json.utf8)).starlink)
+        XCTAssertEqual(d.summary.stateName, "Offline")
+        XCTAssertNil(d.summary.latencyMs)
+        XCTAssertEqual(d.age, 0)
+    }
 }

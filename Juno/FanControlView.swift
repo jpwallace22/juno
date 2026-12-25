@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The fan's sheet (approved mockups, docs/internal/FAN-PLAN.md): every control in view, those that don't work in this
+/// The fan's sheet (approved mockups: "Phone redesign"): every control in view, those that don't work in this
 /// mode dimmed.
 struct FanControlView: View {
     let van: Van
@@ -12,13 +12,21 @@ struct FanControlView: View {
 
     var body: some View {
         ScrollView {
-            let f = van.fan ?? Van.placeholderFan
+            if let f = van.fan {
             VStack(spacing: 14) {
-                header(f)
-                StaleNote(updated: van.fanUpdated, connecting: true, staleAfter: van.staleAfter(.fan))
+                VStack(spacing: 0) {
+                    SheetTitle(title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, trailing: f.watts, working: van.fanControl.waiting)
+                    StaleNote(updated: van.fanUpdated, connecting: true, staleAfter: van.staleAfter(.fan))
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    StateBox(state: van.fanState, own: Theme.teal, onOwn: Theme.Phone.onFan,
+                             fresh: Freshness(updated: van.fanUpdated, staleAfter: van.staleAfter(.fan), now: ctx.date),
+                             inside: van.heaterSensors?.roomTemp,
+                             insideFresh: Freshness(updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date))
+                }
                 VStack(spacing: 14) {
                     modes
-                    hero(f).readingStyle(skeleton: false, updated: van.fanUpdated, staleAfter: van.staleAfter(.fan))
+                    if !f.stopped { control(f) }
                     speed(f)
                     HStack(spacing: 10) {
                         pair("Air", ("Air out", true), ("Air in", false), f.canAir ? f.airOut : nil, works: f.canAir) {
@@ -30,10 +38,12 @@ struct FanControlView: View {
                 }
                 .disabled(!van.fanControllable)
                 PanelSection(title: "Speed, last 24 hours") {
-                    Sparkline(series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true, maxWidth: .infinity)
-                        .frame(height: 64)
+                    Sparkline(series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true, height: 64)
                 }
                 resync(f)
+            }
+            } else {  // a notification can open this before the hub has sent a fan
+                SheetTitle(title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, subtitle: "not heard yet")
             }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -50,24 +60,6 @@ struct FanControlView: View {
         #endif
     }
 
-    private func header(_ f: VanSnapshot.Fan) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Fan", systemImage: Theme.Icon.fan)
-                    .font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(Theme.teal)
-                if !f.reading.isEmpty {
-                    Text("· \(f.reading)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                }
-                if van.fanControl.waiting { ProgressView().controlSize(.small).tint(Theme.teal) }
-                Spacer()
-                Text(f.watts).font(.subheadline.monospacedDigit().weight(.medium)).foregroundStyle(Theme.muted)
-            }
-            if let n = van.fanControl.notice {
-                Label(n, systemImage: "exclamationmark.circle").font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
-            }
-        }
-    }
-
     // MARK: Mode
 
     private var modes: some View {
@@ -81,22 +73,21 @@ struct FanControlView: View {
         .sensoryFeedback(.impact, trigger: van.fanControl.mode)
     }
 
-    // MARK: The big number: Auto's temperature, Manual's speed
+    // MARK: What it's set to: Auto's temperature, Manual's speed
 
-    private func hero(_ f: VanSnapshot.Fan) -> some View {
+    private func control(_ f: VanSnapshot.Fan) -> some View {
         HStack {
-            step("minus", "Lower", size: 64, heroKind(f)) { _ in van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+            step("minus", "Lower", size: 64, heroKind(f)) { _ in van.stepFan(up: false) }
             Spacer()
             VStack(spacing: 0) {
-                Text(f.hero).font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
+                Text(f.hero).text(.control, .heavy)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: f.hero)
-                Text(f.heroWord).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                Text(f.heroWord).text(.detail).foregroundStyle(Theme.muted)
             }
             Spacer()
-            step("plus", "Raise", size: 64, heroKind(f)) { _ in van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+            step("plus", "Raise", size: 64, heroKind(f)) { _ in van.stepFan(up: true) }
         }
-        .disabled(f.stopped && !f.canSet)
     }
 
     private func heroKind(_ f: VanSnapshot.Fan) -> Hold.Kind { f.mode == .auto ? .degrees : .few }
@@ -177,8 +168,8 @@ struct FanControlView: View {
             step("plus", "Timer: more", size: 44, .timer) { van.stepFanTimer(up: true, big: $0) }
         }
         .padding(.horizontal, 10).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
         .disabled(!f.canTimer)
         .opacity(f.canTimer ? 1 : 0.55)
     }
@@ -188,8 +179,8 @@ struct FanControlView: View {
             Text(f.resyncing ? "Resyncing…" : "Resync")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .disabled(f.resyncing || !van.fanControllable)

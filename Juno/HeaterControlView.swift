@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// Sheet shown when the heater card is tapped.
+/// The heater's sheet (approved mockups: "Phone redesign"): what it's doing, then its controls.
 struct HeaterControlView: View {
     let van: Van
 
@@ -13,94 +13,66 @@ struct HeaterControlView: View {
 
     private var status: Velit.Status? { van.heaterStatus }
     private var unit: Velit.Unit { status?.unit ?? .fahrenheit }
-    private var unitLabel: String { unit == .celsius ? "°C" : "°F" }
     /// Controls work when the phone has the heater, or through the hub when Juno is remote.
     private var connected: Bool { van.heaterControllable && status != nil }
 
     var body: some View {
-        VStack(spacing: 20) {
-            header
-            if !connected {
-                StaleNote(updated: van.heaterUpdated, connecting: true)
+        ScrollView {
+            VStack(spacing: 16) {
+                VStack(spacing: 0) {
+                    SheetTitle(title: "Heater", icon: Theme.Icon.heater, tint: Theme.apricot,
+                               trailing: van.heaterSensors?.supplyVolts.map { String(format: "%.1f V", $0) }, working: van.heaterCommandPending)
+                    StaleNote(updated: van.heaterUpdated, connecting: true, staleAfter: van.staleAfter(.heater))
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let fresh = Freshness(updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date)
+                    StateBox(state: van.heaterState, own: Theme.apricot, onOwn: Theme.Phone.onHeater, fresh: fresh,
+                             inside: van.heaterSensors?.roomTemp, insideFresh: fresh)
+                }
+                if let s = status {
+                    VStack(spacing: 16) {
+                        powerButton(s)
+                        modePicker(s)
+                        if s.thermostatMode { tempControl(s) } else { gearControl(s) }
+                    }
+                    .disabled(!connected)
+                    .opacity(connected ? 1 : 0.45)
+                }
             }
-            // Until the heater answers, its last-known settings are shown greyed out and can't be changed.
-            let s = status ?? Van.placeholderHeaterStatus
-            VStack(spacing: 20) {
-                powerButton(s)
-                modePicker(s)
-                if s.thermostatMode { tempControl(s) } else { gearControl(s) }
-            }
-            .disabled(!connected)
-            .redacted(reason: status == nil ? .placeholder : [])
-            .opacity(connected ? 1 : 0.45)
-            if let f = van.heaterWarning {
-                Label(f, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
-            }
-            if let n = van.heaterNotice {
-                Label(n, systemImage: "exclamationmark.circle")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.rust)
-            }
-            Spacer(minLength: 0)
+            .padding(Theme.Phone.sheetMargin)
         }
-        .padding(20)
+        .scrollBounceBehavior(.basedOnSize)
         .foregroundStyle(Theme.ink)
         .background(Theme.background.ignoresSafeArea())
-        .presentationDetents([.medium])
+        .presentationDetents([.height(450), .large])
         .presentationDragIndicator(.visible)
         .onChange(of: status?.setTemp) { _, new in
             if new == draftTemp { draftTemp = nil }   // heater confirmed the new target
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            Label("Heater", systemImage: "flame.fill")
-                .font(.system(.title3, design: .rounded).weight(.bold))
-                .foregroundStyle(Theme.apricot)
-            if let label = van.heaterStateLabel {
-                Text("· \(label)").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : Theme.muted)
-            }
-            if van.heaterCommandPending {
-                ProgressView().controlSize(.small).tint(Theme.apricot)
-            }
-            Spacer()
-            if let t = van.heaterSensors?.roomTemp {
-                Text("\(t)\(unitLabel) inside").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
-            }
-        }
-    }
-
     // MARK: Power
 
+    /// Always sends: "Cooling down" only says what the heater is doing, and a tap still turns it on. Never orange, so it
+    /// can't be taken for "on".
     private func powerButton(_ s: Velit.Status) -> some View {
-        let running = s.isOn
-        let coolingDown = s.machineState == 2 && van.heaterPending.power == nil
-        let title = coolingDown ? "Cooling down…" : (running ? "Turn off" : "Turn on")
+        let cooling = s.machineState == 2 && van.heaterPending.power == nil
+        let plain = s.isOn || cooling
         return Button {
-            van.heater(running ? .turnOff : .turnOn(thermostat: s.thermostatMode))
+            van.heater(s.isOn ? .turnOff : .turnOn(thermostat: s.thermostatMode))
         } label: {
-            HStack {
-                Image(systemName: "power")
-                Text(title)
+            HStack(spacing: 9) {
+                if !cooling { Image(systemName: Theme.Icon.power) }
+                Text(cooling ? "Cooling down" : s.isOn ? "Turn off" : "Turn on")
             }
-            .font(.system(.title3, design: .rounded).weight(.bold))
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(running ? Theme.ink : Color.white)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(running ? Theme.card : Theme.apricot)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(running ? Theme.cardEdge : .clear, lineWidth: 1)
-            )
+            .text(.sheetTitle, .heavy)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .foregroundStyle(plain ? Theme.ink : Theme.background)
+            .background(plain ? Theme.card : Theme.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(plain ? Theme.cardEdge : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(coolingDown)
-        .opacity(coolingDown ? 0.6 : 1)
-        .sensoryFeedback(.impact, trigger: s.machineState)
+        .sensoryFeedback(.impact, trigger: s.isOn)
     }
 
     // MARK: Mode
@@ -125,11 +97,8 @@ struct HeaterControlView: View {
             stepButton("minus", up: false)
             Spacer()
             VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(shown)").font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
-                    Text(unitLabel).font(.system(.title2, design: .rounded).weight(.semibold)).foregroundStyle(Theme.muted)
-                }
-                Text("Target").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                Text("Set temperature").text(.detail).foregroundStyle(Theme.muted)
+                Text("\(shown)°").text(.control, .heavy)
             }
             .contentTransition(.numericText())
             .animation(.snappy, value: shown)
@@ -150,21 +119,21 @@ struct HeaterControlView: View {
         }
     }
 
-    // MARK: Manual fan level
+    // MARK: Manual level
 
     private func gearControl(_ s: Velit.Status) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Fan level").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            Text("Heat level").text(.detail).foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
                 ForEach(1...5, id: \.self) { g in
                     Button { van.heater(.setGear(g)) } label: {
                         Text("\(g)")
-                            .font(.system(.title3, design: .rounded).weight(.bold))
+                            .text(.sheetTitle, .heavy)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .foregroundStyle(g == s.gear ? Color.white : Theme.ink)
+                            .foregroundStyle(g == s.gear ? Theme.background : Theme.ink)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(g == s.gear ? Theme.apricot : Theme.card)
+                                    .fill(g == s.gear ? Theme.ink : Theme.card)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -172,6 +141,7 @@ struct HeaterControlView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(g == s.gear ? .isSelected : [])
                 }
             }
         }
@@ -183,10 +153,11 @@ struct HeaterControlView: View {
             Image(systemName: icon)
                 .font(.title2.weight(.bold))
                 .frame(width: 64, height: 64)
-                .foregroundStyle(Theme.apricot)
+                .foregroundStyle(Theme.ink)
                 .background(Circle().fill(Theme.card))
                 .overlay(Circle().strokeBorder(Theme.cardEdge, lineWidth: 1))
         }
+        .accessibilityLabel(up ? "Raise" : "Lower")
         .sensoryFeedback(.selection, trigger: draftTemp)
     }
 }
