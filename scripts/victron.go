@@ -15,13 +15,13 @@ import (
 const victronCompanyID = 0x02E1
 
 type solarReading struct {
-	ChargeState  int     // -1 = n/a
-	Error        int     // -1 = n/a
-	BatteryV     float64 // NaN-free: Valid flags below
-	BatteryA     float64
-	YieldTodayWh int
-	PVWatts      int
-	LoadA        float64
+	ChargeState                          int     // -1 = n/a
+	Error                                int     // -1 = n/a
+	BatteryV                             float64 // NaN-free: Valid flags below
+	BatteryA                             float64
+	YieldTodayWh                         int
+	PVWatts                              int
+	LoadA                                float64
 	HasV, HasA, HasYield, HasPV, HasLoad bool
 }
 

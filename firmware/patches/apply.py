@@ -1,4 +1,5 @@
 """Before a build: fixes the Bluetooth library (README.md here). Stops the build if the library has changed under it."""
+
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,9 @@ if not fits("-R"):  # -R fits: already applied
     else:
         source = (LIB / "src/nimble/nimble/host/src/ble_gap.c").read_text()
         fixed = "slave_conn[" not in source and "g_max_tx_time[" not in source
-        print("NimBLE: this version has the fix itself. Delete firmware/patches and the extra_scripts lines that use it."
-              if fixed else "NimBLE: this version still has the bug and the patch doesn't fit it. See firmware/patches/README.md.")
+        print(
+            "NimBLE: this version has the fix itself. Delete firmware/patches and the extra_scripts lines that use it."
+            if fixed
+            else "NimBLE: this version still has the bug and the patch doesn't fit it. See firmware/patches/README.md."
+        )
         env.Exit(1)  # noqa: F821

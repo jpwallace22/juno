@@ -1,0 +1,6 @@
+# The few Python files: Claude Code's hook, and PlatformIO's build steps.
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "I", "UP"]
+ignore = ["E501"]  # `ruff format` wraps what it can

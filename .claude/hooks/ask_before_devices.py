@@ -7,6 +7,7 @@ CLAUDE.md stands on its own. Console commands are let through by name: anything 
 
 Tests: python3 -m unittest discover -s .claude/hooks
 """
+
 import json
 import re
 import shlex
@@ -66,11 +67,11 @@ def restore(text):
 def console_reason(command):
     end = 0
     for m in CONSOLE.finditer(command):
-        before = command[end:m.start()]
+        before = command[end : m.start()]
         if end:  # past the previous console's own arguments and what reads its answer
             before = re.split(r";|\n|&&", before, maxsplit=1)[1:]
             before = before[0] if before else ""
-        after = re.split(r"[;&|\n]", command[m.end():], maxsplit=1)[0]
+        after = re.split(r"[;&|\n]", command[m.end() :], maxsplit=1)[0]
         end = m.end()
         if m.group() in ("nc", "ncat", "netcat") and re.search(r"\s-\w*z", after):
             continue  # only checks the port
@@ -92,7 +93,9 @@ def reason(command):
         return "This has the hub run a command on the real fan."
     if re.search(r"\btask\s+app:sim-remote\b|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command):
         return "This runs Juno in the simulator against the real van: its buttons work the real fan and heater."
-    if re.search(r"\btask\s+app:deploy\b|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b", command):
+    if re.search(
+        r"\btask\s+app:deploy\b|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b", command
+    ):
         return "This installs Juno on the owner's phone or watch. The owner does that."
     return console_reason(command)
 
@@ -103,9 +106,17 @@ def main():
     except Exception as e:  # a broken guard asks; it never waves things through
         why = f"The fan and heater guard failed ({e})."
     if why:
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "ask",
-            "permissionDecisionReason": why + " Needs the owner's yes for this exact action."}}))
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "ask",
+                        "permissionDecisionReason": why + " Needs the owner's yes for this exact action.",
+                    }
+                }
+            )
+        )
 
 
 if __name__ == "__main__":
