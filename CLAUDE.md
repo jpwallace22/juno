@@ -8,8 +8,8 @@ roof fan's own board. `README.md` has the diagram and layout; `task` lists every
 **Never run, stop or change the fan or heater, by any route, without the owner's yes for that exact action, asked right
 before.** Someone may have their hands in the fan. A yes to a plan, or an earlier yes, doesn't count.
 
-- Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim-remote`, the fan tool's `press` / `do` / `times`,
-  the boards' serial consoles, taps on the hub's screen (`touch hold`).
+- Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim-remote`, the Mac probe's `fan press` / `do` / `times` and
+  `hub '{…}'`,  the boards' serial consoles, taps on the hub's screen (`touch hold`).
 - A hook asks before the ones it knows (`.claude/hooks`). It can't see inside scripts. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
 

@@ -88,6 +88,8 @@ def reason(command):
         return "This sends messages on Juno's live link, which can run the real fan and heater."
     if re.search(r"\b(go\s+run|probe)\b[^;&|\n]*\bfan\b(\s+-\S+(\s+\d\S*)?)*\s+(press|do|times|timing)\b", command):
         return "This presses the real fan's buttons."
+    if re.search(r"\b(go\s+run|probe)\b[^;&|\n]*\shub\b(\s+-\S+(\s+\d\S*)?)*\s+[^\s;&|<>\-\d]", command):
+        return "This has the hub run a command on the real fan."
     if re.search(r"\btask\s+app:sim-remote\b|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command):
         return "This runs Juno in the simulator against the real van: its buttons work the real fan and heater."
     if re.search(r"\btask\s+app:deploy\b|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b", command):
