@@ -74,6 +74,12 @@ tasks:
     cmds:
       - go run ./tokens -fonts
 
+  pictures:
+    desc: Regenerate the Level page's pictures from design/pictures (needs rsvg-convert, from brew install librsvg)
+    dir: scripts
+    cmds:
+      - go run ./pictures
+
   hub:build:
     desc: Build the hub firmware
     dir: firmware
@@ -81,10 +87,11 @@ tasks:
       - pio run -e waveshare
 
   hub:test:
-    desc: Hub tests on the Mac (decoders + weeks of simulated running)
+    desc: Hub tests on the Mac (decoders, weeks of simulated running, the screen's taps)
     dir: firmware
     cmds:
       - pio test -e native
+      - pio test -e screen
 
   hub:update:
     desc: Update the hub (the Waveshare) over the van Wi-Fi (Mac on the Starlink Wi-Fi)

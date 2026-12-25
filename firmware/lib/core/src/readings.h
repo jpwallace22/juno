@@ -51,7 +51,7 @@ const char* fridgeName(FridgeState s);  // "cold", "warm", "freezing"
 // schedule (the battery and heater every 5 s while watching, every 5 min idle; broadcasts every few
 // seconds to a minute), so "old" is a missed schedule, not a fixed age.
 enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt, fan };
-/// How long a reading stays fresh: about two of its expected intervals, plus slack.
+/// How long a reading stays fresh: 5 min for the battery and heater; the rest about two of their intervals, plus slack.
 Millis freshFor(Device d, bool watching);
 bool fresh(Device d, Millis at, Millis now, bool watching);
 

@@ -9,5 +9,7 @@ namespace hub::sensors {
 void begin();            // starts I2C and both sensors; a missing sensor is reported and skipped
 void poll();             // call from loop()
 std::string describe();  // one line for the report
+/// "This is level": the tilt's last 30 s, averaged, becomes zero (saved in the settings). False: no reading yet.
+bool setLevel(const char* by);
 
 }  // namespace hub::sensors

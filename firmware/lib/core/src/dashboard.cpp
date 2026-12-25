@@ -1,6 +1,5 @@
 #include "dashboard.h"
 
-#include "fan_page.h"
 #include "readings.h"
 
 #include <cmath>
@@ -43,12 +42,14 @@ Cell cell(Device dev, Millis at, Millis now, bool watching) {
     return c;
 }
 
-/// "low 64°  high 81°" from a day series (`tenths`: the series is in tenths; `unit` after each number).
-std::string lowHigh(const Series& s, bool tenths = false, const char* unit = "°") {
+/// "low 64°, high 81°" from a day series (`tenths`: the series is in tenths).
+std::string lowHigh(const Series& s, bool tenths = false, const char* between = ", ") {
     if (!s.known()) return "";
     const double k = tenths ? 10.0 : 1.0;
-    return fmt("low %.0f%s  high %.0f%s", s.lo / k, unit, s.hi / k, unit);
+    return fmt("low %.0f°%shigh %.0f°", s.lo / k, between, s.hi / k);
 }
+
+StateCard stateCard(DeviceState s, const Cell& c) { return {std::move(s), c.heard, c.stale, c.age}; }
 
 Tone levelTone(readings::Level l) {
     return l == readings::Level::good ? Tone::good : l == readings::Level::low ? Tone::warn : Tone::bad;
@@ -68,6 +69,16 @@ std::string onFor(double seconds) {
     return fmt("%ldd %ldh", m / (24 * 60), m / 60 % 24);
 }
 
+std::string etaText(const readings::BatteryEta& e) {
+    using K = readings::BatteryEta::Kind;
+    if (e.kind == K::full) return "Full";
+    if (e.kind == K::steady) return "Steady";
+    const std::string time = e.hours < 1    ? fmt("%.0f min", std::max(1.0, e.hours * 60))
+                             : e.hours < 48 ? fmt("%.0f h", e.hours)
+                                            : fmt("%.0f days", e.hours / 24);
+    return time + (e.kind == K::toFull ? " to full" : " left");
+}
+
 const char* airWord(int ppm) {
     if (ppm < 800) return "Fresh";
     if (ppm < 1000) return "Good";
@@ -80,10 +91,11 @@ HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching, const Da
     HeaterPage p;
     p.inside = makeDashboard(v, now, {}, watching, day).inside;
     p.insideDay = day.inside;
-    if (!v.heater) return p.state = "–", p;
+    if (!v.heater) return p;
     const auto& h = *v.heater;
     p.known = true;
-    p.state = h.fault ? fmt("Fault %d", h.fault) : velit::stateName(h.machineState);
+    p.status = h;
+    p.warning = readings::heaterWarning(h);
     if (v.heaterSensors && v.heaterSensors->supplyVolts) p.supply = fmt("%.1f V", *v.heaterSensors->supplyVolts);
     p.on = h.isOn();
     p.coolingDown = h.machineState == 2;
@@ -105,20 +117,15 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
 
     if (v.battery) {
         const auto& b = *v.battery;
-        const readings::BatteryEta e = readings::batteryEta(b);
-        using K = readings::BatteryEta::Kind;
         Cell& c = d.battery = cell(Device::battery, v.batteryAt, now, watching);
         c.value = fmt("%d", b.socPercent), c.unit = "%";
         c.tone = levelTone(readings::batteryLevel(b.socPercent));
         c.meter = std::max(0, std::min(100, b.socPercent));
-        c.left = fmt("%.2f V  %+.1f A", b.volts, b.amps);
-        c.right = e.kind == K::toEmpty  ? fmt("%.0f h left", e.hours)
-                  : e.kind == K::toFull ? fmt("Full in %.0f h", e.hours)
-                  : e.kind == K::full   ? "Full"
-                                        : "Steady";
+        const std::string amps = fmt("%.1f A", std::fabs(b.amps));
+        c.left = fmt("%.2f V    ", b.volts) + (amps == "0.0 A" ? "" : b.amps > 0 ? "+" : "−") + amps;
+        c.right = etaText(readings::batteryEta(b));
         c.warning = readings::batteryWarning(b);
-        c.subLeft = lowHigh(day.battery, false, "%");
-        if (day.battery.known()) c.subRight = "24 h";
+        if (day.battery.known()) c.range = fmt("%d%% to %d%%", int(day.battery.lo), int(day.battery.hi));
     } else {
         d.battery = never();
     }
@@ -144,18 +151,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         d.solar = never();
     }
 
-    if (v.heater) {
-        const auto& h = *v.heater;
-        Cell& c = d.heater = cell(Device::heater, v.heaterAt, now, watching);
-        c.word = true;
-        c.value = velit::stateName(h.machineState);
-        c.tone = h.fault ? Tone::bad : Tone::normal;
-        c.warning = readings::heaterWarning(h);  // the fault, on the warning line
-        c.left = h.thermostatMode ? "Thermostat" : "Manual";
-        c.right = h.thermostatMode ? fmt("set %d°", h.setTemp) : fmt("gear %d", h.gear);
-    } else {
-        d.heater = never();
-    }
+    if (v.heater) d.heater = stateCard(heaterState(*v.heater, std::nullopt, readings::heaterWarning(*v.heater)),
+                                       cell(Device::heater, v.heaterAt, now, watching));
 
     if (v.fridge && v.fridge->temperatureC) {
         const double f = *v.fridge->temperatureC * 9 / 5 + 32;
@@ -163,7 +160,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.value = fmt("%.1f°", f);
         const auto st = readings::fridgeState(f);
         c.tone = st == readings::FridgeState::warm ? Tone::bad : st == readings::FridgeState::freezing ? Tone::warn : Tone::normal;
-        c.left = lowHigh(day.fridge, true);
+        c.left = lowHigh(day.fridge, true, "  ");
         if (day.fridge.known()) c.right = "24 h";
     } else {
         d.fridge = never();
@@ -193,7 +190,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         if (s.powerNowW) c.right = fmt("%.0f W", *s.powerNowW);
         c.warning = readings::dishWarning(s);
     } else {
-        d.starlink = never("Off");
+        d.starlink = v.dishLost ? never(starlink::stateName(starlink::State::offline)) : never();
         d.starlink.word = true;
     }
 
@@ -204,32 +201,13 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.value = airWord(ppm);
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
-        c.left = fmt("%d ppm  %.0f%% RH", ppm, v.air->humidityPercent);
-        if (day.air.known()) c.right = "24 h";
+        c.left = fmt("%d ppm", ppm);
+        c.right = c.stale ? c.age + " ago" : fmt("%.0f%% humidity", v.air->humidityPercent);  // its own age: another sensor
     } else {
         d.air = never();
     }
 
-    if (v.fan) {
-        const fan::View& f = *v.fan;
-        const FanPage p = makeFanPage(f, v.fanAt, now);
-        Cell& c = d.fan = cell(Device::fan, v.fanAt, now, watching);
-        const bool automatic = f.mode == fan::Mode::automatic, manual = f.mode == fan::Mode::manual;
-        c.value = p.hero, c.word = !automatic && !manual;
-        c.unit = automatic ? "set" : manual ? "speed" : "";
-        c.left = automatic ? "Auto  " + (f.running ? "Speed " + std::to_string(f.speed) : airText(f))
-                 : manual  ? "Manual  " + (p.timerLeft.empty() ? airText(f) : p.timerLeft)
-                           : p.heroWord;
-        c.right = p.watts;
-    } else {
-        d.fan = never();
-    }
-    if (d.air.heard) {  // the air, as a line in Inside
-        std::string word = d.air.value;
-        word[0] = char(std::tolower(word[0]));
-        d.inside.subWord = "Air " + word, d.inside.subTone = d.air.tone;
-        d.inside.subLeft = fmt("%d ppm", v.air->co2Ppm), d.inside.subRight = fmt("%.0f%% RH", v.air->humidityPercent);
-    }
+    if (v.fan && v.fan->known) d.fan = stateCard(fanState(*v.fan), cell(Device::fan, v.fanAt, now, watching));
 
     return d;
 }

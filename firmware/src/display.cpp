@@ -27,10 +27,14 @@
 #include "history.h"
 #include "i2c.h"
 #include "touch.h"
+#include "messages.h"
 #include "net.h"
+#include "problem_watch.h"
 #include "screen.h"
 #include "state.h"
+#include "sensors.h"
 #include "settings.h"
+#include "settings_page.h"
 #include "uplink.h"
 #include "uptime.h"
 
@@ -55,10 +59,10 @@ TaskHandle_t taskHandle = nullptr;
 // unchanged, so only changed numbers visibly update). Opening one that isn't is drawn off-screen into a
 // free slot and shown when finished: never a top-to-bottom wipe. A new page: an entry in Page, a screen
 // in pageScreens, and its apply in refresh().
-enum Page { kDashboard, kHeater, kNotifications, kLevel, kFan, kPages };
+enum Page { kDashboard, kHeater, kNotifications, kLevel, kFan, kSettings, kPages };
 constexpr int kSlots = 3;
 lv_obj_t* pageScreens[kPages] = {};
-int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
+int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
 int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
 Millis slotUsedAt[kSlots] = {};
 uint16_t* slotFrame[kSlots] = {};       // the panel's frame buffers (PSRAM)
@@ -67,7 +71,7 @@ int visibleSlot = 0;
 uint16_t* target = nullptr;             // where LVGL's drawing goes (flush)
 volatile int pendingFlip = -1;          // a slot to show once LVGL finishes drawing into it
 int64_t switchStartUs = 0;              // when the page switch began (console log)
-const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level", "fan"};
+const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level", "fan", "settings"};
 
 void refresh();
 
@@ -81,6 +85,7 @@ void showPage(Page p) {
     if (p == current) return;
     if (current == kHeater) heaterpage::reset();
     if (current == kFan) fanpage::reset();
+    if (current == kSettings) settingspage::reset();
     current = p;
     int slot = slotOfPage[p];
     const bool cached = slot >= 0 && pageInSlot[slot] == p;
@@ -111,10 +116,11 @@ void showHeater() { wantPage = kHeater; }
 void showNotifications() { wantPage = kNotifications; }
 void showLevel() { wantPage = kLevel; }
 void showFan() { wantPage = kFan; }
+void showSettings() { wantPage = kSettings; }
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
 // someone watching (docs/HUB-FIRST.md §2). A touch on a dark screen only wakes it.
-constexpr Millis kSleepAfter = 2 * kMinute;  // a default; becomes a setting with the others
+volatile int sleepMin = 2;  // the setting, as last read (refresh): 0, never
 volatile bool awake = true;
 volatile Millis lastTouch = 0;
 bool swallowing = false;  // the touch that woke the screen: not passed on until the finger lifts
@@ -135,7 +141,7 @@ void sleep(bool asked) {
     showPage(kDashboard);  // wake to the van at a glance
     expander::backlight(false);
     if (asked) console.printf("screen: asleep\n");
-    else console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)(kSleepAfter / kMinute));
+    else console.printf("screen: asleep (no touch for %lu min)\n", (unsigned long)sleepMin);
 }
 
 /// LVGL's touch input, read every LVGL cycle (~20 ms) on the screen task.
@@ -265,6 +271,19 @@ ui::Status statusBar() {
     return s;
 }
 
+settingspage::Now settingsNow() {
+    settingspage::Now n;
+    n.sleepMin = settings::screenSleepMin();
+    n.notifyOff = 0;
+    const auto off = settings::notifyOff();
+    for (const auto& e : problems::entries()) n.notifyOff += off.count(e.key);
+    n.levelSet = settings::level().has_value();
+    n.upS = nowMs() / kSecond;
+    n.wifi = net::signal();
+    n.firmware = messages::kFirmware;
+    return n;
+}
+
 void refresh() {
     // Before the state: a command that has finished by now has its read-back in the state below.
     const commands::Status cmds = commands::status();
@@ -274,10 +293,12 @@ void refresh() {
         v = state;
     }
     const Day day = history::day();
+    sleepMin = settings::screenSleepMin();
     if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
     else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
-    else if (current == kFan) fanpage::apply(v.fan, v.fanAt, day.fan, statusBar(), nowMs());
+    else if (current == kFan) fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, watching(), day).inside, statusBar(), nowMs());
+    else if (current == kSettings) settingspage::apply(settingsNow(), statusBar());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
 
@@ -292,7 +313,7 @@ void task(void*) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
         // The Level page stays on (you're watching it while you drive onto blocks); asked-for sleep still works.
-        if (awake && (sleepRequested || (current != kLevel && now - lastTouch >= kSleepAfter))) sleep(sleepRequested);
+        if (awake && (sleepRequested || (current != kLevel && sleepMin && now - lastTouch >= Millis(sleepMin) * kMinute))) sleep(sleepRequested);
         if (const int p = wantPage; p >= 0) {
             wantPage = -1;
             showPage(Page(p));
@@ -350,11 +371,15 @@ bool begin() {
     pageScreens[kNotifications] = lv_obj_create(nullptr);
     pageScreens[kLevel] = lv_obj_create(nullptr);
     pageScreens[kFan] = lv_obj_create(nullptr);
-    page::build(pageScreens[kDashboard], [] { showHeater(); }, [] { showNotifications(); }, [] { showLevel(); },
-                [] { showFan(); });
+    pageScreens[kSettings] = lv_obj_create(nullptr);
+    page::build(pageScreens[kDashboard], {[] { showHeater(); }, [] { showFan(); }, [] { showSettings(); }, [] { showLevel(); }});
     fanpage::build(pageScreens[kFan], [] { showDashboard(); });
     levelpage::build(pageScreens[kLevel], [] { showDashboard(); });
-    notifypage::build(pageScreens[kNotifications], [] { showDashboard(); });
+    notifypage::build(pageScreens[kNotifications], [] { showSettings(); });
+    settingspage::build(pageScreens[kSettings],
+                        {[] { showDashboard(); }, [] { showNotifications(); },
+                         [](int m) { settings::edit("{\"screenSleepMin\":" + std::to_string(m) + "}", "the hub screen"); },
+                         [] { return sensors::setLevel("the hub screen"); }});
     heaterpage::build(pageScreens[kHeater], [] { showDashboard(); });
     refresh();
     lv_timer_handler();

@@ -64,6 +64,13 @@ bool SettingsStore::keep() const {
     return d["keep"] | true;
 }
 
+int SettingsStore::screenSleepMin() const {
+    JsonDocument d;
+    deserializeJson(d, json_);
+    const int m = d["screenSleepMin"] | 2;
+    return m < 0 ? 2 : m;
+}
+
 std::string SettingsStore::tz() const {
     JsonDocument d;
     deserializeJson(d, json_);

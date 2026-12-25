@@ -1,7 +1,6 @@
 #include "notifications_page.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -89,7 +88,7 @@ void build(lv_obj_t* scr, std::function<void()> onBack) {
     back = std::move(onBack);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, "Notifications", forest(), [](lv_event_t*) { if (back) back(); });
+    bar.build(scr, "Notifications", ink(), [](lv_event_t*) { if (back) back(); });
 
     // Left: the devices, a column of buttons (scrolls if the catalogue outgrows it).
     list = ui::panel(scr, kM, kTop, kLeftW, kBottom - kTop);
@@ -154,7 +153,7 @@ void build(lv_obj_t* scr, std::function<void()> onBack) {
     ui::pressable(test, 4);
     lv_obj_add_flag(test, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(test, onTest, LV_EVENT_CLICKED, nullptr);
-    testLabel = ui::label(test, font::heading(), ink(), "Send test notification");
+    testLabel = ui::label(test, font::body(), ink(), "Send test notification");
     lv_obj_center(testLabel);
 }
 
@@ -193,9 +192,7 @@ void render() {
 
     if (groups.empty()) return;
     const Group& g = groups[selected];
-    std::string title = g.title;
-    for (char& c : title) c = char(toupper(c));
-    ui::text(rightTitle, title);
+    ui::text(rightTitle, g.title);
     ui::textColour(rightTitle, ui::deviceColour(g.id));
     for (size_t i = 0; i < kMaxRows; i++) {
         Row& r = rows[i];

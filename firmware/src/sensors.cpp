@@ -197,4 +197,16 @@ std::string describe() {
     return buf;
 }
 
+bool setLevel(const char* by) {
+    std::optional<Tilt> t;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        t = state.tiltMean;  // the last 30 s, not one second of it
+    }
+    if (!t) return false;
+    char json[80];
+    snprintf(json, sizeof json, "{\"level\":[%.4f,%.4f,%.4f]}", t->x, t->y, t->z);
+    return settings::edit(json, by);
+}
+
 }  // namespace hub::sensors

@@ -83,13 +83,15 @@ void test_level_page() {
     straight.sensorTurnDeg = 0;  // the words, not the sensor's turn
     const LevelPage none = makeLevelPage(std::nullopt, Tilt{0, -1, 0}, straight);
     TEST_ASSERT_FALSE(none.known);
-    TEST_ASSERT_EQUAL_STRING("Not set", none.headWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("–", none.headWord.c_str());
 
     const Tilt level{0.023, -0.992, 0.152};
     // A sensor reading all zeros (reset, asleep) is no reading: never angles like 178.8°.
     const LevelPage zeros = makeLevelPage(Tilt{0, 0.0001, 0.0002}, level, straight);
     TEST_ASSERT_FALSE(zeros.known);
-    TEST_ASSERT_EQUAL_STRING("–", zeros.headValue.c_str());
+    TEST_ASSERT_EQUAL_STRING("–", zeros.headWord.c_str());  // no reading: the saved level is still there
+    TEST_ASSERT_EQUAL_STRING("–", makeLevelPage(std::nullopt, level, straight).endsWord.c_str());
+    TEST_ASSERT_EQUAL_STRING("Not set", makeLevelPage(level, std::nullopt, straight).headWord.c_str());
     const LevelPage same = makeLevelPage(level, level, straight);
     TEST_ASSERT_TRUE(same.known && same.headLevel && same.endsLevel);
     TEST_ASSERT_EQUAL_STRING("Level", same.headWord.c_str());
@@ -100,7 +102,7 @@ void test_level_page() {
     TEST_ASSERT_EQUAL_STRING("Level", tenth.headWord.c_str());
     TEST_ASSERT_EQUAL_STRING("", tenth.headValue.c_str());
     TEST_ASSERT_EQUAL_STRING("Level", tenth.endsWord.c_str());
-    TEST_ASSERT_EQUAL_STRING("None", tenth.blocks.c_str());
+    TEST_ASSERT_EQUAL(0, tenth.plan.blocks);
     // ...from 0.2° it's a direction and its degrees.
     const LevelPage some = makeLevelPage(Tilt{0.023 + 0.0052, -0.992, 0.152 - 0.0052}, level, straight);
     TEST_ASSERT_EQUAL_STRING("Head up", some.headWord.c_str());
@@ -114,7 +116,7 @@ void test_level_page() {
     TEST_ASSERT_EQUAL_STRING("0.9°", p.headValue.c_str());
     TEST_ASSERT_EQUAL_STRING("Nose down", p.endsWord.c_str());
     TEST_ASSERT_EQUAL_STRING("0.3°", p.endsValue.c_str());
-    TEST_ASSERT_EQUAL_STRING("5 blocks", p.blocks.c_str());
+    TEST_ASSERT_EQUAL(5, p.plan.blocks);
 }
 
 // Levelling: the page follows within a few seconds. Level: getting into bed doesn't undo it, a block does.

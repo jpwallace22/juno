@@ -1,0 +1,16 @@
+<!-- Level: the van. The point it stands on is (75, 79). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="157" height="81" viewBox="-119.6875 -126.0708 250.5458 129.2625">
+<path d="M-90 -115 V-120 M-50 -115 V-120 M-10 -115 V-120 M30 -115 V-120" stroke="#111214" stroke-width="4"></path>
+<rect x="-98" y="-122.5" width="138" height="4" rx="2" fill="#2B2C2F" stroke="#111214" stroke-width="2"></rect>
+<path d="M-112 -20 V-100 Q-111 -115 -97 -116 H38 Q54 -115 64 -103 L90 -69 L110 -59 Q121 -53 122 -40 V-18 H-112 Z" fill="#F7F4F0" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="M-34 -110 V-20 M35 -110 V-20 M-106 -60 H-34 M-106 -104 H30" stroke="#C9C4BD" stroke-width="2.5" fill="none"></path>
+<rect x="-26" y="-101" width="53" height="35" rx="8" fill="#1A1C1F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M-14 -68 L8 -99 H17 L-5 -68 Z" fill="#34383D"></path>
+<path d="M45 -100 H52 Q56 -100 59 -96 L79 -69 Q80 -65 76 -65 H47 Q43 -65 43 -69 V-96 Q43 -100 45 -100 Z" fill="#1A1C1F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path>
+<rect x="17" y="-60" width="12" height="6" rx="3" fill="#111214"></rect><rect x="40" y="-59" width="12" height="6" rx="3" fill="#111214"></rect>
+<rect x="-42" y="-37" width="88" height="12" rx="3" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></rect>
+<rect x="-113" y="-82" width="8" height="26" rx="3" fill="#D8392F" stroke="#111214" stroke-width="2.5"></rect>
+<path d="M-117 -46 H-98 V-14 H-112 Q-117 -14 -117 -20 Z" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="M98 -46 L123 -44 Q128 -30 125 -14 Q124 -11 120 -11 H98 Z" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="M93 -62 L112 -54 Q119 -50 120 -45 L99 -47 Z" fill="#FFFFFF" stroke="#111214" stroke-width="3" stroke-linejoin="round"></path><path d="M93 -61 L100 -58 L102 -48 L98 -48 Z" fill="#F08A2C"></path>
+<rect x="64" y="-79" width="13" height="21" rx="5" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M-101 -16 V-24 Q-99 -52 -70 -52 Q-41 -52 -39 -24 V-16 Z" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M41 -16 V-24 Q43 -52 72 -52 Q101 -52 103 -24 V-16 Z" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="-70" cy="-21" r="20" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="-70" cy="-21" r="10" fill="#55575B" stroke="#111214" stroke-width="2.5"></circle><circle cx="-70" cy="-21" r="3" fill="#111214"></circle><circle cx="72" cy="-21" r="20" fill="#2B2C2F" stroke="#111214" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="72" cy="-21" r="10" fill="#55575B" stroke="#111214" stroke-width="2.5"></circle><circle cx="72" cy="-21" r="3" fill="#111214"></circle>
+</svg>

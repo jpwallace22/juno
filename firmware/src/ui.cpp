@@ -13,7 +13,6 @@ using namespace theme;
 
 // ---- Helpers
 
-namespace {
 lv_obj_t* plain(lv_obj_t* parent) {
     lv_obj_t* o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
@@ -32,6 +31,7 @@ lv_obj_t* rect(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c, int r
     return o;
 }
 
+namespace {
 /// A row that sizes to its content, for things placed by their right edge (the dot and age).
 lv_obj_t* row(lv_obj_t* parent, int gap) {
     lv_obj_t* r = plain(parent);
@@ -45,8 +45,10 @@ lv_obj_t* row(lv_obj_t* parent, int gap) {
 // The dot, age and chevron: this tall, from 17 px above the title's baseline, centres them on its capitals.
 constexpr int kDotRow = 25;
 
-// The height of a font's digits and capitals (Nunito: 0.705 em), for centring type by what you see.
-int capHeight(const lv_font_t* f) { return (f->line_height - f->base_line) * 705 / 1011; }
+/// The big sizes sit closer together than the font's own spacing.
+int tightness(const lv_font_t* f) {
+    return f == font::display() ? -6 : f == font::hero() ? -3 : f == font::heroSmall() ? -2 : f == font::value() || f == font::word() ? -1 : 0;
+}
 }  // namespace
 
 lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h) {
@@ -56,53 +58,11 @@ lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h) {
     return o;
 }
 
-namespace {
-// The edge: the card's own rounded shape (inside its border) in the edge's colour, cut to the left
-// accentEdge pixels, so it follows the corners exactly. Drawn after the card's background and border.
-// The colour lives in the object's user data.
-void drawEdge(lv_event_t* e) {
-    lv_obj_t* o = lv_event_get_target_obj(e);
-    lv_layer_t* layer = lv_event_get_layer(e);
-    lv_area_t a;
-    lv_obj_get_coords(o, &a);
-    // Where the card is drawn: its coordinates, shrunk while it's pressed in (pressable).
-    const int32_t tw = lv_obj_get_style_transform_width(o, LV_PART_MAIN), th = lv_obj_get_style_transform_height(o, LV_PART_MAIN);
-    a.x1 -= tw, a.x2 += tw, a.y1 -= th, a.y2 += th;
-    lv_area_t inner = {a.x1 + 1, a.y1 + 1, a.x2 - 1, a.y2 - 1};  // inside the 1 px border
-    lv_area_t strip = {inner.x1, inner.y1, inner.x1 + size::accentEdge - 1, inner.y2};
-    const lv_area_t old = layer->_clip_area;
-    const lv_area_t clip = {std::max(old.x1, strip.x1), std::max(old.y1, strip.y1), std::min(old.x2, strip.x2),
-                            std::min(old.y2, strip.y2)};
-    if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;  // this redraw doesn't touch the edge
-    layer->_clip_area = clip;
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(uint32_t(uintptr_t(lv_obj_get_user_data(o))) & 0xFFFFFF);
-    d.bg_opa = LV_OPA_COVER;
-    d.radius = size::cardRadius - 1;
-    lv_draw_rect(layer, &d, &inner);
-    layer->_clip_area = old;
-}
-}  // namespace
-
-lv_obj_t* edgedPanel(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t tint) {
-    lv_obj_t* box = panel(parent, x, y, w, h);
-    lv_obj_set_user_data(box, (void*)uintptr_t(lv_color_to_u32(tint) & 0xFFFFFF));
-    lv_obj_add_event_cb(box, drawEdge, LV_EVENT_DRAW_MAIN_END, nullptr);
-    return box;
-}
-
-void edgeColour(lv_obj_t* box, lv_color_t c) {
-    void* v = (void*)uintptr_t(lv_color_to_u32(c) & 0xFFFFFF);
-    if (lv_obj_get_user_data(box) == v) return;
-    lv_obj_set_user_data(box, v);
-    lv_obj_invalidate(box);
-}
-
 lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, lv_color_t colour, const char* s) {
     lv_obj_t* l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, font, 0);
     lv_obj_set_style_text_color(l, colour, 0);
+    if (const int t = tightness(font)) lv_obj_set_style_text_letter_space(l, t, 0);
     lv_label_set_text(l, s);
     return l;
 }
@@ -110,6 +70,13 @@ lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, lv_color_t colour, cons
 void onBaseline(lv_obj_t* l, int x, int baseline) {
     const lv_font_t* f = lv_obj_get_style_text_font(l, LV_PART_MAIN);
     lv_obj_set_pos(l, x, baseline - (f->line_height - f->base_line));
+}
+
+void endsAt(lv_obj_t* l, int right, int baseline) {
+    constexpr int w = 260;
+    lv_obj_set_width(l, w);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+    onBaseline(l, right - w, baseline);
 }
 
 void text(lv_obj_t* l, const std::string& s) {
@@ -122,6 +89,15 @@ void textColour(lv_obj_t* o, lv_color_t c) {
 
 void bgColour(lv_obj_t* o, lv_color_t c) {
     if (!lv_color_eq(lv_obj_get_style_bg_color(o, LV_PART_MAIN), c)) lv_obj_set_style_bg_color(o, c, 0);
+}
+
+void borderColour(lv_obj_t* o, lv_color_t c) {
+    if (!lv_color_eq(lv_obj_get_style_border_color(o, LV_PART_MAIN), c)) lv_obj_set_style_border_color(o, c, 0);
+}
+
+void faded(lv_obj_t* o, bool on) {
+    const lv_opa_t opa = on ? LV_OPA_60 : LV_OPA_COVER;
+    if (lv_obj_get_style_opa(o, LV_PART_MAIN) != opa) lv_obj_set_style_opa(o, opa, 0);
 }
 
 void shown(lv_obj_t* o, bool on) {
@@ -231,14 +207,16 @@ void Sparkline::draw(lv_event_t* e) {
     auto py = [&](int v) { return int32_t(a.y2 - 1 - (v - lo) * h / (hi - lo)); };
 
     lv_layer_t* layer = lv_event_get_layer(e);
+    const lv_opa_t opa = lv_obj_get_style_opa_recursive(lv_event_get_target_obj(e), LV_PART_MAIN);  // faded with its card
     lv_draw_triangle_dsc_t area;
     lv_draw_triangle_dsc_init(&area);
     area.color = self->colour_;
-    area.opa = LV_OPA_20;
+    area.opa = LV_OPA_20 * opa / 255;
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
     line.color = self->colour_;
     line.width = 2;
+    line.opa = opa;
     line.round_start = line.round_end = 1;
 
     // Each run of known points: its area (two triangles a segment, down to the bottom) and its line.
@@ -269,14 +247,16 @@ void Sparkline::draw(lv_event_t* e) {
     }
 }
 
-// ---- A page's dot and age
+// ---- The dot and age
 
-void Freshness::build(lv_obj_t* parent, int right, int titleBaseline, lv_color_t colour) {
+void Freshness::build(lv_obj_t* parent, int right, int titleBaseline, lv_color_t colour, bool opens) {
     colour_ = colour;
     lv_obj_t* r = row(parent, 6);
-    dot_ = rect(r, 0, 0, 7, 7, colour, LV_RADIUS_CIRCLE);
-    age_ = label(r, font::title(), muted());
-    lv_label_set_text(age_, "");
+    note_ = label(r, font::title(), muted());
+    dot_ = rect(r, 0, 0, size::dot, size::dot, colour, LV_RADIUS_CIRCLE);
+    age_ = label(r, font::age(), muted());
+    if (opens) chevron_ = label(r, font::icon(), muted(), icon::forward);
+    shown(note_, false), shown(age_, false);
     lv_obj_set_height(r, kDotRow);
     lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -right, titleBaseline - 17);
 }
@@ -285,161 +265,218 @@ void Freshness::apply(bool heard, bool stale, const std::string& age) {
     shown(dot_, heard);
     statusDot(dot_, colour_, !stale);
     text(age_, age);
-    shown(age_, !age.empty());
+    shown(age_, !age.empty());  // no gap beside the dot while live
 }
+
+void Freshness::tint(lv_color_t dot, lv_color_t text) {
+    colour_ = dot;
+    textColour(age_, text), textColour(note_, text);
+    if (chevron_) textColour(chevron_, text);
+}
+
+void Freshness::note(const std::string& s) { text(note_, s), shown(note_, !s.empty()); }
 
 // ---- Card
 
-void Card::build(lv_obj_t* parent, int x, int y, int w, int h, const Spec& spec) {
+void Card::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     spec_ = spec, w_ = w;
-    const bool hero = spec.size == Size::hero;
-    const int padL = size::accentEdge + (hero ? 18 : 16), padR = hero ? 18 : 16;
-    const int subH = spec.subLine ? 26 : 0;  // room for the second detail line, taken from above
+    constexpr int pad = size::cardPadding, titleBase = 27, valueBase = 81, footBase = 115;
+    box_ = panel(parent, x, y, w, kH);
+    onBaseline(label(box_, font::icon(), spec.tint, spec.icon), pad - 1, titleBase + 3);
+    onBaseline(label(box_, font::title(), spec.tint, spec.title), pad + 24, titleBase);
+    fresh_.build(box_, pad, titleBase, spec.tint);
 
-    // The accent edge: the card is filled with the device's colour and covered by the card's own
-    // colour except for the edge's width, so the edge follows the rounded corners.
-    box_ = edgedPanel(parent, x, y, w, h, spec.tint);
-
-    // Header: icon and title; the dot and age (and a chevron) on the right.
-    const int titleBase = hero ? 29 : 27;
-    lv_obj_t* icon = label(box_, font::icon(), spec.tint, spec.icon);
-    onBaseline(icon, padL - 1, titleBase + 3);
-    onBaseline(label(box_, font::title(), spec.tint, spec.title), padL + 23, titleBase);
-    lv_obj_t* right = row(box_, 6);
-    dot_ = rect(right, 0, 0, 7, 7, spec.tint, LV_RADIUS_CIRCLE);
-    age_ = label(right, font::title(), muted());
-    lv_label_set_text(age_, "");
-    if (spec.opens) label(right, font::icon(), muted(), icon::forward);
-    lv_obj_set_height(right, kDotRow);
-    lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -padR + 1, titleBase - 17);
-
-    // The value, vertically centred between the header and the detail line (hero), or on a fixed line.
-    // Inside with the air under it has less room: a smaller number, clear of the title.
-    const lv_font_t* valueFont = !hero ? font::value() : spec.subLine && !spec.meter ? font::heroSmall() : font::hero();
-    valueFont_ = valueFont;
-    const int cap = capHeight(valueFont);
-    if (hero) {
-        const int top = 34, bottom = h - 34 - subH, content = cap + (spec.meter ? 30 : 0);
-        valueBase_ = top + (bottom - top - content) / 2 + cap;
-    } else {
-        valueBase_ = 80;
-    }
-    valueX_ = padL - 2;
-    value_ = label(box_, valueFont, ink(), "–");
-    onBaseline(value_, valueX_, valueBase_);
-    unit_ = label(box_, hero ? font::word() : font::body(), muted());
-
-    const lv_font_t* detailFont = hero && spec.meter ? font::body() : font::detail();
-    const int detailBase = h - (hero ? 16 : 14) - subH;
-    left_ = label(box_, detailFont, muted());
-    onBaseline(left_, padL, detailBase);
-    right_ = label(box_, detailFont, muted());
-    lv_obj_set_width(right_, w - padL - padR);
-    lv_obj_set_style_text_align(right_, LV_TEXT_ALIGN_RIGHT, 0);
-    // A tile with a meter has the meter at the bottom and its one detail (right) on the value's line.
-    rightOnValueLine_ = spec.meter && !hero;
-    onBaseline(right_, padL, rightOnValueLine_ ? valueBase_ : detailBase);
-
-    // A warning (a fault the device reports) takes the detail line's place: the triangle and the hub's
-    // words, in the warning colour; cut short with "…" if it doesn't fit (docs/DESIGN.md).
-    warnIcon_ = label(box_, font::icon(), rust(), icon::warning);
-    onBaseline(warnIcon_, padL - 1, detailBase + 3);
-    warnText_ = label(box_, detailFont, rust());
-    lv_label_set_long_mode(warnText_, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(warnText_, w - padL - padR - 24);
-    onBaseline(warnText_, padL + 23, detailBase);
+    body_ = plain(box_);
+    lv_obj_set_size(body_, w - 2, kH - 2);
+    value_ = label(body_, font::value(), ink(), "–");
+    onBaseline(value_, pad - 1, valueBase);
+    unit_ = label(body_, font::body(), muted());
+    left_ = label(body_, font::detail(), muted());
+    onBaseline(left_, pad, footBase);
+    right_ = label(body_, font::detail(), muted());
+    endsAt(right_, w - 2 - pad, spec.meter ? valueBase : footBase);  // a meter has the foot to itself
+    warnIcon_ = label(body_, font::icon(), rust(), icon::warning);
+    onBaseline(warnIcon_, pad - 1, footBase + 3);
     shown(warnIcon_, false);
-    shown(warnText_, false);
-
-    // The second detail line: muted, in the detail size, at the card's foot (it stays under a warning).
-    if (spec.subLine) {
-        subWord_ = label(box_, font::detail(), ink());
-        lv_label_set_text(subWord_, "");
-        onBaseline(subWord_, padL, h - 14);
-        subLeft_ = label(box_, font::detail(), muted());
-        onBaseline(subLeft_, padL, h - 14);
-        subRight_ = label(box_, font::detail(), muted());
-        lv_obj_set_width(subRight_, w - padL - padR);
-        lv_obj_set_style_text_align(subRight_, LV_TEXT_ALIGN_RIGHT, 0);
-        onBaseline(subRight_, padL, h - 14);
-    }
+    lv_label_set_long_mode(left_, LV_LABEL_LONG_DOT);  // a long warning ends in "…"
 
     if (spec.meter) {
-        meterW_ = w - padL - padR;
-        const int my = hero ? valueBase_ + 22 : h - 14 - size::meterHeight;
-        rect(box_, padL, my, meterW_, size::meterHeight, track(), size::meterHeight / 2);
-        meterFill_ = rect(box_, padL, my, 0, size::meterHeight, spec.tint, size::meterHeight / 2);
+        meterW_ = w - 2 - 2 * pad;
+        rect(body_, pad, 106, meterW_, size::meterHeight, track(), size::meterHeight / 2);
+        meterFill_ = rect(body_, pad, 106, 0, size::meterHeight, spec.tint, size::meterHeight / 2);
     }
-    if (spec.sparkline) {
-        const int sw = hero ? (w - padL - padR) * 2 / 5 : 70, sh = hero ? 46 : 28;
-        spark_.build(box_, w - padR - sw, valueBase_ + 2 - sh, sw, sh, spec.tint, spec.scale);
-    }
+    if (spec.chart) spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale);
 }
 
 void Card::apply(const Cell& c, const Series* day) {
-    // Colours: the edge in the device's colour (red while a warning is live, else the level's colour
-    // while it's low or bad; plain if never heard); the dot in the device's colour, filled while live and
-    // outlined once stale (with the age); the value in its tone, faded once stale.
-    const bool live = c.heard && !c.stale;
-    const bool alarm = live && (c.tone == Tone::warn || c.tone == Tone::bad);
-    edgeColour(box_, !c.heard                       ? cardEdge()
-                     : live && !c.warning.empty() ? rust()
-                     : alarm                      ? toneColour(c.tone)
-                                                  : spec_.tint);
-    shown(dot_, c.heard);
-    statusDot(dot_, spec_.tint, !c.stale);
-    text(age_, c.age);
-    shown(age_, !c.age.empty());  // no gap beside the dot while live
+    const bool warned = !c.warning.empty();
+    borderColour(box_, warned && !c.stale ? rust() : cardEdge());
+    fresh_.apply(c.heard, c.stale, c.age);
+    faded(body_, c.stale);
 
-    const lv_font_t* f = c.word ? font::word() : valueFont_;
+    const lv_font_t* f = c.word ? font::word() : font::value();
     if (lv_obj_get_style_text_font(value_, LV_PART_MAIN) != f) {
         lv_obj_set_style_text_font(value_, f, 0);
-        onBaseline(value_, valueX_, valueBase_);
+        onBaseline(value_, size::cardPadding - 1, 81);
     }
-    const lv_color_t vc = !c.heard ? muted() : toneColour(c.tone);
-    textColour(value_, vc);
-    const lv_opa_t opa = c.stale ? LV_OPA_50 : LV_OPA_COVER;
-    if (lv_obj_get_style_text_opa(value_, LV_PART_MAIN) != opa) lv_obj_set_style_text_opa(value_, opa, 0);
+    textColour(value_, !c.heard ? muted() : toneColour(c.tone));
     const bool moved = strcmp(lv_label_get_text(value_), c.value.c_str()) != 0;
     text(value_, c.value);
     text(unit_, c.unit);
-    if (moved || lv_obj_get_x(unit_) == 0) {
-        // Beside the value, on the same baseline.
+    if (moved || lv_obj_get_x(unit_) == 0) {  // beside the value, on its baseline
         lv_obj_update_layout(value_);
-        const lv_font_t* uf = lv_obj_get_style_text_font(unit_, LV_PART_MAIN);
-        lv_obj_set_pos(unit_, lv_obj_get_x(value_) + lv_obj_get_width(value_) + 3,
-                       valueBase_ - (uf->line_height - uf->base_line));
+        onBaseline(unit_, lv_obj_get_x(value_) + lv_obj_get_width(value_) + 5, 81);
     }
-    text(left_, c.left);
+    const int indent = warned ? 24 : 0, leftX = size::cardPadding + indent;
+    if (lv_obj_get_x(left_) != leftX || lv_obj_get_width(left_) == 0) {
+        lv_obj_set_x(left_, leftX);
+        lv_obj_set_width(left_, warned ? w_ - 2 - 2 * size::cardPadding - indent : LV_SIZE_CONTENT);
+    }
+    text(left_, warned ? c.warning : c.left);
+    textColour(left_, warned ? rust() : muted());
     text(right_, c.right);
-    const bool warned = !c.warning.empty();
-    text(warnText_, c.warning);
+    shown(right_, !warned || spec_.meter);
     shown(warnIcon_, warned);
-    shown(warnText_, warned);
-    shown(left_, !warned);
-    shown(right_, !warned || rightOnValueLine_);
-    if (subLeft_) {
-        if (strcmp(lv_label_get_text(subWord_), c.subWord.c_str())) {  // subLeft follows it
-            text(subWord_, c.subWord);
-            lv_obj_update_layout(subWord_);
-            lv_obj_set_x(subLeft_, lv_obj_get_x(subWord_) + (c.subWord.empty() ? 0 : lv_obj_get_width(subWord_) + 14));
-        }
-        textColour(subWord_, toneColour(c.subTone));
-        text(subLeft_, c.subLeft);
-        text(subRight_, c.subRight);
-    }
 
     if (meterFill_) {
         const int fw = c.meter < 0 ? 0 : meterW_ * std::min(c.meter, 100) / 100;
-        if (lv_obj_get_width(meterFill_) != fw) lv_obj_set_width(meterFill_, fw);
+        if (lv_obj_get_style_width(meterFill_, LV_PART_MAIN) != fw) lv_obj_set_width(meterFill_, fw);
         bgColour(meterFill_, c.tone == Tone::warn || c.tone == Tone::bad ? toneColour(c.tone) : spec_.tint);
     }
-    if (spec_.sparkline && day) spark_.set(*day);
+    if (spec_.chart && day) spark_.set(c.heard ? *day : Series{});
+}
+
+// ---- The heater's and the fan's state
+
+void StateBox::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
+    spec_ = spec, w_ = w;
+    const int e = size::stateEdge, h = spec.page ? kPageH : Card::kH, pad = spec.page ? 18 : 15, base = spec.page ? 29 : 26;
+    box_ = rect(parent, x, y, w, h, card(), size::cardRadius);
+    lv_obj_set_style_border_width(box_, e, 0);
+    lv_obj_set_style_border_color(box_, cardEdge(), 0);
+    lv_obj_set_style_bg_color(box_, pressed_ = cardEdge(), LV_STATE_PRESSED);
+    icon_ = label(box_, font::icon(), muted(), spec.icon);
+    onBaseline(icon_, pad - 1, base + 3);
+    title_ = label(box_, font::title(), muted(), spec.title);
+    onBaseline(title_, pad + 24, base);
+    fresh_.build(box_, pad, base, spec.tint, !spec.page);
+
+    body_ = plain(box_);
+    lv_obj_set_size(body_, w - 2 * e, h - 2 * e);
+    word_ = label(body_, spec.page ? font::value() : font::word(), muted(), "–");
+    onBaseline(word_, pad - 1, spec.page ? 80 : 78);
+    line_ = label(body_, font::heading(), ink());
+    onBaseline(line_, pad, spec.page ? 114 : 112);
+    note_ = label(body_, spec.page ? font::body() : font::detail(), muted());
+    if (!spec.page) {
+        constexpr int barTop = 38, barH = Card::kH - 4 - 12 - barTop;
+        bar_ = rect(body_, w - 2 * e - 13 - size::barWidth, barTop, size::barWidth, barH, spec.track, size::barWidth / 2);
+        fill_ = rect(bar_, 0, 0, size::barWidth, 0, background(), size::barWidth / 2);
+        shown(bar_, false);
+    }
+}
+
+void StateBox::apply(const StateCard& c, const std::string& note) {
+    using Look = DeviceState::Look;
+    const DeviceState& s = c.state;
+    const bool solid = s.look == Look::running && !c.stale, waiting = s.look == Look::waiting && !c.stale;
+    const bool bad = s.fault && !c.stale, grey = s.look == Look::off || s.look == Look::unknown;
+    const lv_color_t dark = background(), small = solid ? dark : bad ? rust() : muted();
+    bgColour(box_, solid ? spec_.tint : card());
+    borderColour(box_, bad ? rust() : solid || waiting ? spec_.tint : cardEdge());
+    // Under the finger: a solid card darkens but stays its colour, or it would look switched off.
+    const lv_color_t pressed = solid ? spec_.pressed : cardEdge();
+    if (!lv_color_eq(pressed_, pressed)) lv_obj_set_style_bg_color(box_, pressed_ = pressed, LV_STATE_PRESSED);
+    const lv_color_t head = solid ? dark : bad ? rust() : waiting ? spec_.tint : muted();
+    textColour(icon_, head), textColour(title_, head);
+    fresh_.tint(solid ? dark : spec_.tint, small);
+    fresh_.note(note);
+    fresh_.apply(c.heard, c.stale, c.age);
+
+    faded(body_, c.stale);
+    const lv_font_t* f = s.word.size() > 12 ? font::heading() : spec_.page ? font::value() : font::word();  // "Clean complete"
+    if (lv_obj_get_style_text_font(word_, LV_PART_MAIN) != f) {
+        lv_obj_set_style_text_font(word_, f, 0);
+        onBaseline(word_, (spec_.page ? 18 : 15) - 1, spec_.page ? 80 : 78);
+    }
+    text(word_, s.word);
+    textColour(word_, solid ? dark : grey && !bad ? muted() : ink());
+    text(line_, s.line);
+    textColour(line_, solid ? dark : ink());
+    const bool barred = bar_ && s.bar > 0;
+    const int pad = spec_.page ? 18 : 15, right = w_ - 2 * size::stateEdge - pad - (barred ? 24 : 0);
+    // The small line: at the right of the larger one, or in its place. A page has room for one of them.
+    text(note_, spec_.page && !s.line.empty() ? "" : s.note);
+    textColour(note_, small);
+    const int base = spec_.page ? 110 : 112;
+    const bool alone = s.line.empty();
+    if (const int want = alone ? pad : right; want != noteAt_) {
+        noteAt_ = want;
+        if (alone) {
+            lv_label_set_long_mode(note_, LV_LABEL_LONG_DOT);
+            lv_obj_set_width(note_, right - pad);
+            lv_obj_set_style_text_align(note_, LV_TEXT_ALIGN_LEFT, 0);
+            onBaseline(note_, pad, base);
+        } else {
+            endsAt(note_, right, base);
+        }
+    }
+    if (!bar_) return;
+    shown(bar_, barred);
+    if (!barred) return;
+    bgColour(bar_, solid ? spec_.track : cardEdge());
+    bgColour(fill_, solid ? dark : ink());
+    const int full = lv_obj_get_style_height(bar_, LV_PART_MAIN), fh = full * std::min(s.bar, s.barOf) / s.barOf;
+    if (lv_obj_get_style_height(fill_, LV_PART_MAIN) != fh) lv_obj_set_height(fill_, fh), lv_obj_set_y(fill_, full - fh);
+}
+
+// ---- Inside, on a page
+
+void InsideBlock::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale) {
+    lv_obj_t* box = plain(parent);
+    lv_obj_set_pos(box, x, y);
+    lv_obj_set_size(box, w, h);
+    constexpr int l = 8, r = 14;
+    onBaseline(label(box, font::body(), muted(), "Inside"), l, 33);
+    fresh_.build(box, r, 33, muted());
+    value_ = label(box, font::hero(), ink(), "–");
+    onBaseline(value_, l - 3, 131);
+    day_ = plain(box);
+    lv_obj_set_pos(day_, 0, 160);
+    lv_obj_set_size(day_, w, h - 160);
+    spark_.build(day_, l, 6, w - l - r, 60, chart, scale);
+    under_ = label(day_, font::detail(), muted());
+    onBaseline(under_, l, h - 160 - 11);
+    lv_obj_t* span = label(day_, font::detail(), muted(), "24 h");
+    endsAt(span, w - r, h - 160 - 11);
+}
+
+void InsideBlock::apply(const Cell& c, const Series& day, const std::string& under, bool dayOld) {
+    fresh_.apply(c.heard, c.stale, c.age);
+    text(value_, c.value);
+    textColour(value_, c.heard ? toneColour(c.tone) : muted());
+    faded(value_, c.stale);
+    shown(day_, !under.empty());
+    faded(day_, dayOld);
+    text(under_, under);
+    spark_.set(day);
 }
 
 // ---- Status bar
 
-void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onBell,
+void vial(lv_obj_t* parent, int w) {
+    const int h = w > 21 ? 11 : 9;
+    lv_obj_t* tube = plain(parent);
+    lv_obj_set_size(tube, w, h);
+    lv_obj_center(tube);
+    lv_obj_set_style_radius(tube, 2, 0);
+    lv_obj_set_style_border_color(tube, muted(), 0);
+    lv_obj_set_style_border_width(tube, 2, 0);
+    lv_obj_center(rect(parent, 0, 0, 4, 4, muted(), LV_RADIUS_CIRCLE));
+    for (int dx : {-4, 4}) lv_obj_align(rect(parent, 0, 0, 2, h, muted(), 0), LV_ALIGN_CENTER, dx, 0);
+}
+
+void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onSettings,
                       lv_event_cb_t onLevel) {
     const int base = 32;
     if (back) {
@@ -462,40 +499,27 @@ void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_ev
     icon_ = label(right, font::icon(), muted(), icon::offline);
     if (!back) link_ = label(right, font::detail(), muted(), "");
     if (onLevel) {
-        // A spirit level (no such icon in the icon font): a 20 × 8 vial, its bubble and two marks,
-        // muted, in a 44 px touch target. The bell's target sits close after it, as in the mockup.
+        // In a 44 px touch target; the gear's sits close after it, as in the mockup.
         lv_obj_t* b = plain(right);
         lv_obj_set_size(b, 44, 44);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_text_opa(b, LV_OPA_60, LV_STATE_PRESSED);
         lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_PRESSED);
         lv_obj_add_event_cb(b, onLevel, LV_EVENT_CLICKED, nullptr);
-        lv_obj_t* vial = plain(b);
-        lv_obj_set_size(vial, 21, 9);
-        lv_obj_center(vial);
-        lv_obj_set_style_radius(vial, 2, 0);
-        lv_obj_set_style_border_color(vial, muted(), 0);
-        lv_obj_set_style_border_width(vial, 2, 0);
-        lv_obj_t* dot = rect(b, 0, 0, 4, 4, muted(), LV_RADIUS_CIRCLE);
-        lv_obj_center(dot);
-        for (int dx : {-4, 4}) {
-            lv_obj_t* mark = rect(b, 0, 0, 2, 9, muted(), 0);
-            lv_obj_align(mark, LV_ALIGN_CENTER, dx, 0);
-        }
+        vial(b, 21);
     }
-    if (onBell) {
-        // A touch target around the bell (44 px), muted like the status around it.
+    if (onSettings) {
+        // A touch target around the gear (44 px), muted like the status around it.
         lv_obj_t* b = plain(right);
         lv_obj_set_size(b, 44, 44);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_text_opa(b, LV_OPA_60, LV_STATE_PRESSED);
-        lv_obj_add_event_cb(b, onBell, LV_EVENT_CLICKED, nullptr);
-        lv_obj_center(label(b, font::icon(), muted(), icon::notifications));
+        lv_obj_add_event_cb(b, onSettings, LV_EVENT_CLICKED, nullptr);
+        lv_obj_center(label(b, font::icon(), muted(), icon::settings));
     }
-    // Centred where the row sat before the bell: its 44 px touch target makes the row taller, and the row
+    // Centred where the row sat before the gear: its 44 px touch target makes the row taller, and the row
     // centres its items, so the top moves up by the extra height's half to keep them level with the clock.
     const int textH = std::max(font::icon()->line_height, (back ? font::heading() : font::detail())->line_height);
-    const int rowH = onBell || onLevel ? std::max(textH, 44) : textH;
+    const int rowH = onSettings || onLevel ? std::max(textH, 44) : textH;
     lv_obj_align(right, LV_ALIGN_TOP_RIGHT, -18, (back ? 7 : 13) + textH / 2 - rowH / 2);
 }
 

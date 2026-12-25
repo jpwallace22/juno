@@ -175,6 +175,14 @@ void buildSnapshot(JsonObject s) {
         addWarning(d, readings::dishWarning(x));
         addAge(d, v.dishAt, now);
         addFresh(d, Device::dish, v.dishAt, now);
+    } else if (v.dishLost) {
+        // Known right now, so its age is 0. The fields Juno's Summary can't do without are there, empty.
+        JsonObject d = s["starlink"].to<JsonObject>();
+        d["state"] = "offline";
+        d["dishUptimeS"] = 0;
+        (void)d["dropouts"].to<JsonArray>();
+        d["age"] = 0;
+        addFresh(d, Device::dish, now, now);
     }
     if (v.fan) {
         JsonObject o = s["fan"].to<JsonObject>();

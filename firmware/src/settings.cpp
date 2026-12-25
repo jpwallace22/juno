@@ -94,6 +94,11 @@ PropaneTank tank() {
     return t;
 }
 
+int screenSleepMin() {
+    std::lock_guard<std::mutex> lock(mu);
+    return store.screenSleepMin();
+}
+
 std::optional<Tilt> level() {
     std::lock_guard<std::mutex> lock(mu);
     return store.level();

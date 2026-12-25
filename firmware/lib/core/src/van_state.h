@@ -56,6 +56,9 @@ struct VanState {
 
     std::optional<juno::starlink::Summary> dish;
     Millis dishAt = 0;
+    /// The hub can't reach the dish (`dish` is then empty): shown as "Offline". Not a dish state, because a known
+    /// state in the history means the dish was on (the "on for 24 h" notification).
+    bool dishLost = false;
 
     std::optional<fan::View> fan;
     Millis fanAt = 0;

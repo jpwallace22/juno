@@ -2,6 +2,8 @@
 #include <string>
 
 #include "core_time.h"
+#include "device_state.h"
+#include "readings.h"
 #include "sample.h"
 #include "van_state.h"
 
@@ -10,7 +12,7 @@
 /// tile says or how it looks (stale, warning, never heard) lives here.
 namespace hub {
 
-/// How a value is coloured. The screen maps each to a colour; warn and bad also colour the card's edge.
+/// How a value is coloured. The screen maps each to a colour.
 enum class Tone { normal, good, warn, bad };
 
 /// One card, in the design system's shape (docs/DESIGN.md): a value (big) with its unit (small, muted),
@@ -20,9 +22,7 @@ struct Cell {
     std::string unit;         // "%", "W"; empty if none
     bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
-    std::string subLeft, subRight;  // a second detail line, under it (the battery's 24 h low and high)
-    std::string subWord;            // before subLeft, in ink: Inside's "Air good"
-    Tone subTone = Tone::normal;
+    std::string range;        // the battery's 24 h: "62% to 99%"
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
@@ -31,8 +31,16 @@ struct Cell {
     int meter = -1;           // 0–100, or -1: no meter
 };
 
+/// The heater's or the fan's card.
+struct StateCard {
+    DeviceState state;
+    bool heard = false, stale = false;
+    std::string age;  // only once stale
+};
+
 struct Dashboard {
-    Cell battery, inside, solar, heater, fridge, propane, starlink, air, fan;
+    Cell battery, inside, solar, fridge, propane, starlink, air;  // the air is a line in Inside
+    StateCard heater, fan;
     Day day;  // the sparklines
 };
 
@@ -48,6 +56,9 @@ std::string ageText(int64_t s);
 /// How long something has been on: "12m", "6h 12m", "2d 3h".
 std::string onFor(double seconds);
 
+/// "3 days left", "7 h to full", "Full", "Steady".
+std::string etaText(const readings::BatteryEta& e);
+
 /// CO2 in plain words: "Fresh", "Good", "Stuffy", "Poor", "Bad". Outdoor air is ~420 ppm; above ~1000
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
@@ -61,7 +72,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank =
 struct HeaterPage {
     Cell inside;          // room temperature, as on the dashboard
     Series insideDay;     // its sparkline
-    std::string state;    // "Running", "Standby", "fault 5"; "-" if never heard
+    juno::velit::Status status;  // what the box says is heaterState of this, with what was just tapped on top
+    std::string warning;         // the heater's own fault, in words
     std::string supply;   // "13.3 V", or empty
     bool known = false;   // the heater has been heard: controls mean something
     bool on = false, thermostat = true, fahrenheit = true;

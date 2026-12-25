@@ -1,0 +1,4 @@
+<!-- Level: its headlights, lit; this is the corner at (9, 46) of vanFront. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="20" viewBox="-67.0250 -71.8125 134.0500 31.9167">
+<path d="M34 -54 L58 -66 Q61 -67 61 -63 V-53 L38 -49 Z" fill="#FFD36B" stroke="#111214" stroke-width="3" stroke-linejoin="round"></path><path d="M54 -63 L60 -65 V-54 L54 -53 Z" fill="#F08A2C"></path><g transform="scale(-1 1)"><path d="M34 -54 L58 -66 Q61 -67 61 -63 V-53 L38 -49 Z" fill="#FFD36B" stroke="#111214" stroke-width="3" stroke-linejoin="round"></path><path d="M54 -63 L60 -65 V-54 L54 -53 Z" fill="#F08A2C"></path></g>
+</svg>

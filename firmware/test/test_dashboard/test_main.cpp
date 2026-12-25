@@ -4,6 +4,7 @@
 #include <string>
 
 #include "dashboard.h"
+#include "sample.h"
 
 using namespace hub;
 
@@ -27,14 +28,18 @@ static VanState withBattery(int soc, double amps, Millis at = kNow) {
 
 void test_nothing_heard_shows_dashes() {
     const Dashboard d = makeDashboard(VanState{}, kNow);
-    for (const Cell* c : {&d.battery, &d.inside, &d.solar, &d.heater, &d.fridge, &d.propane, &d.air}) {
+    for (const Cell* c : {&d.battery, &d.inside, &d.solar, &d.fridge, &d.propane, &d.air}) {
         TEST_ASSERT_EQUAL_STRING("–", c->value.c_str());
         TEST_ASSERT_FALSE(c->heard);
         TEST_ASSERT_TRUE(c->age.empty() && c->left.empty() && c->right.empty());
         TEST_ASSERT_EQUAL(-1, c->meter);
     }
-    TEST_ASSERT_EQUAL_STRING("Off", d.starlink.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("–", d.starlink.value.c_str());
     TEST_ASSERT_FALSE(d.starlink.heard);
+    for (const StateCard* c : {&d.heater, &d.fan}) {
+        TEST_ASSERT_EQUAL_STRING("–", c->state.word.c_str());
+        TEST_ASSERT_TRUE(!c->heard && c->state.look == DeviceState::Look::unknown);
+    }
 }
 
 void test_battery_card() {
@@ -44,15 +49,15 @@ void test_battery_card() {
     TEST_ASSERT_FALSE(d.battery.word);
     TEST_ASSERT_EQUAL(78, d.battery.meter);
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
-    TEST_ASSERT_EQUAL_STRING("13.21 V  -4.0 A", d.battery.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("55 h left", d.battery.right.c_str());  // 218.4 Ah / 4 A
+    TEST_ASSERT_EQUAL_STRING("13.21 V    −4.0 A", d.battery.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("2 days left", d.battery.right.c_str());  // 218.4 Ah / 4 A
     TEST_ASSERT_TRUE(d.battery.age.empty());  // live: no age (the filled dot says so)
     TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(10, 0), kNow).battery.tone == Tone::bad);
     // The shared estimate (readings::batteryEta): 140 Ah to go at 12 A.
-    TEST_ASSERT_EQUAL_STRING("Full in 12 h", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("12 h to full", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
     TEST_ASSERT_EQUAL_STRING("Steady", makeDashboard(withBattery(50, 0.1), kNow).battery.right.c_str());
 }
 
@@ -64,14 +69,28 @@ void test_stale_reading_keeps_its_value_with_its_age() {
     TEST_ASSERT_TRUE(d.battery.stale);
     TEST_ASSERT_EQUAL_STRING("12m", d.battery.age.c_str());
 
-    // Watching, the battery is read every 5 s: 40 s late is stale, shown as 1m (never seconds).
-    TEST_ASSERT_EQUAL_STRING("1m", makeDashboard(withBattery(78, -4.0), kNow + 40 * kSecond, {}, true).battery.age.c_str());
+    // The air is read every 5 s: 40 s late is stale, shown as 1m (never seconds).
+    VanState a;
+    a.air.emplace();
+    a.airAt = kNow;
+    TEST_ASSERT_EQUAL_STRING("1m", makeDashboard(a, kNow + 40 * kSecond).air.age.c_str());
     TEST_ASSERT_EQUAL_STRING("3h", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.age.c_str());
     TEST_ASSERT_EQUAL_STRING("2d", makeDashboard(withBattery(78, -4.0), kNow + 49 * 60 * kMinute).battery.age.c_str());
-    // Idle: 11 min is still on time. Watching (read every 5 s): 20 s is a missed read.
-    TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.stale);
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 11 * kMinute).battery.age.empty());  // on schedule
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 20 * kSecond, {}, true).battery.stale);
+    // 5 min is still on time, watching or not.
+    TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute).battery.stale);
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute, {}, true).battery.age.empty());  // on schedule
+}
+
+// A dish the hub can't reach is "Offline", with no old numbers; one not asked yet is a dash.
+void test_unreachable_dish_is_offline() {
+    VanState v;
+    TEST_ASSERT_EQUAL_STRING("–", makeDashboard(v, kNow).starlink.value.c_str());
+    v.dishLost = true;
+    const Dashboard d = makeDashboard(v, kNow);
+    TEST_ASSERT_EQUAL_STRING("Offline", d.starlink.value.c_str());
+    TEST_ASSERT_TRUE(d.starlink.left.empty());
+    // Not "on" in the history: the "on for 24 h" notification counts known states.
+    TEST_ASSERT_EQUAL(0xFF, takeSample(v, kNow).dishState);
 }
 
 void test_heater_card() {
@@ -83,19 +102,17 @@ void test_heater_card() {
     v.heater = h;
     v.heaterAt = kNow;
     Dashboard d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("Running", d.heater.value.c_str());
-    TEST_ASSERT_TRUE(d.heater.word);
-    TEST_ASSERT_TRUE(d.heater.tone == Tone::normal);
-    TEST_ASSERT_EQUAL_STRING("Thermostat", d.heater.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("set 68°", d.heater.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("Heating", d.heater.state.word.c_str());
+    TEST_ASSERT_EQUAL_STRING("to 68°", d.heater.state.line.c_str());
+    TEST_ASSERT_TRUE(d.heater.heard && !d.heater.stale);
 
-    v.heater->thermostatMode = false, v.heater->gear = 3;
-    TEST_ASSERT_EQUAL_STRING("gear 3", makeDashboard(v, kNow).heater.right.c_str());
     v.heater->fault = 5;
     d = makeDashboard(v, kNow);
-    TEST_ASSERT_TRUE(d.heater.tone == Tone::bad);
-    TEST_ASSERT_EQUAL_STRING("Running", d.heater.value.c_str());  // the state; the fault is the warning
-    TEST_ASSERT_EQUAL_STRING("Fault 5: Ignition sensor", d.heater.warning.c_str());
+    TEST_ASSERT_TRUE(d.heater.state.fault);
+    TEST_ASSERT_EQUAL_STRING("Fault 5: Ignition sensor", d.heater.state.note.c_str());
+    d = makeDashboard(v, kNow + 14 * kMinute);
+    TEST_ASSERT_TRUE(d.heater.stale);
+    TEST_ASSERT_EQUAL_STRING("14m", d.heater.age.c_str());
 }
 
 void test_inside_uses_the_heaters_room_sensor_and_its_day() {
@@ -114,7 +131,7 @@ void test_inside_uses_the_heaters_room_sensor_and_its_day() {
     Day day;
     day.inside.lo = 61, day.inside.hi = 79;
     d = makeDashboard(v, kNow, {}, false, day);
-    TEST_ASSERT_EQUAL_STRING("low 61°  high 79°", d.inside.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("low 61°, high 79°", d.inside.left.c_str());
     TEST_ASSERT_EQUAL_STRING("24 h", d.inside.right.c_str());
 }
 
@@ -140,26 +157,28 @@ void test_co2_in_plain_words() {
     VanState v;
     v.airAt = kNow;
     struct Case { int ppm; const char* word; const char* detail; Tone tone; };
-    for (const Case& c : {Case{420, "Fresh", "420 ppm  40% RH", Tone::normal}, Case{850, "Good", "850 ppm  40% RH", Tone::normal},
-                          Case{1100, "Stuffy", "1100 ppm  40% RH", Tone::warn}, Case{1600, "Poor", "1600 ppm  40% RH", Tone::warn},
-                          Case{2400, "Bad", "2400 ppm  40% RH", Tone::bad}}) {
+    for (const Case& c : {Case{420, "Fresh", "420 ppm", Tone::normal}, Case{850, "Good", "850 ppm", Tone::normal},
+                          Case{1100, "Stuffy", "1100 ppm", Tone::warn}, Case{1600, "Poor", "1600 ppm", Tone::warn},
+                          Case{2400, "Bad", "2400 ppm", Tone::bad}}) {
         v.air = Air{c.ppm, 22, 40};
         const Dashboard d = makeDashboard(v, kNow);
         TEST_ASSERT_EQUAL_STRING(c.word, d.air.value.c_str());
         TEST_ASSERT_TRUE(d.air.word);
         TEST_ASSERT_EQUAL_STRING(c.detail, d.air.left.c_str());
         TEST_ASSERT_TRUE(d.air.tone == c.tone);
+        TEST_ASSERT_EQUAL_STRING("40% humidity", d.air.right.c_str());
     }
+    // Another sensor than the temperature beside it, so it says its own age.
+    TEST_ASSERT_EQUAL_STRING("14m ago", makeDashboard(v, kNow + 14 * kMinute).air.right.c_str());
 }
 
-// The battery's second line: its 24 hours' low and high charge (none until the hub has history).
+// Beside the battery's chart: its 24 hours' low and high charge (none until the hub has history).
 void test_battery_day_low_and_high() {
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow).battery.subLeft.empty());
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow).battery.range.empty());
     Day day;
     day.battery.lo = 62, day.battery.hi = 99;
     const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow, {}, false, day);
-    TEST_ASSERT_EQUAL_STRING("low 62%  high 99%", d.battery.subLeft.c_str());
-    TEST_ASSERT_EQUAL_STRING("24 h", d.battery.subRight.c_str());
+    TEST_ASSERT_EQUAL_STRING("62% to 99%", d.battery.range.c_str());
 }
 
 // The dish: latency, then how long it has been on; its power on the right.
@@ -238,7 +257,6 @@ void test_propane_uses_the_hubs_full_mark() {
 
 void test_heater_page() {
     TEST_ASSERT_FALSE(makeHeaterPage(VanState{}, kNow).known);
-    TEST_ASSERT_EQUAL_STRING("–", makeHeaterPage(VanState{}, kNow).state.c_str());
     VanState v;
     juno::velit::Status h;
     h.machineState = 1, h.thermostatMode = false, h.gear = 3, h.setTemp = 70, h.fahrenheit = true;
@@ -250,7 +268,8 @@ void test_heater_page() {
     TEST_ASSERT_TRUE(p.known && p.on && !p.thermostat && p.fahrenheit);
     TEST_ASSERT_EQUAL(3, p.gear);
     TEST_ASSERT_EQUAL(70, p.setTemp);
-    TEST_ASSERT_EQUAL_STRING("Running", p.state.c_str());
+    TEST_ASSERT_EQUAL(1, p.status.machineState);
+    TEST_ASSERT_TRUE(p.warning.empty());
     TEST_ASSERT_EQUAL_STRING("13.3 V", p.supply.c_str());
     TEST_ASSERT_EQUAL_STRING("87°", p.inside.value.c_str());
     TEST_ASSERT_FALSE(p.coolingDown);
@@ -281,6 +300,7 @@ int main(int, char**) {
     RUN_TEST(test_battery_day_low_and_high);
     RUN_TEST(test_dish_on_for);
     RUN_TEST(test_stale_reading_keeps_its_value_with_its_age);
+    RUN_TEST(test_unreachable_dish_is_offline);
     RUN_TEST(test_heater_card);
     RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_its_day);
     RUN_TEST(test_fridge_card);

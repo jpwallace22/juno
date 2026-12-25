@@ -521,16 +521,7 @@ void handleCommand(const std::string& input) {
         return hub::net::testCycles(n);
     }
     if (line == "tilt zero") {
-        // "This is level": the tilt sensor's last 30 s, averaged, becomes zero (saved in the settings).
-        std::optional<hub::Tilt> t;
-        {
-            std::lock_guard<std::mutex> lock(hub::stateMu);
-            t = hub::state.tiltMean;  // the last 30 s, not one second of it
-        }
-        if (!t) return void(hub::console.printf("tilt: no reading yet\n"));
-        char json[80];
-        snprintf(json, sizeof json, "{\"level\":[%.4f,%.4f,%.4f]}", t->x, t->y, t->z);
-        hub::settings::edit(json, "console");
+        if (!hub::sensors::setLevel("console")) hub::console.printf("tilt: no reading yet\n");
         return;
     }
     if (line == "propane full") {

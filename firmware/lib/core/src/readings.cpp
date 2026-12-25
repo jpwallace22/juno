@@ -78,9 +78,10 @@ const char* fridgeName(FridgeState s) {
 
 Millis freshFor(Device d, bool watching) {
     switch (d) {
-        // Read every 5 s while watching, visited every 5 min idle.
+        // Visited every 5 min idle. The same while watching (read every 5 s): someone just opening Juno sees the
+        // last visit's reading, which is on time (decided 2026-12-25).
         case Device::battery:
-        case Device::heater: return watching ? 15 * kSecond : 11 * kMinute;
+        case Device::heater: return 5 * kMinute;
         // The dish: every 5 s while watching, every minute idle.
         case Device::dish: return watching ? 15 * kSecond : 2 * kMinute + 10 * kSecond;
         // Broadcasts: the Victron and the fan's board every second or so; the Mopeka and Shelly about once a minute.

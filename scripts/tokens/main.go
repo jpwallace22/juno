@@ -48,6 +48,14 @@ type tokens struct {
 		Size int
 		Role string
 	}
+	// The hub's alone.
+	HubColours []struct{ Name, Dark, Role string }
+	HubSizes   []struct {
+		Name  string
+		Value int
+		Role  string
+	}
+	HubIcons []struct{ Name, Lucide string }
 }
 
 const (
@@ -56,12 +64,10 @@ const (
 	lvFontConv = "lv_font_conv@1.5.2"
 )
 
-// Glyphs on the hub. Digits: numbers with their signs and units; hero: those and the letters of the fan's
-// "Off" and "Vent"; text: printable ASCII and a few marks.
+// Glyphs on the hub. Digits: numbers with their signs and units; text: printable ASCII and a few marks.
 var glyphs = map[string]string{
 	"digits": "0x20,0x25,0x2B-0x39,0xB0,0x2013",
-	"hero":   "0x20,0x25,0x2B-0x39,0xB0,0x2013,0x4F,0x56,0x65,0x66,0x6E,0x74",
-	"text":   "0x20-0x7E,0xB0,0xB7,0x2013,0x2014",
+	"text":   "0x20-0x7E,0xB0,0xB7,0x2013,0x2014,0x2026,0x2212",
 }
 
 func main() {
@@ -72,7 +78,12 @@ func main() {
 	check(json.Unmarshal(must(os.ReadFile(filepath.Join(root, "design/tokens.json"))), &t))
 	var codepoints map[string]int
 	check(json.Unmarshal(must(os.ReadFile(filepath.Join(root, "design/fonts/lucide-codepoints.json"))), &codepoints))
+	hubIcons := t.HubIcons
 	for _, i := range t.Icons {
+		hubIcons = append(hubIcons, struct{ Name, Lucide string }{i.Name, i.Lucide})
+	}
+	t.HubIcons = hubIcons
+	for _, i := range t.HubIcons {
 		if _, ok := codepoints[i.Lucide]; !ok {
 			fail("icon %q: no codepoint for Lucide %q in design/fonts/lucide-codepoints.json", i.Name, i.Lucide)
 		}
@@ -133,8 +144,14 @@ namespace hub::theme {
 	for _, c := range t.Colours {
 		fmt.Fprintf(&s, "inline lv_color_t %s() { return lv_color_hex(0x%s); }  // %s\n", c.Name, c.Dark, c.Role)
 	}
+	for _, c := range t.HubColours {
+		fmt.Fprintf(&s, "inline lv_color_t %s() { return lv_color_hex(0x%s); }  // %s\n", c.Name, c.Dark, c.Role)
+	}
 	s.WriteString("\nnamespace size {\n")
 	for _, z := range t.Sizes {
+		fmt.Fprintf(&s, "constexpr int %s = %d;  // %s\n", z.Name, z.Value, z.Role)
+	}
+	for _, z := range t.HubSizes {
 		fmt.Fprintf(&s, "constexpr int %s = %d;  // %s\n", z.Name, z.Value, z.Role)
 	}
 	s.WriteString("}  // namespace size\n\n}  // namespace hub::theme\n\n")
@@ -152,7 +169,7 @@ namespace hub::theme {
 		fmt.Fprintf(&s, "inline const lv_font_t* %s() { return &font_%s; }  // %d px: %s\n", f.Name, f.Name, f.Size, f.Role)
 	}
 	s.WriteString("}  // namespace hub::theme::font\n\n/// Icons: UTF-8 text in an icon font.\nnamespace hub::theme::icon {\n")
-	for _, i := range t.Icons {
+	for _, i := range t.HubIcons {
 		fmt.Fprintf(&s, "constexpr const char %s[] = \"%s\";  // Lucide %s\n", i.Name, utf8Escape(codepoints[i.Lucide]), i.Lucide)
 	}
 	s.WriteString("}  // namespace hub::theme::icon\n")
@@ -177,13 +194,13 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 	for _, f := range t.Type {
 		r, ok := glyphs[f.HubGlyphs]
 		if !ok {
-			return fmt.Errorf("type %q: hubGlyphs %q is not digits, hero or text", f.Name, f.HubGlyphs)
+			return fmt.Errorf("type %q: hubGlyphs %q is not digits or text", f.Name, f.HubGlyphs)
 		}
 		jobs = append(jobs, job{f.Name, fmt.Sprintf("Nunito-%d.ttf", f.Weight), r,
 			fmt.Sprintf("Nunito %d, %d px, %s glyphs: %s", f.Weight, f.Size, f.HubGlyphs, f.Role), f.Size})
 	}
 	var icons []string
-	for _, i := range t.Icons {
+	for _, i := range t.HubIcons {
 		icons = append(icons, fmt.Sprintf("0x%X", codepoints[i.Lucide]))
 	}
 	for _, f := range t.IconSizes {

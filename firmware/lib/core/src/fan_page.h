@@ -2,6 +2,7 @@
 #include <optional>
 #include <string>
 
+#include "device_state.h"
 #include "fan.h"
 #include "sample.h"
 
@@ -11,18 +12,14 @@ namespace hub {
 
 /// "45m", "90m", "1h 40m", "2h": time left, rounded up to the minute; "Off" at 0.
 std::string timerText(int leftS);
-/// "Air out", "Air in", "Recirc" (lid closed), "Standby" (Auto, waiting); empty when Off or Vent.
-std::string airText(const fan::View& v);
 
 struct FanPage {
     bool known = false;            // the board has been heard: controls mean something
     bool stale = false;
     std::string age;               // once stale
     fan::Mode mode = fan::Mode::off;
-    std::string hero, heroWord;    // the biggest thing: Auto's temperature, Manual's speed, or "Vent" / "Off"
-    std::string readings, lid;     // the line under it: "Speed 3  Air out", "Lid open"
-    std::string note;              // why the last request didn't happen; takes that line's place
-    std::string watts, timerLeft;
+    DeviceState state;             // the box: "Running", "Auto 72°"; "Manual, 45m left"
+    std::string watts;
     Series day;
     int speed = 0;                 // the slider: 0 stopped
     std::string set, timer;

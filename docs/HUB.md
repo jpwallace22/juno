@@ -388,7 +388,7 @@ development; Juno never uses it.
 | `mode` | Watching or idle (and in grace), who is watching (server live view, a Bluetooth client, the screen), and whether the battery and heater are held |
 | `problems` | Active problems; `problem kinds`: the catalogue |
 | `problem raise` / `clear` / `release KEY` | Test a notification on demand, in its real wording: raise or clear it, then release it back to its check |
-| `screen page NAME` | Show a page, as a tap would (`dashboard`, `heater`, `notifications`) |
+| `screen page NAME` | Show a page, as a tap would (`dashboard`, `heater`, `fan`, `level`, `settings`, `notifications`) |
 | `restart` | Restart the hub |
 | `idle` | Screen off and skip the grace, so the hub goes idle at once unless a client is watching (for testing) |
 | `settings` | Show the hub's settings (JSON, with its version) |
@@ -537,7 +537,7 @@ is missing when the hub has never had it.
 | `fridge` | `f` °F, `rh` humidity %, `bat` %, `state` (`cold` / `warm` / `freezing`), `lo` / `hi` (24 h low and high: `f`, `agoS`) |
 | *every card* | `freshS`: how long the reading stays fresh on the hub's schedule (readings.h); older is shown as old |
 | `battery`, `solar`, `heater`, `starlink` | `warn`: a fault the device reports, worded by the hub (readings.h), e.g. "Fault 14: CO exceeded"; absent when none. Every screen shows it as is |
-| `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
+| `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`; `offline` with age 0 and no numbers when the hub can't reach the dish), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW` / `AvgW` / `MinW` / `MaxW`, `dropouts` (each `cause`, `count`, `seconds`), `alert` |
 | `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left (0 none), `timerSteps` minutes, `w` watts, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen; absent when none). Missing until the hub's `fan` setting is on |
 | `air` | `co2` ppm, `tC` (the sensor's own, warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: the gravity vector in g, board axes. Levelling comes later |
@@ -586,7 +586,7 @@ Newer values go on the end, so older rows are shorter.
 ### 8.8 Settings
 
 The hub owns them (`HUB-FIRST.md` §3.6): one JSON object with a version `v`, with `propaneSensor`,
-`propaneFullMM`, `tz`, `fan` (true: the van has the roof fan) and `notify` (the notification switches: a problem's key, false when off). The
+`propaneFullMM`, `screenSleepMin` (0: the screen stays on), `tz`, `fan` (true: the van has the roof fan) and `notify` (the notification switches: a problem's key, false when off). The
 server keeps the hub's copy; an edit from Juno away is merged into it and sent on.
 
 ### 8.9 Heater command
@@ -697,6 +697,13 @@ off the hub sends it to the phone over Bluetooth, best effort.
 | Clock not synced | Times run from the last sync plus uptime; the server notes the receive time | — |
 
 ---
+- **2026-12-25, the hub's screen redesigned** (mockups approved the same day; `DESIGN.md`). Inside is the biggest thing on
+  the dashboard; the heater and the fan are solid only while running; no coloured edges. A gear replaces the bell: Settings
+  has the notifications, how long the screen stays on (`screenSleepMin`, 2 minutes unless changed, 0 for never), "Set as
+  level" (two taps; the same as `tilt zero`) and the hub's uptime, Wi-Fi and firmware. The Level page draws the van leaning
+  and the blocks at each tire; with a level saved but no reading it shows a dash, not "Not set". Taps, holds and slides are
+  as they were (`test_screen`). LVGL's pool: at most 160 KB of 256 with every page built, on the Mac, whose pointers are
+  wider. **Not yet tried on the hub:** how long the turned van takes to draw.
 
 ## 13. Security
 
@@ -715,11 +722,11 @@ off the hub sends it to the phone over Bluetooth, best effort.
 | `Juno/`, `Watch/`, `WatchWidgets/` | iPhone app, watch app, complication (SwiftUI) |
 | `JunoKit/` | Shared Swift package: the devices' reading types, `VanSnapshot`, `HubHealth`, `ServerMessage`, the hub's Bluetooth protocol; tests and the `hub-snap.json` fixture |
 | `firmware/src/` | Hub: BLE, GATT visits, dish, uplink, OTA, console, problems; the screen (`display`, the pages, `ui`), `sensors`, `expander`, `i2c`. Bench only: `mock` |
-| `firmware/src/fonts/` | The screen's 96 px digits (generated from LVGL's Montserrat) |
+| `firmware/src/fonts/`, `pictures.cpp` | The screen's fonts and the Level page's pictures, generated from `design/` (`task tokens:fonts`, `task pictures`) |
 | `firmware/include/lv_conf.h` | LVGL settings (Waveshare builds) |
 | `firmware/lib/juno/` | C++ device decoders (Redodo, Victron, Velit, Mopeka, BTHome, Starlink) |
 | `firmware/lib/core/` | Plain C++ with no hardware calls: history, the problems and their catalogue, device table, Wi-Fi state machine, time, settings, the Bluetooth link's sessions, the screen's view model (`dashboard`) |
-| `firmware/test/` | Native tests on the Mac: `test_decoders` (real captures in `test/fixtures`), `test_core` (simulated clock), `test_problems`, `test_dashboard` and the rest |
+| `firmware/test/` | Native tests on the Mac: `test_decoders` (real captures in `test/fixtures`), `test_core` (simulated clock), `test_problems`, `test_dashboard` and the rest; `test_screen` runs the real pages (`pio test -e screen`) |
 | `firmware/include/secrets.h` | Gitignored |
 | `server/` | Cloudflare Worker + Durable Object (TypeScript, Wrangler, Vitest) |
 | `scripts/` | Go tools: the Bluetooth probe for the Mac, `task logs`, the design tokens |

@@ -1,4 +1,4 @@
-// Nunito 900, 72 px, digits glyphs: a big number with two lines under it (inside, with the air). Generated from design/tokens.json by `task tokens:fonts`; don't edit.
+// Nunito 900, 72 px, digits glyphs: the battery. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
 /*******************************************************************************
  * Size: 72 px
  * Bpp: 4

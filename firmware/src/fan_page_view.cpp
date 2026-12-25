@@ -19,6 +19,7 @@ std::function<void()> back;
 std::optional<fan::View> seen;  // the fan as last read
 Millis seenAt = 0;
 Series seenDay;
+Cell seenInside;
 FanControls controls;
 
 // The heater page's frame: what it's doing on the left, the controls on the right in four rows.
@@ -29,9 +30,9 @@ constexpr int kSpeedY = kTop + kModeH + kG, kPairY = kSpeedY + kSpeedH + kG, kSt
 constexpr lv_opa_t kDim = LV_OPA_30 + 13;  // 35 %: a control that does nothing in this mode
 
 ui::StatusBar bar;
-ui::Freshness fresh;
-ui::Sparkline spark;
-lv_obj_t *hero, *heroWord, *readings, *lid, *note, *watts, *timerLeft, *speedValue, *slider, *airPanel, *lidPanel,
+ui::StateBox box;
+ui::InsideBlock inside;
+lv_obj_t *speedValue, *slider, *airPanel, *lidPanel,
     *setPanel, *timerPanel, *setValue, *timerValue;
 int sliderSpeed = 0;      // as drawn
 bool sliderLive = false;  // teal: Manual
@@ -51,16 +52,8 @@ struct Choice {
     std::array<lv_obj_t*, N> buttons{};
     std::array<int, N> x{};
     int at = -1;
-    bool strong = false;  // teal with dark text; else a quiet fill
 
-    void labels(int pillX) {  // the one under the pill is dark: they swap as it passes, not when tapped
-        for (int i = 0; i < N; i++) {
-            const bool under = at >= 0 && std::abs(pillX - x[i]) <= (N > 1 ? x[1] - x[0] : 0) / 2;
-            ui::textColour(lv_obj_get_child(buttons[i], 0), strong && under ? background() : ink());
-        }
-    }
-    void build(lv_obj_t* panel, int w, int h, bool isStrong, const std::array<const char*, N>& names, lv_event_cb_t onTap) {
-        strong = isStrong;
+    void build(lv_obj_t* panel, int w, int h, const lv_font_t* font, const std::array<const char*, N>& names, lv_event_cb_t onTap) {
         const int seg = (w - 2 - 12 - (N - 1) * 6) / N, sh = h - 2 - 12;
         auto part = [&](int left) {
             lv_obj_t* o = lv_obj_create(panel);
@@ -73,8 +66,8 @@ struct Choice {
         };
         pill = part(6);
         lv_obj_clear_flag(pill, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_bg_color(pill, strong ? teal() : muted(), 0);
-        lv_obj_set_style_bg_opa(pill, strong ? LV_OPA_COVER : LV_OPA_30, 0);
+        lv_obj_set_style_bg_color(pill, chosen(), 0);
+        lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
         lv_obj_add_flag(pill, LV_OBJ_FLAG_HIDDEN);
         for (int i = 0; i < N; i++) {
             x[i] = 6 + i * (seg + 6);
@@ -83,7 +76,7 @@ struct Choice {
             lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_PRESSED);
             ui::pressable(b);
             lv_obj_add_event_cb(b, onTap, LV_EVENT_CLICKED, (void*)intptr_t(i));
-            lv_obj_center(ui::label(b, strong ? font::heading() : font::body(), ink(), names[i]));
+            lv_obj_center(ui::label(b, font, ink(), names[i]));
         }
     }
     void set(int i) {  // -1: none
@@ -92,22 +85,15 @@ struct Choice {
         at = i;
         ui::shown(pill, i >= 0);
         lv_anim_delete(pill, nullptr);
-        if (i < 0 || first) {
-            if (i >= 0) lv_obj_set_x(pill, x[i]);
-            return labels(i < 0 ? 0 : x[i]);
-        }
+        if (i < 0) return;
+        if (first) return lv_obj_set_x(pill, x[i]);
         lv_anim_t a;
         lv_anim_init(&a);
         lv_anim_set_var(&a, pill);
-        lv_anim_set_user_data(&a, this);
         lv_anim_set_values(&a, lv_obj_get_x(pill), x[i]);
         lv_anim_set_duration(&a, 180);
         lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-        lv_anim_set_custom_exec_cb(&a, [](lv_anim_t* an, int32_t v) {
-            auto* self = static_cast<Choice*>(lv_anim_get_user_data(an));
-            lv_obj_set_x(self->pill, v);
-            self->labels(v);
-        });
+        lv_anim_set_exec_cb(&a, [](void* o, int32_t v) { lv_obj_set_x(static_cast<lv_obj_t*>(o), v); });
         lv_anim_start(&a);
     }
 };
@@ -275,16 +261,8 @@ void render() {
     std::optional<fan::View> v = seen;
     if (v) v = controls.over(*v);
     const FanPage p = makeFanPage(v, seenAt, now, seenDay);
-    fresh.apply(p.known, p.stale, p.age);
-    text(hero, p.hero);
-    ui::textColour(hero, p.known ? ink() : muted());
-    const lv_opa_t opa = p.stale ? LV_OPA_50 : LV_OPA_COVER;
-    if (lv_obj_get_style_text_opa(hero, LV_PART_MAIN) != opa) lv_obj_set_style_text_opa(hero, opa, 0);
-    text(heroWord, p.heroWord);
-    text(readings, p.readings), text(lid, p.lid), text(note, p.note);
-    ui::shown(readings, p.note.empty()), ui::shown(lid, p.note.empty()), ui::shown(note, !p.note.empty());
-    spark.set(p.day);
-    text(watts, p.watts), text(timerLeft, p.timerLeft);
+    box.apply({p.state, p.known, p.stale, p.age}, p.watts);
+    inside.apply(seenInside, p.day, p.known ? "Fan speed" : "", p.stale);
 
     modes.set(p.known ? int(p.mode) : -1);
     text(speedValue, p.known ? std::to_string(p.speed) : "–");
@@ -308,38 +286,13 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     bar.build(scr, "Fan", teal(), [](lv_event_t*) { if (back) back(); });
 
-    lv_obj_t* left = ui::edgedPanel(scr, kM, kTop, kLeftW, kBottom - kTop, teal());
-    constexpr int padL = size::accentEdge + 18, innerW = kLeftW - padL - 18 - 2;
-    ui::onBaseline(ui::label(left, font::icon(), teal(), icon::fan), padL - 2, 31);
-    ui::onBaseline(ui::label(left, font::title(), teal(), "FAN"), padL + 22, 28);
-    fresh.build(left, 18, 28, teal());
-    hero = ui::label(left, font::hero(), ink(), "–");
-    ui::onBaseline(hero, padL - 3, 124);
-    heroWord = ui::label(left, font::body(), muted(), "");
-    ui::onBaseline(heroWord, padL, 162);
-    readings = ui::label(left, font::detail(), muted(), "");
-    ui::onBaseline(readings, padL, 208);
-    lid = rightOf(left, font::detail(), muted(), padL, innerW, 208);
-    note = ui::label(left, font::detail(), rust(), "");
-    ui::onBaseline(note, padL, 208);
-    spark.build(left, padL, 236, innerW, 60, teal(), {100, true, true});
-    ui::onBaseline(ui::label(left, font::detail(), muted(), "Speed"), padL, 316);
-    lv_label_set_text(rightOf(left, font::detail(), muted(), padL, innerW, 316), "24 h");
-    lv_obj_t* rule = lv_obj_create(left);
-    lv_obj_remove_style_all(rule);
-    lv_obj_clear_flag(rule, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_pos(rule, padL, 345);
-    lv_obj_set_size(rule, innerW, 1);
-    lv_obj_set_style_bg_color(rule, cardEdge(), 0);
-    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
-    watts = ui::label(left, font::heading(), ink(), "");
-    ui::onBaseline(watts, padL, 395);
-    timerLeft = rightOf(left, font::body(), teal(), padL, innerW, 395);
+    box.build(scr, kM, kTop, kLeftW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack(), true});
+    inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, teal(), {100, true, true});
 
-    modes.build(ui::panel(scr, kRightX, kTop, kRightW, kModeH), kRightW, kModeH, true, {"Off", "Vent", "Auto", "Manual"}, onMode);
+    modes.build(ui::panel(scr, kRightX, kTop, kRightW, kModeH), kRightW, kModeH, font::heading(), {"Off", "Vent", "Auto", "Manual"}, onMode);
 
     lv_obj_t* sp = ui::panel(scr, kRightX, kSpeedY, kRightW, kSpeedH);
-    ui::onBaseline(ui::label(sp, font::title(), muted(), "SPEED"), 16, 29);
+    ui::onBaseline(ui::label(sp, font::title(), muted(), "Speed"), 16, 29);
     speedValue = rightOf(sp, font::heading(), ink(), 16, kRightW - 2 - 32, 32);
     slider = lv_obj_create(sp);
     lv_obj_remove_style_all(slider);
@@ -353,17 +306,17 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     for (lv_event_code_t c : {LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) lv_obj_add_event_cb(slider, onSlider, c, nullptr);
 
     airPanel = ui::panel(scr, kRightX, kPairY, kHalfW, kPairH);
-    air.build(airPanel, kHalfW, kPairH, false, {"Air out", "Air in"}, onAir);
+    air.build(airPanel, kHalfW, kPairH, font::body(), {"Air out", "Air in"}, onAir);
     lidPanel = ui::panel(scr, kRightX + kHalfW + kG, kPairY, kHalfW, kPairH);
-    lids.build(lidPanel, kHalfW, kPairH, false, {"Lid open", "Closed"}, onLid);
-    setPanel = stepper(scr, kRightX, "SET", Hold::Kind::degrees, onSet, setValue);
-    timerPanel = stepper(scr, kRightX + kHalfW + kG, "TIMER", Hold::Kind::timer, onTimer, timerValue);
+    lids.build(lidPanel, kHalfW, kPairH, font::body(), {"Lid open", "Closed"}, onLid);
+    setPanel = stepper(scr, kRightX, "Set", Hold::Kind::degrees, onSet, setValue);
+    timerPanel = stepper(scr, kRightX + kHalfW + kG, "Timer", Hold::Kind::timer, onTimer, timerValue);
 }
 
-void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const ui::Status& s, Millis now) {
+void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const Cell& insideNow, const ui::Status& s, Millis now) {
     bar.apply(s);
     const Mode was = seen ? seen->mode : Mode::off;
-    seen = v, seenAt = at, seenDay = day;
+    seen = v, seenAt = at, seenDay = day, seenInside = insideNow;
     if (!ready() || seen->mode != was) ui::letGo();  // the button held down is another mode's now
     if (!ui::holding())
         if (const auto q = controls.steps(); q && ready()) return send(*q);  // its button stopped meaning anything

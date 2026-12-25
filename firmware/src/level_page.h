@@ -6,9 +6,8 @@
 
 #include <lvgl.h>
 
-/// The Level page (the level icon in the dashboard's top bar; approved mockup 2026-12-20): the lean in
-/// degrees and the blocks it needs on the left, the van from above with the bubble and each tire's
-/// stack on the right. Screen task only.
+/// The Level page (the level icon in the dashboard's top bar): the van leaning from the side and from the front, and
+/// from above with the blocks each tire needs. All green once it's level. Screen task only.
 namespace hub::levelpage {
 
 void build(lv_obj_t* screen, std::function<void()> onBack);

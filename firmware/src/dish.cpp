@@ -81,18 +81,27 @@ std::string read(bool forceHistory) {
     std::lock_guard<std::mutex> lock(stateMu);
     state.dish = sum;
     state.dishAt = nowMs();
+    state.dishLost = false;
     return "";
+}
+
+/// The dish is off or unreachable: every screen says so. Forget its old history (it may have rebooted).
+void lose() {
+    haveHistory = false;
+    std::lock_guard<std::mutex> lock(stateMu);
+    state.dish.reset();
+    state.dishAt = 0;
+    state.dishLost = true;
 }
 }  // namespace
 
 void poll() {
+    static int failed = 0;
     if (!net::connected()) {
-        // Off the van Wi-Fi: the dish is off or unreachable. Forget its old history (it may have
-        // rebooted) and read both as soon as the hub is back.
-        haveHistory = false;
+        // Off the van Wi-Fi. Read both as soon as the hub is back.
         lastStatus = 0;
-        std::lock_guard<std::mutex> lock(stateMu);
-        if (state.dish) state.dish.reset(), state.dishAt = 0;
+        failed = 0;
+        lose();
         return;
     }
     if (lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
@@ -100,10 +109,12 @@ void poll() {
     static std::string lastErr;  // logged when it starts or changes, and when it clears: not every minute
     if (!err.empty()) {
         lastStatus = nowMs();  // try again next minute
+        if (++failed >= 2) lose();  // one missed answer isn't a lost dish
         if (err != lastErr) log::warn("dish: %s", err.c_str());
         else console.printf("dish: %s\n", err.c_str());
-    } else if (!lastErr.empty()) {
-        log::info("dish: reachable again");
+    } else {
+        failed = 0;
+        if (!lastErr.empty()) log::info("dish: reachable again");
     }
     lastErr = err;
 }

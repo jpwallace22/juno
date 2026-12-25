@@ -79,7 +79,6 @@ struct LevelPage {
     std::string headWord, headValue;  // "Head up", "0.9°"; "Level", "" (no number when level)
     std::string endsWord, endsValue;  // "Nose down", "0.3°"
     bool headLevel = false, endsLevel = false;
-    std::string blocks;               // "3 blocks", "1 block", "None"
     LevelPlan plan;
 };
 LevelPage makeLevelPage(const std::optional<Tilt>& now, const std::optional<Tilt>& level, const VanShape& van = {});

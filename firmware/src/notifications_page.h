@@ -5,7 +5,7 @@
 
 #include <lvgl.h>
 
-/// The hub screen's notification settings (approved mockup; the bell on the dashboard): the devices on the
+/// The hub screen's notification settings (Settings, Notifications): the devices on the
 /// left, the selected device's switches on the right, "Send test notification" below. Built from the hub's
 /// catalogue, so a notification added there appears here. Switches edit the hub's settings, the same ones
 /// Juno edits. Screen task only.

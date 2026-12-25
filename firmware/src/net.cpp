@@ -131,6 +131,12 @@ void poll() {
 
 bool connected() { return machine.state() == WifiMachine::State::connected; }
 
+std::string signal() {
+    if (!connected()) return "";
+    const int dBm = WiFi.RSSI();
+    return dBm >= -60 ? "good" : dBm >= -72 ? "fair" : "weak";
+}
+
 std::string status() {
     char buf[96];
     switch (machine.state()) {

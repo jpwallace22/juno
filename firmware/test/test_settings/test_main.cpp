@@ -65,9 +65,22 @@ void test_level() {
     TEST_ASSERT_FALSE(s.level().has_value());
 }
 
+// Minutes without a touch before the screen goes dark; 0 is never, which isn't the same as unset.
+void test_screen_sleep() {
+    SettingsStore s;
+    TEST_ASSERT_EQUAL(2, s.screenSleepMin());
+    s.edit(R"({"screenSleepMin":10})");
+    TEST_ASSERT_EQUAL(10, s.screenSleepMin());
+    s.edit(R"({"screenSleepMin":0})");
+    TEST_ASSERT_EQUAL(0, s.screenSleepMin());
+    s.edit(R"({"screenSleepMin":-3})");
+    TEST_ASSERT_EQUAL(2, s.screenSleepMin());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_level);
+    RUN_TEST(test_screen_sleep);
     RUN_TEST(test_defaults);
     RUN_TEST(test_edit_merges_and_bumps_the_version);
     RUN_TEST(test_server_copy_only_when_newer);

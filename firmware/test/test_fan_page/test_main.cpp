@@ -28,40 +28,37 @@ void test_manual() {
     v.timerLeftS = 45 * 60, v.watts = 23.2;
     const FanPage p = page(v);
     TEST_ASSERT_TRUE(p.known && !p.stale && p.mode == Mode::manual);
-    SAYS("6", p.hero); SAYS("Speed", p.heroWord);
-    SAYS("Air out", p.readings); SAYS("Lid open", p.lid);
-    SAYS("23 W", p.watts); SAYS("45m left", p.timerLeft); SAYS("45m", p.timer);
+    SAYS("Running", p.state.word); SAYS("Manual, 45m left", p.state.line);
+    SAYS("23 W", p.watts); SAYS("45m", p.timer);
     TEST_ASSERT_EQUAL(6, p.speed);
     TEST_ASSERT_TRUE(p.canSpeed && p.canAir && p.canLid && p.canTimer && !p.canSet);
 }
 
 void test_manual_lid_closed() {
     const FanPage p = page(a(Mode::manual, 6, false));
-    SAYS("Recirc", p.readings); SAYS("Lid closed", p.lid);
     TEST_ASSERT_TRUE(!p.canAir && p.canLid);
-    SAYS("", p.timerLeft); SAYS("Off", p.timer);
+    SAYS("Manual", p.state.line); SAYS("Off", p.timer);
 }
 
 void test_auto() {
     View v = a(Mode::automatic, 3);
     v.airOut = false;
     const FanPage p = page(v);
-    SAYS("72°", p.hero); SAYS("Set temperature", p.heroWord); SAYS("72°", p.set);
-    SAYS("Speed 3  Air in", p.readings);
+    SAYS("Auto 72°", p.state.line); SAYS("72°", p.set);
     TEST_ASSERT_EQUAL(3, p.speed);  // it still reads, but it's locked
     TEST_ASSERT_TRUE(!p.canSpeed && p.canAir && !p.canLid && p.canSet && !p.canTimer);
 }
 
 void test_auto_waiting() {
     const FanPage p = page(a(Mode::automatic, 0, false));
-    SAYS("72°", p.hero); SAYS("Speed 0  Standby", p.readings); SAYS("Lid closed", p.lid);
+    SAYS("Waiting", p.state.word); SAYS("Auto 72°", p.state.line);
     TEST_ASSERT_TRUE(!p.canAir && p.canSet);
 }
 
 void test_vent_and_off() {
     const FanPage vent = page(a(Mode::vent)), off = page(a(Mode::off, 0, false));
-    SAYS("Vent", vent.hero); SAYS("Fan stopped", vent.heroWord); SAYS("Lid open", vent.lid); SAYS("", vent.readings);
-    SAYS("Off", off.hero); SAYS("Fan stopped", off.heroWord); SAYS("Lid closed", off.lid); SAYS("0 W", off.watts);
+    SAYS("Vent", vent.state.word); SAYS("Lid open, fan off", vent.state.note);
+    SAYS("Off", off.state.word); SAYS("Lid closed", off.state.note); SAYS("0 W", off.watts);
     for (const FanPage& p : {vent, off})  // moving the slider starts Manual; the rest is dimmed
         TEST_ASSERT_TRUE(p.canSpeed && !p.canAir && !p.canLid && !p.canSet && !p.canTimer && p.speed == 0);
 }
@@ -69,17 +66,18 @@ void test_vent_and_off() {
 void test_never_heard_and_stale() {
     const FanPage none = makeFanPage(std::nullopt, 0, T);
     TEST_ASSERT_FALSE(none.known);
-    SAYS("–", none.hero);
+    SAYS("–", none.state.word);
     TEST_ASSERT_TRUE(!none.canSpeed && !none.canAir && !none.canLid && !none.canSet && !none.canTimer);
     const FanPage old = makeFanPage(a(Mode::manual, 6), T, T + 5 * kMinute);
     TEST_ASSERT_TRUE(old.known && old.stale);
-    SAYS("5m", old.age); SAYS("6", old.hero);
+    SAYS("5m", old.age); SAYS("Running", old.state.word);
 }
 
 void test_why_it_didnt_happen() {
     View v = a(Mode::vent);
     v.note = "no change";
-    SAYS("no change", page(v).note);
+    SAYS("No change", page(v).state.note);
+    TEST_ASSERT_TRUE(page(v).state.fault);
 }
 
 void test_timer_words() {
@@ -170,27 +168,19 @@ Dashboard dash(const View& v) {
 void test_tile() {
     View v = a(Mode::automatic, 3);
     v.watts = 8;
-    Cell c = dash(v).fan;
-    SAYS("72°", c.value); SAYS("set", c.unit); SAYS("Auto  Speed 3", c.left); SAYS("8 W", c.right);
-    TEST_ASSERT_TRUE(c.heard && !c.stale && !c.word);
-    SAYS("Auto  Standby", dash(a(Mode::automatic, 0, false)).fan.left);
-    v = a(Mode::manual, 6);
-    c = dash(v).fan;
-    SAYS("6", c.value); SAYS("speed", c.unit); SAYS("Manual  Air out", c.left);
-    v.timerLeftS = 45 * 60;
-    SAYS("Manual  45m left", dash(v).fan.left);
-    c = dash(a(Mode::vent)).fan;
-    SAYS("Vent", c.value); SAYS("Fan stopped", c.left);
-    TEST_ASSERT_TRUE(c.word);
+    const StateCard c = dash(v).fan;
+    SAYS("Running", c.state.word); SAYS("Auto 72°", c.state.line); SAYS("8 W", c.state.note);
+    TEST_ASSERT_EQUAL(3, c.state.bar);
+    TEST_ASSERT_TRUE(c.heard && !c.stale);
 }
 
-void test_air_moves_into_inside() {
+void test_the_air_and_no_fan() {
     const Dashboard d = dash(a(Mode::off, 0, false));
-    SAYS("Air good", d.inside.subWord); SAYS("890 ppm", d.inside.subLeft); SAYS("47% RH", d.inside.subRight);
+    SAYS("Good", d.air.value); SAYS("890 ppm", d.air.left); SAYS("47% humidity", d.air.right);
     VanState s;
     TEST_ASSERT_FALSE(makeDashboard(s, T).fan.heard);  // its card stays, without a reading
     s.air = Air{2100, 22.0, 47.0}, s.airAt = T;
-    TEST_ASSERT_TRUE(makeDashboard(s, T).inside.subTone == Tone::bad);
+    TEST_ASSERT_TRUE(makeDashboard(s, T).air.tone == Tone::bad);
 }
 
 int main(int, char**) {
@@ -209,6 +199,6 @@ int main(int, char**) {
     RUN_TEST(test_held_asks_once);
     RUN_TEST(test_leaving_drops_what_wasnt_asked);
     RUN_TEST(test_tile);
-    RUN_TEST(test_air_moves_into_inside);
+    RUN_TEST(test_the_air_and_no_fan);
     return UNITY_END();
 }

@@ -62,12 +62,15 @@ void test_fridge_states() {
 
 void test_fresh_follows_the_schedule() {
     const Millis now = 100 * kMinute;
-    // Watching: the battery is read every 5 s, so 20 s old is a missed read.
-    TEST_ASSERT_TRUE(fresh(Device::battery, now - 10 * kSecond, now, true));
-    TEST_ASSERT_FALSE(fresh(Device::battery, now - 20 * kSecond, now, true));
-    // Idle: visited every 5 min, so 6 min old is on time.
-    TEST_ASSERT_TRUE(fresh(Device::battery, now - 6 * kMinute, now, false));
-    TEST_ASSERT_FALSE(fresh(Device::battery, now - 12 * kMinute, now, false));
+    // The battery and heater: 5 min, watching or not.
+    for (Device d : {Device::battery, Device::heater})
+        for (bool watching : {true, false}) {
+            TEST_ASSERT_TRUE(fresh(d, now - 5 * kMinute, now, watching));
+            TEST_ASSERT_FALSE(fresh(d, now - 5 * kMinute - kSecond, now, watching));
+        }
+    // The dish is read every 5 s while watching, so 20 s old is a missed read; every minute idle.
+    TEST_ASSERT_FALSE(fresh(Device::dish, now - 20 * kSecond, now, true));
+    TEST_ASSERT_TRUE(fresh(Device::dish, now - 20 * kSecond, now, false));
     // Never heard, or a time in the future: not fresh.
     TEST_ASSERT_FALSE(fresh(Device::fridge, 0, now, false));
     TEST_ASSERT_FALSE(fresh(Device::fridge, now + kSecond, now, false));

@@ -1,70 +1,167 @@
 #include "dashboard_page.h"
 
+#include <algorithm>
+#include <cstring>
+
 #include "theme.h"
 
 namespace hub::page {
 
 namespace {
 using namespace theme;
-using ui::Card;
+using ui::label;
+using ui::onBaseline;
+using ui::text;
+using ui::textColour;
 
+Taps taps;
 ui::StatusBar bar;
-Card battery, inside, solar, heater, fridge, propane, starlink, fan;  // the air is a line in Inside
-std::function<void()> heaterTap, bellTap, levelTap, fanTap;
+ui::Card solar, fridge, propane, starlink;
+ui::StateBox heater, fan;
+
+// The frame: Inside and the battery on the left, two columns of three on the right.
+constexpr int kM = size::screenMargin, kG = size::cardGap, kTop = ui::kTop, kLeftW = 300;
+constexpr int kInsideH = 232, kBatteryH = 182, kColW = (800 - 2 * kM - kLeftW - 2 * kG) / 2;
 
 /// Tapping the card opens its page.
-void opens(Card& c, std::function<void()>& tap) {
-    lv_obj_t* o = c.obj();
+void opens(ui::StateBox& c, std::function<void()>& tap) {
+    lv_obj_t* o = c.obj();  // it changes under the finger at once (StateBox); no press-in on cards
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(o, cardEdge(), LV_STATE_PRESSED);  // under the finger at once; no press-in on cards
     lv_obj_add_event_cb(o, [](lv_event_t* e) {
         if (auto& f = *static_cast<std::function<void()>*>(lv_event_get_user_data(e))) f();
     }, LV_EVENT_CLICKED, &tap);
 }
+
+// ---- Inside: the temperature and its day; the air, from another sensor, on the line under them
+
+struct Inside {
+    ui::Freshness fresh;
+    ui::Sparkline spark;
+    lv_obj_t *value, *day, *range, *air, *word, *left, *right;
+
+    void build(lv_obj_t* scr) {
+        lv_obj_t* box = ui::plain(scr);
+        lv_obj_set_pos(box, kM, kTop);
+        lv_obj_set_size(box, kLeftW, kInsideH);
+        constexpr int l = 8, r = kLeftW - 14;
+        onBaseline(label(box, font::body(), muted(), "Inside"), l, 29);
+        fresh.build(box, 14, 29, muted());
+        value = label(box, font::display(), ink(), "–");
+        onBaseline(value, l - 4, 138);
+        day = ui::plain(box);
+        lv_obj_set_pos(day, 0, 158);
+        lv_obj_set_size(day, kLeftW, 38);
+        spark.build(day, l, 2, 130, 34, muted(), {6, false});
+        range = label(day, font::detail(), muted());
+        ui::endsAt(range, r, 24);
+        air = ui::plain(box);  // word, ppm and humidity, evenly apart
+        lv_obj_set_pos(air, l, 200);
+        lv_obj_set_size(air, r - l, 30);
+        lv_obj_set_flex_flow(air, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(air, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        word = label(air, font::title(), ink());
+        left = label(air, font::detail(), muted());
+        right = label(air, font::detail(), muted());
+    }
+    void apply(const Cell& c, const Cell& a, const Series& s) {
+        fresh.apply(c.heard, c.stale, c.age);
+        text(value, c.value);
+        textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
+        ui::faded(value, c.stale), ui::faded(day, c.stale);
+        text(range, c.left);
+        spark.set(s);
+        std::string w = a.value;
+        if (a.heard) w[0] = char(std::tolower(w[0]));
+        text(word, "Air " + w);
+        textColour(word, a.heard ? ui::toneColour(a.tone) : muted());
+        text(left, a.left), text(right, a.right);
+        ui::faded(air, a.stale);
+    }
+} inside;
+
+struct Battery {
+    ui::Freshness fresh;
+    ui::Sparkline spark;
+    lv_obj_t *box, *body, *value, *unit, *range, *fill, *left, *right;
+    static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l;
+
+    void build(lv_obj_t* scr) {
+        box = ui::panel(scr, kM, kTop + kInsideH + kG, kLeftW, kBatteryH);
+        onBaseline(label(box, font::icon(), forest(), icon::battery), l - 1, 31);
+        onBaseline(label(box, font::title(), forest(), "Battery"), l + 24, 28);
+        fresh.build(box, l, 28, forest());
+        body = ui::plain(box);
+        lv_obj_set_size(body, kLeftW - 2, kBatteryH - 2);
+        value = label(body, font::heroSmall(), ink(), "–");
+        onBaseline(value, l - 2, 100);
+        unit = label(body, font::heading(), muted());
+        spark.build(body, r - 96, 52, 96, 32, forest(), {10, false});
+        range = label(body, font::detail(), muted());
+        ui::endsAt(range, r, 103);
+        ui::rect(body, l, 121, w, size::meterHeight, track(), size::meterHeight / 2);
+        fill = ui::rect(body, l, 121, 0, size::meterHeight, forest(), size::meterHeight / 2);
+        left = label(body, font::body(), ink());
+        lv_label_set_long_mode(left, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(left, w);
+        onBaseline(left, l, 162);
+        right = label(body, font::body(), muted());
+        ui::endsAt(right, r, 162);
+    }
+    void apply(const Cell& c, const Series& s) {
+        const bool warned = !c.warning.empty();
+        ui::borderColour(box, warned && !c.stale ? rust() : cardEdge());
+        fresh.apply(c.heard, c.stale, c.age);
+        ui::faded(body, c.stale);
+        textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
+        if (strcmp(lv_label_get_text(value), c.value.c_str()) || lv_obj_get_x(unit) == 0) {
+            text(value, c.value);
+            lv_obj_update_layout(value);
+            onBaseline(unit, lv_obj_get_x(value) + lv_obj_get_width(value) + 3, 100);
+        }
+        text(unit, c.unit);
+        text(range, c.range);
+        spark.set(c.heard ? s : Series{});
+        const int fw = w * std::clamp(c.meter, 0, 100) / 100;
+        if (lv_obj_get_style_width(fill, LV_PART_MAIN) != fw) lv_obj_set_width(fill, fw);
+        ui::bgColour(fill, c.tone == Tone::warn || c.tone == Tone::bad ? ui::toneColour(c.tone) : forest());
+        text(left, warned ? c.warning : c.left);
+        textColour(left, warned ? rust() : ink());
+        text(right, warned ? "" : c.right);
+    }
+} battery;
 }  // namespace
 
-void build(lv_obj_t* scr, std::function<void()> onHeaterTap, std::function<void()> onBellTap,
-           std::function<void()> onLevelTap, std::function<void()> onFanTap) {
-    heaterTap = std::move(onHeaterTap);
-    bellTap = std::move(onBellTap);
-    levelTap = std::move(onLevelTap);
-    fanTap = std::move(onFanTap);
+void build(lv_obj_t* scr, Taps t) {
+    taps = std::move(t);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, nullptr, {}, nullptr, [](lv_event_t*) { if (bellTap) bellTap(); },
-              [](lv_event_t*) { if (levelTap) levelTap(); });
+    bar.build(scr, nullptr, {}, nullptr, [](lv_event_t*) { if (taps.settings) taps.settings(); },
+              [](lv_event_t*) { if (taps.level) taps.level(); });
+    inside.build(scr);
+    battery.build(scr);
 
-    // Left: the two biggest numbers. Right: two columns of three. Every gap and margin from the tokens.
-    constexpr int m = size::screenMargin, g = size::cardGap, top = ui::kTop, bottom = 480 - g;
-    constexpr int leftW = 300, batteryH = 240;
-    battery.build(scr, m, top, leftW, batteryH,
-                  {icon::battery, "BATTERY", forest(), Card::Size::hero, true, true, {10, false}, false, true});
-    inside.build(scr, m, top + batteryH + g, leftW, bottom - (top + batteryH + g),
-                 {icon::inside, "INSIDE", apricot(), Card::Size::hero, false, true, {6, false}, false, true});
-
-    constexpr int x0 = m + leftW + g, colW = (800 - m - x0 - g) / 2, x1 = x0 + colW + g;
-    constexpr int rowH = (bottom - top - 2 * g) / 3;
-    auto rowY = [&](int r) { return top + r * (rowH + g); };
-    solar.build(scr, x0, rowY(0), colW, rowH, {icon::solar, "SOLAR", mustard(), Card::Size::tile, false, true, {50, true}});
-    heater.build(scr, x1, rowY(0), colW, rowH, {icon::heater, "HEATER", apricot(), Card::Size::tile, false, false, {}, true});
-    fridge.build(scr, x0, rowY(1), colW, rowH, {icon::fridge, "FRIDGE", glacier(), Card::Size::tile, false, true, {40, false}});
-    propane.build(scr, x1, rowY(1), colW, rowH, {icon::propane, "PROPANE", teak(), Card::Size::tile, true});
-    starlink.build(scr, x0, rowY(2), colW, rowH, {icon::starlink, "SPACE BEAM", dusk()});
-    fan.build(scr, x1, rowY(2), colW, rowH, {icon::fan, "FAN", teal(), Card::Size::tile, false, true, {100, true, true}, true});
-    opens(heater, heaterTap);
-    opens(fan, fanTap);
+    constexpr int x0 = kM + kLeftW + kG, x1 = x0 + kColW + kG, rowGap = (480 - kG - kTop - 3 * ui::Card::kH) / 2;
+    auto y = [](int row) { return kTop + row * (ui::Card::kH + rowGap); };
+    heater.build(scr, x0, y(0), kColW, {icon::heater, "Heater", apricot(), apricotPressed(), apricotTrack()});
+    fan.build(scr, x1, y(0), kColW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack()});
+    solar.build(scr, x0, y(1), kColW, {icon::solar, "Solar", mustard(), false, 84, {50, true}});
+    fridge.build(scr, x1, y(1), kColW, {icon::fridge, "Fridge", glacier(), false, 66, {40, false}});
+    propane.build(scr, x0, y(2), kColW, {icon::propane, "Propane", teak(), true});
+    starlink.build(scr, x1, y(2), kColW, {icon::starlink, "Space Beam", dusk()});
+    opens(heater, taps.heater);
+    opens(fan, taps.fan);
 }
 
 void apply(const Dashboard& d, const ui::Status& s) {
     bar.apply(s);
-    battery.apply(d.battery, &d.day.battery);
-    inside.apply(d.inside, &d.day.inside);
-    solar.apply(d.solar, &d.day.solar);
+    inside.apply(d.inside, d.air, d.day.inside);
+    battery.apply(d.battery, d.day.battery);
     heater.apply(d.heater);
+    fan.apply(d.fan);
+    solar.apply(d.solar, &d.day.solar);
     fridge.apply(d.fridge, &d.day.fridge);
     propane.apply(d.propane);
     starlink.apply(d.starlink);
-    fan.apply(d.fan, &d.day.fan);
 }
 
 }  // namespace hub::page
