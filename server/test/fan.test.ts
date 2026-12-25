@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 // The same examples the hub's and Juno's tests read.
 import fan from "../../firmware/test/fixtures/fan.json";
-import { APP, HUB, connect, hello, request, settle } from "./helpers";
+import { APP, connect, HUB, hello, request, settle } from "./helpers";
 
 async function pair() {
   const hub = await connect("/hub", HUB);

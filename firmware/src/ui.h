@@ -54,8 +54,8 @@ lv_color_t toneColour(Tone t);
 class Sparkline {
 public:
     struct Scale {
-        int minSpan;         // the y range is at least this wide (in the series' units), so noise stays flat
-        bool fromZero;       // the y range starts at 0 (solar)
+        int minSpan{};       // the y range is at least this wide (in the series' units), so noise stays flat
+        bool fromZero{};     // the y range starts at 0 (solar)
         bool steps = false;  // each value held until the next (the fan's speed), not joined by slopes
     };
     void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale);
@@ -90,8 +90,8 @@ private:
 class Card {
 public:
     struct Spec {
-        const char* icon;
-        const char* title;
+        const char* icon{};
+        const char* title{};
         lv_color_t tint;
         bool meter = false;
         int chart = 0;  // its width; 0: none
@@ -115,8 +115,8 @@ private:
 class StateBox {
 public:
     struct Spec {
-        const char* icon;
-        const char* title;
+        const char* icon{};
+        const char* title{};
         lv_color_t tint, pressed, track;
         bool page = false;  // the top of its page: larger, no bar (the controls are beside it), and it doesn't open
     };

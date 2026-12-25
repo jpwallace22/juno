@@ -1,9 +1,8 @@
 // The van's Durable Object: holds the hub's and Juno's WebSockets (hibernatable), the latest
 // snapshot, per-minute history, settings, problems and logs (SQLite). It relays; it makes no device
 // decisions and never changes a command.
-import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
-import { DurableObject } from "cloudflare:workers";
 
+import { DurableObject } from "cloudflare:workers";
 import type {
   Command,
   FromApp,
@@ -15,6 +14,7 @@ import type {
   ToApp,
   ToHub,
 } from "./protocol";
+import { type Notice, type Outcome, outcome, type Env as PushEnv, pushConfig, pushRequest, signToken } from "./push";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -360,7 +360,8 @@ export class Van extends DurableObject<Env> {
         this.log("info", `hub: hello (boot ${msg.boot}, firmware ${msg.fw}, reset ${msg.reset}, up ${msg.up} s)`);
         const problemsUpTo = this.get<number>(`problemsUpTo:${msg.boot}`) ?? 0;
         this.send(ws, { t: "welcome", histUpTo, cfg, logsUpTo, problemsUpTo });
-        if (cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...this.get<{ v: number }>("settings")! });
+        const settings = this.get<{ v: number }>("settings");
+        if (settings && cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...settings });
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.lastSeen() });
         break;
@@ -530,7 +531,7 @@ export class Van extends DurableObject<Env> {
     if (typeof c?.episode !== "number" || typeof c.key !== "string") return;
     const upTo = this.get<number>(`problemsUpTo:${boot}`) ?? 0;
     if (c.id > upTo) this.put(`problemsUpTo:${boot}`, c.id);
-    const notify = (this.get<{ notify?: Record<string, boolean> }>("settings")?.notify ?? {})[c.key] !== false;
+    const notify = this.get<{ notify?: Record<string, boolean> }>("settings")?.notify?.[c.key] !== false;
     const body = c.late ? `${c.text} (at ${c.late})` : c.text;
     const row = this.sql
       .exec<{ collapse: string; open: number; notified: number }>(
@@ -594,7 +595,7 @@ export class Van extends DurableObject<Env> {
       if (sent) this.sql.exec("UPDATE episodes SET notified = 1 WHERE boot = ? AND episode = ?", boot, c.episode);
       return;
     }
-    if (!row || !row.open) return; // unknown, or already over
+    if (!row?.open) return; // unknown, or already over
     if (c.type === "reminder") {
       if (notify) await this.sendTo(this.devices(), notice(row.collapse), true);
       return;

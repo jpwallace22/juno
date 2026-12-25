@@ -12,15 +12,15 @@ namespace {
 struct Reader {
     enum class Kind { varint, fixed64, fixed32, bytes };
     struct Value {
-        Kind kind;
+        Kind kind{};
         uint64_t u = 0;
         float f = 0;
         const uint8_t* p = nullptr;
         size_t len = 0;
     };
 
-    const uint8_t* b;
-    size_t n;
+    const uint8_t* b{};
+    size_t n{};
     size_t i = 0;
 
     bool varint(uint64_t& out) {

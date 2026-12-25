@@ -83,12 +83,12 @@ int drawnLean(double degrees, bool flat) {
 
 struct Scene {
     lv_image_dsc_t scenery, van, lamp, fire;
-    int standX, standY = 169;  // where the van stands, and what the ground turns about
-    int vanX, vanY;            // that point in the van's picture
-    int lampX, lampY;          // the lamps' corner in it
+    int standX{}, standY = 169;  // where the van stands, and what the ground turns about
+    int vanX{}, vanY{};          // that point in the van's picture
+    int lampX{}, lampY{};        // the lamps' corner in it
     int lean = 0;
     bool lit = false;
-    lv_obj_t *box, *edge, *value, *word;
+    lv_obj_t *box{}, *edge{}, *value{}, *word{};
 
     void image(lv_layer_t* layer, const lv_image_dsc_t& src, int x, int y, int pivotX, int pivotY) const {
         if (!src.data) return;
@@ -163,7 +163,7 @@ struct Scene {
 // ---- From above: the front at the bottom, the driver on the right, as you stand at the screen
 
 struct TireView {
-    lv_obj_t *tire, *card, *count, *stack[6];
+    lv_obj_t *tire{}, *card{}, *count{}, *stack[6]{};
     int shown = -1;
 } tires[kTires];
 lv_obj_t *panel, *sides[4], *bigWord, *check, *topLamps;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { APP, HUB, connect, hello, request, settle } from "./helpers";
+import { APP, connect, HUB, hello, request, settle } from "./helpers";
 
 const row = (minute: number, soc: number) => [minute, soc, 1360, 118, 212, 64, 365, 131, 72, 0, 1, 0, 46];
 

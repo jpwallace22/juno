@@ -56,7 +56,7 @@ func check(files map[string]string, ignored func(string) bool) []string {
 		}
 	}
 	for f, s := range files {
-		if strings.HasPrefix(f, "scripts/docs/") || isText(f) == false {
+		if strings.HasPrefix(f, "scripts/docs/") || !isText(f) {
 			continue
 		}
 		if strings.HasSuffix(f, ".md") {

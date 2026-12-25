@@ -19,11 +19,11 @@ var (
 
 // scanFor runs a scan for d, calling fn for each advertisement. fn returns true to stop early.
 func scanFor(d time.Duration, fn func(bluetooth.ScanResult) bool) error {
-	timer := time.AfterFunc(d, func() { adapter.StopScan() })
+	timer := time.AfterFunc(d, func() { _ = adapter.StopScan() })
 	defer timer.Stop()
 	return adapter.Scan(func(a *bluetooth.Adapter, r bluetooth.ScanResult) {
 		if fn(r) {
-			a.StopScan()
+			_ = a.StopScan()
 		}
 	})
 }
@@ -113,12 +113,12 @@ func connectFFE0(prefix string, d time.Duration) (bluetooth.Device, bluetooth.De
 	}
 	svcs, err := dev.DiscoverServices([]bluetooth.UUID{svcFFE0})
 	if err != nil || len(svcs) == 0 {
-		dev.Disconnect()
+		_ = dev.Disconnect()
 		return dev, wr, nt, fmt.Errorf("service FFE0 not found: %v", err)
 	}
 	chars, err := svcs[0].DiscoverCharacteristics([]bluetooth.UUID{charNotify, charWrite})
 	if err != nil {
-		dev.Disconnect()
+		_ = dev.Disconnect()
 		return dev, wr, nt, fmt.Errorf("discover characteristics: %w", err)
 	}
 	var gotW, gotN bool
@@ -131,7 +131,7 @@ func connectFFE0(prefix string, d time.Duration) (bluetooth.Device, bluetooth.De
 		}
 	}
 	if !gotW || !gotN {
-		dev.Disconnect()
+		_ = dev.Disconnect()
 		return dev, wr, nt, fmt.Errorf("FFE1/FFE2 missing (got %d chars)", len(chars))
 	}
 	fmt.Println("Connected; FFE0/FFE1/FFE2 present.")

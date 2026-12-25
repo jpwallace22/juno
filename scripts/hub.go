@@ -176,10 +176,10 @@ func runHub(d time.Duration, fan []string) error {
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
-	defer dev.Disconnect()
+	defer func() { _ = dev.Disconnect() }()
 	svcs, err := dev.DiscoverServices([]bluetooth.UUID{hubService})
 	if err != nil || len(svcs) == 0 {
-		return fmt.Errorf("Juno service not found: %v", err)
+		return fmt.Errorf("no Juno service found: %v", err)
 	}
 	chars, err := svcs[0].DiscoverCharacteristics([]bluetooth.UUID{hubRx, hubTx, hubGlance})
 	if err != nil {

@@ -35,7 +35,7 @@ void toJson(const Queued& q, JsonObject out);
 /// The phone showed this episode itself (the Bluetooth backup): the server is told, so it won't push the
 /// same problem to that phone when Starlink returns.
 struct Told {
-    uint32_t episode;
+    uint32_t episode{};
     std::string install;
 };
 void told(uint32_t episode, const std::string& install);

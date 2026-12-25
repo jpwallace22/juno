@@ -108,7 +108,7 @@ func runHeater(d time.Duration, prefix string) error {
 	if err != nil {
 		return err
 	}
-	defer dev.Disconnect()
+	defer func() { _ = dev.Disconnect() }()
 
 	var mu sync.Mutex
 	var buf []byte

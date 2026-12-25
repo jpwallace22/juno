@@ -134,12 +134,12 @@ func openFan() (*fanLink, error) {
 	l := &fanLink{dev: dev, answers: make(chan byte, 16), reports: make(chan fanReport, 256), last: last}
 	svcs, err := dev.DiscoverServices([]bluetooth.UUID{fanService})
 	if err != nil || len(svcs) == 0 {
-		dev.Disconnect()
+		_ = dev.Disconnect()
 		return nil, fmt.Errorf("fan service not found: %v", err)
 	}
 	chars, err := svcs[0].DiscoverCharacteristics([]bluetooth.UUID{fanAsk, fanTell})
 	if err != nil || len(chars) != 2 {
-		dev.Disconnect()
+		_ = dev.Disconnect()
 		return nil, fmt.Errorf("fan characteristics not found: %v", err)
 	}
 	for _, c := range chars {
@@ -156,7 +156,7 @@ func openFan() (*fanLink, error) {
 				l.answers <- result
 			}
 		}); err != nil {
-			dev.Disconnect()
+			_ = dev.Disconnect()
 			return nil, fmt.Errorf("listen: %w", err)
 		}
 	}
@@ -221,7 +221,7 @@ func runFan(d time.Duration, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer l.dev.Disconnect()
+	defer func() { _ = l.dev.Disconnect() }()
 	if err := l.signIn(); err != nil {
 		return err
 	}
@@ -576,7 +576,7 @@ func fanStranger() error {
 			dropped = err != nil || !up
 		}
 		fmt.Printf("%s: hung up on: %v, after %.1f s\n", try, dropped, time.Since(start).Seconds())
-		l.dev.Disconnect()
+		_ = l.dev.Disconnect()
 	}
 	return nil
 }

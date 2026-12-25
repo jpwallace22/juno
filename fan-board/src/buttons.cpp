@@ -12,7 +12,7 @@ constexpr uint8_t kPins[][2] = {
     {board::kPower, 3}, {board::kFaster, 4}, {board::kSlower, 6}, {board::kDirection, 0}, {board::kAuto, 1}};
 constexpr uint8_t kBeep = 5;
 constexpr struct {
-    const char* name;
+    const char* name{};
     Button b;
 } kNames[] = {{"power", Button::power},    {"faster", Button::faster},
               {"slower", Button::slower},  {"direction", Button::direction},

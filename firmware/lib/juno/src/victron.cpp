@@ -9,8 +9,8 @@ namespace juno::victron {
 namespace {
 /// LSB-first bit reader for Victron's bit-packed records.
 struct BitReader {
-    const uint8_t* bytes;
-    size_t count;
+    const uint8_t* bytes{};
+    size_t count{};
     size_t pos = 0;
 
     uint32_t unsignedBits(int n) {

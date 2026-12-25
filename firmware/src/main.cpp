@@ -329,8 +329,9 @@ hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, 
 /// A device held open while watching: connects if needed, then reads every 5 s.
 struct Held {
     hub::gatt::Link& link;
-    const char* label;
-    const char* mac;
+    const char* label{};
+    const char* mac{};
+    // cppcheck-suppress uninitMemberVarNoCtor ; a reference is always set
     NimBLEAddress& seen;  // as last seen by the scanner
     hub::Millis lastRead = 0, lastTry = 0;
 
@@ -759,7 +760,8 @@ static void pollModes(hub::Millis now) {
         }
     }
 #ifdef HUB_BENCH
-    (void)lastVisit, (void)firstVisit;  // mock devices: nothing to hold or visit
+    (void)lastVisit;  // mock devices: nothing to hold or visit
+    (void)firstVisit;
     return;
 #endif
     if (modes.mode() == hub::Mode::watching) {

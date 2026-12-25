@@ -49,7 +49,7 @@ constexpr size_t kMaxClients = 2;
 constexpr Millis kSnapEvery = 5 * kSecond;
 
 struct Client {
-    uint16_t handle;
+    uint16_t handle{};
     Millis connectedAt;
     LinkSession session{APP_TOKEN};
     framing::Reassembler rx;

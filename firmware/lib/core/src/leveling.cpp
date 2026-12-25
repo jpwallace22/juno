@@ -17,7 +17,7 @@ void SteadyTilt::add(const Tilt& t, bool hold) {
     ring_[next_] = t;
     next_ = (next_ + 1) % kSteadyWindow;
     if (count_ < kSteadyWindow) count_++;
-    const Tilt m = *mean();
+    const Tilt m = mean().value_or(t);
     if (!shown_ || !hold) return void(shown_ = m);
     // Held: only a move past what people moving about can do, then it follows until it settles.
     const Lean moved = leanFrom(*shown_, m);

@@ -37,7 +37,7 @@ struct GroupButton {
     lv_obj_t *box, *dot, *title, *status;
 } groupButtons[kMaxGroups];
 struct Row {
-    lv_obj_t *box, *name, *sw;
+    lv_obj_t *box{}, *name{}, *sw{};
     std::string key;
 } rows[kMaxRows];
 

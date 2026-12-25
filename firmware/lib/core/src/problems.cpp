@@ -1,6 +1,7 @@
 #include "problems.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace hub {
 
@@ -78,6 +79,7 @@ std::vector<bool> catchUp(const std::vector<Unsent>& unsent) {
             over.push_back(u.episode);
     }
     std::vector<bool> send;
+    send.reserve(unsent.size());
     for (const auto& u : unsent) send.push_back(std::find(over.begin(), over.end(), u.episode) == over.end());
     return send;
 }
@@ -91,7 +93,8 @@ Detector threshold(Reading value, bool below, double on, double off, Millis forM
         std::string text;
     };
     auto m = std::make_shared<Memory>();
-    return [=](const ProblemInputs& in) -> Check {
+    return [=, value = std::move(value), text = std::move(text),
+            clearText = std::move(clearText)](const ProblemInputs& in) -> Check {
         const std::optional<double> v = value(in);
         if (!v) return {m->active, m->text, ""};  // not known right now: nothing changes
         const bool past = below ? *v < on : *v > on;
@@ -110,7 +113,8 @@ Detector threshold(Reading value, bool below, double on, double off, Millis forM
 
 Detector silentFor(std::function<Millis(const ProblemInputs&)> heardAt, Millis after, std::string text,
                    std::string clearText) {
-    return [=](const ProblemInputs& in) -> Check {
+    return [after, heardAt = std::move(heardAt), text = std::move(text),
+            clearText = std::move(clearText)](const ProblemInputs& in) -> Check {
         const Millis at = heardAt(in);
         const bool silent = at && in.now >= at && in.now - at >= after;  // never heard: not "silent"
         return {silent, text, clearText};
@@ -118,7 +122,7 @@ Detector silentFor(std::function<Millis(const ProblemInputs&)> heardAt, Millis a
 }
 
 Detector whenever(std::function<std::optional<std::string>(const ProblemInputs&)> when, std::string clearText) {
-    return [=](const ProblemInputs& in) -> Check {
+    return [when = std::move(when), clearText = std::move(clearText)](const ProblemInputs& in) -> Check {
         if (auto t = when(in)) return {true, *t, ""};
         return {false, "", clearText};
     };
@@ -126,7 +130,7 @@ Detector whenever(std::function<std::optional<std::string>(const ProblemInputs&)
 
 Detector once(bool happened, std::string text) {
     auto asked = std::make_shared<bool>(false);
-    return [=](const ProblemInputs&) -> Check {
+    return [happened, asked, text = std::move(text)](const ProblemInputs&) -> Check {
         if (*asked) return {};
         *asked = true;
         return {happened, text, ""};

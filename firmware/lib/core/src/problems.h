@@ -32,7 +32,7 @@ struct HistoryView {
 /// What every detector can see.
 struct ProblemInputs {
     const VanState& v;
-    Millis now;
+    Millis now{};
     PropaneTank tank;
     HistoryView history;
 };
@@ -72,11 +72,11 @@ struct ProblemKind {
 /// never sent twice.
 struct ProblemChange {
     enum class Type : uint8_t { started, cleared, reminder };
-    Type type;
-    const ProblemKind* kind;
-    uint32_t episode;
+    Type type{};
+    const ProblemKind* kind{};
+    uint32_t episode{};
     std::string text;
-    Millis at;
+    Millis at{};
 };
 const char* changeTypeName(ProblemChange::Type t);  // "started", "cleared", "reminder"
 
@@ -94,9 +94,9 @@ public:
     bool release(const std::string& key);
 
     struct Active {
-        const ProblemKind* kind;
-        uint32_t episode;
-        Millis since;
+        const ProblemKind* kind{};
+        uint32_t episode{};
+        Millis since{};
         std::string text;
     };
     std::vector<Active> active() const;

@@ -40,7 +40,7 @@ void opens(ui::StateBox& c, std::function<void()>& tap) {
 struct Inside {
     ui::Freshness fresh;
     ui::Sparkline spark;
-    lv_obj_t *value, *day, *range, *air, *word, *left, *right;
+    lv_obj_t *value{}, *day{}, *range{}, *air{}, *word{}, *left{}, *right{};
 
     void build(lv_obj_t* scr) {
         lv_obj_t* box = ui::plain(scr);
@@ -85,7 +85,7 @@ struct Inside {
 struct Battery {
     ui::Freshness fresh;
     ui::Sparkline spark;
-    lv_obj_t *box, *body, *value, *unit, *range, *fill, *left, *right;
+    lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *fill{}, *left{}, *right{};
     static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l;
 
     void build(lv_obj_t* scr) {

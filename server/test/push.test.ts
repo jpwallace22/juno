@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { outcome, pushConfig, pushRequest, signToken } from "../src/push";
-import { APP, HUB, connect, hello, request, settle } from "./helpers";
+import { APP, connect, HUB, hello, request, settle } from "./helpers";
 
 const cfg = pushConfig(env as unknown as Record<string, unknown>)!;
 const TOKEN_A = "a".repeat(64),

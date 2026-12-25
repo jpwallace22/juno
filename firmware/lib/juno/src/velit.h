@@ -33,7 +33,7 @@ inline std::vector<uint8_t> setTemp(uint8_t t) { return frame(Function::setTemp,
 inline std::vector<uint8_t> setGear(uint8_t g) { return frame(Function::setGear, {g}); }
 
 struct Reply {
-    uint8_t function;
+    uint8_t function{};
     std::vector<uint8_t> payload;
 };
 

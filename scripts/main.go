@@ -30,7 +30,7 @@ func main() {
 	timeout := fs.Duration("t", 30*time.Second, "how long to scan/listen")
 	key := fs.String("key", "", "Victron advertisement key (hex); default: $JUNO_VICTRON_KEY or victron.local.key")
 	name := fs.String("name", "", "advertised-name prefix to connect to")
-	fs.Parse(args)
+	must(fs.Parse(args), "read the options")
 
 	must(adapter.Enable(), "enable Bluetooth")
 

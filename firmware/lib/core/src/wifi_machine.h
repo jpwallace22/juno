@@ -17,7 +17,7 @@ public:
     };
 
     WifiMachine() = default;
-    explicit WifiMachine(Config c) : cfg_(c) {}
+    explicit WifiMachine(const Config& c) : cfg_(c) {}
 
     /// Call often. `linkUp` = the radio reports an association.
     Action tick(Millis now, bool linkUp);
