@@ -8,7 +8,8 @@ The Mac tests cover logic, not drivers. A driver that builds can still read zero
 
 ## Before
 
-- Read the datasheet or library source, not memory. The board and pins are in `docs/HUB.md` §4.
+- Read the datasheet or library source, not memory. The board and pins are in `docs/HUB.md`, "Hardware"; read "Things that have
+  bitten us" there too.
 - Move whatever can be tested into `lib/core` and test it there. For a bug, a failing test or an on-demand console command that
   reproduces it comes first.
 - Note today's values (`report`, `memory`), to compare.
@@ -35,4 +36,4 @@ Only read. Trying the fan or heater needs the owner's yes for that action.
 ## Report
 
 Say what you saw on the live hub, with numbers, and what you couldn't check. If you aren't on the van's Wi-Fi, say it isn't
-verified yet.
+verified yet. If a fact in `docs/HUB.md` changed, or this taught you something, update it in the same commit.

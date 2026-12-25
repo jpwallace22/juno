@@ -13,30 +13,29 @@ flowchart LR
   subgraph VAN["In the van"]
     BAT[Redodo battery]
     HEAT[Velit gasoline heater]
+    FAN["MaxxAir roof fan<br/>+ its own ESP32 board"]
     SOL[Victron solar charger]
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
     DISH[Starlink Mini]
-    HUB["ESP32-S3 hub + 7-inch screen<br/>readings · history · notifications · logs"]
-    PHONE[Juno on iPhone]
-    WATCH[Juno on Apple Watch]
+    HUB["Hub: ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
+    NEAR["Juno on iPhone<br/>and Apple Watch"]
   end
-  subgraph CLOUD["Cloudflare"]
-    SRV["Worker + Durable Object<br/>(SQLite)"]
-  end
-  AWAY[Juno away from the van]
+  SRV["Cloudflare server<br/>Worker + Durable Object"]
+  APNS[Apple push]
+  AWAY["Juno away<br/>from the van"]
 
-  BAT <-->|GATT| HUB
-  HEAT <-->|GATT| HUB
+  BAT <-->|Bluetooth| HUB
+  HEAT <-->|Bluetooth| HUB
+  FAN <-->|Bluetooth| HUB
   SOL -->|broadcast| HUB
   PRO -->|broadcast| HUB
   FRI -->|broadcast| HUB
-  HUB -->|local HTTP| DISH
-  HUB <-->|"Bluetooth: Juno service"| PHONE
-  HUB <-->|"Bluetooth: Juno service"| WATCH
-
-  HUB ==>|"TLS WebSocket, outbound,<br/>only while Starlink is on"| SRV
-  SRV <-->|"WebSocket + HTTPS"| AWAY
+  DISH -->|Wi-Fi| HUB
+  HUB <-->|Bluetooth| NEAR
+  HUB <==>|"only while Starlink is on"| SRV
+  SRV <--> AWAY
+  SRV --> APNS --> AWAY
 ```
 
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
@@ -54,22 +53,24 @@ flowchart LR
 | Fridge | Shelly BLU H&T | — |
 | Internet | Starlink Mini | — |
 | Air, tilt | SCD41, MPU-6050 (on the hub) | — |
-| Fan *(coming)* | VanTurtle, our own firmware | Planned |
+| Roof fan | MaxxAir MaxxFan Deluxe 7500K, through a VanTurtle board with our own firmware | Off, Vent, Auto, Manual: speed, lid, air, temperature, timer |
 
-Protocols: [`docs/RESEARCH.md`](docs/RESEARCH.md).
+How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 
 ## Repo
 
 | Path | What |
 |---|---|
 | [`firmware/`](firmware) | The hub (C++, PlatformIO, NimBLE, LVGL) |
+| [`fan-board/`](fan-board) | The roof fan's board (C++) |
 | [`Juno/`](Juno) | iPhone app (SwiftUI) |
 | [`Watch/`](Watch), [`WatchWidgets/`](WatchWidgets), [`Shared/`](Shared) | Watch app and complication |
 | [`JunoKit/`](JunoKit) | The hub's messages and readings, shared by the apps (Swift package) |
 | [`server/`](server) | Cloudflare Worker and Durable Object (TypeScript) |
-| [`design/`](design) | Design tokens and the hub's fonts ([`docs/DESIGN.md`](docs/DESIGN.md)) |
-| [`scripts/`](scripts) | Bluetooth probe, token generator, log reader (Go) |
-| [`docs/`](docs) | Design, plans, research |
+| [`design/`](design) | Design tokens, and the hub's fonts and pictures |
+| [`scripts/`](scripts) | Mac tools (Go): Bluetooth probe, logs, crash reports, generators, the docs check |
+| [`docs/`](docs) | How it all works (below) |
+| [`CLAUDE.md`](CLAUDE.md), [`.claude/`](.claude) | Rules, skills and a safety hook for AI agents |
 
 ## Requirements
 
@@ -92,24 +93,27 @@ and the Apple Developer Program (for push notifications).
 
 | Task | Does |
 |---|---|
-| `test` | Every test |
+| `test` | Every test, and the docs check |
 | `app:sim`, `app:deploy` | Run Juno in the Simulator; install on the iPhone and watch |
 | `hub:update`, `hub:console` | Update the hub over Wi-Fi; its console |
 | `hub:flash`, `hub:monitor` | The same over USB |
+| `fan:update` | Update the fan's board |
 | `server:deploy` | Deploy the server (`server:dev` to run it locally) |
-| `status`, `live` | The van now; live |
+| `status`, `live` | What the server holds for the van; the live stream |
 | `logs` | Hub and server logs: `-- -since 2:49pm`, `-- -f`, `-- -health` |
-| `tokens` | Regenerate the theme from `design/tokens.json` |
+| `crash` | The hub's last crash, as source lines |
+| `tokens`, `tokens:fonts`, `pictures` | Regenerate the theme, fonts and pictures from `design/` |
 
 ## Docs
 
 | | |
 |---|---|
-| [`HUB.md`](docs/HUB.md) | The hub and server as built |
-| [`HUB-FIRST.md`](docs/HUB-FIRST.md) | The hub as the source of truth |
+| [`HUB.md`](docs/HUB.md) | The hub: what it reads and decides, its hardware, the fan, updates, logs, and what has bitten us |
+| [`MESSAGES.md`](docs/MESSAGES.md) | What the hub, server and apps say to each other |
+| [`NOTIFICATIONS.md`](docs/NOTIFICATIONS.md) | Every notification, and how it reaches a phone |
 | [`DESIGN.md`](docs/DESIGN.md) | The design system |
-| [`NOTIFICATIONS.md`](docs/NOTIFICATIONS.md) | Push notifications |
-| [`RESEARCH.md`](docs/RESEARCH.md) | Device protocols |
+| [`DEVICES.md`](docs/DEVICES.md) | Each device's protocol, byte by byte |
+| [`scripts/README.md`](scripts/README.md) | The Mac's Bluetooth probe |
 
 ## Principles
 

@@ -32,8 +32,8 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 - **A plan isn't a go.** Agreeing with a plan or asking a question isn't permission to change code. Wait for "go", and keep the
   agreed order.
 - **Find the cause first** (`/diagnose`): logs, then a failing test, then the fix. Don't name a cause you haven't measured.
-- **Look it up.** Manufacturer docs, reference decoders and `docs/RESEARCH.md` before guessing. Work numbers out from specs;
-  don't ask the owner to run experiments. Read `docs/HUB.md` §2 before asking about hardware.
+- **Look it up.** Manufacturer docs, reference decoders and `docs/DEVICES.md` before guessing. Work numbers out from specs;
+  don't ask the owner to run experiments. Read `docs/HUB.md`, "Hardware", before asking about it.
 - **Test on demand.** Trigger timed behaviour from a test or a console command; don't wait it out.
 - **Every failure leaves a log line:** a failed connection, a dropped or refused command, a retry given up. Never tokens or location.
 - **Read the owner's edits first.** If they say they changed a file, `git diff` it before touching it.
@@ -48,7 +48,7 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 | Server | Also `task server:check` (Node 22 or newer) |
 | `scripts/` | Also `go vet ./... && go test ./...` there |
 
-Say what you checked and what you didn't. Update the doc that describes what you changed in the same commit.
+Say what you checked and what you didn't.
 
 ## Installing and committing
 
@@ -68,6 +68,24 @@ Say what you checked and what you didn't. Update the doc that describes what you
 
 ## Docs
 
-`HUB.md` (the system; §8 is the message contract), `DESIGN.md`, `NOTIFICATIONS.md`, `RESEARCH.md` (device protocols) and
-`OBSERVABILITY-PLAN.md` describe what exists. `HUB-FIRST.md` is a finished plan: only §3 (the Bluetooth link) and §9 (the
-rule and its audit) still guide work.
+They describe **what exists now**, for someone about to change or run it. Keeping them right is part of every change:
+
+| You changed | Update |
+|---|---|
+| The hub, the fan or its board | `docs/HUB.md` |
+| Anything sent between hub, server and apps | `docs/MESSAGES.md` |
+| A notification | `docs/NOTIFICATIONS.md` |
+| How a screen looks | `docs/DESIGN.md` |
+| What's known about a device | `docs/DEVICES.md` |
+| A device, folder, task, setup step or doc | `README.md` |
+| A rule or a way of working | This file, `.claude/rules` or `.claude/skills` |
+
+- **Same commit.** After a change, read the section about it and fix what's no longer true. A lesson that cost time goes under
+  "Things that have bitten us" in `docs/HUB.md`, in a line or two.
+- **A wrong doc is a bug.** If a doc and the code disagree, find out which is right and fix it, even if it isn't your task.
+- **Only what's useful.** No plans, phases, status, dated diary entries or "was, now is": git has the history. Plans go in
+  `docs/internal` and are deleted once built. If the code says it as clearly, leave it out. Cut a line that helps nobody.
+- **Say it once.** Link to it from elsewhere. No new doc if a section will do.
+- **From code,** point at a heading: `docs/HUB.md, "Roof fan"`. Never a section number.
+- `task docs:check` (part of `task test`) finds dead links, names that don't exist, and message fields, settings, endpoints and
+  notifications nobody described. It can't tell whether a sentence is true: that's on you.

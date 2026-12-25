@@ -18,8 +18,15 @@ tasks:
       - task --list
 
   test:
-    desc: Run every test (JunoKit, hub, fan board, server, agent guard)
-    deps: [kit:test, hub:test, fan:test, server:test, guard:test]
+    desc: Run every test (JunoKit, hub, fan board, server, agent guard) and the docs check
+    deps: [kit:test, hub:test, fan:test, server:test, guard:test, docs:check]
+
+  docs:check:
+    desc: Do the docs match the code? Dead links, names that don't exist, undescribed messages and notifications
+    dir: scripts
+    cmds:
+      - go test ./docs
+      - go run ./docs
 
   guard:test:
     desc: Tests of the hook that asks before an agent runs the real fan or heater (.claude/hooks)
@@ -114,12 +121,12 @@ tasks:
       - mkdir -p builds && cp {{.ELF}} builds/$(shasum -a 256 {{.ELF}} | cut -c1-16).elf
 
   crash:
-    desc: The hub's latest crash report, as source lines (docs/OBSERVABILITY-PLAN.md)
+    desc: The hub's latest crash report, as source lines (docs/HUB.md, "Seeing what happened")
     dir: scripts
     cmds:
       - go run ./logs -since 14d -src hub | go run ./crash
 
-  # ---- Roof fan's board (docs/internal/FAN-PLAN.md)
+  # ---- Roof fan's board (docs/HUB.md, "Roof fan")
 
   fan:test:
     desc: Fan board tests on the Mac
@@ -253,7 +260,7 @@ tasks:
   # ---- Bluetooth probe (Mac)
 
   probe:
-    desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times press the REAL fan's buttons)"
+    desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times, and hub '{…}', work the REAL fan)"
     dir: scripts
     cmds:
       - go run . {{.CLI_ARGS}}
