@@ -5,7 +5,9 @@ import XCTest
 /// (Fixtures/hub-snap.json), so the Swift side matches what the firmware actually produces.
 final class VanSnapshotTests: XCTestCase {
     private func fixture() throws -> Data {
-        try Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "hub-snap", withExtension: "json", subdirectory: "Fixtures")))
+        try Data(
+            contentsOf: XCTUnwrap(
+                Bundle.module.url(forResource: "hub-snap", withExtension: "json", subdirectory: "Fixtures")))
     }
 
     func testRealSnapDecodes() throws {
@@ -47,7 +49,8 @@ final class VanSnapshotTests: XCTestCase {
     }
 
     func testStateAndAckAndHub() {
-        let state = #"{"t":"state","snapshot":null,"at":null,"lastSeen":1796595818,"hubOnline":false,"health":{"fw":"0.5.0","heapLowKB":72,"reset":"task watchdog","rssi":{"battery":-70}}}"#
+        let state =
+            #"{"t":"state","snapshot":null,"at":null,"lastSeen":1796595818,"hubOnline":false,"health":{"fw":"0.5.0","heapLowKB":72,"reset":"task watchdog","rssi":{"battery":-70}}}"#
         guard case let .state(snap, _, lastSeen, online, health) = ServerMessage.decode(Data(state.utf8)) else {
             return XCTFail("not state")
         }
@@ -57,17 +60,22 @@ final class VanSnapshotTests: XCTestCase {
         XCTAssertEqual(health?.rssi?["battery"], -70)
         XCTAssertTrue(health?.restartWasAProblem ?? false)
 
-        let ack = #"{"t":"ack","id":"c42","ok":true,"heater":{"state":0,"on":false,"thermo":true,"set":67,"gear":1,"fault":0}}"#
-        XCTAssertEqual(ServerMessage.decode(Data(ack.utf8)),
-                       .ack(.init(id: "c42", ok: true, why: nil,
-                                  heater: .init(state: 0, on: false, thermo: true, set: 67, gear: 1, fault: 0),
-                                  lastSeen: nil)))
+        let ack =
+            #"{"t":"ack","id":"c42","ok":true,"heater":{"state":0,"on":false,"thermo":true,"set":67,"gear":1,"fault":0}}"#
+        XCTAssertEqual(
+            ServerMessage.decode(Data(ack.utf8)),
+            .ack(
+                .init(
+                    id: "c42", ok: true, why: nil,
+                    heater: .init(state: 0, on: false, thermo: true, set: 67, gear: 1, fault: 0),
+                    lastSeen: nil)))
         let offline = #"{"t":"ack","id":"c1","ok":false,"why":"van-offline","lastSeen":1796595818}"#
         guard case let .ack(a) = ServerMessage.decode(Data(offline.utf8)) else { return XCTFail("not ack") }
         XCTAssertEqual(a.why, "van-offline")
 
-        XCTAssertEqual(ServerMessage.decode(Data(#"{"t":"hub","online":false,"lastSeen":5}"#.utf8)),
-                       .hub(online: false, lastSeen: Date(timeIntervalSince1970: 5)))
+        XCTAssertEqual(
+            ServerMessage.decode(Data(#"{"t":"hub","online":false,"lastSeen":5}"#.utf8)),
+            .hub(online: false, lastSeen: Date(timeIntervalSince1970: 5)))
         XCTAssertEqual(ServerMessage.decode(Data("not json".utf8)), .other)
     }
 

@@ -8,8 +8,8 @@ public enum Velit {
         case turnOn(thermostat: Bool)
         case turnOff
         case setMode(thermostat: Bool)
-        case setTemp(Int, Unit)             // in the heater's unit
-        case setGear(Int)                   // manual mode
+        case setTemp(Int, Unit)  // in the heater's unit
+        case setGear(Int)  // manual mode
     }
 
     public enum Unit: Sendable { case celsius, fahrenheit }
@@ -18,7 +18,7 @@ public enum Velit {
         public var fault: Int
         public var thermostatMode: Bool
         public var gear: Int
-        public var setTemp: Int          // in `unit`
+        public var setTemp: Int  // in `unit`
         public var unit: Unit
         public var machineState: Int
         /// The hub's answer: running, or at temperature and waiting.
@@ -37,7 +37,7 @@ public enum Velit {
     public struct Sensors: Equatable, Sendable {
         public var fault: Int
         public var supplyVolts: Double?
-        public var roomTemp: Int?        // inlet sensor, in the heater's unit (verified vs real room temp)
+        public var roomTemp: Int?  // inlet sensor, in the heater's unit (verified vs real room temp)
         public var altitude: Int?
     }
 

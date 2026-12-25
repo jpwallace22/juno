@@ -7,29 +7,29 @@ import UIKit
 /// teak counter. Night mode = deep forest. The tokens are shared with the hub screen (docs/DESIGN.md).
 enum Theme {
     // BEGIN tokens: generated from design/tokens.json by `task tokens`. Edit that file, not this block.
-    static let background = Color(light: 0xF4EEE3, dark: 0x1B2418)   // the screen
-    static let card       = Color(light: 0xFFFBF4, dark: 0x253021)   // cards
-    static let cardEdge   = Color(light: 0xE3D5BF, dark: 0x34422D)   // card edges, button fills
-    static let ink        = Color(light: 0x33261C, dark: 0xF2EBDD)   // values
-    static let muted      = Color(light: 0x8C7B68, dark: 0xA3AD97)   // labels, details
-    static let track      = Color(light: 0xEADFCD, dark: 0x34422D)   // meter tracks
-    static let forest     = Color(light: 0x4F6B35, dark: 0x93B26C)   // battery; good
-    static let mustard    = Color(light: 0xC98E22, dark: 0xE6B24A)   // solar; stale, low
-    static let apricot    = Color(light: 0xE07E45, dark: 0xF19B66)   // heater, inside
-    static let glacier    = Color(light: 0x3F7186, dark: 0x8DBBCB)   // fridge
-    static let dusk       = Color(light: 0x6A5D8F, dark: 0xA99BD1)   // Starlink
-    static let teal       = Color(light: 0x2E8272, dark: 0x62B8A5)   // roof fan
-    static let teak       = Color(light: 0xB37A3C, dark: 0xC99555)   // propane
-    static let rust       = Color(light: 0xB5442C, dark: 0xE0735A)   // faults, warnings
+    static let background = Color(light: 0xF4EEE3, dark: 0x1B2418)  // the screen
+    static let card = Color(light: 0xFFFBF4, dark: 0x253021)  // cards
+    static let cardEdge = Color(light: 0xE3D5BF, dark: 0x34422D)  // card edges, button fills
+    static let ink = Color(light: 0x33261C, dark: 0xF2EBDD)  // values
+    static let muted = Color(light: 0x8C7B68, dark: 0xA3AD97)  // labels, details
+    static let track = Color(light: 0xEADFCD, dark: 0x34422D)  // meter tracks
+    static let forest = Color(light: 0x4F6B35, dark: 0x93B26C)  // battery; good
+    static let mustard = Color(light: 0xC98E22, dark: 0xE6B24A)  // solar; stale, low
+    static let apricot = Color(light: 0xE07E45, dark: 0xF19B66)  // heater, inside
+    static let glacier = Color(light: 0x3F7186, dark: 0x8DBBCB)  // fridge
+    static let dusk = Color(light: 0x6A5D8F, dark: 0xA99BD1)  // Starlink
+    static let teal = Color(light: 0x2E8272, dark: 0x62B8A5)  // roof fan
+    static let teak = Color(light: 0xB37A3C, dark: 0xC99555)  // propane
+    static let rust = Color(light: 0xB5442C, dark: 0xE0735A)  // faults, warnings
 
     enum Size {
-        static let cardRadius: CGFloat = 20   // card corners
-        static let accentEdge: CGFloat = 5   // a card's painted edge
-        static let cardGap: CGFloat = 10   // between cards
-        static let screenMargin: CGFloat = 12   // hub screen edges
-        static let cardPadding: CGFloat = 16   // inside a card
-        static let meterHeight: CGFloat = 8   // capsule meters
-        static let touchTarget: CGFloat = 64   // smallest control
+        static let cardRadius: CGFloat = 20  // card corners
+        static let accentEdge: CGFloat = 5  // a card's painted edge
+        static let cardGap: CGFloat = 10  // between cards
+        static let screenMargin: CGFloat = 12  // hub screen edges
+        static let cardPadding: CGFloat = 16  // inside a card
+        static let meterHeight: CGFloat = 8  // capsule meters
+        static let touchTarget: CGFloat = 64  // smallest control
     }
 
     /// Each icon's SF Symbol (the hub draws the Lucide icon of the same name).
@@ -56,38 +56,38 @@ enum Theme {
 
     /// The iPhone app's own.
     enum Phone {
-        static let onHeater = Color(light: 0x33261C, dark: 0x1B2418)   // text on a solid heater tile
-        static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)   // text on a solid fan tile
-        static let margin: CGFloat = 16   // home screen edges
-        static let sheetMargin: CGFloat = 20   // sheet edges
-        static let sectionRadius: CGFloat = 16   // a sheet's sections
-        static let tileHeight: CGFloat = 148   // heater and fan tiles
-        static let stateBoxHeight: CGFloat = 112   // the state at the top of a sheet
-        static let barWidth: CGFloat = 12   // the speed or level bar
-        static let dot: CGFloat = 8   // the age dot
+        static let onHeater = Color(light: 0x33261C, dark: 0x1B2418)  // text on a solid heater tile
+        static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid fan tile
+        static let margin: CGFloat = 16  // home screen edges
+        static let sheetMargin: CGFloat = 20  // sheet edges
+        static let sectionRadius: CGFloat = 16  // a sheet's sections
+        static let tileHeight: CGFloat = 148  // heater and fan tiles
+        static let stateBoxHeight: CGFloat = 112  // the state at the top of a sheet
+        static let barWidth: CGFloat = 12  // the speed or level bar
+        static let dot: CGFloat = 8  // the age dot
     }
 
     /// Text sizes on the iPhone (SF Rounded), at the standard text setting.
     enum PhoneText: CGFloat {
-        case display = 124   // inside temperature
-        case sheetValue = 64   // a sheet's number
-        case control = 52   // the number a control changes
-        case sheetInside = 44   // inside, in the state box
-        case value = 40   // a card's number
-        case sheetState = 36   // the state, in the state box
-        case extreme = 34   // a low or high
-        case state = 30   // the state, on a tile
-        case sheetUnit = 26   // a sheet's unit
-        case smallValue = 25   // a small card's number
-        case brand = 24   // Juno
-        case stateLine = 21   // a tile's larger line
-        case sheetTitle = 20   // sheet titles, units, big buttons
-        case lead = 17   // Inside; beside a sheet's number
-        case line = 16   // a detail line
-        case title = 15   // card titles (sentence case), stats
-        case detail = 14   // a card's details
-        case age = 13   // ages, notes
-        case label = 12   // labels
+        case display = 124  // inside temperature
+        case sheetValue = 64  // a sheet's number
+        case control = 52  // the number a control changes
+        case sheetInside = 44  // inside, in the state box
+        case value = 40  // a card's number
+        case sheetState = 36  // the state, in the state box
+        case extreme = 34  // a low or high
+        case state = 30  // the state, on a tile
+        case sheetUnit = 26  // a sheet's unit
+        case smallValue = 25  // a small card's number
+        case brand = 24  // Juno
+        case stateLine = 21  // a tile's larger line
+        case sheetTitle = 20  // sheet titles, units, big buttons
+        case lead = 17  // Inside; beside a sheet's number
+        case line = 16  // a detail line
+        case title = 15  // card titles (sentence case), stats
+        case detail = 14  // a card's details
+        case age = 13  // ages, notes
+        case label = 12  // labels
     }
     // END tokens
 
@@ -111,18 +111,22 @@ enum Theme {
 
 extension Color {
     init(hex: UInt32) {
-        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255)
     }
 
     init(light: UInt32, dark: UInt32) {
         #if os(watchOS)
-        self.init(hex: dark)   // the watch is always dark
+        self.init(hex: dark)  // the watch is always dark
         #else
-        self.init(uiColor: UIColor { traits in
-            let h = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255,
-                           blue: CGFloat(h & 0xFF) / 255, alpha: 1)
-        })
+        self.init(
+            uiColor: UIColor { traits in
+                let h = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(
+                    red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255,
+                    blue: CGFloat(h & 0xFF) / 255, alpha: 1)
+            })
         #endif
     }
 }

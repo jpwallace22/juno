@@ -26,8 +26,10 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var rh: Double?
         public var age: Double?
         public var freshS: Double?
-        public init(co2: Int, word: String? = nil, level: String? = nil, tC: Double? = nil, rh: Double? = nil,
-                    age: Double? = nil, freshS: Double? = nil) {
+        public init(
+            co2: Int, word: String? = nil, level: String? = nil, tC: Double? = nil, rh: Double? = nil,
+            age: Double? = nil, freshS: Double? = nil
+        ) {
             self.co2 = co2; self.word = word; self.level = level; self.tC = tC; self.rh = rh
             self.age = age; self.freshS = freshS
         }
@@ -45,17 +47,17 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
             }
         }
         public var mode: Mode
-        public var running: Bool   // false in Auto: standby
-        public var speed: Int      // 0 stopped, 1-10
+        public var running: Bool  // false in Auto: standby
+        public var speed: Int  // 0 stopped, 1-10
         public var lidOpen: Bool
         public var airOut: Bool
-        public var set: Int        // °F, what Auto aims for
-        public var timerS: Int     // time left; 0: none
+        public var set: Int  // °F, what Auto aims for
+        public var timerS: Int  // time left; 0: none
         public var timerSteps: [Int]?  // minutes, the choices the hub offers
         public var w: Double
-        public var busy: Bool      // still getting there
+        public var busy: Bool  // still getting there
         public var resyncing: Bool
-        public var note: String?   // why the last request didn't happen
+        public var note: String?  // why the last request didn't happen
         public var age: Double?
         public var freshS: Double?
     }
@@ -76,8 +78,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var eta: Eta?
 
         public struct Eta: Codable, Equatable, Sendable {
-            public var k: String      // "full", "steady", "toFull", "toEmpty"
-            public var h: Double?     // hours, for toFull / toEmpty
+            public var k: String  // "full", "steady", "toFull", "toEmpty"
+            public var h: Double?  // hours, for toFull / toEmpty
             public var estimate: Redodo.Reading.Estimate? {
                 switch k {
                 case "full": .full
@@ -95,9 +97,10 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var warn: String?
 
         public var reading: Redodo.Reading {
-            Redodo.Reading(volts: v, amps: a, socPercent: soc, remainingAh: ah, capacityAh: cap,
-                           cellMillivolts: cells ?? [], cellTempC: tC, mosfetTempC: tC, cycles: cycles ?? 0,
-                           healthPercent: health ?? 0, faultFlags: fault ?? 0)
+            Redodo.Reading(
+                volts: v, amps: a, socPercent: soc, remainingAh: ah, capacityAh: cap,
+                cellMillivolts: cells ?? [], cellTempC: tC, mosfetTempC: tC, cycles: cycles ?? 0,
+                healthPercent: health ?? 0, faultFlags: fault ?? 0)
         }
     }
 
@@ -149,9 +152,10 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var warn: String?
 
         public var status: Velit.Status {
-            Velit.Status(fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
-                         unit: f ? .fahrenheit : .celsius, machineState: state, isOn: on,
-                         takes: setLo.flatMap { lo in setHi.flatMap { lo <= $0 ? lo...$0 : nil } })
+            Velit.Status(
+                fault: fault, thermostatMode: thermo, gear: gear, setTemp: set,
+                unit: f ? .fahrenheit : .celsius, machineState: state, isOn: on,
+                takes: setLo.flatMap { lo in setHi.flatMap { lo <= $0 ? lo...$0 : nil } })
         }
         public var sensors: Velit.Sensors {
             Velit.Sensors(fault: fault, supplyVolts: v, roomTemp: room, altitude: alt)
@@ -177,9 +181,10 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var freshS: Double?
 
         public var reading: Mopeka.Reading {
-            Mopeka.Reading(sensorType: 0x0C, batteryVolts: batV, temperatureC: tC, levelMM: mm ?? 0,
-                           quality: Mopeka.Quality(rawValue: q) ?? .zero, syncPressed: false,
-                           sensorID: id ?? "", tiltX: tx ?? 0, tiltY: ty ?? 0)
+            Mopeka.Reading(
+                sensorType: 0x0C, batteryVolts: batV, temperatureC: tC, levelMM: mm ?? 0,
+                quality: Mopeka.Quality(rawValue: q) ?? .zero, syncPressed: false,
+                sensorID: id ?? "", tiltX: tx ?? 0, tiltY: ty ?? 0)
         }
     }
 
@@ -300,7 +305,9 @@ public enum ServerMessage: Equatable, Sendable {
         public var fan: VanSnapshot.Fan?
         public var lastSeen: Date?
 
-        public init(id: String, ok: Bool, why: String?, heater: AckedHeater?, fan: VanSnapshot.Fan? = nil, lastSeen: Date?) {
+        public init(
+            id: String, ok: Bool, why: String?, heater: AckedHeater?, fan: VanSnapshot.Fan? = nil, lastSeen: Date?
+        ) {
             self.id = id; self.ok = ok; self.why = why; self.heater = heater; self.fan = fan; self.lastSeen = lastSeen
         }
     }
@@ -337,8 +344,9 @@ public enum ServerMessage: Equatable, Sendable {
         guard let e = try? JSONDecoder().decode(Envelope.self, from: data) else { return .other }
         switch e.t {
         case "state":
-            return .state(snapshot: e.snapshot, at: date(e.at), lastSeen: date(e.lastSeen),
-                          hubOnline: e.hubOnline ?? false, health: e.health)
+            return .state(
+                snapshot: e.snapshot, at: date(e.at), lastSeen: date(e.lastSeen),
+                hubOnline: e.hubOnline ?? false, health: e.health)
         case "snap":
             guard let s = e.s, let at = date(e.at) else { return .other }
             return .snap(at: at, snapshot: s, health: e.h)
@@ -348,13 +356,16 @@ public enum ServerMessage: Equatable, Sendable {
             return (try? JSONDecoder().decode(HubSettings.self, from: data)).map { .settings($0) } ?? .other
         case "ack":
             let fan = (try? JSONDecoder().decode(AckedFan.self, from: data))?.fan
-            return .ack(HeaterAck(id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater, fan: fan,
-                                  lastSeen: date(e.lastSeen)))
+            return .ack(
+                HeaterAck(
+                    id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater, fan: fan,
+                    lastSeen: date(e.lastSeen)))
         case "day":
             return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
         case "problems":
             struct Problems: Decodable { var boot: String; var changes: [ProblemNotice] }
-            return (try? JSONDecoder().decode(Problems.self, from: data)).map { .problems(boot: $0.boot, $0.changes) } ?? .other
+            return (try? JSONDecoder().decode(Problems.self, from: data)).map { .problems(boot: $0.boot, $0.changes) }
+                ?? .other
         case "problemKinds":
             struct Kinds: Decodable { var kinds: [ProblemKind] }
             return (try? JSONDecoder().decode(Kinds.self, from: data)).map { .problemKinds($0.kinds) } ?? .other
@@ -416,8 +427,10 @@ public struct RemoteFanCommand: Codable, Equatable, Sendable {
     public var timer: Int?  // minutes; 0 cancels it
     public var resync: Bool?
 
-    public init(mode: VanSnapshot.Fan.Mode? = nil, speed: Int? = nil, airOut: Bool? = nil, lidOpen: Bool? = nil,
-                set: Int? = nil, timer: Int? = nil, resync: Bool? = nil) {
+    public init(
+        mode: VanSnapshot.Fan.Mode? = nil, speed: Int? = nil, airOut: Bool? = nil, lidOpen: Bool? = nil,
+        set: Int? = nil, timer: Int? = nil, resync: Bool? = nil
+    ) {
         self.mode = mode; self.speed = speed; self.airOut = airOut; self.lidOpen = lidOpen
         self.set = set; self.timer = timer; self.resync = resync
     }
@@ -449,9 +462,12 @@ public struct HubDay: Codable, Equatable, Sendable {
     public var fridge: Series?
     public var air: Series?
     public var fan: Series?
-    public init(bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
-                air: Series? = nil, fan: Series? = nil) {
-        self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar; self.fridge = fridge
+    public init(
+        bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
+        air: Series? = nil, fan: Series? = nil
+    ) {
+        self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar;
+        self.fridge = fridge
         self.air = air; self.fan = fan
     }
 }
@@ -488,8 +504,10 @@ public struct ProblemKind: Codable, Equatable, Sendable, Identifiable {
     public var groupTitle: String?
     public var name: String?
     public var id: String { key }
-    public init(key: String, title: String, level: String, tap: String, group: String? = nil, groupTitle: String? = nil,
-                name: String? = nil) {
+    public init(
+        key: String, title: String, level: String, tap: String, group: String? = nil, groupTitle: String? = nil,
+        name: String? = nil
+    ) {
         self.key = key; self.title = title; self.level = level; self.tap = tap
         self.group = group; self.groupTitle = groupTitle; self.name = name
     }

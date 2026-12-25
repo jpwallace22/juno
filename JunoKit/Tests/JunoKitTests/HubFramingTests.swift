@@ -106,7 +106,9 @@ final class HubFramingTests: XCTestCase {
 
     /// A real hub snapshot (from the bench hub over Bluetooth) decodes as the server's `snap`.
     func testSnapFromTheHubDecodes() {
-        let snap = Data(#"{"t":"snap","at":0,"s":{"battery":{"soc":78,"v":13.29,"a":-4.4,"ah":218.4,"cap":280,"tC":19,"cells":[3310,3312],"fault":0,"cycles":41,"health":100,"age":1},"air":{"co2":720,"tC":31.4,"rh":38,"age":2}},"h":{"fw":"0.6.0","heapKB":149}}"#.utf8)
+        let snap = Data(
+            #"{"t":"snap","at":0,"s":{"battery":{"soc":78,"v":13.29,"a":-4.4,"ah":218.4,"cap":280,"tC":19,"cells":[3310,3312],"fault":0,"cycles":41,"health":100,"age":1},"air":{"co2":720,"tC":31.4,"rh":38,"age":2}},"h":{"fw":"0.6.0","heapKB":149}}"#
+                .utf8)
         guard case let .snap(_, s, h) = ServerMessage.decode(snap) else { return XCTFail("not a snap") }
         XCTAssertEqual(s.battery?.soc, 78)
         XCTAssertEqual(h?.heapKB, 149)
@@ -118,7 +120,8 @@ final class HubFramingTests: XCTestCase {
         let p = try JSONDecoder().decode(VanSnapshot.Propane.self, from: json)
         XCTAssertEqual(p.pct, 50)
         XCTAssertEqual(p.lb, 5.3)
-        let old = try JSONDecoder().decode(VanSnapshot.Propane.self, from: Data(#"{"mm":144,"q":3,"tC":12,"batV":2.9}"#.utf8))
+        let old = try JSONDecoder().decode(
+            VanSnapshot.Propane.self, from: Data(#"{"mm":144,"q":3,"tC":12,"batV":2.9}"#.utf8))
         XCTAssertNil(old.pct)
     }
 }
@@ -169,11 +172,12 @@ final class HubGlanceTests: XCTestCase {
 /// the fridge's state. An older hub sends none of them.
 final class HubMeaningTests: XCTestCase {
     func testHubAnswersDecode() throws {
-        let json = Data(#"""
-        {"battery":{"soc":78,"v":13.2,"a":-4.4,"ah":218,"cap":280,"tC":15,"level":"good","eta":{"k":"toEmpty","h":49.5},"freshS":660,"age":3},
-         "fridge":{"f":42.1,"state":"warm","freshS":150,"age":20},
-         "propane":{"mm":120,"pct":39,"lb":4.1,"level":"good","q":3,"tC":12,"batV":2.9,"freshS":150}}
-        """#.utf8)
+        let json = Data(
+            #"""
+            {"battery":{"soc":78,"v":13.2,"a":-4.4,"ah":218,"cap":280,"tC":15,"level":"good","eta":{"k":"toEmpty","h":49.5},"freshS":660,"age":3},
+             "fridge":{"f":42.1,"state":"warm","freshS":150,"age":20},
+             "propane":{"mm":120,"pct":39,"lb":4.1,"level":"good","q":3,"tC":12,"batV":2.9,"freshS":150}}
+            """#.utf8)
         let s = try JSONDecoder().decode(VanSnapshot.self, from: json)
         XCTAssertEqual(s.battery?.level, "good")
         XCTAssertEqual(s.battery?.eta?.estimate, .toEmpty(hours: 49.5))
@@ -185,7 +189,8 @@ final class HubMeaningTests: XCTestCase {
     }
 
     func testOlderHubSendsNone() throws {
-        let s = try JSONDecoder().decode(VanSnapshot.self, from: Data(#"{"battery":{"soc":78,"v":13.2,"a":0,"ah":218,"cap":280,"tC":15}}"#.utf8))
+        let s = try JSONDecoder().decode(
+            VanSnapshot.self, from: Data(#"{"battery":{"soc":78,"v":13.2,"a":0,"ah":218,"cap":280,"tC":15}}"#.utf8))
         XCTAssertNil(s.battery?.level)
         XCTAssertNil(s.battery?.eta)
         XCTAssertNil(s.battery?.freshS)
@@ -195,7 +200,8 @@ final class HubMeaningTests: XCTestCase {
 /// The hub's settings message: its version and the notification switches; other fields are ignored here.
 final class HubSettingsTests: XCTestCase {
     func testSettingsDecode() {
-        let m = ServerMessage.decode(Data(#"{"t":"settings","v":6,"propaneFullMM":231,"alertsReadAt":1765000500}"#.utf8))
+        let m = ServerMessage.decode(
+            Data(#"{"t":"settings","v":6,"propaneFullMM":231,"alertsReadAt":1765000500}"#.utf8))
         guard case .settings(let s) = m else { return XCTFail("not settings") }
         XCTAssertEqual(s.v, 6)
         XCTAssertNil(s.notify)  // none switched off

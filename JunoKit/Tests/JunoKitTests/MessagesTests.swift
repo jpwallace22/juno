@@ -5,17 +5,23 @@ import XCTest
 final class MessagesTests: XCTestCase {
     /// The Bluetooth backup: problems from the hub, named as the push names them; hello with the install.
     func testProblemsOverBluetooth() {
-        let json = #"{"t":"problems","boot":"b1","changes":[{"id":3,"episode":2,"type":"started","key":"fridge-warm","title":"Fridge","tap":"fridge","level":"normal","text":"Fridge warm: 42.1 °F for 30 min","at":0,"late":"2:49 PM"}]}"#
-        guard case .problems(let boot, let c) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("not problems") }
+        let json =
+            #"{"t":"problems","boot":"b1","changes":[{"id":3,"episode":2,"type":"started","key":"fridge-warm","title":"Fridge","tap":"fridge","level":"normal","text":"Fridge warm: 42.1 °F for 30 min","at":0,"late":"2:49 PM"}]}"#
+        guard case .problems(let boot, let c) = ServerMessage.decode(Data(json.utf8)) else {
+            return XCTFail("not problems")
+        }
         XCTAssertEqual(c.first?.identifier(boot: boot), "fridge-warm.b1.2")
         XCTAssertEqual(c.first?.late, "2:49 PM")
-        let hello = try? JSONSerialization.jsonObject(with: HubMessage.hello(token: "t", client: "phone", app: "1", install: "abc")) as? [String: Any]
+        let hello =
+            try? JSONSerialization.jsonObject(
+                with: HubMessage.hello(token: "t", client: "phone", app: "1", install: "abc")) as? [String: Any]
         XCTAssertEqual(hello?["install"] as? String, "abc")
     }
 
     /// The notification catalogue and the switches in the hub's settings.
     func testProblemKindsAndNotifySettings() {
-        let json = #"{"t":"problemKinds","kinds":[{"key":"battery-low","title":"Battery","level":"timeSensitive","tap":"battery","group":"battery","groupTitle":"Battery","name":"Low"}]}"#
+        let json =
+            #"{"t":"problemKinds","kinds":[{"key":"battery-low","title":"Battery","level":"timeSensitive","tap":"battery","group":"battery","groupTitle":"Battery","name":"Low"}]}"#
         guard case .problemKinds(let k) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("not kinds") }
         XCTAssertEqual(k.first?.name, "Low")
         XCTAssertEqual(k.first?.groupTitle, "Battery")
@@ -27,7 +33,8 @@ final class MessagesTests: XCTestCase {
 
     /// The hub's day series: nulls stay gaps; lows and highs as sent.
     func testDayMessage() {
-        let json = #"{"t":"day","bucketMin":30,"battery":{"p":[null,98,99],"lo":97,"hi":99},"fridge":{"p":[36.9,37.2],"lo":35.1,"hi":39.2}}"#
+        let json =
+            #"{"t":"day","bucketMin":30,"battery":{"p":[null,98,99],"lo":97,"hi":99},"fridge":{"p":[36.9,37.2],"lo":35.1,"hi":39.2}}"#
         guard case .day(let d) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("not a day") }
         XCTAssertEqual(d.bucketMin, 30)
         XCTAssertEqual(d.battery?.p, [nil, 98, 99])
@@ -40,7 +47,8 @@ final class MessagesTests: XCTestCase {
 
     /// Warnings come worded from the hub, on each card that has one; the dish keeps its schedule too.
     func testWarnings() throws {
-        let json = #"{"battery":{"soc":80,"v":13.1,"a":-1,"ah":200,"cap":280,"tC":15,"warn":"BMS fault 0x00000004"},"heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"gear":3,"fault":14,"warn":"Fault 14: CO exceeded"},"starlink":{"state":"online","dishUptimeS":60,"dropouts":[],"alert":"Update pending","warn":"Update pending","age":2,"freshS":30}}"#
+        let json =
+            #"{"battery":{"soc":80,"v":13.1,"a":-1,"ah":200,"cap":280,"tC":15,"warn":"BMS fault 0x00000004"},"heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"gear":3,"fault":14,"warn":"Fault 14: CO exceeded"},"starlink":{"state":"online","dishUptimeS":60,"dropouts":[],"alert":"Update pending","warn":"Update pending","age":2,"freshS":30}}"#
         let s = try JSONDecoder().decode(VanSnapshot.self, from: Data(json.utf8))
         XCTAssertEqual(s.battery?.warn, "BMS fault 0x00000004")
         XCTAssertEqual(s.heater?.warn, "Fault 14: CO exceeded")

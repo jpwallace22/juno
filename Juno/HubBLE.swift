@@ -43,10 +43,12 @@ final class HubBLE: NSObject {
         // State restoration: iOS keeps the link to the hub for Juno in the background and relaunches it for
         // the hub's messages (the Bluetooth backup for notifications, docs/NOTIFICATIONS.md).
         if central == nil {
-            central = CBCentralManager(delegate: self, queue: .main,
-                                       options: [CBCentralManagerOptionRestoreIdentifierKey: "juno.hub"])
+            central = CBCentralManager(
+                delegate: self, queue: .main,
+                options: [CBCentralManagerOptionRestoreIdentifierKey: "juno.hub"])
+        } else {
+            scan()
         }
-        else { scan() }
     }
 
     func stop() {
@@ -143,8 +145,10 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         state = .off
     }
 
-    func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
-                        advertisementData: [String: Any], rssi: NSNumber) {
+    func centralManager(
+        _ central: CBCentralManager, didDiscover p: CBPeripheral,
+        advertisementData: [String: Any], rssi: NSNumber
+    ) {
         guard hub == nil else { return }
         central.stopScan()
         hub = p
@@ -161,7 +165,9 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { lost() }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
-        guard let s = p.services?.first(where: { $0.uuid == serviceID }) else { return central?.cancelPeripheralConnection(p) ?? () }
+        guard let s = p.services?.first(where: { $0.uuid == serviceID }) else {
+            return central?.cancelPeripheralConnection(p) ?? ()
+        }
         p.discoverCharacteristics([rxID, txID], for: s)
     }
 
@@ -175,9 +181,11 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, c.isNotifying else { return }
-        write(HubMessage.hello(token: Secrets.serverAppToken, client: client,
-                               app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
-                               install: install))
+        write(
+            HubMessage.hello(
+                token: Secrets.serverAppToken, client: client,
+                app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
+                install: install))
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {

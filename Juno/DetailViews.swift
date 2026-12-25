@@ -34,14 +34,18 @@ struct PanelSection<Content: View>: View {
             HStack {
                 Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                 Spacer()
-                if let trailing { Text(trailing).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted) }
+                if let trailing {
+                    Text(trailing).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
+                }
             }
             content()
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(
+                Theme.cardEdge, lineWidth: 1))
     }
 }
 
@@ -58,8 +62,9 @@ struct StaleNote: View {
             if age == nil || age! > staleAfter {
                 HStack(spacing: 6) {
                     if connecting { ProgressView().controlSize(.mini).tint(Theme.muted) }
-                    Text(age.map { "Last reading \(ageText($0)) · " + (connecting ? "reconnecting" : "not in range") }
-                         ?? (connecting ? "Connecting for the first time…" : "Not in range"))
+                    Text(
+                        age.map { "Last reading \(ageText($0)) · " + (connecting ? "reconnecting" : "not in range") }
+                            ?? (connecting ? "Connecting for the first time…" : "Not in range"))
                 }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.muted)
@@ -108,7 +113,8 @@ private struct ReadingSheet<Content: View>: View {
                     VStack(spacing: 14) {
                         HStack(alignment: .firstTextBaseline) {
                             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                                Text(value ?? "—").text(.sheetValue, .black).foregroundStyle(value == nil ? Theme.muted : Theme.ink)
+                                Text(value ?? "—").text(.sheetValue, .black).foregroundStyle(
+                                    value == nil ? Theme.muted : Theme.ink)
                                 if value != nil { Text(unit).text(.sheetUnit, .heavy).foregroundStyle(Theme.muted) }
                             }
                             Spacer()
@@ -136,7 +142,9 @@ struct SheetTitle: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 7) { Image(systemName: icon); Text(title) }.text(.sheetTitle, .heavy).foregroundStyle(tint)
+            HStack(spacing: 7) {
+                Image(systemName: icon); Text(title)
+            }.text(.sheetTitle, .heavy).foregroundStyle(tint)
             if let subtitle { Text("· \(subtitle)").text(.title).foregroundStyle(Theme.muted) }
             if working { ProgressView().controlSize(.small).tint(tint) }
             Spacer()
@@ -153,8 +161,11 @@ struct InsideDetailView: View {
     let day: HubDay?
 
     var body: some View {
-        ReadingSheet(title: "Inside", icon: Theme.Icon.inside, tint: Theme.muted, value: van.heaterSensors?.roomTemp.map { "\($0)°" },
-                     updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), full: true) { fresh in
+        ReadingSheet(
+            title: "Inside", icon: Theme.Icon.inside, tint: Theme.muted,
+            value: van.heaterSensors?.roomTemp.map { "\($0)°" },
+            updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), full: true
+        ) { fresh in
             if day?.inside?.drawable == true {
                 PanelSection(title: "Temperature, last 24 hours", trailing: lowHigh(day?.inside)) {
                     Sparkline(series: day?.inside, color: Theme.muted, minSpan: 6, height: 56)
@@ -164,7 +175,10 @@ struct InsideDetailView: View {
             if let a = van.air {
                 let air = Freshness(updated: van.airUpdated, staleAfter: van.staleAfter(.air), now: fresh.now)
                 PanelSection(title: "Air", trailing: air.old ? ageText(air.age) : nil) {
-                    StatRow(items: [("Air", a.word ?? "—"), ("CO2", "\(a.co2) ppm"), ("Humidity", a.rh.map { String(format: "%.0f%%", $0) } ?? "—")])
+                    StatRow(items: [
+                        ("Air", a.word ?? "—"), ("CO2", "\(a.co2) ppm"),
+                        ("Humidity", a.rh.map { String(format: "%.0f%%", $0) } ?? "—"),
+                    ])
                 }
                 .opacity(air.old && !fresh.old ? air.fade : 1)
             }
@@ -186,9 +200,12 @@ struct BatteryDetailView: View {
 
     var body: some View {
         let r = van.battery
-        ReadingSheet(title: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, value: r.map { "\($0.socPercent)" }, unit: "%",
-                     beside: r.map { String(format: "%.0f / %d Ah", $0.remainingAh, $0.capacityAh) },
-                     updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery), full: true) { fresh in
+        ReadingSheet(
+            title: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, value: r.map { "\($0.socPercent)" },
+            unit: "%",
+            beside: r.map { String(format: "%.0f / %d Ah", $0.remainingAh, $0.capacityAh) },
+            updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery), full: true
+        ) { fresh in
             if let w = van.batteryWarning { Warning(text: w) }
             if let r {
                 PanelSection(title: "Charge, last 24 hours", trailing: lowHigh(day, unit: "%")) {
@@ -202,11 +219,17 @@ struct BatteryDetailView: View {
                 }
                 if !r.cellMillivolts.isEmpty {
                     PanelSection(title: "Cells") {
-                        StatGrid(items: r.cellMillivolts.enumerated().map { ("Cell \($0 + 1)", String(format: "%.3f V", Double($1) / 1000)) })
+                        StatGrid(
+                            items: r.cellMillivolts.enumerated().map {
+                                ("Cell \($0 + 1)", String(format: "%.3f V", Double($1) / 1000))
+                            })
                     }
                 }
                 PanelSection(title: "Health") {
-                    StatRow(items: [("Health", "\(r.healthPercent)%"), ("Cycles", "\(r.cycles)"), ("Cell temp", "\(fahrenheit(r.cellTempC))°F")])
+                    StatRow(items: [
+                        ("Health", "\(r.healthPercent)%"), ("Cycles", "\(r.cycles)"),
+                        ("Cell temp", "\(fahrenheit(r.cellTempC))°F"),
+                    ])
                 }
             }
         }
@@ -221,9 +244,11 @@ struct SolarDetailView: View {
 
     var body: some View {
         let r = van.solar
-        ReadingSheet(title: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, subtitle: r?.chargeStateName,
-                     value: r?.pvWatts.map(String.init), unit: " W", beside: r?.yieldTodayWh.map { "\(wattHours($0)) today" },
-                     updated: van.solarUpdated, staleAfter: van.staleAfter(.solar)) { fresh in
+        ReadingSheet(
+            title: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, subtitle: r?.chargeStateName,
+            value: r?.pvWatts.map(String.init), unit: " W", beside: r?.yieldTodayWh.map { "\(wattHours($0)) today" },
+            updated: van.solarUpdated, staleAfter: van.staleAfter(.solar)
+        ) { fresh in
             if let w = van.solarWarning { Warning(text: w) }
             if day?.drawable == true {
                 PanelSection(title: "Power, last 24 hours", trailing: day?.hi.map { "high \(Int($0.rounded())) W" }) {
@@ -233,9 +258,11 @@ struct SolarDetailView: View {
             }
             if let r {
                 PanelSection(title: "Today") {
-                    StatRow(items: [("Collected", r.yieldTodayWh.map(wattHours) ?? "—"),
-                                    ("Output", r.batteryAmps.map { String(format: "%.1f A", $0) } ?? "—"),
-                                    ("Voltage", r.batteryVolts.map { String(format: "%.2f V", $0) } ?? "—")])
+                    StatRow(items: [
+                        ("Collected", r.yieldTodayWh.map(wattHours) ?? "—"),
+                        ("Output", r.batteryAmps.map { String(format: "%.1f A", $0) } ?? "—"),
+                        ("Voltage", r.batteryVolts.map { String(format: "%.2f V", $0) } ?? "—"),
+                    ])
                 }
             }
         }
@@ -250,9 +277,12 @@ struct FridgeDetailView: View {
 
     var body: some View {
         let r = van.fridge
-        ReadingSheet(title: "Fridge", icon: Theme.Icon.fridge, tint: Theme.glacier, subtitle: van.fridgeWord,
-                     value: r?.temperatureF.map { String(format: "%.0f°", $0) }, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge),
-                     full: true) { fresh in
+        ReadingSheet(
+            title: "Fridge", icon: Theme.Icon.fridge, tint: Theme.glacier, subtitle: van.fridgeWord,
+            value: r?.temperatureF.map { String(format: "%.0f°", $0) }, updated: van.fridgeUpdated,
+            staleAfter: van.staleAfter(.fridge),
+            full: true
+        ) { fresh in
             PanelSection(title: "Last 24 hours") {
                 if day?.drawable == true {
                     Sparkline(series: day, color: Theme.glacier, minSpan: 4, height: 96)
@@ -265,8 +295,10 @@ struct FridgeDetailView: View {
             }
             if let r {
                 PanelSection(title: "Sensor") {
-                    StatRow(items: [("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
-                                    ("Battery", r.batteryPercent.map { "\($0)%" } ?? "—")])
+                    StatRow(items: [
+                        ("Humidity", r.humidityPercent.map { String(format: "%.0f%%", $0) } ?? "—"),
+                        ("Battery", r.batteryPercent.map { "\($0)%" } ?? "—"),
+                    ])
                 }
             }
         }
@@ -276,7 +308,8 @@ struct FridgeDetailView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).text(.label).foregroundStyle(Theme.muted)
             Text(x.map { String(format: "%.0f°F", $0.tempF) } ?? "—").text(.extreme, .heavy)
-            Text(x.map { $0.date.formatted(date: .omitted, time: .shortened) } ?? " ").text(.label).foregroundStyle(Theme.muted)
+            Text(x.map { $0.date.formatted(date: .omitted, time: .shortened) } ?? " ").text(.label).foregroundStyle(
+                Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -290,12 +323,18 @@ struct PropaneDetailView: View {
 
     var body: some View {
         let r = van.propane
-        ReadingSheet(title: "Propane", icon: Theme.Icon.propane, tint: Theme.teak, value: van.propaneFraction.map { String(format: "%.0f", $0 * 100) },
-                     unit: "%", beside: van.propanePounds.map { String(format: "%.1f lb", $0) },
-                     updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane), full: true) { _ in
+        ReadingSheet(
+            title: "Propane", icon: Theme.Icon.propane, tint: Theme.teak,
+            value: van.propaneFraction.map { String(format: "%.0f", $0 * 100) },
+            unit: "%", beside: van.propanePounds.map { String(format: "%.1f lb", $0) },
+            updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane), full: true
+        ) { _ in
             if let r {
                 PanelSection(title: "Sensor") {
-                    StatGrid(items: [("Tank temp", "\(r.temperatureF)°F"), ("Sensor battery", String(format: "%.2f V", r.batteryVolts))])
+                    StatGrid(items: [
+                        ("Tank temp", "\(r.temperatureF)°F"),
+                        ("Sensor battery", String(format: "%.2f V", r.batteryVolts)),
+                    ])
                 }
                 PanelSection(title: "Confidence") {
                     Text(r.quality.stars).text(.sheetUnit).foregroundStyle(Theme.teak)
@@ -315,7 +354,8 @@ struct PropaneDetailView: View {
         let at = { (g: Double) in max(-1, min(1, g / Self.tiltRange)) * (radius - 9) }
         return ZStack {
             Circle().fill(Theme.track)
-            Circle().strokeBorder(Theme.muted.opacity(0.4), lineWidth: 1).frame(width: radius * 0.6, height: radius * 0.6)
+            Circle().strokeBorder(Theme.muted.opacity(0.4), lineWidth: 1).frame(
+                width: radius * 0.6, height: radius * 0.6)
             Rectangle().fill(Theme.muted.opacity(0.25)).frame(width: 1)
             Rectangle().fill(Theme.muted.opacity(0.25)).frame(height: 1)
             Circle().fill(Theme.teak).frame(width: 18, height: 18)
@@ -336,9 +376,11 @@ struct SpaceBeamDetailView: View {
 
     var body: some View {
         let s = spaceBeam.summary
-        ReadingSheet(title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk, subtitle: spaceBeam.word(.now),
-                     value: spaceBeam.latencyMs(.now).map { String(format: "%.0f", $0) }, unit: " ms",
-                     updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, full: true) { _ in
+        ReadingSheet(
+            title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk, subtitle: spaceBeam.word(.now),
+            value: spaceBeam.latencyMs(.now).map { String(format: "%.0f", $0) }, unit: " ms",
+            updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, full: true
+        ) { _ in
             if let w = spaceBeam.warning { Warning(text: w) }
             if let s {
                 PanelSection(title: "Connection") {
@@ -375,7 +417,9 @@ struct SpaceBeamDetailView: View {
                 Text(s.powerNowW.map { String(format: "%.0f", $0) } ?? "—").text(.value, .heavy)
                 Text("W now").text(.sheetTitle).foregroundStyle(Theme.muted)
             }
-            StatRow(items: [("15-min avg", watts(s.powerAvgW)), ("Low", watts(s.powerMinW)), ("High", watts(s.powerMaxW))])
+            StatRow(items: [
+                ("15-min avg", watts(s.powerAvgW)), ("Low", watts(s.powerMinW)), ("High", watts(s.powerMaxW)),
+            ])
         }
     }
 
@@ -386,8 +430,10 @@ struct SpaceBeamDetailView: View {
                 HStack {
                     Text(d.cause).text(.title)
                     Spacer()
-                    Text("\(d.count) \(d.count == 1 ? "time" : "times"), \(d.seconds < 60 ? String(format: "%.0f s", d.seconds) : durationText(d.seconds)) total")
-                        .text(.title, .medium).foregroundStyle(Theme.muted)
+                    Text(
+                        "\(d.count) \(d.count == 1 ? "time" : "times"), \(d.seconds < 60 ? String(format: "%.0f s", d.seconds) : durationText(d.seconds)) total"
+                    )
+                    .text(.title, .medium).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -395,11 +441,15 @@ struct SpaceBeamDetailView: View {
 }
 
 #Preview("Battery") {
-    Color.clear.sheet(isPresented: .constant(true)) { BatteryDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day?.battery) }
+    Color.clear.sheet(isPresented: .constant(true)) {
+        BatteryDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day?.battery)
+    }
 }
 
 #Preview("Inside") {
-    Color.clear.sheet(isPresented: .constant(true)) { InsideDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day) }
+    Color.clear.sheet(isPresented: .constant(true)) {
+        InsideDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day)
+    }
 }
 
 // MARK: - Hub
@@ -450,7 +500,10 @@ struct HubDetailView: View {
             StatRow(items: [
                 ("Last heard", remote.lastSeen.map { ageText(now.timeIntervalSince($0)) } ?? "—"),
                 ("Juno", hubLink.label),
-                ("Hub Wi-Fi", remote.hubOnline == false ? "Off" : (remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—")),
+                (
+                    "Hub Wi-Fi",
+                    remote.hubOnline == false ? "Off" : (remote.health?.wifi.map { Signal(wifiDBm: $0).word } ?? "—")
+                ),
             ])
         }
     }
@@ -479,7 +532,7 @@ struct HubDetailView: View {
                 ("Chip", h.chipC.map { "\(Int(($0 * 9 / 5 + 32).rounded()))°F" } ?? "—"),
             ])
             StatRow(items: [
-                ("History", h.history.map { durationText(TimeInterval($0 * 60)) } ?? "—"),
+                ("History", h.history.map { durationText(TimeInterval($0 * 60)) } ?? "—")
             ])
             if let low = h.heapLowKB, low < 40 {
                 Warning(text: "Memory running low")
@@ -488,8 +541,10 @@ struct HubDetailView: View {
     }
 
     private func signals(_ h: HubHealth) -> some View {
-        let order: [(String, String)] = [("battery", "Battery"), ("solar", "Solar"), ("heater", "Heater"),
-                                         ("propane", "Propane"), ("fridge", "Fridge")]
+        let order: [(String, String)] = [
+            ("battery", "Battery"), ("solar", "Solar"), ("heater", "Heater"),
+            ("propane", "Propane"), ("fridge", "Fridge"),
+        ]
         return PanelSection(title: "Signal Strength") {
             VStack(spacing: 10) {
                 ForEach(order, id: \.0) { key, label in
@@ -554,7 +609,8 @@ private struct NotificationsSection: View {
                                 Text(g.title).font(.body.weight(.semibold))
                                 Spacer()
                                 Text(status(g)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(
+                                    Theme.muted)
                             }
                             .frame(minHeight: 50)
                             .contentShape(Rectangle())
@@ -564,7 +620,9 @@ private struct NotificationsSection: View {
                     }
                 }
             }
-            Button { remote.sendTestNotification() } label: {
+            Button {
+                remote.sendTestNotification()
+            } label: {
                 Text("Send test notification").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
@@ -607,18 +665,24 @@ private struct NotificationGroupView: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(Array(group.kinds.enumerated()), id: \.element.id) { i, k in
-                    Toggle(k.name ?? k.title, isOn: Binding(
-                        get: { !remote.notifyOff.contains(k.key) },
-                        set: { remote.setNotify(k.key, on: $0) }))
-                        .font(.body.weight(.semibold))
-                        .tint(Theme.forest)
-                        .frame(minHeight: 52)
-                        .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.cardEdge).frame(height: 1) } }
+                    Toggle(
+                        k.name ?? k.title,
+                        isOn: Binding(
+                            get: { !remote.notifyOff.contains(k.key) },
+                            set: { remote.setNotify(k.key, on: $0) })
+                    )
+                    .font(.body.weight(.semibold))
+                    .tint(Theme.forest)
+                    .frame(minHeight: 52)
+                    .overlay(alignment: .top) { if i > 0 { Rectangle().fill(Theme.cardEdge).frame(height: 1) } }
                 }
             }
             .padding(.horizontal, 14)
             .background(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(Theme.cardEdge, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Phone.sectionRadius, style: .continuous).strokeBorder(
+                    Theme.cardEdge, lineWidth: 1)
+            )
             .padding(20)
         }
         .background(Theme.background.ignoresSafeArea())

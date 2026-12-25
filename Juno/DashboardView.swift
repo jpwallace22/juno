@@ -12,7 +12,9 @@ struct DashboardView: View {
     let hubLink: HubLink
     @State private var panel: Panel?
 
-    enum Panel: String, Identifiable { case inside, heater, fan, battery, solar, fridge, propane, spaceBeam, hub; var id: String { rawValue } }
+    enum Panel: String, Identifiable {
+        case inside, heater, fan, battery, solar, fridge, propane, spaceBeam, hub; var id: String { rawValue }
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -32,8 +34,10 @@ struct DashboardView: View {
         .onChange(of: Notifications.shared.opening, initial: true) { _, tap in
             guard let tap else { return }
             Notifications.shared.opening = nil
-            let panels: [String: Panel] = ["battery": .battery, "solar": .solar, "heater": .heater, "fan": .fan, "fridge": .fridge,
-                                           "propane": .propane, "starlink": .spaceBeam, "air": .inside, "hub": .hub]
+            let panels: [String: Panel] = [
+                "battery": .battery, "solar": .solar, "heater": .heater, "fan": .fan, "fridge": .fridge,
+                "propane": .propane, "starlink": .spaceBeam, "air": .inside, "hub": .hub,
+            ]
             if let p = panels[tap] { panel = p }
         }
         .sheet(item: $panel) { p in
@@ -67,29 +71,41 @@ struct DashboardView: View {
     }
 
     private func home(_ now: Date) -> some View {
-        let fresh = { (d: Date?, device: Van.Device) in Freshness(updated: d, staleAfter: van.staleAfter(device), now: now) }
+        let fresh = { (d: Date?, device: Van.Device) in
+            Freshness(updated: d, staleAfter: van.staleAfter(device), now: now)
+        }
         return VStack(spacing: Theme.Size.cardGap) {
             HStack {
                 Text("Juno").text(.brand, .black)
                 Spacer()
-                Button { panel = .hub } label: { HubPill(remote: remote, now: now) }.buttonStyle(.plain)
+                Button {
+                    panel = .hub
+                } label: {
+                    HubPill(remote: remote, now: now)
+                }.buttonStyle(.plain)
             }
             .padding(.horizontal, 4)
 
             card(.inside, enabled: van.heaterSensors != nil || van.air != nil) {
-                InsideView(temp: van.heaterSensors?.roomTemp, fresh: fresh(van.heaterUpdated, .heater), day: remote.day?.inside,
-                           air: van.air, airLevel: van.airLevel, airFresh: fresh(van.airUpdated, .air))
+                InsideView(
+                    temp: van.heaterSensors?.roomTemp, fresh: fresh(van.heaterUpdated, .heater),
+                    day: remote.day?.inside,
+                    air: van.air, airLevel: van.airLevel, airFresh: fresh(van.airUpdated, .air))
             }
 
             HStack(spacing: Theme.Size.cardGap) {
                 card(.heater, enabled: van.heaterStatus != nil) {
-                    StateTile(name: "Heater", icon: Theme.Icon.heater, state: van.heaterState, own: Theme.apricot, onOwn: Theme.Phone.onHeater,
-                              fresh: fresh(van.heaterUpdated, .heater))
+                    StateTile(
+                        name: "Heater", icon: Theme.Icon.heater, state: van.heaterState, own: Theme.apricot,
+                        onOwn: Theme.Phone.onHeater,
+                        fresh: fresh(van.heaterUpdated, .heater))
                 }
                 if van.fan != nil {
                     card(.fan) {
-                        StateTile(name: "Fan", icon: Theme.Icon.fan, state: van.fanState, own: Theme.teal, onOwn: Theme.Phone.onFan,
-                                  fresh: fresh(van.fanUpdated, .fan))
+                        StateTile(
+                            name: "Fan", icon: Theme.Icon.fan, state: van.fanState, own: Theme.teal,
+                            onOwn: Theme.Phone.onFan,
+                            fresh: fresh(van.fanUpdated, .fan))
                     }
                 }
             }
@@ -104,20 +120,28 @@ struct DashboardView: View {
             HStack(spacing: Theme.Size.cardGap) {
                 card(.fridge, enabled: van.fridge != nil) {
                     let state = van.fridgeState
-                    SmallCard(name: "Fridge", icon: Theme.Icon.fridge, tint: Theme.glacier, fresh: fresh(van.fridgeUpdated, .fridge),
-                              value: van.fridge?.temperatureF.map { String(format: "%.0f°", $0) },
-                              valueColor: state == nil || state == "cold" ? Theme.ink : Theme.fridge(state: state!), detail: van.fridgeWord)
+                    SmallCard(
+                        name: "Fridge", icon: Theme.Icon.fridge, tint: Theme.glacier,
+                        fresh: fresh(van.fridgeUpdated, .fridge),
+                        value: van.fridge?.temperatureF.map { String(format: "%.0f°", $0) },
+                        valueColor: state == nil || state == "cold" ? Theme.ink : Theme.fridge(state: state!),
+                        detail: van.fridgeWord)
                 }
                 card(.propane, enabled: van.propane != nil) {
-                    SmallCard(name: "Propane", icon: Theme.Icon.propane, tint: Theme.teak, fresh: fresh(van.propaneUpdated, .propane),
-                              value: van.propaneFraction.map { String(format: "%.0f%%", $0 * 100) },
-                              valueColor: Theme.level(van.propaneLevel, good: Theme.ink), detail: van.propanePounds.map { String(format: "%.1f lb", $0) })
+                    SmallCard(
+                        name: "Propane", icon: Theme.Icon.propane, tint: Theme.teak,
+                        fresh: fresh(van.propaneUpdated, .propane),
+                        value: van.propaneFraction.map { String(format: "%.0f%%", $0 * 100) },
+                        valueColor: Theme.level(van.propaneLevel, good: Theme.ink),
+                        detail: van.propanePounds.map { String(format: "%.1f lb", $0) })
                 }
                 card(.spaceBeam, enabled: spaceBeam.summary != nil) {
-                    SmallCard(name: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
-                              fresh: Freshness(updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, now: now),
-                              value: spaceBeam.word(now), detail: spaceBeam.latencyMs(now).map { String(format: "%.0f ms", $0) },
-                              warning: spaceBeam.warning)
+                    SmallCard(
+                        name: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
+                        fresh: Freshness(updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, now: now),
+                        value: spaceBeam.word(now),
+                        detail: spaceBeam.latencyMs(now).map { String(format: "%.0f ms", $0) },
+                        warning: spaceBeam.warning)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -128,18 +152,29 @@ struct DashboardView: View {
 
     /// Everything opens its sheet, once it has been heard.
     private func card(_ p: Panel, enabled: Bool = true, @ViewBuilder _ content: () -> some View) -> some View {
-        Button { panel = p } label: { content() }
-            .buttonStyle(PressableCard())
-            .disabled(!enabled)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
+        Button {
+            panel = p
+        } label: {
+            content()
+        }
+        .buttonStyle(PressableCard())
+        .disabled(!enabled)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func battery(_ fresh: Freshness) -> some View {
         let r = van.battery
-        return Card(name: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, fresh: fresh, fault: van.batteryWarning != nil) {
-            CardValue(value: r.map { "\($0.socPercent)" }, unit: "%", color: Theme.level(van.batteryLevel, good: Theme.ink)).opacity(fresh.fade)
-            Meter(fraction: r.map { Double($0.socPercent) / 100 } ?? 0, color: Theme.level(van.batteryLevel, good: Theme.forest))
+        return Card(
+            name: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, fresh: fresh,
+            fault: van.batteryWarning != nil
+        ) {
+            CardValue(
+                value: r.map { "\($0.socPercent)" }, unit: "%", color: Theme.level(van.batteryLevel, good: Theme.ink)
+            ).opacity(fresh.fade)
+            Meter(
+                fraction: r.map { Double($0.socPercent) / 100 } ?? 0,
+                color: Theme.level(van.batteryLevel, good: Theme.forest))
             Spacer(minLength: 0)
             if let w = van.batteryWarning {
                 Text(w).text(.detail).foregroundStyle(Theme.rust).oneLine()
@@ -156,7 +191,9 @@ struct DashboardView: View {
 
     private func solar(_ fresh: Freshness) -> some View {
         let r = van.solar
-        return Card(name: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, fresh: fresh, fault: van.solarWarning != nil) {
+        return Card(
+            name: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, fresh: fresh, fault: van.solarWarning != nil
+        ) {
             CardValue(value: r.map { $0.pvWatts.map(String.init) ?? "—" }, unit: " W").opacity(fresh.fade)
             if let w = van.solarWarning {
                 Text(w).text(.detail).foregroundStyle(Theme.rust).lineLimit(3).minimumScaleFactor(0.8)
@@ -164,7 +201,8 @@ struct DashboardView: View {
             } else {
                 Text(r?.chargeStateName ?? " ").text(.line, .heavy).oneLine().opacity(fresh.fade)
                 Spacer(minLength: 0)
-                Text(r?.yieldTodayWh.map { "\(wattHours($0)) today" } ?? " ").text(.detail).foregroundStyle(Theme.muted).oneLine().opacity(fresh.fade)
+                Text(r?.yieldTodayWh.map { "\(wattHours($0)) today" } ?? " ").text(.detail).foregroundStyle(Theme.muted)
+                    .oneLine().opacity(fresh.fade)
             }
         }
     }
@@ -181,9 +219,12 @@ private struct HubPill: View {
     var body: some View {
         let online = remote.hubOnline == true
         HStack(spacing: 6) {
-            Circle().fill(!online ? Theme.muted : remote.health?.confirmed == false ? Theme.mustard : Theme.forest).frame(width: 7, height: 7)
-            Text(remote.hubOnline != false ? "Hub"
-                 : remote.lastSeen.map { "Offline, \(shortAge(now.timeIntervalSince($0))) ago" } ?? "Offline")
+            Circle().fill(!online ? Theme.muted : remote.health?.confirmed == false ? Theme.mustard : Theme.forest)
+                .frame(width: 7, height: 7)
+            Text(
+                remote.hubOnline != false
+                    ? "Hub"
+                    : remote.lastSeen.map { "Offline, \(shortAge(now.timeIntervalSince($0))) ago" } ?? "Offline")
         }
         .text(.age)
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -270,9 +311,12 @@ struct StateTile: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.word).text(.state, .black).foregroundStyle(paint.ink).oneLine()
-                    if let line = state.line { Text(line).text(.stateLine, .heavy).foregroundStyle(paint.ink).oneLine() }
+                    if let line = state.line {
+                        Text(line).text(.stateLine, .heavy).foregroundStyle(paint.ink).oneLine()
+                    }
                     if let note = state.note {
-                        Text(note).text(.title).foregroundStyle(paint.detail).lineLimit(state.line == nil ? 2 : 1).minimumScaleFactor(0.7)
+                        Text(note).text(.title).foregroundStyle(paint.detail).lineLimit(state.line == nil ? 2 : 1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
                 Spacer(minLength: 0)
@@ -299,7 +343,9 @@ private struct Card<Content: View>: View {
             CardTitle(name: name, icon: icon, tint: tint, fresh: fresh, dot: tint)
             content()
         }
-        .cardFrame(fill: Theme.card, edge: fault && !fresh.old ? Theme.rust : Theme.cardEdge, lineWidth: fault && !fresh.old ? 2 : 1)
+        .cardFrame(
+            fill: Theme.card, edge: fault && !fresh.old ? Theme.rust : Theme.cardEdge,
+            lineWidth: fault && !fresh.old ? 2 : 1)
     }
 }
 
@@ -321,13 +367,16 @@ private struct SmallCard: View {
                 AgeDot(fresh: fresh, color: tint)
             }
             .padding(.bottom, 6)
-            Text(value ?? "—").text(.smallValue, .black).foregroundStyle(value == nil ? Theme.muted : valueColor).oneLine().opacity(fresh.fade)
+            Text(value ?? "—").text(.smallValue, .black).foregroundStyle(value == nil ? Theme.muted : valueColor)
+                .oneLine().opacity(fresh.fade)
             Text(name).text(.detail, .heavy).oneLine()
-            Text(warning ?? detail ?? " ").text(.age).foregroundStyle(warning == nil ? Theme.muted : Theme.rust).oneLine()
+            Text(warning ?? detail ?? " ").text(.age).foregroundStyle(warning == nil ? Theme.muted : Theme.rust)
+                .oneLine()
             Spacer(minLength: 0)
         }
-        .cardFrame(fill: Theme.card, edge: warning != nil && !fresh.old ? Theme.rust : Theme.cardEdge,
-                   lineWidth: warning != nil && !fresh.old ? 2 : 1, padding: 12)
+        .cardFrame(
+            fill: Theme.card, edge: warning != nil && !fresh.old ? Theme.rust : Theme.cardEdge,
+            lineWidth: warning != nil && !fresh.old ? 2 : 1, padding: 12)
     }
 }
 
@@ -368,9 +417,11 @@ private struct CardValue: View {
 }
 
 private extension View {
-    func cardFrame(fill: Color, edge: Color, lineWidth: CGFloat, padding: CGFloat = Theme.Size.cardPadding) -> some View {
+    func cardFrame(fill: Color, edge: Color, lineWidth: CGFloat, padding: CGFloat = Theme.Size.cardPadding) -> some View
+    {
         let shape = RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous)
-        return self
+        return
+            self
             .padding(.horizontal, padding)
             .padding(.vertical, min(padding, 14))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -390,10 +441,13 @@ private struct PressableCard: ButtonStyle {
 }
 
 #Preview("Day") {
-    DashboardView(van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
+    DashboardView(
+        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
 }
 
 #Preview("Night") {
-    DashboardView(van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
-        .preferredColorScheme(.dark)
+    DashboardView(
+        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink()
+    )
+    .preferredColorScheme(.dark)
 }

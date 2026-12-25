@@ -119,7 +119,8 @@ final class GlanceBackground: NSObject {
             DispatchQueue.main.async {
                 guard let self, self.attempt == mine, self.completion != nil else { return }
                 if let data, let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
-                   let b = s.snapshot?.battery, let at = s.at {
+                    let b = s.snapshot?.battery, let at = s.at
+                {
                     let readAt = VanSnapshot.readingDate(at: Date(timeIntervalSince1970: at), age: b.age) ?? .now
                     SnapshotStore.record(percent: b.soc, amps: b.a, at: readAt)
                     backgroundLog.notice("server: battery \(b.soc, privacy: .public)%")
@@ -165,8 +166,10 @@ extension GlanceBackground: CBCentralManagerDelegate {
         if waitingForPower { waitingForPower = false; begin() }
     }
 
-    func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
-                        advertisementData: [String: Any], rssi: NSNumber) {
+    func centralManager(
+        _ central: CBCentralManager, didDiscover p: CBPeripheral,
+        advertisementData: [String: Any], rssi: NSNumber
+    ) {
         central.stopScan()
         hubID = p.identifier
         if completion != nil {
@@ -175,7 +178,7 @@ extension GlanceBackground: CBCentralManagerDelegate {
             armed = false
             backgroundLog.notice("arrival: hub seen again")
             Self.scheduleRefresh(after: 60)
-            readOnce { }
+            readOnce {}
         }
     }
 

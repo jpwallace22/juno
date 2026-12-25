@@ -6,10 +6,15 @@ final class FanControlTests: XCTestCase {
     typealias Fan = VanSnapshot.Fan
     private let t0 = Date(timeIntervalSince1970: 1_790_000_000)
 
-    private func fan(_ mode: Fan.Mode, running: Bool? = nil, speed: Int = 0, lid: Bool = false, out: Bool = true,
-                     set: Int = 72, timerS: Int = 0, w: Double = 0, note: String? = nil) -> Fan {
-        Fan(mode: mode, running: running ?? (speed > 0), speed: speed, lidOpen: lid, airOut: out, set: set, timerS: timerS,
-            timerSteps: Array(stride(from: 5, through: 240, by: 5)), w: w, busy: false, resyncing: false, note: note, age: 0, freshS: 30)
+    private func fan(
+        _ mode: Fan.Mode, running: Bool? = nil, speed: Int = 0, lid: Bool = false, out: Bool = true,
+        set: Int = 72, timerS: Int = 0, w: Double = 0, note: String? = nil
+    ) -> Fan {
+        Fan(
+            mode: mode, running: running ?? (speed > 0), speed: speed, lidOpen: lid, airOut: out, set: set,
+            timerS: timerS,
+            timerSteps: Array(stride(from: 5, through: 240, by: 5)), w: w, busy: false, resyncing: false, note: note,
+            age: 0, freshS: 30)
     }
     private func control(_ f: Fan) -> FanControl { var c = FanControl(); c.apply(f, at: t0); return c }
     private func ack(_ id: String, _ ok: Bool, why: String? = nil, _ f: Fan? = nil) -> ServerMessage.HeaterAck {

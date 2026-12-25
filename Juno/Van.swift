@@ -111,10 +111,14 @@ final class Van {
             air = a; airUpdated = d
         }
         // The fan is the hub's state, not only a reading: the latest snapshot's, whenever its board was last heard.
-        if fanControl.apply(s.fan, at: at) { fanUpdated = s.fan.flatMap { VanSnapshot.readingDate(at: at, age: $0.age) } }
-        let schedule: [(Device, Double?)] = [(.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
-                                             (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
-                                             (.fridge, s.fridge?.freshS), (.air, s.air?.freshS), (.fan, s.fan?.freshS)]
+        if fanControl.apply(s.fan, at: at) {
+            fanUpdated = s.fan.flatMap { VanSnapshot.readingDate(at: at, age: $0.age) }
+        }
+        let schedule: [(Device, Double?)] = [
+            (.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
+            (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
+            (.fridge, s.fridge?.freshS), (.air, s.air?.freshS), (.fan, s.fan?.freshS),
+        ]
         for (device, f) in schedule { if let f { hubFreshFor[device] = f } }
     }
 
@@ -134,7 +138,9 @@ final class Van {
         let id = UUID().uuidString
         fanControl.ask(command, id: id)
         if let remoteFan { remoteFan(command, id) } else { demoFanResponds(to: command, id: id) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in self?.fanControl.giveUp(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in
+            self?.fanControl.giveUp(id)
+        }
     }
     func fanMode(_ m: VanSnapshot.Fan.Mode) { if fanControl.wants(m) { fan(.init(mode: m)) } }
 
@@ -239,7 +245,8 @@ final class Van {
     private func heaterAck(_ a: ServerMessage.HeaterAck) {
         outstanding = max(0, outstanding - 1)
         if a.ok, let h = a.heater, var s = rawHeaterStatus {
-            s.machineState = h.state; s.isOn = h.on; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear; s.fault = h.fault
+            s.machineState = h.state; s.isOn = h.on; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear;
+            s.fault = h.fault
             rawHeaterStatus = s
             heaterUpdated = .now
             reconcileHeater()
@@ -288,8 +295,8 @@ final class Van {
         guard demo else { return }
         switch Self.demoScenario {
         case .live: apply(Self.demoSnapshot(), at: .now)
-        case .stale: apply(Self.demoSnapshot(), at: .now - 7200)   // last readings from 2 h ago
-        case .empty: break                                         // never heard
+        case .stale: apply(Self.demoSnapshot(), at: .now - 7200)  // last readings from 2 h ago
+        case .empty: break  // never heard
         }
     }
 
@@ -332,7 +339,9 @@ final class Van {
             f.w = [0, 3, 5, 8, 12, 17, 23, 30, 38, 47, 57][f.speed]
             f.resyncing = c.resync ?? false
             demoFan = f
-            if f.resyncing { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.demoFan.resyncing = false } }
+            if f.resyncing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.demoFan.resyncing = false }
+            }
             ack(.init(id: id, ok: true, why: nil, heater: nil, fan: f, lastSeen: nil))
         }
     }

@@ -33,9 +33,11 @@ public struct DeviceState: Equatable, Sendable {
         case (true?, _): d = .init(look: .waiting, word: "Starting…", line: target)
         case (false?, _): d = .init(look: .waiting, word: "Stopping…")
         case (nil, 0): d = .init(look: .off, word: "Off")
-        case (nil, 1): d = .init(look: .running, word: "Heating", line: target, bar: s.thermostatMode ? nil : s.gear, barOf: 5)
+        case (nil, 1):
+            d = .init(look: .running, word: "Heating", line: target, bar: s.thermostatMode ? nil : s.gear, barOf: 5)
         case (nil, 2): d = .init(look: .waiting, word: "Cooling", note: "Shutting down")
-        case (nil, 3): d = .init(look: .waiting, word: "Waiting", line: s.thermostatMode ? "set \(s.setTemp)°" : "Manual")
+        case (nil, 3):
+            d = .init(look: .waiting, word: "Waiting", line: s.thermostatMode ? "set \(s.setTemp)°" : "Manual")
         case (nil, 4): d = .init(look: .waiting, word: "Cleaning")
         default: d = .init(look: s.isOn ? .waiting : .off, word: s.stateName)
         }
@@ -50,7 +52,8 @@ public struct DeviceState: Equatable, Sendable {
         case .vent: d = .init(look: .off, word: "Vent", note: "Lid open, fan off")
         case .auto, .manual:
             let line = f.mode == .auto ? "Auto \(f.set)°" : "Manual"
-            d = f.running
+            d =
+                f.running
                 ? .init(look: .running, word: "Running", line: line, note: f.timerLeft ?? f.air, bar: f.speed)
                 : .init(look: .waiting, word: "Waiting", line: line, note: f.timerLeft)
         case .unknown: d = .init(look: .off, word: f.modeName)

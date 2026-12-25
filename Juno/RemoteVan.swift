@@ -148,8 +148,9 @@ final class RemoteVan {
     private func fetchProblemKinds() async {
         struct Problems: Decodable { var kinds: [ProblemKind] }
         guard let (data, response) = try? await session.data(for: request("/problems")),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let p = try? JSONDecoder().decode(Problems.self, from: data), !p.kinds.isEmpty else { return }
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let p = try? JSONDecoder().decode(Problems.self, from: data), !p.kinds.isEmpty
+        else { return }
         problemKinds = p.kinds
     }
 
@@ -241,15 +242,19 @@ final class RemoteVan {
     private func applyDemo() {
         // The hub's catalogue, as it sends it (firmware problem_catalog.cpp), one switched off.
         let k = { (key: String, group: String, groupTitle: String, name: String) in
-            ProblemKind(key: key, title: groupTitle, level: "normal", tap: group, group: group, groupTitle: groupTitle, name: name)
+            ProblemKind(
+                key: key, title: groupTitle, level: "normal", tap: group, group: group, groupTitle: groupTitle,
+                name: name)
         }
         problemKinds = [
             k("battery-critical", "battery", "Battery", "Critical"), k("battery-low", "battery", "Battery", "Low"),
-            k("battery-not-full", "battery", "Battery", "Not full in 3 days"), k("silent-battery", "battery", "Battery", "Not heard"),
+            k("battery-not-full", "battery", "Battery", "Not full in 3 days"),
+            k("silent-battery", "battery", "Battery", "Not heard"),
             k("heater-co", "heater", "Heater", "CO fault"), k("heater-fault", "heater", "Heater", "Fault"),
             k("silent-heater", "heater", "Heater", "Not heard"), k("fridge-warm", "fridge", "Fridge", "Warm"),
             k("silent-fridge", "fridge", "Fridge", "Sensor not heard"), k("propane-low", "propane", "Propane", "Low"),
-            k("silent-propane", "propane", "Propane", "Sensor not heard"), k("silent-solar", "solar", "Solar", "Not heard"),
+            k("silent-propane", "propane", "Propane", "Sensor not heard"),
+            k("silent-solar", "solar", "Solar", "Not heard"),
             k("air-bad", "air", "Air", "Bad"), k("van-cold", "air", "Air", "Cold"),
             k("silent-fan", "fan", "Fan", "Not heard"),
             k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),

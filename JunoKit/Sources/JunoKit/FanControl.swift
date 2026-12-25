@@ -85,7 +85,11 @@ public struct FanControl: Equatable, Sendable {
         asked.append(Asked(id: id, command: c))
     }
 
-    public mutating func drag(_ speed: Int) { edit { $0.mode = .manual; $0.speed = min(10, max(1, speed)) } }
+    public mutating func drag(_ speed: Int) {
+        edit {
+            $0.mode = .manual; $0.speed = min(10, max(1, speed))
+        }
+    }
 
     /// −/+ beside the big number: Auto's temperature, Manual's speed.
     public mutating func step(up: Bool) {

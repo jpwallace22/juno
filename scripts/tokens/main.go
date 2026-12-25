@@ -106,11 +106,11 @@ func writeSwift(path string, t tokens) error {
 	var s strings.Builder
 	s.WriteString(swiftBegin + "\n")
 	for _, c := range t.Colours {
-		fmt.Fprintf(&s, "    static let %-10s = Color(light: 0x%s, dark: 0x%s)   // %s\n", c.Name, c.Light, c.Dark, c.Role)
+		fmt.Fprintf(&s, "    static let %s = Color(light: 0x%s, dark: 0x%s)  // %s\n", c.Name, c.Light, c.Dark, c.Role)
 	}
 	s.WriteString("\n    enum Size {\n")
 	for _, z := range t.Sizes {
-		fmt.Fprintf(&s, "        static let %s: CGFloat = %d   // %s\n", z.Name, z.Value, z.Role)
+		fmt.Fprintf(&s, "        static let %s: CGFloat = %d  // %s\n", z.Name, z.Value, z.Role)
 	}
 	s.WriteString("    }\n\n    /// Each icon's SF Symbol (the hub draws the Lucide icon of the same name).\n    enum Icon {\n")
 	for _, i := range t.Icons {
@@ -118,14 +118,14 @@ func writeSwift(path string, t tokens) error {
 	}
 	s.WriteString("    }\n\n    /// The iPhone app's own.\n    enum Phone {\n")
 	for _, c := range t.PhoneColours {
-		fmt.Fprintf(&s, "        static let %s = Color(light: 0x%s, dark: 0x%s)   // %s\n", c.Name, c.Light, c.Dark, c.Role)
+		fmt.Fprintf(&s, "        static let %s = Color(light: 0x%s, dark: 0x%s)  // %s\n", c.Name, c.Light, c.Dark, c.Role)
 	}
 	for _, z := range t.PhoneSizes {
-		fmt.Fprintf(&s, "        static let %s: CGFloat = %d   // %s\n", z.Name, z.Value, z.Role)
+		fmt.Fprintf(&s, "        static let %s: CGFloat = %d  // %s\n", z.Name, z.Value, z.Role)
 	}
 	s.WriteString("    }\n\n    /// Text sizes on the iPhone (SF Rounded), at the standard text setting.\n    enum PhoneText: CGFloat {\n")
 	for _, f := range t.PhoneType {
-		fmt.Fprintf(&s, "        case %s = %d   // %s\n", f.Name, f.Size, f.Role)
+		fmt.Fprintf(&s, "        case %s = %d  // %s\n", f.Name, f.Size, f.Role)
 	}
 	s.WriteString("    }\n")
 	return os.WriteFile(path, []byte(src[:b]+s.String()+src[e:]), 0o644)

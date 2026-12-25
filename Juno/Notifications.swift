@@ -63,7 +63,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         content.userInfo = ["tap": c.tap, "key": c.key]
         let isNew = c.type != "cleared"
         if isNew && c.level != "silent" { content.sound = .default }
-        content.interruptionLevel = !isNew || c.level == "silent" ? .passive : c.level == "timeSensitive" ? .timeSensitive : .active
+        content.interruptionLevel =
+            !isNew || c.level == "silent" ? .passive : c.level == "timeSensitive" ? .timeSensitive : .active
         if isNew {
             localBadge += 1
             content.badge = NSNumber(value: localBadge)
@@ -94,13 +95,17 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     // off it, and UIKit aborts the app on a tapped notification (crash 2026-12-18).
 
     /// While Juno is open: still show it (the card shows it too, but the notification is the record).
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         DispatchQueue.main.async { completionHandler([.banner, .list, .sound]) }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let tap = response.notification.request.content.userInfo["tap"] as? String
         DispatchQueue.main.async {
             MainActor.assumeIsolated { self.opening = tap }

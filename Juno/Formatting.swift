@@ -23,7 +23,9 @@ extension Redodo.Reading.Estimate {
     /// For a card: "Full", "Steady", "7h to full", "3 days".
     var short: String {
         let time = { (h: Double) in
-            h < 1 ? "\(max(1, Int((h * 60).rounded())))m" : h < 48 ? "\(Int(h.rounded()))h" : "\(Int((h / 24).rounded())) days"
+            h < 1
+                ? "\(max(1, Int((h * 60).rounded())))m"
+                : h < 48 ? "\(Int(h.rounded()))h" : "\(Int((h / 24).rounded())) days"
         }
         switch self {
         case .full: return "Full"

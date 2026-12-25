@@ -40,7 +40,9 @@ struct JunoApp: App {
                 .onAppear {
                     Notifications.shared.server = remote
                     hubLink.bluetooth.install = Notifications.shared.install
-                    Notifications.shared.onShownLocally = { [hubLink] episode in hubLink.bluetooth.sendTold(episode: episode) }
+                    Notifications.shared.onShownLocally = { [hubLink] episode in
+                        hubLink.bluetooth.sendTold(episode: episode)
+                    }
                     if !RemoteVan.useDemo { Notifications.shared.start() }
                     remote.onSnapshot = { [van, spaceBeam] snapshot, at in
                         van.apply(snapshot, at: at)
@@ -51,11 +53,14 @@ struct JunoApp: App {
                     remote.onAck = { [van] ack in van.ack(ack) }
                     // Heater commands go through the hub: Bluetooth in the van, the server away.
                     if !van.demo { van.remoteHeater = { [hubLink, remote] in hubLink.send($0, viaServer: remote) } }
-                    if !van.demo { van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) } }
+                    if !van.demo {
+                        van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+                    }
                     // The hub over Bluetooth speaks the server's messages: same handling.
                     hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
                     // Settings are the hub's (notification switches): edits go to it.
-                    remote.sendSettings = { [hubLink, remote] fields in hubLink.sendSettings(fields, viaServer: remote) }
+                    remote.sendSettings = { [hubLink, remote] fields in hubLink.sendSettings(fields, viaServer: remote)
+                    }
                 }
         }
     }

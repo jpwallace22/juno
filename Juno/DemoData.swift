@@ -33,19 +33,19 @@ extension Van {
     }()
 
     private static let demoJSON = """
-    {"battery":{"soc":100,"v":14.08,"a":0,"ah":286.7,"cap":286,"tC":17,"cells":[3525,3524,3511,3522],
-                "cycles":18,"health":100,"level":"good","eta":{"k":"full"},"age":0,"freshS":30},
-     "solar":{"w":36,"state":4,"yieldWh":500,"v":14.2,"a":2.5,"err":0,"age":0,"freshS":30},
-     "heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"setLo":40,"setHi":99,"gear":3,"fault":0,"room":64,"v":12.9,
-               "alt":120,"age":0,"freshS":30},
-     "propane":{"mm":140,"mmAge":0,"pct":60,"lb":6.3,"level":"good","q":3,"tC":12,"batV":2.9,"id":"AABBCC",
-                "age":0,"freshS":150},
-     "fridge":{"state":"cold","f":38.1,"rh":41,"bat":96,"lo":{"f":35.2,"agoS":21600},"hi":{"f":39.4,"agoS":3600},
-               "age":0,"freshS":150},
-     "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30},
-     "fan":{"mode":"auto","running":true,"speed":3,"lidOpen":true,"airOut":true,"set":72,"timerS":0,
-            "timerSteps":[\(stride(from: 5, through: 240, by: 5).map(String.init).joined(separator: ","))],"w":8,"busy":false,"resyncing":false,"age":0,"freshS":30}}
-    """
+        {"battery":{"soc":100,"v":14.08,"a":0,"ah":286.7,"cap":286,"tC":17,"cells":[3525,3524,3511,3522],
+                    "cycles":18,"health":100,"level":"good","eta":{"k":"full"},"age":0,"freshS":30},
+         "solar":{"w":36,"state":4,"yieldWh":500,"v":14.2,"a":2.5,"err":0,"age":0,"freshS":30},
+         "heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"setLo":40,"setHi":99,"gear":3,"fault":0,"room":64,"v":12.9,
+                   "alt":120,"age":0,"freshS":30},
+         "propane":{"mm":140,"mmAge":0,"pct":60,"lb":6.3,"level":"good","q":3,"tC":12,"batV":2.9,"id":"AABBCC",
+                    "age":0,"freshS":150},
+         "fridge":{"state":"cold","f":38.1,"rh":41,"bat":96,"lo":{"f":35.2,"agoS":21600},"hi":{"f":39.4,"agoS":3600},
+                   "age":0,"freshS":150},
+         "air":{"co2":860,"word":"Good","level":"good","tC":18.3,"rh":47,"age":0,"freshS":30},
+         "fan":{"mode":"auto","running":true,"speed":3,"lidOpen":true,"airOut":true,"set":72,"timerS":0,
+                "timerSteps":[\(stride(from: 5, through: 240, by: 5).map(String.init).joined(separator: ","))],"w":8,"busy":false,"resyncing":false,"age":0,"freshS":30}}
+        """
 
     /// One demo snapshot, with the jitter of live readings.
     static func demoSnapshot(heater: Bool = true) -> VanSnapshot {
@@ -54,8 +54,10 @@ extension Van {
         let amps = Double.random(in: -3.5...2.5)
         s.battery?.a = amps
         // Time left as the hub would send it for this current (firmware readings.cpp).
-        s.battery?.eta = try? JSONDecoder().decode(VanSnapshot.Battery.Eta.self, from: Data(
-            (amps < -0.3 ? #"{"k":"toEmpty","h":\#(286.7 / -amps)}"# : #"{"k":"full"}"#).utf8))
+        s.battery?.eta = try? JSONDecoder().decode(
+            VanSnapshot.Battery.Eta.self,
+            from: Data(
+                (amps < -0.3 ? #"{"k":"toEmpty","h":\#(286.7 / -amps)}"# : #"{"k":"full"}"#).utf8))
         s.battery?.v += Double.random(in: -0.01...0.01)
         s.solar?.w = 36 + Int.random(in: -1...1)
         s.heater?.room? += Int.random(in: -1...1)

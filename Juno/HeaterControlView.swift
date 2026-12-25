@@ -20,14 +20,18 @@ struct HeaterControlView: View {
         ScrollView {
             VStack(spacing: 16) {
                 VStack(spacing: 0) {
-                    SheetTitle(title: "Heater", icon: Theme.Icon.heater, tint: Theme.apricot,
-                               trailing: van.heaterSensors?.supplyVolts.map { String(format: "%.1f V", $0) }, working: van.heaterCommandPending)
+                    SheetTitle(
+                        title: "Heater", icon: Theme.Icon.heater, tint: Theme.apricot,
+                        trailing: van.heaterSensors?.supplyVolts.map { String(format: "%.1f V", $0) },
+                        working: van.heaterCommandPending)
                     StaleNote(updated: van.heaterUpdated, connecting: true, staleAfter: van.staleAfter(.heater))
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let fresh = Freshness(updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date)
-                    StateBox(state: van.heaterState, own: Theme.apricot, onOwn: Theme.Phone.onHeater, fresh: fresh,
-                             inside: van.heaterSensors?.roomTemp, insideFresh: fresh)
+                    let fresh = Freshness(
+                        updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date)
+                    StateBox(
+                        state: van.heaterState, own: Theme.apricot, onOwn: Theme.Phone.onHeater, fresh: fresh,
+                        inside: van.heaterSensors?.roomTemp, insideFresh: fresh)
                 }
                 if let s = status {
                     VStack(spacing: 16) {
@@ -47,7 +51,7 @@ struct HeaterControlView: View {
         .presentationDetents([.height(450), .large])
         .presentationDragIndicator(.visible)
         .onChange(of: status?.setTemp) { _, new in
-            if new == draftTemp { draftTemp = nil }   // heater confirmed the new target
+            if new == draftTemp { draftTemp = nil }  // heater confirmed the new target
         }
     }
 
@@ -69,7 +73,9 @@ struct HeaterControlView: View {
             .frame(maxWidth: .infinity, minHeight: 58)
             .foregroundStyle(plain ? Theme.ink : Theme.background)
             .background(plain ? Theme.card : Theme.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(plain ? Theme.cardEdge : .clear, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(
+                    plain ? Theme.cardEdge : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.impact, trigger: s.isOn)
@@ -78,10 +84,13 @@ struct HeaterControlView: View {
     // MARK: Mode
 
     private func modePicker(_ s: Velit.Status) -> some View {
-        Picker("Mode", selection: Binding(
-            get: { s.thermostatMode },
-            set: { van.heater(.setMode(thermostat: $0)) }
-        )) {
+        Picker(
+            "Mode",
+            selection: Binding(
+                get: { s.thermostatMode },
+                set: { van.heater(.setMode(thermostat: $0)) }
+            )
+        ) {
             Text("Thermostat").tag(true)
             Text("Manual").tag(false)
         }
@@ -126,7 +135,9 @@ struct HeaterControlView: View {
             Text("Heat level").text(.detail).foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
                 ForEach(1...5, id: \.self) { g in
-                    Button { van.heater(.setGear(g)) } label: {
+                    Button {
+                        van.heater(.setGear(g))
+                    } label: {
                         Text("\(g)")
                             .text(.sheetTitle, .heavy)
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -148,8 +159,10 @@ struct HeaterControlView: View {
     }
 
     private func stepButton(_ icon: String, up: Bool) -> some View {
-        HoldButton(.degrees, goesOn: { status.map { $0.goesOn(from: draftTemp ?? $0.setTemp, up: up) } ?? false },
-                   step: { _ in adjust(by: up ? 1 : -1) }) {
+        HoldButton(
+            .degrees, goesOn: { status.map { $0.goesOn(from: draftTemp ?? $0.setTemp, up: up) } ?? false },
+            step: { _ in adjust(by: up ? 1 : -1) }
+        ) {
             Image(systemName: icon)
                 .font(.title2.weight(.bold))
                 .frame(width: 64, height: 64)

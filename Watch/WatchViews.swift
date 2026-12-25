@@ -12,27 +12,27 @@ struct WatchRootView: View {
 
     var body: some View {
         NavigationStack {
-        TabView(selection: $page) {
-            BatteryPage(van: van).tag(0)
-                .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
-            SolarPage(van: van).tag(1)
-                .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
-            if van.fan != nil {
-                FanPage(van: van).tag(6)
-                    .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
+            TabView(selection: $page) {
+                BatteryPage(van: van).tag(0)
+                    .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
+                SolarPage(van: van).tag(1)
+                    .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
+                if van.fan != nil {
+                    FanPage(van: van).tag(6)
+                        .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
+                }
+                HeaterPage(van: van, pagesFocus: pagesFocus).tag(2)
+                    .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
+                PropanePage(van: van).tag(3)
+                    .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
+                FridgePage(van: van).tag(4)
+                    .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
+                AirPage(van: van).tag(5)
+                    .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
             }
-            HeaterPage(van: van, pagesFocus: pagesFocus).tag(2)
-                .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
-            PropanePage(van: van).tag(3)
-                .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
-            FridgePage(van: van).tag(4)
-                .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
-            AirPage(van: van).tag(5)
-                .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
-        }
-        .tabViewStyle(.verticalPage)
-        .prefersDefaultFocus(in: pagesFocus)
-        .focusScope(pagesFocus)
+            .tabViewStyle(.verticalPage)
+            .prefersDefaultFocus(in: pagesFocus)
+            .focusScope(pagesFocus)
         }
     }
 
@@ -108,7 +108,8 @@ private struct BatteryPage: View {
                 Text(van.batteryEstimate?.label ?? "")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            .readingStyle(skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
+            .readingStyle(
+                skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
             AgeLine(updated: van.batteryUpdated, connecting: true, staleAfter: van.staleAfter(.battery))
         }
         .pageTitle("Battery", Theme.forest)
@@ -223,7 +224,8 @@ private struct PropanePage: View {
                 }
                 Text(r.quality.stars).font(.footnote).foregroundStyle(Theme.teak)
             }
-            .readingStyle(skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
+            .readingStyle(
+                skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
             AgeLine(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
         }
         .pageTitle("Propane", Theme.teak)
@@ -240,8 +242,12 @@ private struct FanPage: View {
         let f = van.fan ?? Van.placeholderFan
         VStack(spacing: 6) {
             Grid(horizontalSpacing: 5, verticalSpacing: 5) {
-                GridRow { mode("Off", .off); mode("Vent", .vent) }
-                GridRow { mode("Auto", .auto); mode("Manual", .manual) }
+                GridRow {
+                    mode("Off", .off); mode("Vent", .vent)
+                }
+                GridRow {
+                    mode("Auto", .auto); mode("Manual", .manual)
+                }
             }
             hero(f)
             HStack(spacing: 5) {
@@ -251,13 +257,15 @@ private struct FanPage: View {
             }
         }
         .disabled(!van.fanControllable)
-        .padding(.trailing, 8)   // clear the page dots
+        .padding(.trailing, 8)  // clear the page dots
         .pageTitle("Fan", Theme.teal)
     }
 
     private func mode(_ title: String, _ m: VanSnapshot.Fan.Mode) -> some View {
         let selected = van.fanControl.mode == m
-        return Button { van.fanMode(m) } label: {
+        return Button {
+            van.fanMode(m)
+        } label: {
             Text(title).font(.footnote.weight(.semibold))
                 .foregroundStyle(selected ? Color.black : Color.primary)
                 .pill(selected ? Theme.teal : Color.gray.opacity(0.3), height: 32)
@@ -293,12 +301,14 @@ private struct FanPage: View {
             } else if let age, age > van.staleAfter(.fan) {
                 Text(ageText(max(60, age))).foregroundStyle(.secondary)
             } else {
-                Text(f.mode == .auto ? "set · speed \(f.speed)" : f.mode == .manual ? "speed" : "fan stopped").foregroundStyle(.secondary)
+                Text(f.mode == .auto ? "set · speed \(f.speed)" : f.mode == .manual ? "speed" : "fan stopped")
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    private func step(_ icon: String, _ label: String, _ f: VanSnapshot.Fan, action: @escaping () -> Void) -> some View {
+    private func step(_ icon: String, _ label: String, _ f: VanSnapshot.Fan, action: @escaping () -> Void) -> some View
+    {
         HoldButton(f.mode == .auto ? .degrees : .few, step: { _ in action() }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.teal)
@@ -312,7 +322,8 @@ private struct FanPage: View {
         Button(action: action) {
             VStack(spacing: -1) {
                 Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(
+                    0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
             .background(RoundedRectangle(cornerRadius: 13).fill(Color.gray.opacity(0.25)))
@@ -345,10 +356,12 @@ private struct HeaterPage: View {
     var body: some View {
         // Until the heater answers, its last-known settings are shown greyed out and can't be changed.
         controls(status ?? Van.placeholderHeaterStatus)
-        .pageTitle("Heater", Theme.apricot)
-        .onChange(of: status?.setTemp) { _, _ in clearDraftIfConfirmed() }
-        .onChange(of: status?.gear) { _, _ in clearDraftIfConfirmed() }
-        .onChange(of: status?.thermostatMode) { _, _ in draft = nil; sendTask?.cancel() }
+            .pageTitle("Heater", Theme.apricot)
+            .onChange(of: status?.setTemp) { _, _ in clearDraftIfConfirmed() }
+            .onChange(of: status?.gear) { _, _ in clearDraftIfConfirmed() }
+            .onChange(of: status?.thermostatMode) { _, _ in
+                draft = nil; sendTask?.cancel()
+            }
     }
 
     private func controls(_ s: Velit.Status) -> some View {
@@ -380,7 +393,7 @@ private struct HeaterPage: View {
                 Text(note).font(.caption2).foregroundStyle(Theme.rust)
             }
         }
-        .padding(.trailing, 8)   // clear the page dots
+        .padding(.trailing, 8)  // clear the page dots
     }
 
     private func powerButton(_ s: Velit.Status) -> some View {
@@ -446,8 +459,10 @@ private struct HeaterPage: View {
             .onTapGesture { editing ? stopEditing() : startEditing(value) }
             .focusable(editing)
             .focused($crownFocused)
-            .digitalCrownRotation($crown, from: Double(r.lowerBound), through: Double(r.upperBound),
-                                  by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+            .digitalCrownRotation(
+                $crown, from: Double(r.lowerBound), through: Double(r.upperBound),
+                by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true
+            )
             .onChange(of: value) { _, v in if Int(crown.rounded()) != v { crown = Double(v) } }
             .onChange(of: crown) { _, c in
                 guard editing else { return }

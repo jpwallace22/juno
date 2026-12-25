@@ -14,8 +14,8 @@ struct BatterySnapshot: Codable, Equatable {
 
     /// How the complication should present a reading of this age.
     enum Freshness { case fresh, stale, expired }
-    static let staleAfter: TimeInterval = 60 * 60          // dim after 1 hour
-    static let expiredAfter: TimeInterval = 12 * 60 * 60   // van icon after 12 hours
+    static let staleAfter: TimeInterval = 60 * 60  // dim after 1 hour
+    static let expiredAfter: TimeInterval = 12 * 60 * 60  // van icon after 12 hours
 
     func freshness(at now: Date = .now) -> Freshness {
         let age = now.timeIntervalSince(date)

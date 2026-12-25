@@ -15,16 +15,23 @@ public struct HoldButton<Label: View>: View {
     /// This press has already repeated: letting go adds nothing.
     @State private var repeated = false
 
-    public init(_ kind: Hold.Kind, goesOn: @escaping () -> Bool = { true }, step: @escaping (_ big: Bool) -> Void, @ViewBuilder label: () -> Label) {
+    public init(
+        _ kind: Hold.Kind, goesOn: @escaping () -> Bool = { true }, step: @escaping (_ big: Bool) -> Void,
+        @ViewBuilder label: () -> Label
+    ) {
         self.kind = kind; self.goesOn = goesOn; self.step = step; self.label = label()
     }
 
     public var body: some View {
-        Button { if !repeated { step(false) } } label: { label }
-            .buttonStyle(Pressing { $0 ? press() : letGo() })
-            .onChange(of: isEnabled) { letGo() }
-            .onChange(of: kind) { letGo() }
-            .onDisappear { letGo() }
+        Button {
+            if !repeated { step(false) }
+        } label: {
+            label
+        }
+        .buttonStyle(Pressing { $0 ? press() : letGo() })
+        .onChange(of: isEnabled) { letGo() }
+        .onChange(of: kind) { letGo() }
+        .onDisappear { letGo() }
     }
 
     private func press() {

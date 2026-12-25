@@ -4,8 +4,8 @@ import Foundation
 /// rules as the hub's C++ (`firmware/lib/core/framing`), tested the same way.
 public enum HubService {
     public static let service = "7B2D0001-0E1D-4586-9787-30944A426A07"
-    public static let rx = "7B2D0002-0E1D-4586-9787-30944A426A07"      // app → hub, write
-    public static let tx = "7B2D0003-0E1D-4586-9787-30944A426A07"      // hub → app, notify
+    public static let rx = "7B2D0002-0E1D-4586-9787-30944A426A07"  // app → hub, write
+    public static let tx = "7B2D0003-0E1D-4586-9787-30944A426A07"  // hub → app, notify
     public static let glance = "7B2D0004-0E1D-4586-9787-30944A426A07"  // read, no session
 }
 
@@ -144,10 +144,13 @@ public struct HubGlance: Equatable, Sendable {
         version = Int(b[0])
         let t = UInt32(b[1]) | UInt32(b[2]) << 8 | UInt32(b[3]) << 16 | UInt32(b[4]) << 24
         at = t == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(t))
-        battery = age(10).map { Battery(percent: Int(b[5]), volts: Double(u16(6)) / 100, amps: Double(i16(8)) / 10, age: $0) }
+        battery = age(10).map {
+            Battery(percent: Int(b[5]), volts: Double(u16(6)) / 100, amps: Double(i16(8)) / 10, age: $0)
+        }
         heater = age(16).map {
-            Heater(state: Int(b[12]), on: b[13] & 1 != 0, thermostat: b[13] & 2 != 0, fahrenheit: b[13] & 4 != 0,
-                   setTemp: Int(b[14]), room: Int(Int8(bitPattern: b[15])), age: $0)
+            Heater(
+                state: Int(b[12]), on: b[13] & 1 != 0, thermostat: b[13] & 2 != 0, fahrenheit: b[13] & 4 != 0,
+                setTemp: Int(b[14]), room: Int(Int8(bitPattern: b[15])), age: $0)
         }
         fridgeAge = age(20); fridgeF = fridgeAge.map { _ in Double(i16(18)) / 10 }
         propaneAge = age(23); propanePercent = propaneAge.map { _ in Int(b[22]) }

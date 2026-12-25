@@ -63,9 +63,10 @@ final class WatchHub {
             way = .server
         }
         guard way == .server, let (data, response) = try? await session.data(for: request("/snapshot")),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
-              let snapshot = s.snapshot, let at = s.at else { return }
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
+            let snapshot = s.snapshot, let at = s.at
+        else { return }
         van?.apply(snapshot, at: Date(timeIntervalSince1970: at))
     }
 

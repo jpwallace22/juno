@@ -14,13 +14,18 @@ private struct PhoneFont: ViewModifier {
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
-        content.font(.system(size: size.rawValue * (size.rawValue >= Theme.PhoneText.state.rawValue ? 1 : scale),
-                             weight: weight, design: .rounded).monospacedDigit())
+        content.font(
+            .system(
+                size: size.rawValue * (size.rawValue >= Theme.PhoneText.state.rawValue ? 1 : scale),
+                weight: weight, design: .rounded
+            ).monospacedDigit())
     }
 }
 
 extension View {
-    func text(_ size: Theme.PhoneText, _ weight: Font.Weight = .bold) -> some View { modifier(PhoneFont(size: size, weight: weight)) }
+    func text(_ size: Theme.PhoneText, _ weight: Font.Weight = .bold) -> some View {
+        modifier(PhoneFont(size: size, weight: weight))
+    }
     /// One line that shrinks before it's cut.
     func oneLine() -> some View { lineLimit(1).minimumScaleFactor(0.6) }
 }
@@ -115,9 +120,14 @@ struct StateBox: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(state.word).text(.sheetState, .black).foregroundStyle(paint.ink).oneLine()
-                let detail = [state.line, state.line == nil ? state.note : state.note.map { $0.prefix(1).lowercased() + $0.dropFirst() }]
-                    .compactMap { $0 }.joined(separator: ", ")
-                if !detail.isEmpty { Text(detail).text(.line).foregroundStyle(paint.detail).lineLimit(2).minimumScaleFactor(0.7) }
+                let detail = [
+                    state.line,
+                    state.line == nil ? state.note : state.note.map { $0.prefix(1).lowercased() + $0.dropFirst() },
+                ]
+                .compactMap { $0 }.joined(separator: ", ")
+                if !detail.isEmpty {
+                    Text(detail).text(.line).foregroundStyle(paint.detail).lineLimit(2).minimumScaleFactor(0.7)
+                }
             }
             .opacity(fresh.fade)
             Spacer(minLength: 8)
@@ -132,7 +142,9 @@ struct StateBox: View {
         .padding(.horizontal, 18).padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: Theme.Phone.stateBoxHeight)
         .background(paint.fill, in: RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous).strokeBorder(paint.edge, lineWidth: 2))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous).strokeBorder(
+                paint.edge, lineWidth: 2))
     }
 }
 

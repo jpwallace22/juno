@@ -18,18 +18,20 @@ struct BatteryProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BatteryEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : BatteryEntry(date: .now, snapshot: SnapshotStore.load()))
+        completion(
+            context.isPreview ? placeholder(in: context) : BatteryEntry(date: .now, snapshot: SnapshotStore.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BatteryEntry>) -> Void) {
         let snap = SnapshotStore.load()
         var entries = [BatteryEntry(date: .now, snapshot: snap)]
         if let snap {
-            for change in [snap.date + BatterySnapshot.staleAfter, snap.date + BatterySnapshot.expiredAfter] where change > .now {
+            for change in [snap.date + BatterySnapshot.staleAfter, snap.date + BatterySnapshot.expiredAfter]
+            where change > .now {
                 entries.append(BatteryEntry(date: change, snapshot: snap))
             }
         }
-        completion(Timeline(entries: entries, policy: .never))   // the watch app reloads on new readings
+        completion(Timeline(entries: entries, policy: .never))  // the watch app reloads on new readings
     }
 }
 

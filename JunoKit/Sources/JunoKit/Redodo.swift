@@ -5,7 +5,7 @@ public enum Redodo {
 
     public struct Reading: Equatable, Sendable {
         public var volts: Double
-        public var amps: Double            // + charging, − discharging (offset unverified under load)
+        public var amps: Double  // + charging, − discharging (offset unverified under load)
         public var socPercent: Int
         public var remainingAh: Double
         public var capacityAh: Int
@@ -24,6 +24,6 @@ public enum Redodo {
             case toEmpty(hours: Double)
         }
 
-            public var cellDeltaMillivolts: Int { (cellMillivolts.max() ?? 0) - (cellMillivolts.min() ?? 0) }
+        public var cellDeltaMillivolts: Int { (cellMillivolts.max() ?? 0) - (cellMillivolts.min() ?? 0) }
     }
 }
