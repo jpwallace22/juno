@@ -33,7 +33,7 @@ final class WatchHub {
     func start(_ van: Van) {
         self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
-        van.remoteHeater = { [weak self] command in self?.send(command) }
+        van.remoteHeater = { [weak self] command, id in self?.send(command, id: id) }
         van.remoteFan = { [weak self] command, id in self?.send(command, id: id) }
         searchingSince = .now
         way = .searching
@@ -68,6 +68,7 @@ final class WatchHub {
             let snapshot = s.snapshot, let at = s.at
         else { return }
         van?.apply(snapshot, at: Date(timeIntervalSince1970: at))
+        Log.flush()
     }
 
     private func handle(_ m: ServerMessage) {
@@ -79,16 +80,22 @@ final class WatchHub {
     }
 
     /// A heater command: over Bluetooth in the van, else `POST /cmd` (its reply is the hub's ack).
-    private func send(_ command: Velit.Command) {
-        if way == .bluetooth, bluetooth.send(command) { return }
-        let id = UUID().uuidString
-        post(try? command.remote.message(id: id), id: id)
+    private func send(_ command: Velit.Command, id: String) {
+        send(try? command.remote.message(id: id), id: id, what: command.remote.logged)
     }
 
     /// A fan command, the same way.
     private func send(_ command: RemoteFanCommand, id: String) {
-        if way == .bluetooth, bluetooth.send(command, id: id) { return }
-        post(try? command.message(id: id), id: id)
+        send(try? command.message(id: id), id: id, what: command.logged)
+    }
+
+    private func send(_ message: Data?, id: String, what: String) {
+        if way == .bluetooth, bluetooth.send(command: message) {
+            Log.info(CommandLog.line(id, "\(what) sent over Bluetooth"))
+        } else {
+            Log.info(CommandLog.line(id, "\(what) sent to the server"))
+            post(message, id: id)
+        }
     }
 
     private func post(_ body: Data?, id: String) {
@@ -98,12 +105,18 @@ final class WatchHub {
         r.httpBody = body
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let reply = try? await session.data(for: r)
-            if let data = reply?.0, case .ack(let a) = ServerMessage.decode(data) {
-                van?.ack(a)
-            } else {
-                van?.ack(.init(id: id, ok: false, why: "no-answer", heater: nil, lastSeen: nil))
+            do {
+                let (data, response) = try await session.data(for: r)
+                if case .ack(let a) = ServerMessage.decode(data) {
+                    van?.ack(a)
+                    return
+                }
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                Log.warn(CommandLog.line(id, "the server didn't take it: status \(status)"))
+            } catch {
+                Log.warn(CommandLog.line(id, "didn't get to the server: \(error.localizedDescription)"))
             }
+            van?.ack(.init(id: id, ok: false, why: "no-answer", heater: nil, lastSeen: nil))
         }
     }
 

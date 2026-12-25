@@ -50,6 +50,7 @@ targets:
       - path: JunoKit/Sources/JunoKit
       - Juno/Van.swift
       - Juno/HubBLE.swift
+      - Juno/Log.swift
       - Juno/DemoData.swift
       - Juno/Secrets.swift
       - Juno/Theme.swift

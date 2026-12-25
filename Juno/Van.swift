@@ -137,6 +137,7 @@ final class Van {
         guard fanControllable else { return }
         let id = UUID().uuidString
         fanControl.ask(command, id: id)
+        follow(id)
         if let remoteFan { remoteFan(command, id) } else { demoFanResponds(to: command, id: id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in
             self?.fanControl.giveUp(id)
@@ -161,14 +162,24 @@ final class Van {
 
     /// The hub's answer to a command: the fan's or the heater's.
     func ack(_ a: ServerMessage.HeaterAck) {
+        if let line = commandLog.answered(a) { Log.add(line.level, line.text) }
         guard fanControl.answer(a) else { return heaterAck(a) }
         if a.ok, a.fan != nil { fanUpdated = .now }
     }
 
+    @ObservationIgnored private var commandLog = CommandLog()
+    /// Notes that a command is on its way, and says so in the log if nothing answers it.
+    private func follow(_ id: String) {
+        commandLog.sent(id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in
+            if let line = self?.commandLog.gaveUp(id) { Log.warn(line) }
+        }
+    }
+
     // MARK: Heater commands, through the hub
 
-    /// Sends a heater command through the hub (Bluetooth or the server); nil until a way is up.
-    var remoteHeater: ((Velit.Command) -> Void)?
+    /// Sends a heater command through the hub (Bluetooth or the server), with its id; nil until a way is up.
+    var remoteHeater: ((Velit.Command, String) -> Void)?
 
     /// Whether the heater can take commands right now.
     var heaterControllable: Bool { rawHeaterStatus != nil && (remoteHeater != nil || demo) }
@@ -235,7 +246,9 @@ final class Van {
         reconcileHeater()
         if let remoteHeater {
             outstanding += 1
-            remoteHeater(command)
+            let id = UUID().uuidString
+            follow(id)
+            remoteHeater(command, id)
         } else {
             demoHeaterResponds(to: command, from: raw)
         }

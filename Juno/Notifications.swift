@@ -37,7 +37,13 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+            do {
+                if try await !center.requestAuthorization(options: [.alert, .sound, .badge]) {
+                    Log.warn("notifications: not allowed on this phone")
+                }
+            } catch {
+                Log.warn("notifications: couldn't ask for permission (\(error.localizedDescription))")
+            }
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
@@ -50,7 +56,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func registrationFailed(_ error: Error) {
-        print("notifications: not registered (\(error.localizedDescription))")
+        Log.warn("notifications: not registered with Apple (\(error.localizedDescription))")
     }
 
     /// The Bluetooth backup (docs/NOTIFICATIONS.md): a problem the hub sent this phone itself while
@@ -71,6 +77,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
         let request = UNNotificationRequest(identifier: c.identifier(boot: boot), content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { [weak self] error in
+            if let error { Log.warn("notifications: \(c.key) couldn't be shown (\(error.localizedDescription))") }
             guard error == nil, isNew else { return }
             Task { @MainActor in self?.onShownLocally?(c.episode) }
         }

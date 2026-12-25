@@ -48,15 +48,23 @@ final class HubLink {
     }
 
     /// A heater command, by whichever way is up.
-    func send(_ command: Velit.Command, viaServer remote: RemoteVan) {
-        if way == .bluetooth, bluetooth.send(command) { return }
-        remote.send(command)
+    func send(_ command: Velit.Command, id: String, viaServer remote: RemoteVan) {
+        send(try? command.remote.message(id: id), id: id, what: command.remote.logged, viaServer: remote)
     }
 
     /// A fan command, the same way.
     func send(_ command: RemoteFanCommand, id: String, viaServer remote: RemoteVan) {
-        if way == .bluetooth, bluetooth.send(command, id: id) { return }
-        remote.send(try? command.message(id: id))
+        send(try? command.message(id: id), id: id, what: command.logged, viaServer: remote)
+    }
+
+    private func send(_ message: Data?, id: String, what: String, viaServer remote: RemoteVan) {
+        if way == .bluetooth, bluetooth.send(command: message) {
+            Log.info(CommandLog.line(id, "\(what) sent over Bluetooth"))
+        } else if remote.send(message, id: id) {
+            Log.info(CommandLog.line(id, "\(what) sent to the server"))
+        } else {
+            Log.warn(CommandLog.line(id, "\(what) not sent: no connection to the hub or the server"))
+        }
     }
 
     /// A settings change, by whichever way is up (the server merges it into the hub's copy away).

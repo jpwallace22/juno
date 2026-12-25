@@ -13,6 +13,8 @@ paths:
 - **Don't keep hub data** in `UserDefaults` or anywhere else. The complication's last reading is the one exception.
 - **Taps are optimistic:** shown at once, kept until the hub's `ack`, rolled back with the reason if it fails (`Van.swift`, JunoKit
   `FanControl`). Don't change this behaviour as a side effect of a visual change.
+- **Log with `Log`** (`Juno/Log.swift`): `info` and `warn` reach `task logs`; `note` stays on the device, for what's normal, like
+  no internet. A new way to send a command logs `CommandLog.line(id, …)`.
 - Logic goes in JunoKit, where `task kit:test` covers it; views stay thin.
 - Colours, type and spacing come from `Theme`. No raw `Color.gray` or `.system(size:)`.
 - **The simulators run demo data** (`DemoData.swift`). `-liveHub` connects to the real van: see Safety in `CLAUDE.md`.

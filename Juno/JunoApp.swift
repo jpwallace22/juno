@@ -52,7 +52,9 @@ struct JunoApp: App {
                     }
                     remote.onAck = { [van] ack in van.ack(ack) }
                     // Heater commands go through the hub: Bluetooth in the van, the server away.
-                    if !van.demo { van.remoteHeater = { [hubLink, remote] in hubLink.send($0, viaServer: remote) } }
+                    if !van.demo {
+                        van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+                    }
                     if !van.demo {
                         van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
                     }

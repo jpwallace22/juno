@@ -36,6 +36,7 @@ final class RemoteVan {
     @ObservationIgnored private var socket: URLSessionWebSocketTask?
     @ObservationIgnored private var wantLive = false
     @ObservationIgnored private var retryDelay: TimeInterval = 2
+    @ObservationIgnored private var refreshFailure: String?
     private static let refreshEvery: Duration = .seconds(60)
 
     private let session: URLSession = {
@@ -90,7 +91,7 @@ final class RemoteVan {
         var r = request("/settings")
         r.httpMethod = "PUT"
         r.httpBody = body
-        session.dataTask(with: r).resume()
+        carryOut(r)
     }
 
     /// A JSON POST to the server, fire and forget (push registration, "seen").
@@ -100,20 +101,30 @@ final class RemoteVan {
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = data
-        session.dataTask(with: r).resume()
+        carryOut(r)
     }
 
-    /// Sends a heater command; false if the live connection isn't up.
-    @discardableResult
-    func send(_ command: Velit.Command) -> Bool {
-        send(try? command.remote.message(id: UUID().uuidString))
+    /// Nobody waits for these; one that fails is logged.
+    private func carryOut(_ r: URLRequest) {
+        session.dataTask(with: r) { _, response, error in
+            let what = "server: \(r.httpMethod ?? "GET") \(r.url?.path() ?? "?")"
+            if let error {
+                let text = "\(what) didn't get there: \(error.localizedDescription)"
+                // No internet is normal, but a setting that wasn't saved is news.
+                return r.httpMethod == "PUT" ? Log.warn(text) : Log.note(text)
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if !(200..<300).contains(status) { Log.warn("\(what) failed: status \(status)") }
+        }.resume()
     }
 
-    /// Sends a command's message, the heater's or the fan's.
-    @discardableResult
-    func send(_ message: Data?) -> Bool {
+    /// Sends a command's message, the heater's or the fan's; false if there's no live connection.
+    func send(_ message: Data?, id: String) -> Bool {
         guard let socket, let message, let text = String(data: message, encoding: .utf8) else { return false }
-        socket.send(.string(text)) { _ in }
+        socket.send(.string(text)) { error in
+            guard let error else { return }
+            Log.warn(CommandLog.line(id, "didn't get to the server: \(error.localizedDescription)"))
+        }
         return true
     }
 
@@ -130,17 +141,29 @@ final class RemoteVan {
         guard !demo else { return }
         do {
             let (data, response) = try await session.data(for: request("/snapshot"))
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { return refreshFailed("status \(status)") }
             let s = try JSONDecoder().decode(ServerSnapshot.self, from: data)
             reachedServer = .now
+            refreshFailure = nil
+            Log.flush()
             if !live { hubOnline = s.hubOnline }
             lastSeen = s.lastSeen.map { Date(timeIntervalSince1970: $0) } ?? lastSeen
             if let h = s.health { health = h }
             if let snap = s.snapshot, let at = s.at { onSnapshot?(snap, Date(timeIntervalSince1970: at)) }
             if problemKinds.isEmpty { await fetchProblemKinds() }
+        } catch let error as DecodingError {
+            refreshFailed("can't read its answer: \(error)")
         } catch {
             // No internet: keep what we had; the hub card shows how old it is.
+            Log.note("server: not reached (\(error.localizedDescription))")
         }
+    }
+
+    /// The server answered, but not with a snapshot: logged once, not every minute.
+    private func refreshFailed(_ why: String) {
+        if why != refreshFailure { Log.warn("server: /snapshot failed: \(why)") }
+        refreshFailure = why
     }
 
     /// The catalogue from the server's copy, when neither the hub nor the live view has sent it yet.
@@ -188,7 +211,8 @@ final class RemoteVan {
                     @unknown default: break
                     }
                     self.receive(on: task)
-                case .failure:
+                case .failure(let error):
+                    Log.note("server: live view closed (\(error.localizedDescription))")
                     self.socket = nil
                     self.live = false
                     guard self.wantLive else { return }

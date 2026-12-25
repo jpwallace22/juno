@@ -1,6 +1,5 @@
 import CoreBluetooth
 import Foundation
-import os
 import WatchKit
 #if canImport(JunoKit)
 import JunoKit
@@ -15,9 +14,7 @@ import JunoKit
 ///   `/snapshot`.
 /// - Arrival: after a refresh can't reach the hub, a background scan for its Juno service is left
 ///   running. When the hub is seen again, read it straight away.
-/// Logs: Console.app, subsystem `com.justinwallace.juno`, category `background`.
-let backgroundLog = Logger(subsystem: "com.justinwallace.juno", category: "background")
-
+/// Logs: `Log` (`note` for the ordinary, `warn` for what shouldn't happen).
 final class GlanceBackground: NSObject {
     static let shared = GlanceBackground()
     static let refreshInterval: TimeInterval = 15 * 60
@@ -54,7 +51,7 @@ final class GlanceBackground: NSObject {
     func appBecameActive() {
         disarm()
         if completion != nil {
-            backgroundLog.notice("app opened; background read abandoned")
+            Log.note("app opened; background read abandoned")
             finish()
         }
     }
@@ -78,7 +75,7 @@ final class GlanceBackground: NSObject {
         let mine = attempt
         let work = DispatchWorkItem { [weak self] in
             guard let self, attempt == mine, completion != nil else { return }
-            backgroundLog.notice("hub not reached over Bluetooth; asking the server")
+            Log.note("hub not reached over Bluetooth; asking the server")
             fromServer()
         }
         timeout = work
@@ -104,7 +101,17 @@ final class GlanceBackground: NSObject {
     private func record(_ g: HubGlance) {
         guard let b = g.battery else { return }
         SnapshotStore.record(percent: b.percent, amps: b.amps, at: .now - b.age)
-        backgroundLog.notice("glance: battery \(b.percent, privacy: .public)%")
+        Log.note("glance: battery \(b.percent)%")
+    }
+
+    /// The hub was reached, but not read. With an `error`, the connection went: normal at the edge of its range.
+    private func noGlance(_ why: String, _ error: Error?) {
+        if let error {
+            Log.note("hub: \(why) (\(error.localizedDescription))")
+        } else {
+            Log.warn("complication: read the hub, but \(why)")
+        }
+        fromServer()
     }
 
     /// Away from the hub: the server's copy of the latest snapshot.
@@ -115,7 +122,7 @@ final class GlanceBackground: NSObject {
         r.setValue("Bearer \(Secrets.serverAppToken)", forHTTPHeaderField: "Authorization")
         r.timeoutInterval = 10
         let mine = attempt
-        URLSession.shared.dataTask(with: r) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: r) { [weak self] data, response, _ in
             DispatchQueue.main.async {
                 guard let self, self.attempt == mine, self.completion != nil else { return }
                 if let data, let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
@@ -123,10 +130,14 @@ final class GlanceBackground: NSObject {
                 {
                     let readAt = VanSnapshot.readingDate(at: Date(timeIntervalSince1970: at), age: b.age) ?? .now
                     SnapshotStore.record(percent: b.soc, amps: b.a, at: readAt)
-                    backgroundLog.notice("server: battery \(b.soc, privacy: .public)%")
+                    Log.note("server: battery \(b.soc)%")
                 } else {
                     SnapshotStore.recordMiss()
-                    backgroundLog.notice("neither the hub nor the server answered")
+                    if let status = (response as? HTTPURLResponse)?.statusCode {
+                        Log.warn("complication: the server's answer is no use (status \(status))")
+                    } else {
+                        Log.note("neither the hub nor the server answered")
+                    }
                 }
                 self.arm()
                 self.finish()
@@ -149,7 +160,7 @@ final class GlanceBackground: NSObject {
     private func arm() {
         guard !armed, central.state == .poweredOn else { return }
         armed = true
-        backgroundLog.notice("listening for the hub's return")
+        Log.note("listening for the hub's return")
         central.scanForPeripherals(withServices: [service])
     }
 
@@ -176,7 +187,7 @@ extension GlanceBackground: CBCentralManagerDelegate {
             connect(p)  // the first-time search during a read
         } else if armed {
             armed = false
-            backgroundLog.notice("arrival: hub seen again")
+            Log.note("arrival: hub seen again")
             Self.scheduleRefresh(after: 60)
             readOnce {}
         }
@@ -193,17 +204,23 @@ extension GlanceBackground: CBCentralManagerDelegate {
 
 extension GlanceBackground: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
-        guard let s = p.services?.first(where: { $0.uuid == service }) else { return fromServer() }
+        guard let s = p.services?.first(where: { $0.uuid == service }) else {
+            return noGlance("its service isn't there", error)
+        }
         p.discoverCharacteristics([glanceID], for: s)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
-        guard let c = s.characteristics?.first(where: { $0.uuid == glanceID }) else { return fromServer() }
+        guard let c = s.characteristics?.first(where: { $0.uuid == glanceID }) else {
+            return noGlance("it has no glance", error)
+        }
         p.readValue(for: c)
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        guard c.uuid == glanceID, let data = c.value, let g = HubGlance(data) else { return fromServer() }
+        guard c.uuid == glanceID, let data = c.value, let g = HubGlance(data) else {
+            return noGlance("its glance can't be read", error)
+        }
         record(g)
         finish()
     }

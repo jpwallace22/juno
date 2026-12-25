@@ -27,6 +27,8 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var live = HubLive()
+    /// The last failure logged since the hub was signed in to: a retry that fails the same way isn't news.
+    @ObservationIgnored private var lastFailure: String?
 
     private let client: String  // "phone" or "watch": how the hub names this connection
     private let serviceID = CBUUID(string: HubService.service)
@@ -61,18 +63,10 @@ final class HubBLE: NSObject {
         state = .off
     }
 
-    /// Sends a heater command; false if not signed in.
-    @discardableResult
-    func send(_ command: Velit.Command) -> Bool {
-        guard state == .signedIn, let data = try? command.remote.message(id: UUID().uuidString) else { return false }
-        write(data)
-        return true
-    }
-
-    /// Sends a fan command; false if not signed in.
-    func send(_ command: RemoteFanCommand, id: String) -> Bool {
-        guard state == .signedIn, let data = try? command.message(id: id) else { return false }
-        write(data)
+    /// Sends a command's message, the heater's or the fan's; false if not signed in.
+    func send(command message: Data?) -> Bool {
+        guard state == .signedIn, let message else { return false }
+        write(message)
         return true
     }
 
@@ -114,7 +108,11 @@ final class HubBLE: NSObject {
         nextNumber &+= 1
     }
 
-    private func lost() {
+    /// The connection is over or never came about; `why`, as the log says it.
+    private func lost(_ why: String, _ error: Error?) {
+        let text = "hub over Bluetooth: \(why)" + (error.map { " (\($0.localizedDescription))" } ?? "")
+        if wanted, text != lastFailure { Log.info(text) }  // not when Juno closed it itself
+        lastFailure = text
         hub = nil
         rx = nil
         reassembler = HubFraming.Reassembler()
@@ -140,7 +138,13 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn { return scan() }
+        switch central.state {
+        case .poweredOn: return scan()
+        case .unauthorized: Log.warn("Bluetooth: Juno isn't allowed to use it")
+        case .unsupported: Log.warn("Bluetooth: not supported here")
+        case .poweredOff: Log.info("Bluetooth: switched off")
+        default: break
+        }
         live.lost()
         state = .off
     }
@@ -161,11 +165,17 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         p.discoverServices([serviceID])
     }
 
-    func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { lost() }
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { lost() }
+    func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        lost("couldn't connect", error)
+    }
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        lost(state == .signedIn ? "connection lost" : "dropped before signing in", error)
+    }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == serviceID }) else {
+            Log.warn(
+                "hub over Bluetooth: its service isn't there" + (error.map { " (\($0.localizedDescription))" } ?? ""))
             return central?.cancelPeripheralConnection(p) ?? ()
         }
         p.discoverCharacteristics([rxID, txID], for: s)
@@ -174,12 +184,15 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         rx = s.characteristics?.first { $0.uuid == rxID }
         guard rx != nil, let tx = s.characteristics?.first(where: { $0.uuid == txID }) else {
+            Log.warn(
+                "hub over Bluetooth: its service is incomplete" + (error.map { " (\($0.localizedDescription))" } ?? ""))
             return central?.cancelPeripheralConnection(p) ?? ()
         }
         p.setNotifyValue(true, for: tx)
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
+        if let error { Log.warn("hub over Bluetooth: can't listen to it (\(error.localizedDescription))") }
         guard c.uuid == txID, c.isNotifying else { return }
         write(
             HubMessage.hello(
@@ -188,11 +201,17 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
                 install: install))
     }
 
+    func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        if let error { Log.warn("hub over Bluetooth: a message didn't get there (\(error.localizedDescription))") }
+    }
+
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, let chunk = c.value, let message = reassembler.add(chunk) else { return }
         lastHeard = .now
         if HubMessage.type(of: message) == "welcome" {
             state = .signedIn
+            lastFailure = nil
+            Log.info("hub over Bluetooth: signed in")
             if let off = live.welcomed() { write(off) }
         }
         onMessage?(ServerMessage.decode(message))

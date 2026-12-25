@@ -39,7 +39,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
         for task in backgroundTasks {
             if let refresh = task as? WKApplicationRefreshBackgroundTask {
-                backgroundLog.notice("background refresh")
+                Log.note("background refresh")
                 GlanceBackground.shared.readOnce {
                     GlanceBackground.scheduleRefresh()
                     refresh.setTaskCompletedWithSnapshot(false)
