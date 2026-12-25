@@ -19,7 +19,8 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
    The apps, the server and the hub's own screens show what it says. If a client needs a derived value, the hub works it
    out and sends it. The fan's board holds no state or decisions: it presses buttons and reports.
 2. **Software never limits a device.** No guards, run limits, preconditions or rate limits. Commands go straight through.
-3. **No press is ever lost.** Show it at once, keep it, carry it out when the device can, whatever is under way.
+3. **A press works now or fails now.** Show it at once and carry it out, even while the lid or another change is under way. If it can't
+   get there, say so straight away. Never drop one silently, and never keep one to carry out later.
 4. **No unapproved UI.** Everything on a screen comes from an approved mockup or copies an existing screen exactly
    (`/new-ui`). Colours, type and spacing come from `design/tokens.json`.
 5. **Screens show data only.** No advice, hints or filler. The dish is **Space Beam** wherever a person reads it; "Starlink" is
