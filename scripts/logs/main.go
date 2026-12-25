@@ -7,6 +7,8 @@
 //	go run ./logs -since 3h -f            the last 3 hours, then follow
 //	go run ./logs -src hub                only the hub's lines (or server)
 //	go run ./logs -health -since 1d       hub health samples (every 5 min): uptime, memory, Wi-Fi
+//	go run ./logs trace 3fa9c1d2          one command, from the tap to the device and back
+//	go run ./logs trace                   the last day's commands, with their ids
 //
 // Run from scripts/ (task logs -- …). The server and app token come from the repo's gitignored .env and
 // server/.dev.vars, as for the other tasks.
@@ -36,10 +38,14 @@ type line struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "trace" {
+		trace(os.Args[2:])
+		return
+	}
 	since := flag.String("since", "1h", `from: "3h", "30m", "1d", "14:49", "2:49pm", "yesterday 14:49", "2026-12-15 14:49"`)
 	until := flag.String("until", "", "to (same forms); default now")
 	follow := flag.Bool("f", false, "keep printing new lines")
-	src := flag.String("src", "", "only hub or server")
+	src := flag.String("src", "", "only hub, server, phone or watch")
 	health := flag.Bool("health", false, "hub health samples instead of log lines")
 	flag.Parse()
 
@@ -87,10 +93,34 @@ func printLine(l line) {
 	fmt.Printf("%s  %-6s %s  %s\n", t, l.Src, lvl, l.Text)
 }
 
+// The server gives at most this many lines at a time, oldest first (server/src/van.ts, MAX_LOG_READ).
+const page = 5000
+
 func fetchLogs(server, token string, since, until int64) []line {
-	var r struct{ Lines []line }
-	get(server+"/logs?since="+strconv.FormatInt(since, 10)+"&until="+strconv.FormatInt(until, 10), token, &r)
-	return r.Lines
+	return allPages(since, func(from int64) []line {
+		var r struct{ Lines []line }
+		get(server+"/logs?since="+strconv.FormatInt(from, 10)+"&until="+strconv.FormatInt(until, 10), token, &r)
+		return r.Lines
+	})
+}
+
+// allPages asks again from the last line's second while pages come back full. That second's lines come twice.
+func allPages(since int64, fetch func(since int64) []line) []line {
+	var all []line
+	seen := map[line]bool{}
+	for {
+		lines := fetch(since)
+		for _, l := range lines {
+			if !seen[l] {
+				seen[l] = true
+				all = append(all, l)
+			}
+		}
+		if len(lines) < page || lines[len(lines)-1].At == since {
+			return all
+		}
+		since = lines[len(lines)-1].At
+	}
 }
 
 func printHealth(server, token string, from time.Time) {

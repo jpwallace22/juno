@@ -77,7 +77,7 @@ describe("the roof fan", () => {
     app.send({ t: "cmd", id: "f9", fan: fan.commands.timer });
     await hub.nextOfType("cmd");
     const { lines } = (await (await request("/logs")).json()) as { lines: { text: string }[] };
-    expect(lines.map((l) => l.text)).toContain('command fan {"timer":45} (Juno): sent to the hub');
+    expect(lines.map((l) => l.text)).toContain('cmd f9: fan {"timer":45} from the phone, to the hub');
     app.close();
     hub.close();
     await settle();

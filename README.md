@@ -104,7 +104,8 @@ and the Apple Developer Program (for push notifications).
 | `fan:update` | Update the fan's board |
 | `server:deploy` | Deploy the server (`server:dev` to run it locally) |
 | `status`, `live` | What the server holds for the van; the live stream |
-| `logs` | Hub and server logs: `-- -since 2:49pm`, `-- -f`, `-- -health` |
+| `logs` | Logs from the hub, server, phone, watch and fan board: `-- -since 2:49pm`, `-- -f`, `-- -health` |
+| `trace` | One command, from the tap to the device and back: `-- 3fa9c1d2` |
 | `crash` | The hub's last crash, as source lines |
 | `tokens`, `tokens:fonts`, `pictures` | Regenerate the theme, fonts and pictures from `design/` |
 

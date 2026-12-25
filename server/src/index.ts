@@ -8,7 +8,7 @@
 //   /devices/seen POST {install}, app token: Juno opened on that phone (its badge to zero)
 //   /notify/test  POST, app token: a test notification to every phone
 //   /problems     GET, app token: the hub's notification catalogue and the problems open now
-//   /logs         GET ?since=&until=<unix s>, app token: the hub's and the server's log lines
+//   /logs         GET ?since=&until=<unix s>, app token: everyone's log lines; POST: an app's own
 //   /health/history GET ?since=<unix s>, app token: hub health, a sample every 5 min
 //   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
 //                 watchOS doesn't allow it WebSockets)

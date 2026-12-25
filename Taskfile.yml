@@ -178,10 +178,16 @@ tasks:
   # ---- Hub (ESP32)
 
   logs:
-    desc: "Hub and server log lines from the server (14 days). task logs -- -since 2:49pm | -since 3h -f | -health -since 1d"
+    desc: "Everyone's log lines, 14 days of them. task logs -- -since 2:49pm | -since 3h -f | -src phone | -health -since 1d"
     dir: scripts
     cmds:
       - go run ./logs {{.CLI_ARGS}}
+
+  trace:
+    desc: "One command from the tap to the device and back: task trace -- 3fa9c1d2. Without an id: the last day's commands"
+    dir: scripts
+    cmds:
+      - go run ./logs trace {{.CLI_ARGS}}
 
   tokens:
     desc: Regenerate the theme from design/tokens.json (Theme.swift token block, the hub's theme.h)
@@ -221,7 +227,7 @@ tasks:
       - pio test -e native
 
   hub:nimble:
-    desc: The Bluetooth library's source, which test_advert and the fan board's test_broadcast build
+    desc: The Bluetooth library's source, which test_advert builds
     dir: firmware
     internal: true
     run: once
@@ -260,8 +266,8 @@ tasks:
   fan:test:
     desc: Fan board tests on the Mac
     dir: fan-board
-    deps: [hub:nimble]
     cmds:
+      - test -d .pio/libdeps/board/NimBLE-Arduino || pio pkg install -e board  # test_broadcast builds its source
       - pio test -e native
 
   fan:build:

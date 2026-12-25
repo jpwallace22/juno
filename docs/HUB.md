@@ -188,12 +188,17 @@ keeps running and the next restart goes back.
 
 | Question | Where |
 |---|---|
-| What happened, and when | `task logs`: the hub's and server's lines, 14 days |
+| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 14 days |
+| What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min |
 | Why it crashed | `task crash`: the crash report as source lines |
 | What it's doing now | Its console: `task hub:console`, then `help` |
 
 - **Log lines** (`hub::log`) are kept while offline, up to 2,000, and sent later with their own times. Each is at most 149 characters.
+- **A command's lines** all start `cmd 3fa9c1d2:`, the first 8 characters of its `id`, on every side. Ones from the hub's own screen and
+  console get an id too. A fan request that replaces another says so, since the presses are then the new one's.
+- **The fan's board** has no way to the server. It keeps its last 8 events (why it started, its power sensor lost, a failed update) and
+  tells the hub when they connect: `fan board:` lines.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
   `firmware/builds` by its fingerprint, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.

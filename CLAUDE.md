@@ -35,7 +35,9 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 - **Look it up.** Manufacturer docs, reference decoders and `docs/DEVICES.md` before guessing. Work numbers out from specs;
   don't ask the owner to run experiments. Read `docs/HUB.md`, "Hardware", before asking about it.
 - **Test on demand.** Trigger timed behaviour from a test or a console command; don't wait it out.
-- **Every failure leaves a log line:** a failed connection, a dropped or refused command, a retry given up. Never tokens or location.
+- **Every failure leaves a log line** that reaches `task logs`: a failed connection, a dropped or refused command, a retry given up.
+  Once, not on every retry. A line about a command starts `cmd <8 characters of its id>: `, so `task trace` finds it. Never tokens
+  or location.
 - **Read the owner's edits first.** If they say they changed a file, `git diff` it before touching it.
 
 ## Before you say it's done

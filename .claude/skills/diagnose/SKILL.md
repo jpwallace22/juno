@@ -14,7 +14,8 @@ Get the time from the owner's words or the logs, and allow a few minutes either 
 
 | Question | Command |
 |---|---|
-| What happened | `task logs -- -since 2:49pm -until 3:10pm` (also `-since 3h`, `-src hub`, `-src server`) |
+| What happened | `task logs -- -since 2:49pm -until 3:10pm` (also `-since 3h`, `-src hub`, `server`, `phone` or `watch`) |
+| What became of a tap | `task trace` lists the last day's commands with their ids; `task trace -- 3fa9c1d2` follows one through every side |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health -since 1d` |
 | The last crash, as source lines | `task crash` |
 | What the server holds now | `task status` |

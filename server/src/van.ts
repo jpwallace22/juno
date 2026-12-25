@@ -27,6 +27,7 @@ const MAX_RESTORE_PAGE = 240; // rows per history page to the hub (it parses eac
 const KEEP_LOGS_S = 14 * 24 * 3600; // log lines and health samples: 14 days ...
 const MAX_LOG_LINES = 50_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
+const MAX_LOG_TEXT = 500; // characters
 const MAX_LOG_READ = 5000; // lines per GET /logs
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
@@ -38,8 +39,18 @@ function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
   return null;
 }
 
-/// For the log: `{"temp":70}` for the heater (as always), `fan {"speed":6}` for the fan.
-const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : JSON.stringify(c.heater));
+/// For the log: `heater {"temp":70}` or `fan {"speed":6}`.
+const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : `heater ${JSON.stringify(c.heater)}`);
+
+/// How every log line about a command starts, on every side, so `task trace` can follow it (docs/HUB.md,
+/// "Seeing what happened"): the first 8 letters and digits of its id.
+const cmd = (id: unknown) =>
+  `cmd ${
+    String(id ?? "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 8) || "no-id"
+  }`;
 
 /// A phone with Juno, registered for push.
 type Phone = { install: string; token: string; env: PushEnv; badge: number };
@@ -98,6 +109,25 @@ export class Van extends DurableObject<Env> {
       lvl,
       text,
     );
+    this.pruneLogs();
+  }
+
+  /// Someone else's lines, `[id, at, level, text]`: each kept once, however often it's sent.
+  private keepLogs(src: string, boot: string, lines: unknown[]): void {
+    const now = Math.floor(Date.now() / 1000);
+    for (const l of lines) {
+      if (!Array.isArray(l) || typeof l[0] !== "number") continue;
+      const [id, at, lvl, text] = l;
+      this.sql.exec(
+        "INSERT OR IGNORE INTO logs (at, src, boot, id, lvl, text) VALUES (?, ?, ?, ?, ?, ?)",
+        Math.min(Number(at) || now, now),
+        src,
+        boot,
+        id,
+        String(lvl),
+        String(text).slice(0, MAX_LOG_TEXT),
+      );
+    }
     this.pruneLogs();
   }
 
@@ -199,6 +229,21 @@ export class Van extends DurableObject<Env> {
       return Response.json({ lines });
     }
 
+    if (path === "/logs" && request.method === "POST") {
+      // What the apps logged: they have no other way to say what went wrong on their side.
+      const b = (await request.json().catch(() => null)) as { src?: unknown; boot?: unknown; lines?: unknown } | null;
+      if (
+        (b?.src !== "phone" && b?.src !== "watch") ||
+        typeof b.boot !== "string" ||
+        !b.boot ||
+        !Array.isArray(b.lines)
+      )
+        return new Response("expected src, boot, lines", { status: 400 });
+      this.keepLogs(b.src, b.boot, b.lines);
+      const upTo = this.sql.exec<{ m: number | null }>("SELECT MAX(id) AS m FROM logs WHERE boot = ?", b.boot).one().m;
+      return Response.json({ upTo: upTo ?? 0 });
+    }
+
     if (path === "/health/history" && request.method === "GET") {
       const since = Number(url.searchParams.get("since") ?? 0) || 0;
       const samples = this.sql
@@ -221,19 +266,18 @@ export class Van extends DurableObject<Env> {
       if (!command) return new Response("expected heater or fan", { status: 400 });
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
       if (!this.toHub({ t: "cmd", id, ...command })) {
-        this.log("warn", `command ${describe(command)} (watch): hub offline`);
+        this.log("warn", `${cmd(id)}: ${describe(command)} from the watch: the hub is offline`);
         return Response.json({ t: "ack", id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
       }
+      this.log("info", `${cmd(id)}: ${describe(command)} from the watch, to the hub`);
       const ack = await new Promise<Record<string, unknown>>((resolve) => {
         this.waiting.set(id, resolve);
         setTimeout(() => {
-          if (this.waiting.delete(id)) resolve({ t: "ack", id, ok: false, why: "no-answer" });
+          if (!this.waiting.delete(id)) return;
+          this.log("warn", `${cmd(id)}: no answer from the hub in ${CMD_WAIT_MS / 1000} s`);
+          resolve({ t: "ack", id, ok: false, why: "no-answer" });
         }, CMD_WAIT_MS);
       });
-      this.log(
-        ack.ok ? "info" : "warn",
-        `command ${describe(command)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`,
-      );
       return Response.json(ack);
     }
 
@@ -340,7 +384,7 @@ export class Van extends DurableObject<Env> {
     try {
       msg = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
     } catch {
-      return; // not JSON: ignore
+      return this.log("warn", `${role === "hub" ? "hub" : "Juno"}: a message that isn't JSON: dropped`);
     }
     if (role === "hub") await this.fromHub(ws, msg as FromHub);
     else this.fromApp(ws, msg as FromApp);
@@ -368,19 +412,7 @@ export class Van extends DurableObject<Env> {
       }
       case "log": {
         const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
-        for (const l of msg.lines ?? []) {
-          if (!Array.isArray(l) || typeof l[0] !== "number") continue;
-          const [id, at, lvl, text] = l;
-          this.sql.exec(
-            "INSERT OR IGNORE INTO logs (at, src, boot, id, lvl, text) VALUES (?, 'hub', ?, ?, ?, ?)",
-            Number(at) || Math.floor(Date.now() / 1000),
-            boot,
-            id,
-            String(lvl),
-            String(text),
-          );
-        }
-        this.pruneLogs();
+        this.keepLogs("hub", boot, msg.lines ?? []);
         break;
       }
       case "histReq": {
@@ -466,6 +498,10 @@ export class Van extends DurableObject<Env> {
         break;
       }
       case "ack": {
+        this.log(
+          msg.ok ? "info" : "warn",
+          `${cmd(msg.id)}: the hub answered: ${msg.ok ? "ok" : String(msg.why ?? "failed")}`,
+        );
         const waiter = this.waiting.get(msg.id);
         if (waiter) {
           this.waiting.delete(msg.id);
@@ -480,14 +516,17 @@ export class Van extends DurableObject<Env> {
   private fromApp(ws: WebSocket, msg: FromApp): void {
     if (msg.t !== "cmd") return;
     const command = commandIn(msg);
-    if (!command) return;
+    if (!command) {
+      this.log("warn", `${cmd(msg.id)}: from the phone, with no heater or fan in it: dropped`);
+      return;
+    }
     // Passed through exactly as Juno sent it. If the van is offline, say so now rather than
     // queueing it to fire hours later.
     if (!this.toHub({ t: "cmd", id: msg.id, ...command })) {
-      this.log("warn", `command ${describe(command)} (Juno): hub offline`);
+      this.log("warn", `${cmd(msg.id)}: ${describe(command)} from the phone: the hub is offline`);
       this.send(ws, { t: "ack", id: msg.id, ok: false, why: "van-offline", lastSeen: this.lastSeen() });
     } else {
-      this.log("info", `command ${describe(command)} (Juno): sent to the hub`);
+      this.log("info", `${cmd(msg.id)}: ${describe(command)} from the phone, to the hub`);
     }
   }
 

@@ -54,6 +54,7 @@ Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the app'
 | `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets |
 | `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
 | `GET /logs` | `lines` from `since` to `until`, at most 5,000 |
+| `POST /logs` | An app's own lines: `src` (`phone` or `watch`), `boot` (its queue's name), `lines` as in the hub's `log`. Answers `upTo`, the last id it has; the app then drops those |
 | `GET /health/history` | `samples` of the hub's health from `since`, one every 5 min |
 | `GET /problems` | The notification catalogue (`kinds`) and the problems open now |
 | `POST /devices` | A phone registering for push: `install`, `token`, `env` |
