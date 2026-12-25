@@ -1,0 +1,95 @@
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from ask_before_devices import reason
+
+HUB = "nc -w 5 junohub.local 23"
+
+ASKS = [
+    f"echo 'heater on' | {HUB}",
+    f"(sleep 1; printf 'heater temp 70\\r\\n'; sleep 2) | {HUB}",
+    f"printf 'report\\r\\nheater off\\r\\n' | {HUB}",
+    f"""printf 'fan {{"mode":"auto"}}\\r\\n' | {HUB}""",
+    f"echo fan calibrate | {HUB}",
+    f"echo 'touch hold 400 200 50' | {HUB}",
+    f"echo report | {HUB}; echo 'heater on' | {HUB}",
+    f"echo report | {HUB} && echo 'heater on' | {HUB}",
+    f"echo \"$CMD\" | {HUB}",
+    f"cat commands.txt | {HUB}",
+    f"(echo report; cat commands.txt) | {HUB}",
+    f"{HUB} <<< 'heater on'",
+    f"{HUB} < commands.txt",
+    f"{HUB} <<EOF\nheater on\nEOF",
+    HUB,
+    "/usr/bin/true; telnet junohub.local 23",
+    "echo 'heater on' | task hub:console",
+    "echo 'press power' > /dev/cu.usbserial-1",
+    "pio device monitor",
+    "exec 3<>/dev/tcp/junohub.local/23; echo 'heater on' >&3",
+    "curl -X POST \"$JUNO_SERVER/cmd\" -d '{\"id\":\"1\",\"heater\":{\"on\":true}}'",
+    "echo '{\"t\":\"cmd\"}' | websocat wss://example.dev/app",
+    "echo '{\"t\":\"cmd\"}' | task live",
+    "cd scripts && go run . fan press power",
+    "cd scripts && go run . fan -t 30s press faster 3",
+    "task probe -- fan do auto 5 auto",
+    "scripts/probe fan times 100/50",
+    "task app:sim-remote",
+    "xcrun simctl launch booted com.justinwallace.juno.watchkitapp -liveHub",
+    "./deploy.sh",
+    "cd juno && sh deploy.sh -v",
+    "task app:deploy",
+]
+PASSES = [
+    f"(sleep 1; printf 'report\\r\\n'; sleep 2) | {HUB}",
+    f"(sleep 1; printf 'fan release\\r\\n'; sleep 2) | {HUB} >/dev/null",
+    f"printf '%s\\r\\n' report clients | {HUB} | grep heater",
+    f"echo report | {HUB} | tail -5; echo 'history 20' | {HUB}",
+    f"echo 'screen page heater' | {HUB}",
+    "nc -z junohub.local 23",
+    "task hub:update",
+    "task hub:findable",
+    "task test",
+    "task logs -- -since 3h",
+    "timeout 5 task live",
+    "task app:sim-watch",
+    "task probe -- heater",
+    "cd scripts && go run . fan update",
+    "cd scripts && go test ./...",
+    "git commit -m 'Heater on the watch: press and hold'",
+    "grep -rn liveHub Juno Watch",
+    "cat deploy.sh",
+    "curl -s \"$JUNO_SERVER/snapshot\"",
+    "go run ./cmd/tool",
+    "rsync -a a b",
+]
+
+
+class Guard(unittest.TestCase):
+    def test_asks(self):
+        for c in ASKS:
+            with self.subTest(c):
+                self.assertIsNotNone(reason(c))
+
+    def test_passes(self):
+        for c in PASSES:
+            with self.subTest(c):
+                self.assertIsNone(reason(c))
+
+    def run_hook(self, stdin):
+        script = Path(__file__).with_name("ask_before_devices.py")
+        return subprocess.run([sys.executable, script], input=stdin, capture_output=True, text=True, check=True).stdout
+
+    def test_as_claude_code_runs_it(self):
+        out = self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "task app:deploy"}}))
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "ask")
+        self.assertEqual(self.run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}})), "")
+
+    def test_a_broken_guard_asks(self):
+        self.assertIn('"ask"', self.run_hook("not json"))
+
+
+if __name__ == "__main__":
+    unittest.main()

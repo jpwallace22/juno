@@ -47,12 +47,7 @@ final class RemoteVan {
 
     /// Simulator uses demo data unless launched with `-liveHub` (with `-demoEmpty`, that's Juno away
     /// from the van, reading the real hub through the real server).
-    static var useDemo: Bool {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-liveHub") { return false }
-        #endif
-        return Van.isSimulator
-    }
+    static var useDemo: Bool { Van.useDemo }
 
     init(demo: Bool = RemoteVan.useDemo) {
         self.demo = demo

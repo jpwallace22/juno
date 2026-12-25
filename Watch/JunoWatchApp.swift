@@ -15,8 +15,9 @@ struct JunoWatchApp: App {
                     switch phase {
                     case .active:
                         GlanceBackground.shared.appBecameActive()
-                        hub.start(van)
+                        if Van.useDemo { van.start() } else { hub.start(van) }
                     case .background:
+                        van.stop()
                         hub.stop()
                         GlanceBackground.shared.appWentToBackground(hubHeard: hub.bluetooth.lastHeard)
                     default: break

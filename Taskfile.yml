@@ -18,8 +18,13 @@ tasks:
       - task --list
 
   test:
-    desc: Run every test (JunoKit, hub, server)
-    deps: [kit:test, hub:test, fan:test, server:test]
+    desc: Run every test (JunoKit, hub, fan board, server, agent guard)
+    deps: [kit:test, hub:test, fan:test, server:test, guard:test]
+
+  guard:test:
+    desc: Tests of the hook that asks before an agent runs the real fan or heater (.claude/hooks)
+    cmds:
+      - python3 -B -m unittest discover -s .claude/hooks
 
   # ---- App (iPhone + watch)
 
@@ -34,7 +39,7 @@ tasks:
       - ./sim-watch.sh
 
   app:sim-remote:
-    desc: Run Juno in the Simulator as if away from the van (real hub, real server)
+    desc: "REAL VAN: Juno in the Simulator as if away from it. Its buttons work the real fan and heater"
     cmds:
       - ./sim.sh
       - |
@@ -248,7 +253,7 @@ tasks:
   # ---- Bluetooth probe (Mac)
 
   probe:
-    desc: "Read-only Bluetooth probe: task probe -- scan | victron | battery | heater | hub"
+    desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times press the REAL fan's buttons)"
     dir: scripts
     cmds:
       - go run . {{.CLI_ARGS}}

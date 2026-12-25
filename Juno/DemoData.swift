@@ -15,6 +15,15 @@ extension Van {
         #endif
     }()
 
+    /// The Simulator shows demo data, and its buttons work only the demo. With the launch argument `-liveHub` (DEBUG) it's
+    /// connected to the real van, and they work the real fan and heater.
+    static var useDemo: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-liveHub") { return false }
+        #endif
+        return isSimulator
+    }
+
     /// DEBUG launch arguments `-demoStale` / `-demoEmpty` show the out-of-range and never-seen states;
     /// `-demoWarnings` the warnings.
     enum DemoScenario { case live, stale, empty }

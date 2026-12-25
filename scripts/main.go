@@ -1,11 +1,13 @@
 // Command probe is a Mac-side BLE probe for the Juno van devices.
-// It reads only: no command here changes any device setting.
+// These only read. `fan` can also act on the real fan: press, do and times press its buttons, timing changes
+// how long a press lasts, and update turns the board's Wi-Fi on.
 //
 //	go run . scan     [-t 15s]            list nearby BLE devices
 //	go run . victron  [-t 30s] [-key HEX] decode Victron Instant Readout
 //	go run . battery  [-name R-12]        poll the Redodo BMS
 //	go run . heater   [-name VELIT]       query the Velit heater status
 //	go run . hub      [-t 30s]            the hub's Juno service: glance, hello, then messages
+//	go run . fan      [press|do|times …]  the roof fan's board: its broadcast, or REAL button presses
 package main
 
 import (

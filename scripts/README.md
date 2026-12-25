@@ -1,8 +1,10 @@
 # Juno Bluetooth probe (Mac)
 
-A read-only Go tool for checking each van device's protocol from a Mac, before (and alongside) the app
-and hub code. Nothing here changes a device setting: the only heater messages it sends are status
-queries, and it never sends the hub a command.
+A Go tool for checking each van device's protocol from a Mac, before (and alongside) the app
+and hub code. It only reads, except for `fan`: the only heater messages it sends are status queries, and it
+never sends the hub a command.
+
+**`fan press`, `fan do` and `fan times` press the real fan's buttons.** Someone may have their hands in it: check first.
 
 Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` in this folder).
 
@@ -15,6 +17,11 @@ Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` 
 | `battery` | Connects to the Redodo battery and polls its BMS 3 times | Yes |
 | `heater` | Connects to the Velit heater and reads status, sensors and firmware | Yes |
 | `hub` | Connects to the hub's Juno service: reads `glance`, signs in with `hello`, prints each message for `-t` | Yes |
+| `fan` | Prints the fan board's broadcast | No |
+| `fan press`, `fan do`, `fan times` | **Presses the real fan's buttons** | Yes |
+| `fan timing` | Changes how long the board holds a press | Yes |
+| `fan update`, `fan proven` | The board's Wi-Fi for an update, and waiting for the new version to prove itself (`task fan:update`) | Yes |
+| `fan stranger` | Checks the board hangs up on a stranger | Yes |
 
 ## Flags
 

@@ -27,6 +27,8 @@ server/node_modules/
 server/.wrangler/
 scripts/probe
 
+__pycache__/
+
 # ---- macOS
 .DS_Store
 
