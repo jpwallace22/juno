@@ -1,0 +1,50 @@
+# Everything `task check` does, on every push and pull request. No secrets: builds use the committed examples.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer # the Mac's version: swift-format comes with it
+jobs:
+  lint-and-test:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - &checkout
+        uses: actions/checkout@v5
+      - &go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: scripts/go.mod
+          cache-dependency-path: scripts/go.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - &tools
+        name: Tools
+        run: |
+          brew install go-task xcodegen platformio bun
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - &platformio
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
+      - run: task setup
+      - run: task lint
+      - run: task test
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *go
+      - *tools
+      - *platformio
+      - run: task build

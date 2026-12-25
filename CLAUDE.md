@@ -40,13 +40,17 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 
 ## Before you say it's done
 
-| Changed | Run |
+`task check` runs everything: every linter, test, type check and build, in about a minute and a half. CI runs the same on each push.
+
+| Changed | Also |
 |---|---|
-| Anything | `task test` |
 | Hub hardware code (`firmware/src`) | `task hub:update`, then check the live hub (`/hub-hardware`) |
-| App or watch | Also build it: `task app:sim`, `task app:sim-watch` (demo data) |
-| Server | Also `task server:check` (Node 22 or newer) |
-| `scripts/` | Also `go vet ./... && go test ./...` there |
+| How the app or watch looks | Look at it: `task app:sim`, `task app:sim-watch` (demo data) |
+
+- A commit runs the linters and tests for the parts it touches (`.githooks`). Never skip it with `--no-verify`. If it isn't on,
+  run `task setup`.
+- **Any lint finding fails.** Fix the code; `task fmt` fixes layout. Turn a rule off only where it's wrong, with the reason beside it.
+- A rule here that a script could check belongs in `scripts/rules`.
 
 Say what you checked and what you didn't.
 

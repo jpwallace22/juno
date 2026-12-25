@@ -38,3 +38,7 @@ firmware/managed_components/
 firmware/sdkconfig.*
 firmware/dependencies.lock
 server/apns.local.p8
+
+# The linters (task setup)
+.tools/
+.ruff_cache/

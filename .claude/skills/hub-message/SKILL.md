@@ -29,4 +29,4 @@ One contract, written in C++, TypeScript and Swift. `docs/MESSAGES.md` is the re
 Use **one example file that every side's tests read**, as `firmware/test/fixtures/fan.json` is. Don't copy cases by hand: they
 drift. JunoKit's `hub-snap.json` is an old capture, so it doesn't prove a newer field.
 
-Run `task test` and `task server:check`, and build the apps. Tell the owner what has to be installed, and in which order.
+Run `task check`. Tell the owner what has to be installed, and in which order.

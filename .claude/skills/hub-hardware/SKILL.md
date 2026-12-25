@@ -16,7 +16,7 @@ The Mac tests cover logic, not drivers. A driver that builds can still read zero
 
 ## Install
 
-`task test`, then `task hub:update` (Mac on the van's Wi-Fi). Install once, with a finished change: no trial versions. A new
+`task check`, then `task hub:update` (Mac on the van's Wi-Fi). Install once, with a finished change: no trial versions. A new
 version goes back to the old one if it doesn't prove itself. The fan's board (`task fan:update`) moves nothing by itself, but ask first.
 
 ## Check on the live hub

@@ -1,6 +1,13 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "assist": { "enabled": true },
   "files": { "includes": ["src/**/*.ts", "test/**/*.ts", "*.ts", "!worker-configuration.d.ts"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "overrides": [
+    {
+      "includes": ["test/**"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" }, "suspicious": { "noExplicitAny": "off" } } }
+    }
+  ],
   "javascript": { "formatter": { "quoteStyle": "double" } }
 }

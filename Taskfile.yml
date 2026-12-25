@@ -9,6 +9,13 @@ vars:
   # App token for status/live checks, read from the gitignored server/.dev.vars.
   APP_TOKEN:
     sh: sed -n 's/^APP_TOKEN=//p' server/.dev.vars 2>/dev/null || true
+  # Node from .nvmrc when nvm has it, whatever version this shell is on; otherwise the shell's own.
+  NODE:
+    sh: ls -d "$HOME/.nvm/versions/node/v$(cat .nvmrc)."*/bin 2>/dev/null | sort -V | tail -1 | sed 's/$/:/'
+  NPX: 'PATH="{{.NODE}}$PATH" npx'
+  # Hand-written C++: not the fonts, pictures, theme, certificates and LVGL's settings.
+  CPP: "git ls-files -co --exclude-standard '*.cpp' '*.h' | grep -vE 'fonts/|pictures\\.cpp|theme\\.h|server_roots|lv_conf'"
+  SWIFT: "git ls-files -co --exclude-standard '*.swift'"
 
 tasks:
   default:
@@ -17,15 +24,108 @@ tasks:
     cmds:
       - task --list
 
+  setup:
+    desc: Once per clone. The linters and server tools, and the checks on commit
+    cmds:
+      - python3 -m venv .tools && .tools/bin/pip install -q --disable-pip-version-check -r scripts/lint/requirements.txt
+      - command -v golangci-lint >/dev/null || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+      - task: server:install
+      - git config core.hooksPath .githooks
+      - git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+  check:
+    desc: "Everything: lint, tests, type checks and builds. What CI runs, and what \"done\" means"
+    cmds:
+      - task: lint
+      - task: test
+      - task: build
+
   test:
-    desc: Run every test (JunoKit, hub, fan board, server, agent guard) and the docs check
-    deps: [kit:test, hub:test, fan:test, server:test, guard:test, docs:check]
+    desc: Run every test (JunoKit, hub, fan board, server, Go tools, agent guard) and the docs check
+    deps: [kit:test, hub:test, fan:test, server:test, tools:test, guard:test, docs:check]
+
+  build:
+    desc: Build everything without installing it (hub, fan board, iPhone and watch apps)
+    deps: [hub:build, fan:build, app:build]
+
+  # ---- Lint: any finding fails
+
+  lint:
+    desc: Every linter and format check (task fmt fixes the layout)
+    deps: [lint:swift, lint:cpp, lint:server, lint:go, lint:scripts, lint:rules]
+
+  fmt:
+    desc: Format every language
+    cmds:
+      - "{{.SWIFT}} | xargs xcrun swift-format format -i --parallel --configuration .swift-format"
+      - "{{.CPP}} | xargs .tools/bin/clang-format -i"
+      - cd server && {{.NPX}} biome check --write .
+      - cd scripts && gofmt -w .
+      - .tools/bin/ruff check -q --fix . && .tools/bin/ruff format -q .
+
+  lint:swift:
+    desc: Swift layout and style (swift-format, from Xcode)
+    cmds:
+      - "{{.SWIFT}} | xargs xcrun swift-format lint --strict --parallel --configuration .swift-format"
+
+  lint:cpp:
+    desc: C++ layout (clang-format) and bugs (cppcheck; clang-tidy on what builds on the Mac)
+    deps: [lint:cpp:layout, lint:cpp:cppcheck, lint:cpp:tidy]
+
+  lint:cpp:layout:
+    internal: true
+    cmds:
+      - "{{.CPP}} | xargs .tools/bin/clang-format --dry-run -Werror"
+
+  lint:cpp:cppcheck:
+    internal: true
+    cmds:
+      # intToPointerCast: LVGL hands callbacks a void*, and the pages put small numbers in it.
+      - >-
+        .tools/bin/cppcheck -q -j 4 --std=c++17 --language=c++ --enable=warning,performance,portability --inline-suppr
+        --suppress=missingIncludeSystem --suppress=intToPointerCast --error-exitcode=1
+        -i firmware/src/fonts -i firmware/src/pictures.cpp firmware/src firmware/lib fan-board/src fan-board/lib
+
+  lint:cpp:tidy:
+    internal: true
+    vars:
+      INCLUDES:
+        sh: for d in firmware/lib/*/src fan-board/lib/*/src; do echo "-I$d"; done | tr '\n' ' '
+    cmds:
+      - test -d firmware/.pio/libdeps/native || (cd firmware && pio pkg install -e native)
+      - >-
+        find firmware/lib fan-board/lib -name '*.cpp' | xargs -P 4 -n 4 sh -c '.tools/bin/clang-tidy --quiet "$@" --
+        -std=c++17 -isysroot "$(xcrun --show-sdk-path)" -isystem firmware/.pio/libdeps/native/ArduinoJson/src {{.INCLUDES}}' _
+
+  lint:server:
+    desc: TypeScript layout and lint (Biome), and the type check
+    cmds:
+      - cd server && {{.NPX}} biome check --error-on-warnings .
+      - task: server:check
+
+  lint:go:
+    desc: Go layout and lint (golangci-lint)
+    dir: scripts
+    cmds:
+      - golangci-lint run ./...
+
+  lint:scripts:
+    desc: Shell (shellcheck), Python (ruff) and CI (actionlint)
+    cmds:
+      - .tools/bin/shellcheck *.sh .githooks/*
+      - .tools/bin/ruff check -q . && .tools/bin/ruff format -q --check .
+      - PATH="$PWD/.tools/bin:$PATH" .tools/bin/actionlint
+
+  lint:rules:
+    desc: The project's own rules that a script can check (hardware in the core, colours, "Space Beam")
+    dir: scripts
+    cmds:
+      - go run ./rules
 
   docs:check:
     desc: Do the docs match the code? Dead links, names that don't exist, undescribed messages and notifications
     dir: scripts
     cmds:
-      - go test ./docs
       - go run ./docs
 
   guard:test:
@@ -59,6 +159,15 @@ tasks:
     interactive: true
     cmds:
       - ./deploy.sh {{.CLI_ARGS}}
+
+  app:build:
+    desc: Build the iPhone and watch apps for the simulator, without running them
+    cmds:
+      - test -f Juno/Secrets.swift || cp Juno/Secrets.swift.example Juno/Secrets.swift
+      - xcodegen generate -q
+      - >-
+        xcodebuild -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
+        -derivedDataPath build -quiet build
 
   kit:test:
     desc: JunoKit tests (the hub's messages and snapshot)
@@ -96,13 +205,25 @@ tasks:
     desc: Build the hub firmware
     dir: firmware
     cmds:
+      - test -f include/secrets.h || cp include/secrets.example.h include/secrets.h
       - pio run -e waveshare
 
   hub:test:
     desc: Hub tests on the Mac (decoders, weeks of simulated running, the screen's taps)
     dir: firmware
+    deps: [hub:test:native, hub:test:screen]
+
+  hub:test:native:
+    dir: firmware
+    internal: true
     cmds:
+      - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare  # test_advert reads its source
       - pio test -e native
+
+  hub:test:screen:
+    dir: firmware
+    internal: true
+    cmds:
       - pio test -e screen
 
   hub:update:
@@ -133,6 +254,13 @@ tasks:
     dir: fan-board
     cmds:
       - pio test -e native
+
+  fan:build:
+    desc: Build the fan board's firmware
+    dir: fan-board
+    cmds:
+      - test -f ../firmware/include/secrets.h || cp ../firmware/include/secrets.example.h ../firmware/include/secrets.h
+      - pio run -e board
 
   fan:update:
     desc: Update the fan's board over the van Wi-Fi (Mac near it, on the Starlink Wi-Fi)
@@ -200,18 +328,18 @@ tasks:
     desc: Server tests in the Workers runtime
     dir: server
     preconditions: &node22
-      - sh: "node -e 'process.exit(+process.versions.node.split(`.`)[0] >= 22 ? 0 : 1)'"
-        msg: "Wrangler needs Node 22 or newer (run: nvm use default)"
+      - sh: "PATH=\"{{.NODE}}$PATH\" node -e 'process.exit(+process.versions.node.split(`.`)[0] >= 22 ? 0 : 1)'"
+        msg: "Wrangler needs Node 22 or newer (run: nvm install)"
     cmds:
-      - npx vitest run
+      - '{{.NPX}} vitest run'
 
   server:check:
     desc: Type-check the server
     dir: server
     preconditions: *node22
     cmds:
-      - npx wrangler types >/dev/null
-      - npx tsc --noEmit
+      - '{{.NPX}} wrangler types >/dev/null'
+      - '{{.NPX}} tsc --noEmit'
 
   server:dev:
     desc: Run the server locally on this Mac (the hub can use it on the LAN)
@@ -219,7 +347,7 @@ tasks:
     interactive: true
     preconditions: *node22
     cmds:
-      - npx wrangler dev --ip 0.0.0.0
+      - '{{.NPX}} wrangler dev --ip 0.0.0.0'
 
   server:deploy:
     desc: Deploy the server to Cloudflare
@@ -227,15 +355,15 @@ tasks:
     interactive: true
     preconditions: *node22
     cmds:
-      - npx wrangler deploy
+      - '{{.NPX}} wrangler deploy'
 
   server:secrets:
     desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
     dir: server
     preconditions: *node22
     cmds:
-      - sed -n 's/^HUB_TOKEN=//p' .dev.vars | npx wrangler secret put HUB_TOKEN
-      - sed -n 's/^APP_TOKEN=//p' .dev.vars | npx wrangler secret put APP_TOKEN
+      - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
+      - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
 
   status:
     desc: What the server holds for the van right now (works from anywhere)
@@ -257,7 +385,13 @@ tasks:
     cmds:
       - 'websocat {{.SERVER | replace "https://" "wss://"}}/app --header "Authorization: Bearer {{.APP_TOKEN}}"'
 
-  # ---- Bluetooth probe (Mac)
+  # ---- The Mac's tools (scripts/)
+
+  tools:test:
+    desc: Tests of the Go tools
+    dir: scripts
+    cmds:
+      - go vet ./... && go test ./...
 
   probe:
     desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times, and hub '{…}', work the REAL fan)"

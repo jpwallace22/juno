@@ -1,0 +1,29 @@
+#!/bin/sh
+# Checks the parts a commit touches: their linters and tests. `task check` and CI run everything.
+# Set up by `task setup`. It reads the files on disk, so a half-staged file is checked whole.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+unset GIT_INDEX_FILE GIT_DIR # or the tests' own git calls would use this commit's
+changed=$(git diff --cached --name-only)
+touches() { echo "$changed" | grep -qE "$1"; }
+
+set -- lint:rules docs:check
+if touches '\.swift$|^\.swift-format$'; then set -- "$@" lint:swift; fi
+if touches '^JunoKit/|^firmware/test/fixtures/'; then set -- "$@" kit:test; fi
+if touches '^(firmware|fan-board)/.*\.(cpp|h)$|^\.clang-'; then set -- "$@" lint:cpp; fi
+if touches '^firmware/'; then set -- "$@" hub:test; fi
+if touches '^(fan-board|firmware/lib)/'; then set -- "$@" fan:test; fi
+if touches '^server/|^firmware/test/fixtures/'; then set -- "$@" lint:server server:test; fi
+if touches '^scripts/'; then set -- "$@" lint:go tools:test; fi
+if touches '\.(sh|py|yml)$|^\.githooks/|^ruff\.toml$'; then set -- "$@" lint:scripts; fi
+if touches '^\.claude/hooks/'; then set -- "$@" guard:test; fi
+
+log=$(mktemp)
+if task --parallel --output group "$@" >"$log" 2>&1; then
+  echo "checked: $*"
+  rm -f "$log"
+else
+  cat "$log"
+  rm -f "$log"
+  echo "Not committed: fix what failed above (task fmt fixes layout)." >&2
+  exit 1
+fi

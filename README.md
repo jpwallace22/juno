@@ -68,16 +68,18 @@ How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 | [`JunoKit/`](JunoKit) | The hub's messages and readings, shared by the apps (Swift package) |
 | [`server/`](server) | Cloudflare Worker and Durable Object (TypeScript) |
 | [`design/`](design) | Design tokens, and the hub's fonts and pictures |
-| [`scripts/`](scripts) | Mac tools (Go): Bluetooth probe, logs, crash reports, generators, the docs check |
+| [`scripts/`](scripts) | Mac tools (Go): Bluetooth probe, logs, crash reports, generators, the docs and rules checks |
 | [`docs/`](docs) | How it all works (below) |
 | [`CLAUDE.md`](CLAUDE.md), [`.claude/`](.claude) | Rules, skills and a safety hook for AI agents |
 
 ## Requirements
 
-Xcode and XcodeGen, PlatformIO, Bun and Node 22+ (`nvm use default`), Go, Task, a Cloudflare account,
+Xcode and XcodeGen, PlatformIO, Bun, Node 22 (`nvm install`), Go, Task, a Cloudflare account,
 and the Apple Developer Program (for push notifications).
 
 ## Setup
+
+`task setup`, once per clone: installs the linters and server tools, and turns on the checks at each commit. Then fill in:
 
 | File (gitignored) | Copy from |
 |---|---|
@@ -93,6 +95,8 @@ and the Apple Developer Program (for push notifications).
 
 | Task | Does |
 |---|---|
+| `check` | Everything CI runs: linters, tests, type checks, builds |
+| `fmt` | Fix the layout of every language |
 | `test` | Every test, and the docs check |
 | `app:sim`, `app:deploy` | Run Juno in the Simulator; install on the iPhone and watch |
 | `hub:update`, `hub:console` | Update the hub over Wi-Fi; its console |

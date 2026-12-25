@@ -1,0 +1,7 @@
+# The linters `task lint` runs, the same versions on the Mac and in CI (`task setup` installs them into .tools).
+clang-format==23.1.8
+clang-tidy==23.1.8
+cppcheck==1.5.3
+ruff==0.17.8
+shellcheck-py==0.12.0.1
+actionlint-py==1.7.12.25

@@ -1,0 +1,16 @@
+# Bugs, not taste: layout is .clang-format's. Runs on the code that builds on the Mac (`task lint:cpp`); cppcheck covers the rest.
+# NewDeleteLeaks is off: it misreads ArduinoJson, and nothing here calls new for itself.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-signed-bitwise,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -clang-analyzer-optin.performance.Padding,
+  -performance-enum-size
+WarningsAsErrors: "*"
+HeaderFilterRegex: "(firmware|fan-board)/lib/.*"

@@ -1,0 +1,5 @@
+# Formatting-only commits, so git blame looks past them (task setup turns this on; GitHub reads it by itself).
+8b790efc0a29c41582296c4581f76002455b933e
+9d8bd369cd50ff8ea8556800a7cc81e534fcaf08
+52fe3698217e8d8ed994a0817cd7bce97e735013
+f771cafa4d8e297ec7077f3bd88473f57ea6cc7a
