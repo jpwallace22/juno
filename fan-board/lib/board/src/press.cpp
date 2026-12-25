@@ -21,7 +21,10 @@ bool isStep(Button b) { return b == Button::faster || b == Button::slower; }
 }  // namespace
 
 uint32_t Presser::length(Button b) const {
-    const uint16_t ms = b == Button::power ? timing_.power : b == Button::hold ? timing_.hold : isStep(b) ? timing_.step : timing_.tap;
+    const uint16_t ms = b == Button::power  ? timing_.power
+                        : b == Button::hold ? timing_.hold
+                        : isStep(b)         ? timing_.step
+                                            : timing_.tap;
     return std::min(ms, kLongestPress);
 }
 

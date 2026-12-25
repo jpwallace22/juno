@@ -13,15 +13,17 @@ namespace hub::screen {
 bool begin();  // false if the panel failed
 /// Stops the panel until the next boot (before an update writes flash, and at restart).
 void stop();
-std::string describe();             // console "screen": draw time, bytes copied, stack and pool use
+std::string describe();  // console "screen": draw time, bytes copied, stack and pool use
 /// Backlight on. It goes off after a while without a touch (a setting, 2 minutes); a touch wakes it. While awake, the
 /// screen counts as someone watching (docs/HUB.md, "Watching and idle").
 bool isAwake();
-void sleepNow();                    // console "idle": backlight off now
-void setTouchLog(bool on);          // console "touch log on|off": print where each touch lands
-void finger(int x, int y, uint32_t ms); // console "touch hold": as a finger held there would
-void resetStats();                  // console "screen reset"
-void stress(uint32_t seconds);      // console "screen stress <s>": redraw everything every 100 ms
-bool page(const std::string& name); // console "screen page <dashboard|heater|fan|level|settings|notifications>": as a tap would (false: no such page)
+void sleepNow();                         // console "idle": backlight off now
+void setTouchLog(bool on);               // console "touch log on|off": print where each touch lands
+void finger(int x, int y, uint32_t ms);  // console "touch hold": as a finger held there would
+void resetStats();                       // console "screen reset"
+void stress(uint32_t seconds);           // console "screen stress <s>": redraw everything every 100 ms
+bool page(
+    const std::string&
+        name);  // console "screen page <dashboard|heater|fan|level|settings|notifications>": as a tap would (false: no such page)
 
 }  // namespace hub::screen

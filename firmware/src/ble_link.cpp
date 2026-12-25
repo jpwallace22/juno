@@ -127,7 +127,7 @@ std::string dayJson() {
 /// (`told`). Only the phone (the watch mirrors its notifications); with the offline catch-up rule; with
 /// the hub's boot id, so the phone names the notification as the push would.
 void sendProblemBackup() {
-    if (uplink::connected()) return;  // push handles it
+    if (uplink::connected()) return;                    // push handles it
     std::vector<std::pair<uint16_t, uint32_t>> phones;  // handle, problems it has
     {
         std::lock_guard<std::mutex> lock(mu);
@@ -221,7 +221,8 @@ class ServerCallbacks : public NimBLEServerCallbacks {
             clientList.push_back(Client{info.getConnHandle(), nowMs()});
             n = clientList.size();
         }
-        log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients), info.getConnHandle());
+        log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients),
+                  info.getConnHandle());
         if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
@@ -277,8 +278,7 @@ void begin(uplink::CommandHandler onCommand) {
     server->advertiseOnDisconnect(true);
 
     NimBLEService* svc = server->createService(kService);
-    NimBLECharacteristic* rx =
-        svc->createCharacteristic(kRx, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR, 512);
+    NimBLECharacteristic* rx = svc->createCharacteristic(kRx, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR, 512);
     rx->setCallbacks(&rxCallbacks);
     txChar = svc->createCharacteristic(kTx, NIMBLE_PROPERTY::NOTIFY, 514);
     glanceChar = svc->createCharacteristic(kGlance, NIMBLE_PROPERTY::READ, kGlanceSize);
@@ -290,7 +290,8 @@ void begin(uplink::CommandHandler onCommand) {
     // First the library's own saved copy, which it rebuilds the broadcast from after a failed connection
     // (ble_advert.h); then the same through NimBLE-Arduino, which would otherwise start with its default.
     const ble_hs_adv_fields saved = advert::fields();
-    if (const int rc = ble_gap_adv_set_fields(&saved)) log::error("ble: the broadcast's saved copy wasn't set (%d)", rc);
+    if (const int rc = ble_gap_adv_set_fields(&saved))
+        log::error("ble: the broadcast's saved copy wasn't set (%d)", rc);
     NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
     NimBLEAdvertisementData ad, sr;
     ad.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);

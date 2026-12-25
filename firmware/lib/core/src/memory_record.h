@@ -10,11 +10,11 @@
 namespace hub {
 
 struct MemorySample {
-    uint32_t epoch;           // Unix seconds when taken; 0 if the hub didn't know the time
-    uint32_t upMin;           // that boot's uptime, minutes
+    uint32_t epoch;                        // Unix seconds when taken; 0 if the hub didn't know the time
+    uint32_t upMin;                        // that boot's uptime, minutes
     uint16_t freeKB, largestKB, lowestKB;  // internal RAM: free, largest free block, lowest since boot
     uint16_t psramFreeKB, psramLargestKB;
-    uint8_t online;           // the server link was up (so this sample's log line reached it)
+    uint8_t online;  // the server link was up (so this sample's log line reached it)
     uint8_t reserved;
 };
 
@@ -25,7 +25,7 @@ struct MemoryRecord {
     uint32_t magic, layout;
     uint32_t head, count;  // next slot to write; samples held
     MemorySample samples[kMemorySamples];
-    uint32_t check;        // over everything above
+    uint32_t check;  // over everything above
 };
 
 void memoryInit(MemoryRecord& r, uint32_t magic);

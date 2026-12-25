@@ -59,7 +59,7 @@ DeviceState fanState(const fan::View& v) {
             const bool automatic = v.mode == fan::Mode::automatic;
             const std::string line = automatic ? "Auto " + std::to_string(v.setTemp) + "°" : "Manual";
             const std::string watts = std::to_string(std::max(0L, std::lround(v.watts))) + " W";
-            const std::string note = v.timerLeftS > 0 ? timerText(v.timerLeftS) + " left"
+            const std::string note = v.timerLeftS > 0          ? timerText(v.timerLeftS) + " left"
                                      : v.running && !v.lidOpen ? "Recirc"
                                                                : watts;
             d = say(v.running ? Look::running : Look::waiting, v.running ? "Running" : "Waiting", line, note);

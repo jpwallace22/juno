@@ -47,7 +47,11 @@ constexpr int kDotRow = 25;
 
 /// The big sizes sit closer together than the font's own spacing.
 int tightness(const lv_font_t* f) {
-    return f == font::display() ? -6 : f == font::hero() ? -3 : f == font::heroSmall() ? -2 : f == font::value() || f == font::word() ? -1 : 0;
+    return f == font::display()                      ? -6
+           : f == font::hero()                       ? -3
+           : f == font::heroSmall()                  ? -2
+           : f == font::value() || f == font::word() ? -1
+                                                     : 0;
 }
 }  // namespace
 
@@ -128,17 +132,26 @@ struct Stepping {
 void stepButton(lv_obj_t* b, Hold::Kind kind, int by, OnStep onStep) {
     lv_obj_clear_flag(b, LV_OBJ_FLAG_PRESS_LOCK);  // sliding off it lets go
     lv_obj_set_user_data(b, (void*)onStep);
-    lv_obj_add_event_cb(b, [](lv_event_t* e) {
-        const int tag = int(intptr_t(lv_event_get_user_data(e)));  // the kind, signed by the direction
-        stepping.onStep = OnStep(lv_obj_get_user_data(lv_event_get_target_obj(e))), stepping.by = tag > 0 ? 1 : -1;
-        stepping.hold.press(Hold::Kind(std::abs(tag) - 1), nowMs());
-    }, LV_EVENT_PRESSED, (void*)intptr_t(by * (int(kind) + 1)));
-    lv_obj_add_event_cb(b, [](lv_event_t*) {
-        if (const auto s = stepping.hold.held(nowMs()); s.now) stepping.onStep(stepping.by, s.big, true);
-    }, LV_EVENT_PRESSING, nullptr);
-    lv_obj_add_event_cb(b, [](lv_event_t*) {
-        if (stepping.hold.release()) stepping.onStep(stepping.by, false, false);
-    }, LV_EVENT_RELEASED, nullptr);
+    lv_obj_add_event_cb(
+        b,
+        [](lv_event_t* e) {
+            const int tag = int(intptr_t(lv_event_get_user_data(e)));  // the kind, signed by the direction
+            stepping.onStep = OnStep(lv_obj_get_user_data(lv_event_get_target_obj(e))), stepping.by = tag > 0 ? 1 : -1;
+            stepping.hold.press(Hold::Kind(std::abs(tag) - 1), nowMs());
+        },
+        LV_EVENT_PRESSED, (void*)intptr_t(by * (int(kind) + 1)));
+    lv_obj_add_event_cb(
+        b,
+        [](lv_event_t*) {
+            if (const auto s = stepping.hold.held(nowMs()); s.now) stepping.onStep(stepping.by, s.big, true);
+        },
+        LV_EVENT_PRESSING, nullptr);
+    lv_obj_add_event_cb(
+        b,
+        [](lv_event_t*) {
+            if (stepping.hold.release()) stepping.onStep(stepping.by, false, false);
+        },
+        LV_EVENT_RELEASED, nullptr);
     lv_obj_add_event_cb(b, [](lv_event_t*) { letGo(); }, LV_EVENT_PRESS_LOST, nullptr);
 }
 
@@ -147,7 +160,8 @@ void letGo() { stepping.hold.release(); }
 
 void statusDot(lv_obj_t* dot, lv_color_t colour, bool live) {
     bgColour(dot, colour);
-    if (!lv_color_eq(lv_obj_get_style_border_color(dot, LV_PART_MAIN), colour)) lv_obj_set_style_border_color(dot, colour, 0);
+    if (!lv_color_eq(lv_obj_get_style_border_color(dot, LV_PART_MAIN), colour))
+        lv_obj_set_style_border_color(dot, colour, 0);
     const lv_opa_t fill = live ? LV_OPA_COVER : LV_OPA_TRANSP;
     if (lv_obj_get_style_bg_opa(dot, LV_PART_MAIN) != fill) lv_obj_set_style_bg_opa(dot, fill, 0);
     if (lv_obj_get_style_border_width(dot, LV_PART_MAIN) != 2) {
@@ -192,7 +206,8 @@ void Sparkline::draw(lv_event_t* e) {
     const size_t n = self->count_;
     int lo = INT32_MAX, hi = INT32_MIN;
     for (size_t i = 0; i < n; i++)
-        if (self->points_[i] != kUnknown) lo = std::min<int>(lo, self->points_[i]), hi = std::max<int>(hi, self->points_[i]);
+        if (self->points_[i] != kUnknown)
+            lo = std::min<int>(lo, self->points_[i]), hi = std::max<int>(hi, self->points_[i]);
     if (n < 2 || lo > hi) return;
     if (self->scale_.fromZero) lo = std::min(lo, 0);
     if (hi - lo < self->scale_.minSpan) {  // widen around the middle (from zero: upwards)
@@ -207,7 +222,8 @@ void Sparkline::draw(lv_event_t* e) {
     auto py = [&](int v) { return int32_t(a.y2 - 1 - (v - lo) * h / (hi - lo)); };
 
     lv_layer_t* layer = lv_event_get_layer(e);
-    const lv_opa_t opa = lv_obj_get_style_opa_recursive(lv_event_get_target_obj(e), LV_PART_MAIN);  // faded with its card
+    const lv_opa_t opa =
+        lv_obj_get_style_opa_recursive(lv_event_get_target_obj(e), LV_PART_MAIN);  // faded with its card
     lv_draw_triangle_dsc_t area;
     lv_draw_triangle_dsc_init(&area);
     area.color = self->colour_;
@@ -222,7 +238,10 @@ void Sparkline::draw(lv_event_t* e) {
     // Each run of known points: its area (two triangles a segment, down to the bottom) and its line.
     size_t used = 0;
     for (size_t i = 0; i < n;) {
-        if (self->points_[i] == kUnknown) { i++; continue; }
+        if (self->points_[i] == kUnknown) {
+            i++;
+            continue;
+        }
         const size_t start = used;
         auto to = [&](lv_point_precise_t p) {
             self->line_[used++] = p;
@@ -236,7 +255,8 @@ void Sparkline::draw(lv_event_t* e) {
         };
         for (; i < n && self->points_[i] != kUnknown; i++) {
             const int32_t y = py(self->points_[i]);
-            if (self->scale_.steps && used > start && self->line_[used - 1].y != y) to({px(i), self->line_[used - 1].y});
+            if (self->scale_.steps && used > start && self->line_[used - 1].y != y)
+                to({px(i), self->line_[used - 1].y});
             to({px(i), y});
         }
         if (used - start >= 2) {
@@ -305,7 +325,8 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
         rect(body_, pad, 106, meterW_, size::meterHeight, track(), size::meterHeight / 2);
         meterFill_ = rect(body_, pad, 106, 0, size::meterHeight, spec.tint, size::meterHeight / 2);
     }
-    if (spec.chart) spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale);
+    if (spec.chart)
+        spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale);
 }
 
 void Card::apply(const Cell& c, const Series* day) {
@@ -350,7 +371,8 @@ void Card::apply(const Cell& c, const Series* day) {
 
 void StateBox::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     spec_ = spec, w_ = w;
-    const int e = size::stateEdge, h = spec.page ? kPageH : Card::kH, pad = spec.page ? 18 : 15, base = spec.page ? 29 : 26;
+    const int e = size::stateEdge, h = spec.page ? kPageH : Card::kH, pad = spec.page ? 18 : 15,
+              base = spec.page ? 29 : 26;
     box_ = rect(parent, x, y, w, h, card(), size::cardRadius);
     lv_obj_set_style_border_width(box_, e, 0);
     lv_obj_set_style_border_color(box_, cardEdge(), 0);
@@ -370,7 +392,8 @@ void StateBox::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     note_ = label(body_, spec.page ? font::body() : font::detail(), muted());
     if (!spec.page) {
         constexpr int barTop = 38, barH = Card::kH - 4 - 12 - barTop;
-        bar_ = rect(body_, w - 2 * e - 13 - size::barWidth, barTop, size::barWidth, barH, spec.track, size::barWidth / 2);
+        bar_ =
+            rect(body_, w - 2 * e - 13 - size::barWidth, barTop, size::barWidth, barH, spec.track, size::barWidth / 2);
         fill_ = rect(bar_, 0, 0, size::barWidth, 0, background(), size::barWidth / 2);
         shown(bar_, false);
     }
@@ -394,7 +417,9 @@ void StateBox::apply(const StateCard& c, const std::string& note) {
     fresh_.apply(c.heard, c.stale, c.age);
 
     faded(body_, c.stale);
-    const lv_font_t* f = s.word.size() > 12 ? font::heading() : spec_.page ? font::value() : font::word();  // "Clean complete"
+    const lv_font_t* f = s.word.size() > 12 ? font::heading()
+                         : spec_.page       ? font::value()
+                                            : font::word();  // "Clean complete"
     if (lv_obj_get_style_text_font(word_, LV_PART_MAIN) != f) {
         lv_obj_set_style_text_font(word_, f, 0);
         onBaseline(word_, (spec_.page ? 18 : 15) - 1, spec_.page ? 80 : 78);
@@ -427,7 +452,8 @@ void StateBox::apply(const StateCard& c, const std::string& note) {
     bgColour(bar_, solid ? spec_.track : cardEdge());
     bgColour(fill_, solid ? dark : ink());
     const int full = lv_obj_get_style_height(bar_, LV_PART_MAIN), fh = full * std::min(s.bar, s.barOf) / s.barOf;
-    if (lv_obj_get_style_height(fill_, LV_PART_MAIN) != fh) lv_obj_set_height(fill_, fh), lv_obj_set_y(fill_, full - fh);
+    if (lv_obj_get_style_height(fill_, LV_PART_MAIN) != fh)
+        lv_obj_set_height(fill_, fh), lv_obj_set_y(fill_, full - fh);
 }
 
 // ---- Inside, on a page
@@ -476,8 +502,8 @@ void vial(lv_obj_t* parent, int w) {
     for (int dx : {-4, 4}) lv_obj_align(rect(parent, 0, 0, 2, h, muted(), 0), LV_ALIGN_CENTER, dx, 0);
 }
 
-void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack, lv_event_cb_t onSettings,
-                      lv_event_cb_t onLevel) {
+void StatusBar::build(lv_obj_t* parent, const char* back, lv_color_t tint, lv_event_cb_t onBack,
+                      lv_event_cb_t onSettings, lv_event_cb_t onLevel) {
     const int base = 32;
     if (back) {
         // A back button the height of a touch target: the chevron and the page's name.
@@ -535,9 +561,15 @@ void StatusBar::apply(const Status& s) {
     }
     using L = Status::Link;
     text(icon_, s.link == L::online ? icon::online : icon::offline);
-    textColour(icon_, s.link == L::online ? forest() : s.link == L::connecting ? mustard() : s.link == L::offline ? rust() : muted());
+    textColour(icon_, s.link == L::online       ? forest()
+                      : s.link == L::connecting ? mustard()
+                      : s.link == L::offline    ? rust()
+                                                : muted());
     if (link_)
-        text(link_, s.link == L::online ? "Online" : s.link == L::connecting ? "Connecting" : s.link == L::offline ? "Offline" : "Bench · mock data");
+        text(link_, s.link == L::online       ? "Online"
+                    : s.link == L::connecting ? "Connecting"
+                    : s.link == L::offline    ? "Offline"
+                                              : "Bench · mock data");
 }
 
 }  // namespace hub::ui

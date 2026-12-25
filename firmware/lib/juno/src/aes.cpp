@@ -6,8 +6,8 @@
 bool juno::aes128EncryptBlock(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]) {
     mbedtls_aes_context ctx;
     mbedtls_aes_init(&ctx);
-    bool ok = mbedtls_aes_setkey_enc(&ctx, key, 128) == 0 &&
-              mbedtls_aes_crypt_ecb(&ctx, MBEDTLS_AES_ENCRYPT, in, out) == 0;
+    bool ok =
+        mbedtls_aes_setkey_enc(&ctx, key, 128) == 0 && mbedtls_aes_crypt_ecb(&ctx, MBEDTLS_AES_ENCRYPT, in, out) == 0;
     mbedtls_aes_free(&ctx);
     return ok;
 }

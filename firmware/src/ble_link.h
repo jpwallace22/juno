@@ -11,10 +11,10 @@ namespace hub::ble {
 
 /// After NimBLEDevice::init(). Commands run through `onCommand`, the same handler as the server's.
 void begin(uplink::CommandHandler onCommand);
-void poll();               // call from loop(): handles messages, sends snapshots every 5 s
-int clients();             // app clients connected
-bool watching();           // a signed-in client wants live snapshots
-std::string describe();    // console "clients"
+void poll();             // call from loop(): handles messages, sends snapshots every 5 s
+int clients();           // app clients connected
+bool watching();         // a signed-in client wants live snapshots
+std::string describe();  // console "clients"
 /// The hub screen's test notification while the server is out of reach: the signed-in phones show it
 /// themselves (the Bluetooth backup). False: no phone in reach.
 bool requestTestNotification();

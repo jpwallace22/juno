@@ -10,8 +10,8 @@ using Look = DeviceState::Look;
 void setUp() {}
 void tearDown() {}
 
-static void is(const DeviceState& d, Look look, const char* word, const char* line = "", const char* note = "", int bar = 0,
-               bool fault = false) {
+static void is(const DeviceState& d, Look look, const char* word, const char* line = "", const char* note = "",
+               int bar = 0, bool fault = false) {
     TEST_ASSERT_EQUAL_STRING(word, d.word.c_str());
     TEST_ASSERT_TRUE_MESSAGE(d.look == look, word);
     TEST_ASSERT_EQUAL_STRING(line, d.line.c_str());
@@ -47,7 +47,8 @@ void test_heater_taps_and_problems() {
     is(heaterState(heater(1), false), Look::waiting, "Stopping…");
     // The problem takes the other lines' place, in either state.
     is(heaterState(heater(0), std::nullopt, "no response"), Look::off, "Off", "", "No response", 0, true);
-    is(heaterState(heater(1), std::nullopt, "Fault 14: CO exceeded"), Look::running, "Heating", "", "Fault 14: CO exceeded", 0, true);
+    is(heaterState(heater(1), std::nullopt, "Fault 14: CO exceeded"), Look::running, "Heating", "",
+       "Fault 14: CO exceeded", 0, true);
 }
 
 void test_fan_states() {

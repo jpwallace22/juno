@@ -19,7 +19,7 @@ MemorySample at(uint32_t upMin, bool online, uint16_t freeKB = 87) {
 
 void test_sound_or_not() {
     static MemoryRecord r;  // static: it's 2 KB
-    r.magic = 12345;  // what a power cut leaves
+    r.magic = 12345;        // what a power cut leaves
     TEST_ASSERT_FALSE(memoryValid(r, kMagic));
     memoryInit(r, kMagic);
     TEST_ASSERT_TRUE(memoryValid(r, kMagic));

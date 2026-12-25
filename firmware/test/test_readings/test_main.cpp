@@ -84,9 +84,9 @@ void test_fridge_extremes_over_24_hours() {
         Sample s{};
         s.upMin = m;
         s.fridgeDeciF = int16_t(400 + (m % 40) * 2 - 40);  // 36.0 … 43.8 °F
-        if (m == 2500) s.fridgeDeciF = 330;                  // a cold spike, 500 min ago
-        if (m == 1500) s.fridgeDeciF = 500;                  // a warm spike, but 25 h ago: outside
-        if (m == 2999) s.fridgeDeciF = kUnknown;             // a gap: skipped
+        if (m == 2500) s.fridgeDeciF = 330;                // a cold spike, 500 min ago
+        if (m == 1500) s.fridgeDeciF = 500;                // a warm spike, but 25 h ago: outside
+        if (m == 2999) s.fridgeDeciF = kUnknown;           // a gap: skipped
         h.push_back(s);
     }
     auto at = [&](size_t i, Sample& out) { return i < h.size() ? (out = h[i], true) : false; };

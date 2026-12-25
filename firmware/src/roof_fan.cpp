@@ -233,12 +233,14 @@ void round() {
         std::lock_guard<std::mutex> lock(mu);
         if (latest && latest->sensor)
             controller.report({latest->millivolts / 1000.0, latest->shunt * kShuntStep / kShuntOhms, latest->autoLight,
-                               latest->boot, latest->lastPress, latest->powerCut, peakAmps(*latest)}, now);
+                               latest->boot, latest->lastPress, latest->powerCut, peakAmps(*latest)},
+                              now);
         latest.reset();
         p = controller.next(now);
         busy = controller.view(now).busy, reachable = controller.view(now).reachable;
         if (askedAt && !busy) {
-            log::info("fan: done in %.1f s, %lu presses", (now - askedAt) / 1000.0, (unsigned long)(presses - pressesBefore));
+            log::info("fan: done in %.1f s, %lu presses", (now - askedAt) / 1000.0,
+                      (unsigned long)(presses - pressesBefore));
             askedAt = 0;
         }
     }
@@ -256,12 +258,14 @@ void round() {
                 std::lock_guard<std::mutex> lock(mu);
                 keeper.failed(nowMs());
                 failures++;
-                if (lastError != why) log::warn("fan: can't connect: %s (%lu ms)", why, (unsigned long)(millis() - from));
+                if (lastError != why)
+                    log::warn("fan: can't connect: %s (%lu ms)", why, (unsigned long)(millis() - from));
                 lastError = why;
             } else {
                 std::lock_guard<std::mutex> lock(mu);
                 opens++, lastError.clear();
-                log::info("fan: connected (%lu ms), number %u", (unsigned long)(millis() - from), client->getConnHandle());
+                log::info("fan: connected (%lu ms), number %u", (unsigned long)(millis() - from),
+                          client->getConnHandle());
             }
             break;
         }
@@ -358,7 +362,7 @@ fan::View ask(const fan::Request& q) {
 void stop() {
     stopped = true;
     { std::lock_guard<std::recursive_mutex> radio(gatt::radio); }  // a connection being made: it finishes first
-    for (int i = 0; i < 100 && isOpen; i++) delay(50);  // the task lets go of the connection
+    for (int i = 0; i < 100 && isOpen; i++) delay(50);             // the task lets go of the connection
 }
 
 std::string describe() {
@@ -370,14 +374,17 @@ std::string describe() {
     std::string json;
     serializeJson(card, json);
     char buf[420];
-    snprintf(buf, sizeof buf,
-             "%s, heard %lu times, last %lld s ago at %d dBm: %.2f V, %.1f uV (peak step %u), last press %lu, boot %08lx%s%s; "
-             "presses %lu, connects %lu, failed %lu%s%s",
-             isOpen ? "connected" : keeper.released(now) ? "released" : "not connected", (unsigned long)reports,
-             heardAt ? (long long)ageS(heardAt, now) : -1LL, rssi, last.millivolts / 1000.0, last.shunt * 2.5, last.peak,
-             (unsigned long)last.lastPress, (unsigned long)last.boot, last.autoLight ? ", auto light" : "",
-             last.sensor ? "" : ", NO SENSOR", (unsigned long)presses, (unsigned long)opens, (unsigned long)failures,
-             lastError.empty() ? "" : ": ", lastError.c_str());
+    snprintf(
+        buf, sizeof buf,
+        "%s, heard %lu times, last %lld s ago at %d dBm: %.2f V, %.1f uV (peak step %u), last press %lu, boot %08lx%s%s; "
+        "presses %lu, connects %lu, failed %lu%s%s",
+        isOpen                 ? "connected"
+        : keeper.released(now) ? "released"
+                               : "not connected",
+        (unsigned long)reports, heardAt ? (long long)ageS(heardAt, now) : -1LL, rssi, last.millivolts / 1000.0,
+        last.shunt * 2.5, last.peak, (unsigned long)last.lastPress, (unsigned long)last.boot,
+        last.autoLight ? ", auto light" : "", last.sensor ? "" : ", NO SENSOR", (unsigned long)presses,
+        (unsigned long)opens, (unsigned long)failures, lastError.empty() ? "" : ": ", lastError.c_str());
     return std::string(buf) + "\n  " + json;
 }
 
@@ -387,15 +394,15 @@ bool handleCommand(const std::string& line) {
     if (rest == "release" || rest == "take") {
         std::lock_guard<std::mutex> lock(mu);
         keeper.release(nowMs(), rest == "take" ? 0 : kReleased);
-        console.printf("fan: %s\n", rest == "take" ? "the hub has the board again" : "the board is free for 10 minutes (\"fan take\": sooner)");
+        console.printf("fan: %s\n", rest == "take" ? "the hub has the board again"
+                                                   : "the board is free for 10 minutes (\"fan take\": sooner)");
     } else if (rest == "calibrate") {
         std::lock_guard<std::mutex> lock(mu);
         const bool ok = controller.calibrate(nowMs()) == fan::Answer::accepted;
         console.printf("fan: %s\n", ok ? "calibrating, about a minute" : "not responding");
     } else if (int n; sscanf(rest.c_str(), "stress %d", &n) == 1 && n > 0) {
         if (isOpen) stressWrites = n;
-        console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log"
-                                           : "not connected");
+        console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log" : "not connected");
     } else if (!rest.empty() && rest[0] == '{') {
         const auto r = command(rest);
         console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());

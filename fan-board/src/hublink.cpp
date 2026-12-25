@@ -20,8 +20,7 @@ constexpr uint16_t kNobody = BLE_HS_CONN_HANDLE_NONE;
 
 std::mutex mu;  // the session: Bluetooth's task and the main loop
 std::atomic<bool> asksUpdate{false};
-board::Session session(fanlink::secretFrom(FAN_SECRET), buttons::press, buttons::set,
-                       [] { asksUpdate = true; });
+board::Session session(fanlink::secretFrom(FAN_SECRET), buttons::press, buttons::set, [] { asksUpdate = true; });
 uint16_t peer = kNobody;
 NimBLECharacteristic* tell = nullptr;
 fanlink::Report last;
@@ -124,7 +123,9 @@ const char* status() {
     std::lock_guard<std::mutex> lock(mu);
     static char line[90];
     snprintf(line, sizeof line, "%s, %lu connections, broadcast restarted %lu times",
-             peer == kNobody ? "broadcasting" : session.signedIn() ? "hub connected" : "someone connecting",
+             peer == kNobody      ? "broadcasting"
+             : session.signedIn() ? "hub connected"
+                                  : "someone connecting",
              (unsigned long)connects, (unsigned long)restarts);
     return line;
 }

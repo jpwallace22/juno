@@ -22,8 +22,8 @@ void writeRow(JsonArray r, const Sample& s, uint32_t minute) {
     put(r, s.solarW), put(r, s.solarYieldDaWh), put(r, s.fridgeDeciF), put(r, s.propaneMM), put(r, s.heaterRoom);
     putByte(r, s.heaterState), putByte(r, s.heaterFlags), putByte(r, s.dishState);
     put(r, s.dishLatencyMs);
-    put(r, s.co2Ppm);                             // 13: rows from before the CO2 sensor end at 12
-    put(r, s.fanSpeed), putByte(r, s.fanMode);    // 14, 15: from before the fan, at 13
+    put(r, s.co2Ppm);                           // 13: rows from before the CO2 sensor end at 12
+    put(r, s.fanSpeed), putByte(r, s.fanMode);  // 14, 15: from before the fan, at 13
 }
 
 std::optional<Sample> readRow(JsonArrayConst r, int64_t bootMinute) {

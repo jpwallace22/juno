@@ -15,7 +15,7 @@ struct Reading {
     double levelMM = 0;
     int quality = 0;  // 0–3 stars
     bool syncPressed = false;
-    char sensorID[7] = {};  // last 3 address bytes, hex
+    char sensorID[7] = {};        // last 3 address bytes, hex
     double tiltX = 0, tiltY = 0;  // G
 
     bool levelTrusted() const { return quality >= 2; }

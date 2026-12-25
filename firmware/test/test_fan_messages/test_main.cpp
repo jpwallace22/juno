@@ -41,7 +41,10 @@ void test_snapshot() {
 }
 
 void test_snapshot_of_every_mode() {
-    const std::pair<fan::Mode, const char*> all[] = {{fan::Mode::off, "off"}, {fan::Mode::vent, "vent"}, {fan::Mode::automatic, "auto"}, {fan::Mode::manual, "manual"}};
+    const std::pair<fan::Mode, const char*> all[] = {{fan::Mode::off, "off"},
+                                                     {fan::Mode::vent, "vent"},
+                                                     {fan::Mode::automatic, "auto"},
+                                                     {fan::Mode::manual, "manual"}};
     for (auto [mode, name] : all) {
         fan::View v;
         v.mode = mode;
@@ -60,9 +63,11 @@ void test_commands() {
     JsonObjectConst c = examples["commands"];
     const auto speed = fan::readCommand(c["speed"]).request;
     TEST_ASSERT_TRUE(speed && speed->mode == fan::Mode::manual && speed->speed == 6);
-    TEST_ASSERT_FALSE(speed->airOut || speed->lidOpen || speed->setTemp || speed->timerMin || speed->resync);  // not asked: left alone
+    TEST_ASSERT_FALSE(speed->airOut || speed->lidOpen || speed->setTemp || speed->timerMin ||
+                      speed->resync);  // not asked: left alone
     const auto automatic = fan::readCommand(c["auto"]).request;
-    TEST_ASSERT_TRUE(automatic && automatic->mode == fan::Mode::automatic && automatic->airOut == true && automatic->setTemp == 72);
+    TEST_ASSERT_TRUE(automatic && automatic->mode == fan::Mode::automatic && automatic->airOut == true &&
+                     automatic->setTemp == 72);
     const auto lid = fan::readCommand(c["lid"]).request;
     TEST_ASSERT_TRUE(lid && lid->lidOpen == false && !lid->mode);
     TEST_ASSERT_TRUE(fan::readCommand(c["timer"]).request->timerMin == 45);
@@ -122,7 +127,8 @@ void test_unknown_is_null_both_ways() {
     TEST_ASSERT_EQUAL(16, d.size());
     for (size_t i = 1; i < 16; i++) TEST_ASSERT_TRUE(d[i].isNull());
     const auto back = readRow(d.as<JsonArrayConst>(), 5);
-    TEST_ASSERT_TRUE(back && back->fanSpeed == kUnknown && back->fanMode == 0xFF && back->heaterState == 0xFF && back->batterySoc == kUnknown);
+    TEST_ASSERT_TRUE(back && back->fanSpeed == kUnknown && back->fanMode == 0xFF && back->heaterState == 0xFF &&
+                     back->batterySoc == kUnknown);
 }
 
 void test_history_records_the_fan() {
@@ -150,7 +156,8 @@ void test_day_graph_of_the_speed() {
         s.fanSpeed = i < 10 ? 5 : 0;
         hist.push_back(s);
     }
-    const Day day = dayOf([&](size_t i, Sample& s) { return i < hist.size() ? (s = hist[i], true) : false; }, hist.size(), 2000);
+    const Day day =
+        dayOf([&](size_t i, Sample& s) { return i < hist.size() ? (s = hist[i], true) : false; }, hist.size(), 2000);
     TEST_ASSERT_EQUAL(48, day.fan.points.size());
     TEST_ASSERT_EQUAL(17, day.fan.points[47]);  // tenths
     TEST_ASSERT_EQUAL(0, day.fan.points[46]);

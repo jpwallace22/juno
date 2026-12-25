@@ -11,8 +11,14 @@ namespace juno::velit {
 constexpr const char* kNamePrefix = "VELIT";
 
 enum class Function : uint8_t {
-    setMode = 0x00, startup = 0x01, shutdown = 0x02, setGear = 0x07, setTemp = 0x08,
-    status = 0x0A, sensors = 0x0B, firmware = 0x6A,
+    setMode = 0x00,
+    startup = 0x01,
+    shutdown = 0x02,
+    setGear = 0x07,
+    setTemp = 0x08,
+    status = 0x0A,
+    sensors = 0x0B,
+    firmware = 0x6A,
 };
 
 /// 55 | LEN | 00000001 | 0000002D | FUNC | DATA | CHK16 (big-endian sum of all preceding bytes).

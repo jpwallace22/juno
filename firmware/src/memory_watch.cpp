@@ -61,7 +61,8 @@ void begin(bool unplanned) {
     const auto lost = memorySinceOnline(record);
     if (lost.empty()) return;
     log::warn("memory before the restart: %u sample(s) taken offline", unsigned(lost.size()));
-    for (const MemorySample& s : lost) log::info("memory before the restart, %s: %s", when(s).c_str(), figures(s).c_str());
+    for (const MemorySample& s : lost)
+        log::info("memory before the restart, %s: %s", when(s).c_str(), figures(s).c_str());
 }
 
 void poll() {

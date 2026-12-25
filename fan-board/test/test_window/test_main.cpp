@@ -12,7 +12,8 @@ void tearDown() {}
 
 void test_off_until_asked() {
     Window w;
-    for (uint64_t t = 0; t < 60ull * 24 * 3600 * 1000; t += 60000) TEST_ASSERT_FALSE(w.on(uint32_t(t), false));  // 60 days
+    for (uint64_t t = 0; t < 60ull * 24 * 3600 * 1000; t += 60000)
+        TEST_ASSERT_FALSE(w.on(uint32_t(t), false));  // 60 days
 }
 
 void test_ten_minutes_from_the_last_ask() {
@@ -30,7 +31,8 @@ void test_ten_minutes_from_the_last_ask() {
 void test_once_off_it_stays_off() {
     Window w;
     w.ask(1000);
-    for (uint64_t t = 1000 + kWindowMs; t < 60ull * 24 * 3600 * 1000; t += 60000) TEST_ASSERT_FALSE(w.on(uint32_t(t), false));
+    for (uint64_t t = 1000 + kWindowMs; t < 60ull * 24 * 3600 * 1000; t += 60000)
+        TEST_ASSERT_FALSE(w.on(uint32_t(t), false));
     w.ask(77);
     TEST_ASSERT_TRUE(w.on(78, false));
 }

@@ -7,7 +7,10 @@ namespace juno::mopeka {
 std::optional<Reading> decode(const uint8_t* p, size_t n) {
     if (n != 10) return std::nullopt;
     switch (p[0]) {
-        case 0x03: case 0x06: case 0x08: case 0x0C: break;  // Pro Check, Lippert, Pro+, Universal
+        case 0x03:
+        case 0x06:
+        case 0x08:
+        case 0x0C: break;  // Pro Check, Lippert, Pro+, Universal
         default: return std::nullopt;
     }
     Reading r;

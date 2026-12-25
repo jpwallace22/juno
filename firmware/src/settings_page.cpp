@@ -19,7 +19,8 @@ Now last;
 ui::StatusBar bar;
 lv_obj_t *off, *sleepValue, *levelSub, *levelButton, *levelWord, *up, *wifi, *firmware;
 
-constexpr int kM = size::screenMargin, kG = size::cardGap, kW = 800 - 2 * kM, kRowH = (480 - kG - ui::kTop - 3 * kG) / 4;
+constexpr int kM = size::screenMargin, kG = size::cardGap, kW = 800 - 2 * kM,
+              kRowH = (480 - kG - ui::kTop - 3 * kG) / 4;
 constexpr int kPad = 19, kNameX = kPad + 24 + 18;
 
 std::string upFor(int64_t s) {
@@ -30,7 +31,7 @@ std::string upFor(int64_t s) {
 // ---- Screen sleep: shows at once, saved on letting go
 
 constexpr int kSleeps[] = {1, 2, 5, 10, 30, 0};  // minutes; 0: never
-int picked = -1;  // where the - and + have got to; -1: not touched
+int picked = -1;                                 // where the - and + have got to; -1: not touched
 
 int nearest(int minutes) {
     if (minutes == 0) return int(std::size(kSleeps)) - 1;
@@ -62,7 +63,10 @@ Millis askUntil = 0;
 
 void drawLevel() {
     const bool confirm = ask == Ask::confirm;
-    text(levelWord, confirm ? "Tap to confirm" : ask == Ask::done ? "Set" : ask == Ask::noReading ? "No reading" : "Set as level");
+    text(levelWord, confirm                 ? "Tap to confirm"
+                    : ask == Ask::done      ? "Set"
+                    : ask == Ask::noReading ? "No reading"
+                                            : "Set as level");
     ui::bgColour(levelButton, confirm ? ink() : cardEdge());
     ui::textColour(levelWord, confirm ? background() : ink());
     text(levelSub, !last.levelSet ? "Not set" : confirm ? "Replaces the one you set before" : "");
@@ -114,12 +118,19 @@ void build(lv_obj_t* scr, Taps t) {
     taps = std::move(t);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, "Settings", ink(), [](lv_event_t*) { if (taps.back) taps.back(); });
+    bar.build(scr, "Settings", ink(), [](lv_event_t*) {
+        if (taps.back) taps.back();
+    });
 
     lv_obj_t* n = rowCard(scr, 0, icon::notifications, "Notifications");
     lv_obj_add_flag(n, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(n, cardEdge(), LV_STATE_PRESSED);  // as the dashboard's cards
-    lv_obj_add_event_cb(n, [](lv_event_t*) { if (taps.notifications) taps.notifications(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(
+        n,
+        [](lv_event_t*) {
+            if (taps.notifications) taps.notifications();
+        },
+        LV_EVENT_CLICKED, nullptr);
     lv_obj_align(label(n, font::iconMedium(), muted(), icon::forward), LV_ALIGN_RIGHT_MID, -kPad, 0);
     off = label(n, font::body(), muted());
     lv_obj_align(off, LV_ALIGN_RIGHT_MID, -kPad - 36, 0);
@@ -130,7 +141,8 @@ void build(lv_obj_t* scr, Taps t) {
         lv_obj_t* b = fill(z, key, key, LV_RADIUS_CIRCLE);
         lv_obj_align(b, LV_ALIGN_RIGHT_MID, side > 0 ? -kPad : -kPad - key - valueW, 0);
         ui::stepButton(b, Hold::Kind::degrees, side, onSleepStep);
-        for (lv_event_code_t c : {LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})  // after stepButton's own: the tap's step is in
+        for (lv_event_code_t c :
+             {LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})  // after stepButton's own: the tap's step is in
             lv_obj_add_event_cb(b, [](lv_event_t*) { saveSleep(); }, c, nullptr);
         lv_obj_center(label(b, font::iconLarge(), ink(), side < 0 ? icon::minus : icon::plus));
     }

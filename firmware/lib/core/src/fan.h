@@ -27,15 +27,15 @@ struct Press {
 struct Report {
     double volts = 0, amps = 0;
     bool autoLight = false;
-    uint32_t boot = 0;       // different after every restart of the board
-    uint32_t lastPress = 0;  // number of the last press it finished; 0 since its restart
-    bool powerCut = false;   // it started because power came back (the fan lost it too: same wires)
+    uint32_t boot = 0;           // different after every restart of the board
+    uint32_t lastPress = 0;      // number of the last press it finished; 0 since its restart
+    bool powerCut = false;       // it started because power came back (the fan lost it too: same wires)
     std::optional<double> peak;  // the highest amps lately; nothing from a board that doesn't say
 };
 
 /// Current at each speed, measured once (calibrate()). Draw follows the battery's voltage, so it's scaled.
 struct Calibration {
-    double volts = 0;              // 0: not calibrated
+    double volts = 0;               // 0: not calibrated
     std::array<double, 11> amps{};  // [1..10]
     bool done() const { return volts > 0; }
     bool running(double v, double a) const;
@@ -46,11 +46,11 @@ struct Calibration {
 /// What someone asked for. A state, never a button press; any combination.
 struct Request {
     std::optional<Mode> mode;
-    std::optional<int> speed;      // 1-10; starts Manual from Off or Vent
-    std::optional<bool> airOut;    // Auto and Manual, with the lid open
-    std::optional<bool> lidOpen;   // Manual
-    std::optional<int> setTemp;    // °F; Auto
-    std::optional<int> timerMin;   // Manual; 0 cancels it
+    std::optional<int> speed;     // 1-10; starts Manual from Off or Vent
+    std::optional<bool> airOut;   // Auto and Manual, with the lid open
+    std::optional<bool> lidOpen;  // Manual
+    std::optional<int> setTemp;   // °F; Auto
+    std::optional<int> timerMin;  // Manual; 0 cancels it
     bool resync = false;
 };
 
@@ -61,14 +61,14 @@ struct View {
     bool known = false;      // the board has been heard
     bool reachable = false;  // and still is
     Mode mode = Mode::off;
-    bool running = false;    // Auto without it: standby
-    int speed = 0;           // 0 stopped
+    bool running = false;  // Auto without it: standby
+    int speed = 0;         // 0 stopped
     bool lidOpen = false, airOut = true;
     int setTemp = 78;
     int timerLeftS = 0;
     double watts = 0;
     bool busy = false, resyncing = false, calibrating = false;
-    std::string note;        // why the last request didn't happen: "no change", "fan not responding"
+    std::string note;  // why the last request didn't happen: "no change", "fan not responding"
 };
 
 /// What survives a restart of the hub, a power cut included.
@@ -76,18 +76,18 @@ struct Saved {
     bool autoOn = false, running = false;
     bool lidOpen = false, airOut = true;
     int speed = 0;
-    int lastSpeed = 5;                // Manual starts at this
-    int wantedTemp = 78;              // what Auto should aim for
-    std::optional<int> fanTemp;       // what the fan's thermostat is on; unknown until first set
+    int lastSpeed = 5;           // Manual starts at this
+    int wantedTemp = 78;         // what Auto should aim for
+    std::optional<int> fanTemp;  // what the fan's thermostat is on; unknown until first set
     int timerLeftS = 0;
-    uint32_t lastNumber = 0;          // press numbers carry on
-    Button inFlight = Button::none;   // sent, not yet reported done
-    Button ahead = Button::none;      // sent in advance after it (then lastNumber is this one's)
-    uint32_t boot = 0;                // the board's last start seen: a power cut meanwhile shows
+    uint32_t lastNumber = 0;         // press numbers carry on
+    Button inFlight = Button::none;  // sent, not yet reported done
+    Button ahead = Button::none;     // sent in advance after it (then lastNumber is this one's)
+    uint32_t boot = 0;               // the board's last start seen: a power cut meanwhile shows
     Calibration calibration;
 };
 
-inline constexpr int kColdest = 29, kWarmest = 99;  // its thermostat, °F
+inline constexpr int kColdest = 29, kWarmest = 99;       // its thermostat, °F
 inline constexpr int kTimerEvery = 5, kTimerMost = 240;  // minutes
 
 /// The next timer step from the time left: the next multiple of `by` minutes up (at most kTimerMost), or
@@ -132,7 +132,7 @@ private:
     int tries_ = 0, corrections_ = 0;
     bool speedPressed_ = false;  // since the speed was last checked against the power
 
-    int resync_ = 0;             // steps to go: hold Auto, then off
+    int resync_ = 0;  // steps to go: hold Auto, then off
     struct Calibrating {
         bool on = false;
         int slower = 0, speed = 0;  // presses to go to get to 1; then the speed being measured; 11: all done
@@ -151,10 +151,10 @@ private:
     bool takesAhead_ = true;                   // until it says it's busy; asked again after it restarts
     Millis sentAt_ = 0;
     Button check_ = Button::none;
-    bool checkStart_ = false;    // the power press was to start it
+    bool checkStart_ = false;  // the power press was to start it
     Millis checkBy_ = 0;
     Millis readyAt_ = 0, lidBusy_ = 0;
-    Millis settleAt_ = 0;        // its power says nothing about its speed until then
+    Millis settleAt_ = 0;                      // its power says nothing about its speed until then
     bool lidSeen_ = false, lidBlind_ = false;  // since the lid was pressed: its motor seen; reports missed
     /// The fan was stopped with its lid wanted open, and the next press opens it (turnsRound).
     struct Stop {
@@ -168,7 +168,7 @@ private:
 
     Report last_;
     Millis lastAt_ = 0;
-    double ampsBefore_ = 0;      // the report before
+    double ampsBefore_ = 0;  // the report before
     // A draw from standing still, since when: the lid's motor, or the fan started by hand.
     Millis drawSince_ = 0, strongSince_ = 0;
     bool drawSeen_ = false, drawPeaked_ = false;  // its beginning; the lid reaching its end
@@ -181,7 +181,7 @@ private:
 
     bool timerOn_ = false, timerSet_ = false, timerOff_ = false;  // timerOff_: it ran out, turning off
     Millis timerEnd_ = 0, retryAt_ = 0;
-    int timerLeft_ = 0;          // until the first call gives the time
+    int timerLeft_ = 0;  // until the first call gives the time
 
     Mode mode() const { return auto_ ? Mode::automatic : running_ ? Mode::manual : lidOpen_ ? Mode::vent : Mode::off; }
     Mode shown() const { return busy_ ? target_.mode : mode(); }

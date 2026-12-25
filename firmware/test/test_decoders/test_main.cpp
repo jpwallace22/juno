@@ -75,7 +75,7 @@ void test_velit_frames() {
 void test_velit_altitude_is_signed() {
     auto payload = [](uint8_t hi, uint8_t lo) {
         std::vector<uint8_t> p(13, 0xFF);
-        p[0] = 0;  // fault
+        p[0] = 0;                  // fault
         p[1] = 0x00, p[2] = 0x84;  // 13.2 V
         p[11] = hi, p[12] = lo;
         return p;
@@ -199,8 +199,8 @@ void test_starlink() {
     TEST_ASSERT_TRUE_MESSAGE(starlink::decodeHistory(hb.data(), hb.size(), h, &err), err.c_str());
     auto sum = starlink::summary(s, &h);
     printf("starlink: uptime %.0f  timeObstructed %.7f  latency %.3f  power %zu  latencyN %zu  outages %zu\n",
-           s.uptimeS, s.timeObstructed.value_or(-1), s.latencyMs.value_or(-1), h.powerW.size(),
-           h.latencyMs.size(), h.outages.size());
+           s.uptimeS, s.timeObstructed.value_or(-1), s.latencyMs.value_or(-1), h.powerW.size(), h.latencyMs.size(),
+           h.outages.size());
     printf("summary: %s  latency %.4f  up %.6f  loss %.6f  powerNow %.4f avg %.4f min %.4f max %.4f\n",
            starlink::stateName(sum.state), sum.latencyMs.value_or(-1), sum.upFraction.value_or(-1),
            sum.packetLoss.value_or(-1), sum.powerNowW.value_or(-1), sum.powerAvgW.value_or(-1),

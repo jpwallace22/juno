@@ -25,7 +25,9 @@ struct Bench {
     int updates = 0;
     Session s;
     explicit Bench(std::optional<std::array<uint8_t, 16>> k = key(1))
-        : s(k, [this](uint32_t n, Button b) { return pressed.push_back({n, b}), answer; }, [this](const Timing& t) { timing = t; }, [this] { updates++; }) {}
+        : s(
+              k, [this](uint32_t n, Button b) { return pressed.push_back({n, b}), answer; },
+              [this](const Timing& t) { timing = t; }, [this] { updates++; }) {}
     fanlink::Tell say(const Ask& a) {
         const auto b = fanlink::write(a);
         return s.received(b.d.data(), b.n);
@@ -59,7 +61,10 @@ void test_the_hub_signs_in_and_presses() {
 void test_every_answer_gets_back() {
     Bench b;
     b.s.connected(0), b.hello(1);
-    const std::pair<Answer, Result> all[] = {{Answer::pressing, Result::ok}, {Answer::already, Result::already}, {Answer::busy, Result::busy}, {Answer::refused, Result::refused}};
+    const std::pair<Answer, Result> all[] = {{Answer::pressing, Result::ok},
+                                             {Answer::already, Result::already},
+                                             {Answer::busy, Result::busy},
+                                             {Answer::refused, Result::refused}};
     for (auto [a, r] : all) {
         b.answer = a;
         TEST_ASSERT_TRUE(b.press(1, 2).result == r);
@@ -130,7 +135,8 @@ void test_timing_and_nonsense() {
     Ask t;
     t.kind = Ask::Kind::timing, t.tap = 100, t.power = 200, t.hold = 3300, t.gap = 150;
     TEST_ASSERT_TRUE(b.say(t).result == Result::ok);
-    TEST_ASSERT_TRUE(b.timing && b.timing->tap == 100 && b.timing->power == 200 && b.timing->hold == 3300 && b.timing->gap == 150);
+    TEST_ASSERT_TRUE(b.timing && b.timing->tap == 100 && b.timing->power == 200 && b.timing->hold == 3300 &&
+                     b.timing->gap == 150);
     TEST_ASSERT_TRUE(b.timing->step == 100 && b.timing->stepGap == 150);  // from a hub that doesn't say: as the others
     t.step = 90, t.stepGap = 40;
     TEST_ASSERT_TRUE(b.say(t).result == Result::ok);

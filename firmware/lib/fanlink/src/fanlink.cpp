@@ -63,7 +63,8 @@ Bytes write(const Ask& a) {
     switch (a.kind) {
         case Ask::Kind::hello: to = std::copy(a.secret.begin(), a.secret.end(), to); break;
         case Ask::Kind::press: put(to, a.number), put(to, a.button); break;
-        case Ask::Kind::timing: put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap);
+        case Ask::Kind::timing:
+            put(to, a.tap), put(to, a.power), put(to, a.hold), put(to, a.gap);
             if (a.step || a.stepGap) put(to, a.step), put(to, a.stepGap);  // an older board can't read it with these
             break;
         case Ask::Kind::update: break;
@@ -129,7 +130,9 @@ std::optional<std::array<uint8_t, 16>> secretFrom(const char* hex) {
     std::array<uint8_t, 16> out{};
     for (int i = 0; i < 32; i++) {
         const char c = hex[i];  // a short one stops at its end: the 0 isn't a digit
-        const int v = c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1;
+        const int v = c >= '0' && c <= '9'                     ? c - '0'
+                      : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10
+                                                               : -1;
         if (v < 0) return std::nullopt;
         out[i / 2] = uint8_t(out[i / 2] << 4 | v);
     }

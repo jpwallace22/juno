@@ -12,11 +12,11 @@ static const uint8_t VICTRON_KEY[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 #define HEATER_MAC  "00:00:00:00:00:00"
 #define PROPANE_MAC "00:00:00:00:00:00"
 #define FRIDGE_MAC  "00:00:00:00:00:00"
-#define FAN_MAC     "aa:bb:cc:dd:ee:ff"   // the VanTurtle board: Bluetooth is the chip's base address + 2
+#define FAN_MAC     "aa:bb:cc:dd:ee:ff"  // the VanTurtle board: Bluetooth is the chip's base address + 2
 
 // Starlink Wi-Fi.
-#define WIFI_SSID     "…"
-#define WIFI_PASSWORD "…"
+#define WIFI_SSID       "…"
+#define WIFI_PASSWORD   "…"
 #define WIFI_ROUTER_MAC "00:00:00:00:00:00"
 
 // Juno server token (server/.dev.vars HUB_TOKEN).
@@ -25,7 +25,7 @@ static const uint8_t VICTRON_KEY[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 // Juno server: "juno-hub.<subdomain>.workers.dev", 443, TLS 1 (or the Mac running `wrangler dev`, 8787, 0).
 #define SERVER_HOST "…"
 #define SERVER_PORT 443
-#define SERVER_TLS 1
+#define SERVER_TLS  1
 
 // Password for firmware updates over Wi-Fi (same value in ota.ini).
 #define OTA_PASSWORD "…"

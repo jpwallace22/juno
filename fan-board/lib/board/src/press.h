@@ -16,10 +16,10 @@ enum Pin : uint8_t { kPower = 1, kFaster = 2, kSlower = 4, kDirection = 8, kAuto
 
 /// All in ms, set by the hub.
 struct Timing {
-    uint16_t tap = 150;    // VanTurtle: at least 150, the fan looks about every 50
-    uint16_t power = 750;  // VanTurtle: On/Off needs about this on some fans
-    uint16_t hold = 3500;  // Auto held: past 3 s puts the thermostat back to 78°F
-    uint16_t gap = 300;    // released between presses, or two would count as one
+    uint16_t tap = 150;      // VanTurtle: at least 150, the fan looks about every 50
+    uint16_t power = 750;    // VanTurtle: On/Off needs about this on some fans
+    uint16_t hold = 3500;    // Auto held: past 3 s puts the thermostat back to 78°F
+    uint16_t gap = 300;      // released between presses, or two would count as one
     uint16_t step = 150;     // faster and slower: quicker (docs/DEVICES.md, "MaxxFan and its board")
     uint16_t stepGap = 300;  // between two of them; next to any other button, the gap
 };

@@ -27,9 +27,12 @@ constexpr int kInsideH = 232, kBatteryH = 182, kColW = (800 - 2 * kM - kLeftW - 
 void opens(ui::StateBox& c, std::function<void()>& tap) {
     lv_obj_t* o = c.obj();  // it changes under the finger at once (StateBox); no press-in on cards
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(o, [](lv_event_t* e) {
-        if (auto& f = *static_cast<std::function<void()>*>(lv_event_get_user_data(e))) f();
-    }, LV_EVENT_CLICKED, &tap);
+    lv_obj_add_event_cb(
+        o,
+        [](lv_event_t* e) {
+            if (auto& f = *static_cast<std::function<void()>*>(lv_event_get_user_data(e))) f();
+        },
+        LV_EVENT_CLICKED, &tap);
 }
 
 // ---- Inside: the temperature and its day; the air, from another sensor, on the line under them
@@ -135,8 +138,14 @@ void build(lv_obj_t* scr, Taps t) {
     taps = std::move(t);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, nullptr, {}, nullptr, [](lv_event_t*) { if (taps.settings) taps.settings(); },
-              [](lv_event_t*) { if (taps.level) taps.level(); });
+    bar.build(
+        scr, nullptr, {}, nullptr,
+        [](lv_event_t*) {
+            if (taps.settings) taps.settings();
+        },
+        [](lv_event_t*) {
+            if (taps.level) taps.level();
+        });
     inside.build(scr);
     battery.build(scr);
 

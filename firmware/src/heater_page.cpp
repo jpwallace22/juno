@@ -126,9 +126,10 @@ void onBack(lv_event_t*) {
 void onPower(lv_event_t*) {
     if (!last.known) return;
     const bool on = !showOn();
-    commands::submit(!on ? R"({"on":false})"
-                         : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"),
-                     "power");
+    commands::submit(
+        !on ? R"({"on":false})"
+            : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"),
+        "power");
     expect.on = on, expect.onSet = true, expect.at = lv_tick_get();
     rollbackNote.clear();
     redraw();
@@ -175,7 +176,8 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
 
     // Left: what it's doing, then inside and its day.
     box.build(scr, kM, kTop, kLeftW, {icon::heater, "Heater", apricot(), apricotPressed(), apricotTrack(), true});
-    inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, muted(), {6, false});
+    inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, muted(),
+                 {6, false});
 
     // Right: the power button, the mode switch, then the set temperature (thermostat) or gear (manual).
     power = button(scr, kRightX, kTop, kRightW, kPowerH, size::cardRadius, "", font::word(), onPower);
@@ -200,8 +202,10 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     lv_obj_set_style_bg_opa(modeThumb, LV_OPA_COVER, 0);
     lv_obj_add_flag(modeThumb, LV_OBJ_FLAG_HIDDEN);
     // The two sides: just labels over the card (the pill shows the choice), a faint fill while pressed.
-    thermoBtn = button(mode, thumbX[1], 6, segW, segH, size::cardRadius - 5, "Thermostat", font::heading(), onMode, (void*)1);
-    manualBtn = button(mode, thumbX[0], 6, segW, segH, size::cardRadius - 5, "Manual", font::heading(), onMode, nullptr);
+    thermoBtn =
+        button(mode, thumbX[1], 6, segW, segH, size::cardRadius - 5, "Thermostat", font::heading(), onMode, (void*)1);
+    manualBtn =
+        button(mode, thumbX[0], 6, segW, segH, size::cardRadius - 5, "Manual", font::heading(), onMode, nullptr);
     for (lv_obj_t* b : {thermoBtn, manualBtn}) {
         lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_PRESSED);
@@ -213,9 +217,11 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     lv_obj_remove_style_all(tempRow);
     lv_obj_clear_flag(tempRow, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(tempRow, kRightW - 2, innerH);
-    ui::stepButton(button(tempRow, 16, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::minus, font::iconLarge(), nullptr),
-                   Hold::Kind::degrees, -1, onStep);
-    ui::stepButton(button(tempRow, kRightW - 2 - 16 - key, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::plus, font::iconLarge(), nullptr),
+    ui::stepButton(
+        button(tempRow, 16, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::minus, font::iconLarge(), nullptr),
+        Hold::Kind::degrees, -1, onStep);
+    ui::stepButton(button(tempRow, kRightW - 2 - 16 - key, (innerH - key) / 2, key, key, LV_RADIUS_CIRCLE, icon::plus,
+                          font::iconLarge(), nullptr),
                    Hold::Kind::degrees, 1, onStep);
     lv_obj_t* setTitle = ui::label(tempRow, font::title(), muted(), "Set temperature");
     lv_obj_set_width(setTitle, kRightW - 2);
@@ -237,8 +243,8 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     constexpr int gw = (kRightW - 2 - 2 * 16 - 4 * kG) / 5;
     for (int g = 1; g <= 5; g++) {
         char n[2] = {char('0' + g), 0};
-        gears[g - 1] = button(gearRow, 16 + (g - 1) * (gw + kG), 50, gw, innerH - 50 - 16, size::cardRadius - 4, n, font::value(),
-                              onGear, (void*)intptr_t(g));
+        gears[g - 1] = button(gearRow, 16 + (g - 1) * (gw + kG), 50, gw, innerH - 50 - 16, size::cardRadius - 4, n,
+                              font::value(), onGear, (void*)intptr_t(g));
     }
 }
 

@@ -39,7 +39,8 @@ void test_no_twist() {
     for (double h = -3; h <= 3; h += 0.5)
         for (double r = -1.5; r <= 1.5; r += 0.5) {
             const LevelPlan p = planLevel({h, r});
-            const int twist = (p.layers[driverFront] + p.layers[passengerRear]) - (p.layers[driverRear] + p.layers[passengerFront]);
+            const int twist =
+                (p.layers[driverFront] + p.layers[passengerRear]) - (p.layers[driverRear] + p.layers[passengerFront]);
             TEST_ASSERT_TRUE(twist >= -1 && twist <= 1);
         }
 }
@@ -123,7 +124,9 @@ void test_level_page() {
 void test_steady_tilt() {
     const Tilt level{0.023, -0.992, 0.152};
     const double perDeg = 0.992 * 3.14159265 / 180;  // g per degree along x or z, upright
-    auto tilted = [&](double head, double rear) { return Tilt{level.x + head * perDeg, level.y, level.z + rear * perDeg}; };
+    auto tilted = [&](double head, double rear) {
+        return Tilt{level.x + head * perDeg, level.y, level.z + rear * perDeg};
+    };
     auto lean = [&](const SteadyTilt& st) { return leanFrom(level, *st.shown()); };
 
     SteadyTilt st;
@@ -132,11 +135,11 @@ void test_steady_tilt() {
     for (int i = 0; i < 3; i++) st.add(tilted(0.5, 0.1), false);  // a block went in
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.5, lean(st).x);
 
-    for (int i = 0; i < 5; i++) st.add(tilted(0, 0), true);       // level now: held from here
+    for (int i = 0; i < 5; i++) st.add(tilted(0, 0), true);          // level now: held from here
     for (int i = 0; i < 20; i++) st.add(tilted(0.21, -0.33), true);  // 220 lb, soft springs, seat to bed
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).x);
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0, lean(st).z);
-    for (int i = 0; i < 20; i++) st.add(tilted(0, 0), true);  // back to the seat
+    for (int i = 0; i < 20; i++) st.add(tilted(0, 0), true);     // back to the seat
     for (int i = 0; i < 6; i++) st.add(tilted(0, -0.42), true);  // a pair of blocks under the rear tires
     TEST_ASSERT_DOUBLE_WITHIN(0.01, -0.42, lean(st).z);
     for (int i = 0; i < 6; i++) st.add(tilted(0.4, -0.42 + 0.21), true);  // and one under a front tire

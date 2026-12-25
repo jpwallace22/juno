@@ -13,7 +13,8 @@ void setUp() {}
 void tearDown() {}
 
 const Report kReport = {13256, -1234, 0xA1B2C3D4, 258, true, false, true};
-const uint8_t kOnAir[] = {0xFF, 0xFF, 'J', 'F', 1, 0xC8, 0x33, 0x2E, 0xFB, 0xD4, 0xC3, 0xB2, 0xA1, 0x02, 0x01, 0, 0, 0x05};
+const uint8_t kOnAir[] = {0xFF, 0xFF, 'J',  'F',  1,    0xC8, 0x33, 0x2E, 0xFB,
+                          0xD4, 0xC3, 0xB2, 0xA1, 0x02, 0x01, 0,    0,    0x05};
 
 void test_broadcast_bytes() {
     const Broadcast b = broadcast(kReport);
@@ -22,7 +23,8 @@ void test_broadcast_bytes() {
     TEST_ASSERT_TRUE(readBroadcast(kOnAir, sizeof kOnAir) == kReport);
     for (int flags = 0; flags < 256; flags++) {
         Report r = kReport;
-        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4, r.wifi = flags & 8, r.trial = flags & 16, r.peak = uint8_t(flags >> 5);
+        r.autoLight = flags & 1, r.powerCut = flags & 2, r.sensor = flags & 4, r.wifi = flags & 8, r.trial = flags & 16,
+        r.peak = uint8_t(flags >> 5);
         const Broadcast c = broadcast(r);
         TEST_ASSERT_TRUE(readBroadcast(c.data(), c.size()) == r);
     }
@@ -82,9 +84,10 @@ void test_asks() {
     for (const Ask& a : {hello, press, timing, steps, update}) {
         const Bytes b = write(a);
         const auto back = readAsk(b.d.data(), b.n);
-        TEST_ASSERT_TRUE(back.has_value() && back->kind == a.kind && back->secret == a.secret && back->number == a.number &&
-                         back->button == a.button && back->tap == a.tap && back->power == a.power && back->hold == a.hold &&
-                         back->gap == a.gap && back->step == a.step && back->stepGap == a.stepGap);
+        TEST_ASSERT_TRUE(back.has_value() && back->kind == a.kind && back->secret == a.secret &&
+                         back->number == a.number && back->button == a.button && back->tap == a.tap &&
+                         back->power == a.power && back->hold == a.hold && back->gap == a.gap && back->step == a.step &&
+                         back->stepGap == a.stepGap);
         TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n - 1).has_value());  // cut short
         TEST_ASSERT_FALSE(readAsk(b.d.data(), b.n + 1).has_value());  // or more than it should be
     }
@@ -118,13 +121,15 @@ void test_secret() {
     const auto s = secretFrom("000102030405060708090a0b0C0D0E0F");
     TEST_ASSERT_TRUE(s.has_value());
     for (int i = 0; i < 16; i++) TEST_ASSERT_EQUAL(i, (*s)[i]);
-    for (const char* bad : {"", "00", "000102030405060708090a0b0c0d0e0", "000102030405060708090a0b0c0d0e0f0", "g00102030405060708090a0b0c0d0e0f"})
+    for (const char* bad : {"", "00", "000102030405060708090a0b0c0d0e0", "000102030405060708090a0b0c0d0e0f0",
+                            "g00102030405060708090a0b0c0d0e0f"})
         TEST_ASSERT_FALSE(secretFrom(bad).has_value());
 }
 
 void test_buttons_are_numbered_as_the_hub_does() {
     using hub::fan::Button;
-    const Button order[] = {Button::none, Button::power, Button::faster, Button::slower, Button::direction, Button::automatic, Button::hold, Button::lid};
+    const Button order[] = {Button::none,      Button::power,     Button::faster, Button::slower,
+                            Button::direction, Button::automatic, Button::hold,   Button::lid};
     for (int i = 0; i <= kButtons; i++) TEST_ASSERT_EQUAL(i, int(order[i]));
 }
 

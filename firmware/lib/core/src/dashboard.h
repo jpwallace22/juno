@@ -27,8 +27,8 @@ struct Cell {
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
     bool heard = false;
-    bool stale = false;       // missed its schedule (readings::fresh): greyed, outlined dot, its age
-    int meter = -1;           // 0–100, or -1: no meter
+    bool stale = false;  // missed its schedule (readings::fresh): greyed, outlined dot, its age
+    int meter = -1;      // 0–100, or -1: no meter
 };
 
 /// The heater's or the fan's card.
@@ -70,12 +70,12 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank =
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {
-    Cell inside;          // room temperature, as on the dashboard
-    Series insideDay;     // its sparkline
+    Cell inside;                 // room temperature, as on the dashboard
+    Series insideDay;            // its sparkline
     juno::velit::Status status;  // what the box says is heaterState of this, with what was just tapped on top
     std::string warning;         // the heater's own fault, in words
-    std::string supply;   // "13.3 V", or empty
-    bool known = false;   // the heater has been heard: controls mean something
+    std::string supply;          // "13.3 V", or empty
+    bool known = false;          // the heater has been heard: controls mean something
     bool on = false, thermostat = true, fahrenheit = true;
     bool coolingDown = false;  // after "Turn off": the fan runs on for a while
     int setTemp = 0, gear = 0;

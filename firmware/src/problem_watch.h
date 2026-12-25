@@ -11,7 +11,7 @@
 namespace hub::problems {
 
 bool begin(const char* resetReason, const char* crash = "");  // crash: crashreport::begin
-void poll();  // call from loop()
+void poll();                                                  // call from loop()
 
 /// One change waiting to be sent: the queue keeps everything a notification needs, so senders know no
 /// problem by name.

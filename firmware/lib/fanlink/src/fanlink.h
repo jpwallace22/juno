@@ -20,15 +20,15 @@ struct Report {
     uint32_t boot = 0;       // random at each start, never 0
     uint32_t lastPress = 0;  // the last press finished; 0 since the start
     bool autoLight = false;
-    bool powerCut = false;   // this start was the power coming back
-    bool sensor = false;     // the two readings are real
-    bool wifi = false;       // on the van Wi-Fi, ready for an update
-    bool trial = false;      // a new firmware that hasn't proved itself yet
-    uint8_t peak = 0;        // the highest shunt lately, as a peakStep(); 0 from a board that doesn't say
+    bool powerCut = false;  // this start was the power coming back
+    bool sensor = false;    // the two readings are real
+    bool wifi = false;      // on the van Wi-Fi, ready for an update
+    bool trial = false;     // a new firmware that hasn't proved itself yet
+    uint8_t peak = 0;       // the highest shunt lately, as a peakStep(); 0 from a board that doesn't say
     bool operator==(const Report& o) const {
         return millivolts == o.millivolts && shunt == o.shunt && boot == o.boot && lastPress == o.lastPress &&
-               autoLight == o.autoLight && powerCut == o.powerCut && sensor == o.sensor &&
-               wifi == o.wifi && trial == o.trial && peak == o.peak;
+               autoLight == o.autoLight && powerCut == o.powerCut && sensor == o.sensor && wifi == o.wifi &&
+               trial == o.trial && peak == o.peak;
     }
 };
 /// 1 to 7: 2 mV (0.2 A) each, the last for anything above.
@@ -48,8 +48,8 @@ constexpr uint8_t kButtons = 7;
 /// `update`: turn the Wi-Fi on for ten minutes, to be updated.
 struct Ask {
     enum class Kind : uint8_t { hello = 1, press = 2, timing = 3, update = 4 } kind = Kind::hello;
-    std::array<uint8_t, 16> secret{};             // hello: what the board and hub share
-    uint32_t number = 0;                          // press
+    std::array<uint8_t, 16> secret{};  // hello: what the board and hub share
+    uint32_t number = 0;               // press
     uint8_t button = 0;
     uint16_t tap = 0, power = 0, hold = 0, gap = 0;  // timing, ms
     uint16_t step = 0, stepGap = 0;  // faster and slower's own; both 0: not said (older hubs), the tap's and the gap
@@ -61,7 +61,15 @@ struct Bytes {
 Bytes write(const Ask& a);
 std::optional<Ask> readAsk(const uint8_t* d, size_t n);
 
-enum class Result : uint8_t { ok = 0, already = 1, busy = 2, refused = 3, signInFirst = 4, wrongSecret = 5, unreadable = 6 };
+enum class Result : uint8_t {
+    ok = 0,
+    already = 1,
+    busy = 2,
+    refused = 3,
+    signInFirst = 4,
+    wrongSecret = 5,
+    unreadable = 6
+};
 
 /// Board → hub: a report, or the answer to one ask (with a press's number).
 struct Tell {

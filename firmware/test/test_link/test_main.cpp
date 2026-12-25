@@ -44,9 +44,9 @@ void test_split_and_join_at_common_mtus() {
 }
 
 void test_split_refuses_what_cannot_fit() {
-    TEST_ASSERT_TRUE(framing::split(0, message(300), 3).empty());                 // no room for payload
-    TEST_ASSERT_TRUE(framing::split(0, message(17 * 255 + 1), 20).empty());       // > 255 chunks
-    TEST_ASSERT_FALSE(framing::split(0, message(17 * 255), 20).empty());          // exactly 255
+    TEST_ASSERT_TRUE(framing::split(0, message(300), 3).empty());            // no room for payload
+    TEST_ASSERT_TRUE(framing::split(0, message(17 * 255 + 1), 20).empty());  // > 255 chunks
+    TEST_ASSERT_FALSE(framing::split(0, message(17 * 255), 20).empty());     // exactly 255
     TEST_ASSERT_TRUE(framing::split(0, message(framing::kMaxMessage + 1), 514).empty());
 }
 
@@ -148,7 +148,8 @@ void test_wrong_token_is_ignored() {
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","token":"guess","client":"phone"})").welcome);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","client":"phone"})").welcome);
     TEST_ASSERT_FALSE(s.authed());
-    TEST_ASSERT_FALSE(LinkSession("").onMessage(R"({"t":"hello","token":""})").welcome);  // no token set: nobody gets in
+    TEST_ASSERT_FALSE(
+        LinkSession("").onMessage(R"({"t":"hello","token":""})").welcome);  // no token set: nobody gets in
 }
 
 void test_hello_then_live_and_commands() {

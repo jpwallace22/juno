@@ -15,7 +15,8 @@ std::string toJson(const Saved& s, uint32_t epoch) {
     d["auto"] = s.autoOn, d["run"] = s.running, d["lid"] = s.lidOpen, d["out"] = s.airOut;
     d["speed"] = s.speed, d["last"] = s.lastSpeed, d["want"] = s.wantedTemp;
     if (s.fanTemp) d["temp"] = *s.fanTemp;
-    d["timer"] = s.timerLeftS, d["num"] = s.lastNumber, d["press"] = uint8_t(s.inFlight), d["ahead"] = uint8_t(s.ahead), d["boot"] = s.boot;
+    d["timer"] = s.timerLeftS, d["num"] = s.lastNumber, d["press"] = uint8_t(s.inFlight), d["ahead"] = uint8_t(s.ahead),
+    d["boot"] = s.boot;
     if (s.calibration.done()) {
         d["calV"] = s.calibration.volts;
         for (int i = 1; i <= 10; i++) d["calA"].add(s.calibration.amps[i]);

@@ -1,0 +1,21 @@
+# C++ layout: `task fmt` applies it, `task lint` checks it. Generated files are left out in the Taskfile.
+BasedOnStyle: Google
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 120
+DerivePointerAlignment: false
+PointerAlignment: Left
+SortIncludes: Never
+FixNamespaceComments: false
+ReflowComments: Never
+BreakStringLiterals: false
+AlignConsecutiveMacros: Consecutive
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+PackConstructorInitializers: BinPack
+KeepEmptyLines:
+  AtStartOfBlock: true
+  AtStartOfFile: false
+  AtEndOfFile: false

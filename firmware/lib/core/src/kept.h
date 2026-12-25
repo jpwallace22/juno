@@ -58,7 +58,7 @@ const char* keepVerdictText(KeepVerdict v);
 
 uint32_t keptCheck(const KeptRing& k);
 uint32_t keptCheck(const KeptClock& k);
-void seal(KeptRing& k, uint32_t magic);   // sets magic, layout and check
+void seal(KeptRing& k, uint32_t magic);  // sets magic, layout and check
 void seal(KeptClock& k, uint32_t magic);
 bool valid(const KeptRing& k, uint32_t magic, size_t capacity);
 bool valid(const KeptClock& k, uint32_t magic);

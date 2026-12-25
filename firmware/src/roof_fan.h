@@ -16,7 +16,7 @@ void heard(const uint8_t* data, size_t n, int rssi);
 uplink::CommandResult command(const std::string& json);
 /// From the hub's own screen: the same, answered with what to show now.
 fan::View ask(const fan::Request& q);
-void stop();   // a firmware update is starting: lets go of the radio
+void stop();  // a firmware update is starting: lets go of the radio
 std::string describe();
 bool handleCommand(const std::string& line);  // the console's "fan ..."; false: not one
 

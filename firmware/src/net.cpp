@@ -47,8 +47,7 @@ bool vanNetworkVisible() {
             memcpy(joinBSSID, WiFi.BSSID(i), 6);
             joinChannel = WiFi.channel(i);
             log::info("wifi: found \"%s\" (by %s) %d dBm, ch %ld, router %s", joinSSID.c_str(),
-                           byName ? "name" : "router address", WiFi.RSSI(i), long(joinChannel),
-                           WiFi.BSSIDstr(i).c_str());
+                      byName ? "name" : "router address", WiFi.RSSI(i), long(joinChannel), WiFi.BSSIDstr(i).c_str());
             found = true;
         }
     }
@@ -59,7 +58,7 @@ bool vanNetworkVisible() {
 
 void onConnected() {
     log::info("wifi: joined, %s, %d dBm, router %s", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
-                   WiFi.BSSIDstr().c_str());
+              WiFi.BSSIDstr().c_str());
     if (MDNS.begin(HUB_HOSTNAME)) {
         MDNS.addService("telnet", "tcp", 23);
         MDNS.enableArduino(3232, true);  // firmware updates (password-protected)

@@ -18,8 +18,8 @@ struct DeviceState {
     };
     Look look = Look::unknown;
     std::string word = "–";
-    std::string line;  // what it's set to: "to 70°", "Auto 72°", "Manual"
-    std::string note;  // smaller: "Thermostat", "8 W", "Lid closed"; or the problem
+    std::string line;         // what it's set to: "to 70°", "Auto 72°", "Manual"
+    std::string note;         // smaller: "Thermostat", "8 W", "Lid closed"; or the problem
     int bar = 0, barOf = 10;  // the fan's speed or, in Manual, the heater's level; 0: no bar
     bool fault = false;       // `note` is a problem: the device's own fault, or why a command didn't happen
 };

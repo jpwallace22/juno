@@ -88,7 +88,9 @@ void build(lv_obj_t* scr, std::function<void()> onBack) {
     back = std::move(onBack);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, "Notifications", ink(), [](lv_event_t*) { if (back) back(); });
+    bar.build(scr, "Notifications", ink(), [](lv_event_t*) {
+        if (back) back();
+    });
 
     // Left: the devices, a column of buttons (scrolls if the catalogue outgrows it).
     list = ui::panel(scr, kM, kTop, kLeftW, kBottom - kTop);

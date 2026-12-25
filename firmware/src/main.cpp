@@ -124,12 +124,12 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                             hub::state.solarAt = hub::nowMs();
                         }
                         const auto& s = r.solar;
-                        record(mac, "solar", name,
-                               fmt("%s  %.2f V  %.1f A  %d W  today %d Wh  (model %04X)",
-                                   s.chargeState ? victron::chargeStateName(*s.chargeState) : "-",
-                                   s.volts.value_or(NAN), s.amps.value_or(NAN), s.pvW.value_or(-1),
-                                   s.yieldWh.value_or(-1), r.model),
-                               rssi);
+                        record(
+                            mac, "solar", name,
+                            fmt("%s  %.2f V  %.1f A  %d W  today %d Wh  (model %04X)",
+                                s.chargeState ? victron::chargeStateName(*s.chargeState) : "-", s.volts.value_or(NAN),
+                                s.amps.value_or(NAN), s.pvW.value_or(-1), s.yieldWh.value_or(-1), r.model),
+                            rssi);
                     }
                     return;
                 }
@@ -147,10 +147,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                             }
                         }
                         record(mac, "propane", name,
-                               fmt("%.0f mm  %d★%s  %d °C  %.2f V  id %s  tilt %+.3f/%+.3f G%s", r->levelMM,
-                                   r->quality, r->levelTrusted() ? "" : " (unsure)", r->temperatureC,
-                                   r->batteryVolts, r->sensorID, r->tiltX, r->tiltY,
-                                   r->syncPressed ? "  SYNC" : ""),
+                               fmt("%.0f mm  %d★%s  %d °C  %.2f V  id %s  tilt %+.3f/%+.3f G%s", r->levelMM, r->quality,
+                                   r->levelTrusted() ? "" : " (unsure)", r->temperatureC, r->batteryVolts, r->sensorID,
+                                   r->tiltX, r->tiltY, r->syncPressed ? "  SYNC" : ""),
                                rssi);
                         return;
                     }
@@ -177,12 +176,10 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                 // A packet with only the button press keeps the last full reading.
                 if (o.temperatureC)
                     record(mac, "fridge", name,
-                           fmt("%.1f °F  %.0f %%RH  battery %d %%  packet %d",
-                               *o.temperatureC * 9 / 5 + 32, o.humidityPercent.value_or(NAN),
-                               o.batteryPercent.value_or(-1), o.packetID.value_or(-1)),
+                           fmt("%.1f °F  %.0f %%RH  battery %d %%  packet %d", *o.temperatureC * 9 / 5 + 32,
+                               o.humidityPercent.value_or(NAN), o.batteryPercent.value_or(-1), o.packetID.value_or(-1)),
                            rssi);
-                else
-                    record(mac, "fridge", name, "", rssi);
+                else record(mac, "fridge", name, "", rssi);
             }
             return;
         }
@@ -216,22 +213,25 @@ const char* resetReason() {
 void printReport() {
     const hub::Millis now = hub::nowMs();
     const unsigned long up = (unsigned long)(now / hub::kSecond);
-    hub::console.printf("\n--- up %02lu:%02lu:%02lu · %lu adverts · heap %lu KB (internal %lu KB) · PSRAM %lu/%lu KB free · "
-                  "lowest %lu KB · %.1f °C · reset: %s · %s\n",
-                  up / 3600, up / 60 % 60, up % 60, (unsigned long)advertCount,
-                  (unsigned long)(ESP.getFreeHeap() / 1024),
-                  (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
-                  (unsigned long)(ESP.getFreePsram() / 1024), (unsigned long)(ESP.getPsramSize() / 1024),
-                  (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(), (std::string(
+    hub::console.printf(
+        "\n--- up %02lu:%02lu:%02lu · %lu adverts · heap %lu KB (internal %lu KB) · PSRAM %lu/%lu KB free · "
+        "lowest %lu KB · %.1f °C · reset: %s · %s\n",
+        up / 3600, up / 60 % 60, up % 60, (unsigned long)advertCount, (unsigned long)(ESP.getFreeHeap() / 1024),
+        (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+        (unsigned long)(ESP.getFreePsram() / 1024), (unsigned long)(ESP.getPsramSize() / 1024),
+        (unsigned long)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024), temperatureRead(), resetReason(),
+        (std::string(
 #ifdef HUB_BENCH
-                                                        "BENCH (mock van data) · "
+             "BENCH (mock van data) · "
 #endif
-                                                        ) + hub::net::status() + " · " + hub::uplink::status() +
-                                                        (hub::ota::pendingVerify() ? " · new firmware unconfirmed" : "")
+             ) +
+         hub::net::status() + " · " + hub::uplink::status() +
+         (hub::ota::pendingVerify() ? " · new firmware unconfirmed" : "")
 #ifdef HUB_TEST_BAD_SERVER
-                                                        + " · ROLLBACK TEST BUILD"
+         + " · ROLLBACK TEST BUILD"
 #endif
-                                                        ).c_str());
+         )
+            .c_str());
 
     {
         char clk[24];
@@ -275,7 +275,8 @@ void scanTestPoll() {
     delay(50 + esp_random() % 450);  // adverts flow between stops, as they do between visits
     scanTestDone++, scanTestLeft--;
     if (scanTestDone % 500 == 0 || !scanTestLeft)
-        hub::log::info("scan test: %d stops and restarts, %lu adverts so far", scanTestDone, (unsigned long)advertCount);
+        hub::log::info("scan test: %d stops and restarts, %lu adverts so far", scanTestDone,
+                       (unsigned long)advertCount);
 }
 
 NimBLEAddress addr(NimBLEAddress& a) {
@@ -431,44 +432,44 @@ hub::uplink::CommandResult remote(const std::string& heater, const std::string& 
 }
 
 void printHelp() {
-    hub::console.println("commands:\n"
-                   "  visit                     read battery and heater now\n"
-                   "  heater on [manual]        start (thermostat mode unless 'manual')\n"
-                   "  heater off\n"
-                   "  heater mode thermo|manual\n"
-                   "  heater temp <n>           set temperature (heater's unit)\n"
-                   "  heater gear <n>           set gear (manual mode)\n"
-                   "  dish                      read Starlink now\n"
-                   "  history [n]               last n per-minute samples (default 10)\n"
-                   "  log gatt on|off           show each GATT step\n"
-                   "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
-                   "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
-                   "  report                    print the report now\n"
-                   "  mode                      watching or idle, who's watching, held links\n"
-                   "  restart                   restart the hub\n"
-                   "  idle                      screen off and skip the grace: idle now (testing)\n"
-                   "  settings                  show the hub's settings\n"
-                   "  fan                       the roof fan: its board, the link and the card\n"
-                   "  fan calibrate             measure its ten speeds, about a minute: RUNS THE FAN\n"
-                   "  fan release|take          leave its board to the Mac for ten minutes; take it back\n"
-                   "  fan {\"mode\":\"vent\"}       a command as Juno sends it: the REAL fan\n"
-                   "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
-                   "  fan stress <n>            test: n writes to the fan's board while it's reporting; presses nothing (12/24 crash)\n"
-                   "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
-                   "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
-                   "  keep on|off               keep the history, log and clock through a restart (default on)\n"
-                   "  memory                    memory now and the last 2 hours (the 24 h record survives restarts)\n"
-                   "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
-                   "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
-                   "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
-                   "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
-                   "  problems                  active problems (problem kinds: the catalogue)\n"
-                   "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
-                   "\n  clients                   Juno apps connected over Bluetooth"
-                   "\n  screen [reset|stress <s>] screen measurements"
-                   "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan)"
-                   "\n  touch log on|off          print where each touch lands"
-                   );
+    hub::console.println(
+        "commands:\n"
+        "  visit                     read battery and heater now\n"
+        "  heater on [manual]        start (thermostat mode unless 'manual')\n"
+        "  heater off\n"
+        "  heater mode thermo|manual\n"
+        "  heater temp <n>           set temperature (heater's unit)\n"
+        "  heater gear <n>           set gear (manual mode)\n"
+        "  dish                      read Starlink now\n"
+        "  history [n]               last n per-minute samples (default 10)\n"
+        "  log gatt on|off           show each GATT step\n"
+        "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
+        "  test watchdog             freeze the loop to prove the watchdog restarts the hub\n"
+        "  report                    print the report now\n"
+        "  mode                      watching or idle, who's watching, held links\n"
+        "  restart                   restart the hub\n"
+        "  idle                      screen off and skip the grace: idle now (testing)\n"
+        "  settings                  show the hub's settings\n"
+        "  fan                       the roof fan: its board, the link and the card\n"
+        "  fan calibrate             measure its ten speeds, about a minute: RUNS THE FAN\n"
+        "  fan release|take          leave its board to the Mac for ten minutes; take it back\n"
+        "  fan {\"mode\":\"vent\"}       a command as Juno sends it: the REAL fan\n"
+        "  propane full [mm]         set the tank's full mark (no number: the current level)\n"
+        "  fan stress <n>            test: n writes to the fan's board while it's reporting; presses nothing (12/24 crash)\n"
+        "  ble retry                 test: rebuild the Bluetooth broadcast as after a failed connection\n"
+        "  scan cycles <n>           test: stop and restart the Bluetooth scan n times (the 12/21 crash)\n"
+        "  keep on|off               keep the history, log and clock through a restart (default on)\n"
+        "  memory                    memory now and the last 2 hours (the 24 h record survives restarts)\n"
+        "  crash                     the crash report in flash (the last crash's, whatever its age)\n"
+        "  wifi cycles <n>           test: n offline Wi-Fi checks back to back, memory logged (drops Wi-Fi)\n"
+        "  tilt zero                 call the van's current tilt level (report shows degrees from it)\n"
+        "  propane sensor <ID>       which Mopeka sensor is the tank (6 hex digits)\n"
+        "  problems                  active problems (problem kinds: the catalogue)\n"
+        "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
+        "\n  clients                   Juno apps connected over Bluetooth"
+        "\n  screen [reset|stress <s>] screen measurements"
+        "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan)"
+        "\n  touch log on|off          print where each touch lands");
 }
 
 void handleCommand(const std::string& input) {
@@ -519,7 +520,8 @@ void handleCommand(const std::string& input) {
     if (line == "memory") return void(hub::console.printf("memory: %s\n", hub::memwatch::describe().c_str()));
     if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
     if (int n; sscanf(line.c_str(), "wifi cycles %d", &n) == 1 && n > 0) {
-        hub::console.printf("wifi test: %d offline checks; the console drops now, the log reaches the server after\n", n);
+        hub::console.printf("wifi test: %d offline checks; the console drops now, the log reaches the server after\n",
+                            n);
         return hub::net::testCycles(n);
     }
     if (line == "tilt zero") {
@@ -562,7 +564,9 @@ void handleCommand(const std::string& input) {
     if (line == "screen") return void(hub::console.printf("screen: %s\n", hub::screen::describe().c_str()));
     if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));
     if (line.rfind("screen page ", 0) == 0) {
-        if (!hub::screen::page(line.substr(12))) hub::console.printf("screen: no page \"%s\" (dashboard, heater, notifications, level)\n", line.substr(12).c_str());
+        if (!hub::screen::page(line.substr(12)))
+            hub::console.printf("screen: no page \"%s\" (dashboard, heater, notifications, level)\n",
+                                line.substr(12).c_str());
         return;
     }
     if (sscanf(line.c_str(), "screen stress %d", &n) == 1) {
@@ -645,7 +649,8 @@ void setup() {
 #endif
     const esp_reset_reason_t why = esp_reset_reason();
     const bool powerCut = why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT;
-    const bool unplanned = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
+    const bool unplanned =
+        why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT;
     hub::settings::begin();  // first: the "keep" switch
     // After a restart (not a power cut) the clock, history and log carry on from what was kept, unless
     // a guard says start fresh (keep.h; docs/HUB.md, "History").
@@ -671,7 +676,7 @@ void setup() {
     // finds the battery and heater by address; only their names (in scan responses) are lost.
     scan->setActiveScan(false);
     scan->setInterval(100);
-    scan->setWindow(100);        // listen 100 % of the time (Shelly speaks once a minute)
+    scan->setWindow(100);  // listen 100 % of the time (Shelly speaks once a minute)
     scan->setDuplicateFilter(false);
     // Only the van's devices, and the library keeps them: it never deletes an advert while a callback may
     // still be reading it. With "keep no list" (setMaxResults(0)), every stop deleted the adverts it held,
@@ -685,8 +690,8 @@ void setup() {
             if (!NimBLEDevice::whiteListAdd(NimBLEAddress(std::string(mac), type)))
                 hub::log::error("scan: no room in the filter for %s", mac);
     scan->setFilterPolicy(BLE_HCI_SCAN_FILT_USE_WL);
-    scan->setMaxResults(0xFF);    // keep them (0xFF: no limit; the filter is the limit)
-    scan->start(0, true, true);   // forever
+    scan->setMaxResults(0xFF);   // keep them (0xFF: no limit; the filter is the limit)
+    scan->start(0, true, true);  // forever
     hub::console.printf("Scanning. Hub BLE address %s\n", NimBLEDevice::getAddress().toString().c_str());
     hub::net::begin();
     hub::sensors::begin();

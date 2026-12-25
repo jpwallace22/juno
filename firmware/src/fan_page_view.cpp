@@ -32,8 +32,7 @@ constexpr lv_opa_t kDim = LV_OPA_30 + 13;  // 35 %: a control that does nothing 
 ui::StatusBar bar;
 ui::StateBox box;
 ui::InsideBlock inside;
-lv_obj_t *speedValue, *slider, *airPanel, *lidPanel,
-    *setPanel, *timerPanel, *setValue, *timerValue;
+lv_obj_t *speedValue, *slider, *airPanel, *lidPanel, *setPanel, *timerPanel, *setValue, *timerValue;
 int sliderSpeed = 0;      // as drawn
 bool sliderLive = false;  // teal: Manual
 
@@ -53,7 +52,8 @@ struct Choice {
     std::array<int, N> x{};
     int at = -1;
 
-    void build(lv_obj_t* panel, int w, int h, const lv_font_t* font, const std::array<const char*, N>& names, lv_event_cb_t onTap) {
+    void build(lv_obj_t* panel, int w, int h, const lv_font_t* font, const std::array<const char*, N>& names,
+               lv_event_cb_t onTap) {
         const int seg = (w - 2 - 12 - (N - 1) * 6) / N, sh = h - 2 - 12;
         auto part = [&](int left) {
             lv_obj_t* o = lv_obj_create(panel);
@@ -236,7 +236,8 @@ lv_obj_t* stepper(lv_obj_t* scr, int x, const char* title, Hold::Kind kind, ui::
 
 /// Dimmed and dead when it does nothing in this mode.
 void enabled(lv_obj_t* panel, bool on) {
-    if (lv_obj_get_style_opa(panel, LV_PART_MAIN) != (on ? LV_OPA_COVER : kDim)) lv_obj_set_style_opa(panel, on ? LV_OPA_COVER : kDim, 0);
+    if (lv_obj_get_style_opa(panel, LV_PART_MAIN) != (on ? LV_OPA_COVER : kDim))
+        lv_obj_set_style_opa(panel, on ? LV_OPA_COVER : kDim, 0);
     for (uint32_t i = 0; i < lv_obj_get_child_count(panel); i++) {
         lv_obj_t* c = lv_obj_get_child(panel, i);
         if (lv_obj_has_state(c, LV_STATE_DISABLED) == on) {
@@ -275,7 +276,8 @@ void render() {
     }
     air.set(p.canAir ? (p.airOut ? 0 : 1) : -1);
     lids.set(p.known ? (p.lidOpen ? 0 : 1) : -1);
-    enabled(airPanel, p.canAir), enabled(lidPanel, p.canLid), enabled(setPanel, p.canSet), enabled(timerPanel, p.canTimer);
+    enabled(airPanel, p.canAir), enabled(lidPanel, p.canLid), enabled(setPanel, p.canSet),
+        enabled(timerPanel, p.canTimer);
     stepValue(setValue, p.set), stepValue(timerValue, p.timer);
 }
 }  // namespace
@@ -284,12 +286,16 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     back = std::move(onBackTap);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, "Fan", teal(), [](lv_event_t*) { if (back) back(); });
+    bar.build(scr, "Fan", teal(), [](lv_event_t*) {
+        if (back) back();
+    });
 
     box.build(scr, kM, kTop, kLeftW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack(), true});
-    inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, teal(), {100, true, true});
+    inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, teal(),
+                 {100, true, true});
 
-    modes.build(ui::panel(scr, kRightX, kTop, kRightW, kModeH), kRightW, kModeH, font::heading(), {"Off", "Vent", "Auto", "Manual"}, onMode);
+    modes.build(ui::panel(scr, kRightX, kTop, kRightW, kModeH), kRightW, kModeH, font::heading(),
+                {"Off", "Vent", "Auto", "Manual"}, onMode);
 
     lv_obj_t* sp = ui::panel(scr, kRightX, kSpeedY, kRightW, kSpeedH);
     ui::onBaseline(ui::label(sp, font::title(), muted(), "Speed"), 16, 29);
@@ -303,7 +309,8 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     lv_obj_set_style_bg_color(slider, track(), 0);
     lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, 0);
     lv_obj_add_event_cb(slider, drawSlider, LV_EVENT_DRAW_MAIN_END, nullptr);
-    for (lv_event_code_t c : {LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST}) lv_obj_add_event_cb(slider, onSlider, c, nullptr);
+    for (lv_event_code_t c : {LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
+        lv_obj_add_event_cb(slider, onSlider, c, nullptr);
 
     airPanel = ui::panel(scr, kRightX, kPairY, kHalfW, kPairH);
     air.build(airPanel, kHalfW, kPairH, font::body(), {"Air out", "Air in"}, onAir);
@@ -313,7 +320,8 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     timerPanel = stepper(scr, kRightX + kHalfW + kG, "Timer", Hold::Kind::timer, onTimer, timerValue);
 }
 
-void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const Cell& insideNow, const ui::Status& s, Millis now) {
+void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const Cell& insideNow, const ui::Status& s,
+           Millis now) {
     bar.apply(s);
     const Mode was = seen ? seen->mode : Mode::off;
     seen = v, seenAt = at, seenDay = day, seenInside = insideNow;

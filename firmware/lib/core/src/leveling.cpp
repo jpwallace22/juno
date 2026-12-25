@@ -64,7 +64,7 @@ LevelPlan planLevel(const Lean& lean, const VanShape& van) {
                     const bool headDown = head < -kHeadDownSlack;
                     const double error = head * head + rear * rear;
                     const int blocks = blocksFor(df) + blocksFor(dr) + blocksFor(pf) + blocksFor(pr);
-                    const bool better = !found || (headDown != bestHeadDown ? !headDown
+                    const bool better = !found || (headDown != bestHeadDown              ? !headDown
                                                    : std::fabs(error - bestError) > 1e-9 ? error < bestError
                                                                                          : blocks < best.blocks);
                     if (!better) continue;

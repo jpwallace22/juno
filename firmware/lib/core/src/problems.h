@@ -145,8 +145,8 @@ Detector once(bool happened, std::string text);
 
 /// The highest a history field reached over the last `windowMin` minutes; nullopt if the history doesn't
 /// reach that far back yet (or has no reading of it).
-std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::*field, int32_t windowMin);
+std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::* field, int32_t windowMin);
 /// Whether a history field was known every minute of the last `windowMin`, allowing gaps up to `maxGapMin`.
-bool knownThroughout(const HistoryView& h, uint8_t Sample::*field, int32_t windowMin, int32_t maxGapMin);
+bool knownThroughout(const HistoryView& h, uint8_t Sample::* field, int32_t windowMin, int32_t maxGapMin);
 
 }  // namespace hub

@@ -22,8 +22,8 @@ public:
         if (!updatable) steady_ = false;
         else if (!steady_) steady_ = true, since_ = now;
         const Verdict v = asked_ && steady_ && now - since_ >= kSteadyMs ? Verdict::good
-                          : now >= kProveWithinMs             ? Verdict::rollBack
-                                                              : Verdict::wait;
+                          : now >= kProveWithinMs                        ? Verdict::rollBack
+                                                                         : Verdict::wait;
         if (v != Verdict::wait) pending_ = false;
         return v;
     }

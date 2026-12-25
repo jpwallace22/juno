@@ -14,14 +14,14 @@ namespace hub {
 std::string timerText(int leftS);
 
 struct FanPage {
-    bool known = false;            // the board has been heard: controls mean something
+    bool known = false;  // the board has been heard: controls mean something
     bool stale = false;
-    std::string age;               // once stale
+    std::string age;  // once stale
     fan::Mode mode = fan::Mode::off;
-    DeviceState state;             // the box: "Running", "Auto 72°"; "Manual, 45m left"
+    DeviceState state;  // the box: "Running", "Auto 72°"; "Manual, 45m left"
     std::string watts;
     Series day;
-    int speed = 0;                 // the slider: 0 stopped
+    int speed = 0;  // the slider: 0 stopped
     std::string set, timer;
     bool airOut = true, lidOpen = false;
     // What works now; the rest is dimmed (the slider: grey).
@@ -37,9 +37,9 @@ public:
     std::optional<fan::Request> release();
     void stepSet(int by, const fan::View& v);
     void stepTimer(bool up, const fan::View& v, bool big = false);
-    std::optional<fan::Request> steps();          // the buttons let go: what they came to, once
-    fan::View over(fan::View v) const;            // the fan with what's not been asked yet on top
-    void drop() { *this = {}; }                   // the page was left, or a mode was tapped
+    std::optional<fan::Request> steps();  // the buttons let go: what they came to, once
+    fan::View over(fan::View v) const;    // the fan with what's not been asked yet on top
+    void drop() { *this = {}; }           // the page was left, or a mode was tapped
 
 private:
     std::optional<int> drag_, set_, timerMin_;

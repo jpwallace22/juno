@@ -57,7 +57,9 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
     // One entry per notification, in the order Juno and the hub screen list them: grouped by device.
     // add(key, title, tap, group, groupTitle, name, level, detector, {example, exampleClear}, reminder, instant)
     // The example is the real wording with made-up readings (a test raised on demand shows it).
-    struct Example { std::string text, clear; };
+    struct Example {
+        std::string text, clear;
+    };
     auto add = [&t](const char* key, const char* title, const char* tap, const char* group, const char* groupTitle,
                     const char* name, NotifyLevel level, Detector detect, Example ex, Millis remind = 0,
                     bool instant = false) {
@@ -70,8 +72,9 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
     // A device not heard from for 30 minutes, and its example.
     auto notHeard = [](const char* who) { return std::string(who) + " not heard for 30 min"; };
     auto heardAgain = [](const char* who) { return std::string(who) + " back"; };
-    auto silent = [&](Millis VanState::*at, const char* who) {
-        return silentFor([at](const ProblemInputs& in) { return in.v.*at; }, 30 * kMinute, notHeard(who), heardAgain(who));
+    auto silent = [&](Millis VanState::* at, const char* who) {
+        return silentFor([at](const ProblemInputs& in) { return in.v.*at; }, 30 * kMinute, notHeard(who),
+                         heardAgain(who));
     };
     auto silentExample = [&](const char* who) { return Example{notHeard(who), heardAgain(who)}; };
     using Text = std::string (*)(double);
@@ -98,16 +101,21 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
 
     // Heater. Fault 14 (CO) on its own, so it can be switched separately.
     add("heater-co", "Heater", "heater", "heater", "Heater", "CO fault", N::timeSensitive,
-        whenever([](const ProblemInputs& in) -> std::optional<std::string> {
-            if (in.v.heater && in.v.heater->fault == 14) return std::string("Heater: fault 14, CO exceeded");
-            return std::nullopt;
-        }, "Heater: fault cleared"),
+        whenever(
+            [](const ProblemInputs& in) -> std::optional<std::string> {
+                if (in.v.heater && in.v.heater->fault == 14) return std::string("Heater: fault 14, CO exceeded");
+                return std::nullopt;
+            },
+            "Heater: fault cleared"),
         {"Heater: fault 14, CO exceeded", "Heater: fault cleared"});
     add("heater-fault", "Heater", "heater", "heater", "Heater", "Fault", N::timeSensitive,
-        whenever([](const ProblemInputs& in) -> std::optional<std::string> {
-            if (in.v.heater && in.v.heater->fault && in.v.heater->fault != 14) return fmt("Heater: fault %d", in.v.heater->fault);
-            return std::nullopt;
-        }, "Heater: fault cleared"),
+        whenever(
+            [](const ProblemInputs& in) -> std::optional<std::string> {
+                if (in.v.heater && in.v.heater->fault && in.v.heater->fault != 14)
+                    return fmt("Heater: fault %d", in.v.heater->fault);
+                return std::nullopt;
+            },
+            "Heater: fault cleared"),
         {"Heater: fault 5", "Heater: fault cleared"});
     add("silent-heater", "Heater", "heater", "heater", "Heater", "Not heard", N::silent,
         silent(&VanState::heaterAt, "Heater"), silentExample("Heater"));
@@ -150,7 +158,8 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
     // Space Beam (Starlink) left on: known in the history every few minutes for a whole day.
     add("starlink-on-long", "Space Beam", "starlink", "starlink", "Space Beam", "On for 24 h", N::normal,
         [](const ProblemInputs& in) -> Check {
-            if (knownThroughout(in.history, &Sample::dishState, 24 * 60, 5)) return {true, "Space Beam on for 24 h", ""};
+            if (knownThroughout(in.history, &Sample::dishState, 24 * 60, 5))
+                return {true, "Space Beam on for 24 h", ""};
             return {false, "", "Space Beam off"};
         },
         {"Space Beam on for 24 h", "Space Beam off"});

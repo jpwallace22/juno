@@ -8,11 +8,16 @@ namespace {
 using board::Button;
 
 // VanTurtle's custom firmware specification; high presses. Beep (5) isn't used.
-constexpr uint8_t kPins[][2] = {{board::kPower, 3}, {board::kFaster, 4}, {board::kSlower, 6}, {board::kDirection, 0}, {board::kAuto, 1}};
+constexpr uint8_t kPins[][2] = {
+    {board::kPower, 3}, {board::kFaster, 4}, {board::kSlower, 6}, {board::kDirection, 0}, {board::kAuto, 1}};
 constexpr uint8_t kBeep = 5;
-constexpr struct { const char* name; Button b; } kNames[] = {
-    {"power", Button::power}, {"faster", Button::faster}, {"slower", Button::slower}, {"direction", Button::direction},
-    {"auto", Button::automatic}, {"hold", Button::hold}, {"lid", Button::lid}};
+constexpr struct {
+    const char* name;
+    Button b;
+} kNames[] = {{"power", Button::power},    {"faster", Button::faster},
+              {"slower", Button::slower},  {"direction", Button::direction},
+              {"auto", Button::automatic}, {"hold", Button::hold},
+              {"lid", Button::lid}};
 
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 board::Presser presser;
@@ -68,8 +73,11 @@ void say(Print& to, const char* name) {
 void begin() {
     for (const auto& [bit, pin] : kPins) digitalWrite(pin, LOW), pinMode(pin, OUTPUT), digitalWrite(pin, LOW);
     digitalWrite(kBeep, LOW), pinMode(kBeep, OUTPUT), digitalWrite(kBeep, LOW);
-    const esp_timer_create_args_t args = {.callback = [](void*) { apply(); }, .arg = nullptr,
-                                          .dispatch_method = ESP_TIMER_TASK, .name = "buttons", .skip_unhandled_events = false};
+    const esp_timer_create_args_t args = {.callback = [](void*) { apply(); },
+                                          .arg = nullptr,
+                                          .dispatch_method = ESP_TIMER_TASK,
+                                          .name = "buttons",
+                                          .skip_unhandled_events = false};
     ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
 }
 

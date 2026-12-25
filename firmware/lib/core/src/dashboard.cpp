@@ -151,15 +151,18 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         d.solar = never();
     }
 
-    if (v.heater) d.heater = stateCard(heaterState(*v.heater, std::nullopt, readings::heaterWarning(*v.heater)),
-                                       cell(Device::heater, v.heaterAt, now, watching));
+    if (v.heater)
+        d.heater = stateCard(heaterState(*v.heater, std::nullopt, readings::heaterWarning(*v.heater)),
+                             cell(Device::heater, v.heaterAt, now, watching));
 
     if (v.fridge && v.fridge->temperatureC) {
         const double f = *v.fridge->temperatureC * 9 / 5 + 32;
         Cell& c = d.fridge = cell(Device::fridge, v.fridgeAt, now, watching);
         c.value = fmt("%.1f°", f);
         const auto st = readings::fridgeState(f);
-        c.tone = st == readings::FridgeState::warm ? Tone::bad : st == readings::FridgeState::freezing ? Tone::warn : Tone::normal;
+        c.tone = st == readings::FridgeState::warm       ? Tone::bad
+                 : st == readings::FridgeState::freezing ? Tone::warn
+                                                         : Tone::normal;
         c.left = lowHigh(day.fridge, true, "  ");
         if (day.fridge.known()) c.right = "24 h";
     } else {
@@ -202,7 +205,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
         c.left = fmt("%d ppm", ppm);
-        c.right = c.stale ? c.age + " ago" : fmt("%.0f%% humidity", v.air->humidityPercent);  // its own age: another sensor
+        c.right =
+            c.stale ? c.age + " ago" : fmt("%.0f%% humidity", v.air->humidityPercent);  // its own age: another sensor
     } else {
         d.air = never();
     }

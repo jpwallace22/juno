@@ -24,9 +24,9 @@ constexpr const char* kName = "junofan";  // junofan.local
 
 // VanTurtle's custom firmware specification.
 constexpr uint8_t kRed = buttons::kLight, kGreen = 8;  // low lights them; both must be high as the chip starts
-constexpr uint8_t kAutoLight = 7;                   // low: the fan is in Auto
+constexpr uint8_t kAutoLight = 7;                      // low: the fan is in Auto
 constexpr uint8_t kSda = 18, kScl = 19;
-constexpr uint8_t kSensor = 0x44;                   // INA226 power sensor (undocumented; found 2026-12-23)
+constexpr uint8_t kSensor = 0x44;  // INA226 power sensor (undocumented; found 2026-12-23)
 constexpr uint32_t kRetryMs = 30'000, kWatchdogMs = 30'000;
 
 std::unique_ptr<board::Prove> prove;
@@ -98,8 +98,7 @@ void report(Print& to) {
     if (heard)
         to.printf("power sensor: maker %04X, die %04X, %.2f V, shunt %.1f uV\n", maker, die, bus * 0.00125,
                   int16_t(shunt) * 2.5);
-    else
-        to.printf("power sensor: no answer\n");
+    else to.printf("power sensor: no answer\n");
     to.printf("bluetooth: %s, last press %lu\n", hublink::status(), (unsigned long)buttons::lastDone());
     to.printf("auto light: %s, CALIBRATE: %s, wifi: %s %d dBm, heap %lu KB\n", digitalRead(kAutoLight) ? "off" : "on",
               digitalRead(9) ? "up" : "pressed", online ? WiFi.localIP().toString().c_str() : "not joined",
@@ -171,8 +170,9 @@ void command(const String& line) {
         buttons::set({uint16_t(tap), uint16_t(power), uint16_t(hold), uint16_t(gap)}), Serial.printf("timing set\n");
     else if (line.startsWith("press ")) Serial.printf("%s\n", buttons::pressNamed(line.substring(6).c_str()));
     else if (line.length())
-        Serial.printf("report | update | test | press <power|faster|slower|direction|auto|hold|lid> | "
-                      "timing <tap> <power> <hold> <gap> | freeze [hard]\n");
+        Serial.printf(
+            "report | update | test | press <power|faster|slower|direction|auto|hold|lid> | "
+            "timing <tap> <power> <hold> <gap> | freeze [hard]\n");
 }
 }  // namespace
 
@@ -204,7 +204,10 @@ void setup() {
         esp_task_wdt_reset();  // an update takes longer than the watchdog allows
         digitalWrite(kRed, millis() / 100 % 2);
     });
-    ArduinoOTA.onError([](ota_error_t e) { Serial.printf("update failed (%d)\n", int(e)); digitalWrite(kRed, HIGH); });
+    ArduinoOTA.onError([](ota_error_t e) {
+        Serial.printf("update failed (%d)\n", int(e));
+        digitalWrite(kRed, HIGH);
+    });
 
     hublink::begin(measured());
 

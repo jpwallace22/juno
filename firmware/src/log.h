@@ -11,8 +11,8 @@ namespace hub::log {
 enum class Level : uint8_t { info, warn, error };
 
 struct Line {
-    uint32_t id;   // per boot, from 1
-    int32_t upS;   // uptime when logged (the uplink turns it into a time); negative: before this boot
+    uint32_t id;  // per boot, from 1
+    int32_t upS;  // uptime when logged (the uplink turns it into a time); negative: before this boot
     Level level;
     char text[150];
 };

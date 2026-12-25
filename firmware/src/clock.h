@@ -7,7 +7,7 @@
 /// power cut) in the chip's restart-proof memory; before either, times are shown as uptime.
 namespace hub::clock {
 
-void sync();          // start SNTP (call when Wi-Fi comes up)
+void sync();  // start SNTP (call when Wi-Fi comes up)
 /// The last boot's length in seconds, from the clock kept each second in restart-proof memory; -1 if
 /// nothing sound was kept (a power cut, a first boot). Reads only.
 int64_t lastBootS();
@@ -17,7 +17,7 @@ void restore();
 /// The internet time has set the clock this boot: what the server link waits for, so nothing is sent
 /// with a restored time that hasn't been checked. If the clock was restored, logs how far off it was.
 bool verified();
-void keep();          // call from loop(): writes the kept clock once a second
+void keep();  // call from loop(): writes the kept clock once a second
 /// From settings, applied at boot; empty means the default (Pacific). Applied at once, so times are
 /// local even before Wi-Fi syncs the clock (the chip keeps the time across a software restart).
 void setTimezone(const std::string& posixTz);

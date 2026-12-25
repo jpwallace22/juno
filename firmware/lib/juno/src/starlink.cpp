@@ -38,9 +38,7 @@ struct Reader {
         if (i >= n || !varint(key)) return false;
         field = int(key >> 3);
         switch (key & 7) {
-            case 0:
-                v.kind = Kind::varint;
-                return varint(v.u);
+            case 0: v.kind = Kind::varint; return varint(v.u);
             case 1:
                 if (i + 8 > n) return false;
                 v.kind = Kind::fixed64;
@@ -59,15 +57,14 @@ struct Reader {
             }
             case 5: {
                 if (i + 4 > n) return false;
-                uint32_t u = uint32_t(b[i]) | uint32_t(b[i + 1]) << 8 | uint32_t(b[i + 2]) << 16 |
-                             uint32_t(b[i + 3]) << 24;
+                uint32_t u =
+                    uint32_t(b[i]) | uint32_t(b[i + 1]) << 8 | uint32_t(b[i + 2]) << 16 | uint32_t(b[i + 3]) << 24;
                 std::memcpy(&v.f, &u, 4);
                 v.kind = Kind::fixed32;
                 i += 4;
                 return true;
             }
-            default:
-                return false;
+            default: return false;
         }
     }
 };

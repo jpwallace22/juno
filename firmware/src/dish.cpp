@@ -30,8 +30,14 @@ starlink::History history;
 class Collect : public Stream {
 public:
     std::vector<uint8_t> data;
-    size_t write(uint8_t c) override { data.push_back(c); return 1; }
-    size_t write(const uint8_t* b, size_t n) override { data.insert(data.end(), b, b + n); return n; }
+    size_t write(uint8_t c) override {
+        data.push_back(c);
+        return 1;
+    }
+    size_t write(const uint8_t* b, size_t n) override {
+        data.insert(data.end(), b, b + n);
+        return n;
+    }
     int available() override { return 0; }
     int read() override { return -1; }
     int peek() override { return -1; }
@@ -108,7 +114,7 @@ void poll() {
     std::string err = read(false);
     static std::string lastErr;  // logged when it starts or changes, and when it clears: not every minute
     if (!err.empty()) {
-        lastStatus = nowMs();  // try again next minute
+        lastStatus = nowMs();       // try again next minute
         if (++failed >= 2) lose();  // one missed answer isn't a lost dish
         if (err != lastErr) log::warn("dish: %s", err.c_str());
         else console.printf("dish: %s\n", err.c_str());

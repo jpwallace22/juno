@@ -26,6 +26,7 @@ class FrameAssembler {
 public:
     /// Returns true and fills `frame` when a complete valid frame is ready.
     bool append(const uint8_t* chunk, size_t n, std::vector<uint8_t>& frame);
+
 private:
     std::vector<uint8_t> buf_;
 };

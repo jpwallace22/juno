@@ -17,13 +17,13 @@ using fan::Mode;
 
 struct Fan {
     bool autoOn = false, on = false, lidOpen = false, airOut = true;
-    int speed = 5;         // it starts at its last speed (assumed)
+    int speed = 5;  // it starts at its last speed (assumed)
     int setTemp = 78;
     double cabinF = 90;
     double volts = 13.2;
     Millis pausedUntil = 0, startsAt = 0;
-    int ignore = 0;        // drop this many presses
-    int skip = 0;          // after letting this many through
+    int ignore = 0;  // drop this many presses
+    int skip = 0;    // after letting this many through
     int presses = 0, lidPresses = 0;
     Millis lidMovesUntil = 0, slowedAt = -kMinute, spunAt = -kMinute;
     bool lidOpening = false;
@@ -55,7 +55,8 @@ struct Fan {
         if (skip > 0) skip--;
         else if (ignore > 0) return void(ignore--);
         const bool reopens = !lidOpening && !autoOn && (b == Button::lid || (b == Button::power && !on));
-        if ((b == Button::power || b == Button::lid || b == Button::automatic) && now < lidMovesUntil && !reopens) pressedDuringLid = true;
+        if ((b == Button::power || b == Button::lid || b == Button::automatic) && now < lidMovesUntil && !reopens)
+            pressedDuringLid = true;
         switch (b) {
             case Button::power:  // toggles; the lid follows. Leaves Auto, off
                 if (autoOn || on) autoOn = on = false, moveLid(false, now);
@@ -95,7 +96,8 @@ struct Fan {
             if (now - slowedAt < 4 * kSecond) a *= 0.4 + 0.6 * double(now - slowedAt) / (4 * kSecond);  // coasting
             if (now - spunAt < 4 * kSecond) a *= 2.7 - 1.7 * double(now - spunAt) / (4 * kSecond);      // starting
         }
-        if (now < lidMovesUntil) a += lidMovesUntil - now > 1500 ? 0.17 : lidMovesUntil - now > 400 ? (lidOpening ? 1.45 : 0.75) : 0;
+        if (now < lidMovesUntil)
+            a += lidMovesUntil - now > 1500 ? 0.17 : lidMovesUntil - now > 400 ? (lidOpening ? 1.45 : 0.75) : 0;
         return a * (volts / 13.2);
     }
     Mode mode() const { return autoOn ? Mode::automatic : on ? Mode::manual : lidOpen ? Mode::vent : Mode::off; }
@@ -142,7 +144,11 @@ struct Van {
         return s;
     }
 
-    struct { uint32_t press = 0; bool light = false; double amps = 0; } told;
+    struct {
+        uint32_t press = 0;
+        bool light = false;
+        double amps = 0;
+    } told;
     bool up() const { return link && now >= b.downUntil; }
 
     void step() {
@@ -154,12 +160,14 @@ struct Van {
         // or the draw does (fan-board news.h).
         const double amps = f.amps(now);
         const bool pressed = b.lastPress != told.press || f.autoOn != told.light;
-        const bool drew = now - lastReport >= 300 && std::fabs(amps - told.amps) >= std::max(0.05, std::fabs(told.amps) / 10);
+        const bool drew =
+            now - lastReport >= 300 && std::fabs(amps - told.amps) >= std::max(0.05, std::fabs(told.amps) / 10);
         if (up() && !deaf && (now - lastReport >= 1000 || pressed || drew)) {
             told = {b.lastPress, f.autoOn, amps};
             lastReport = now;
             hub.report({f.volts, f.amps(now), f.autoOn, b.boot, b.lastPress, b.powerCut,
-                        b.peaks ? std::optional(b.peak) : std::nullopt}, now);
+                        b.peaks ? std::optional(b.peak) : std::nullopt},
+                       now);
             b.peak = 0;
         }
         const fan::Press p = hub.next(now);
@@ -211,7 +219,8 @@ struct Van {
     void boardRestart() { blank(false, kSecond); }
     void blank(bool cut, Millis down) {
         Board fresh;
-        fresh.boot = b.boot + 1, fresh.powerCut = cut, fresh.downUntil = now + down, fresh.peaks = b.peaks, fresh.queues = b.queues;
+        fresh.boot = b.boot + 1, fresh.powerCut = cut, fresh.downUntil = now + down, fresh.peaks = b.peaks,
+        fresh.queues = b.queues;
         b = fresh;
     }
     void powerCut() {

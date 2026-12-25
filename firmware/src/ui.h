@@ -16,7 +16,7 @@ namespace hub::ui {
 // so each compares first.
 
 lv_obj_t* panel(lv_obj_t* parent, int x, int y, int w, int h);  // a card's background
-lv_obj_t* plain(lv_obj_t* parent);  // nothing drawn, no taps, no scrolling: a group
+lv_obj_t* plain(lv_obj_t* parent);                              // nothing drawn, no taps, no scrolling: a group
 lv_obj_t* rect(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c, int radius);
 lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, lv_color_t colour, const char* text = "");
 /// Places a label so its text sits on `baseline` (y in the parent), the way type is aligned.
@@ -54,8 +54,8 @@ lv_color_t toneColour(Tone t);
 class Sparkline {
 public:
     struct Scale {
-        int minSpan;    // the y range is at least this wide (in the series' units), so noise stays flat
-        bool fromZero;  // the y range starts at 0 (solar)
+        int minSpan;         // the y range is at least this wide (in the series' units), so noise stays flat
+        bool fromZero;       // the y range starts at 0 (solar)
         bool steps = false;  // each value held until the next (the fan's speed), not joined by slopes
     };
     void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale);
@@ -103,8 +103,8 @@ public:
 
 private:
     Spec spec_{};
-    lv_obj_t *box_ = nullptr, *body_ = nullptr, *value_ = nullptr, *unit_ = nullptr, *left_ = nullptr, *right_ = nullptr,
-             *meterFill_ = nullptr, *warnIcon_ = nullptr;
+    lv_obj_t *box_ = nullptr, *body_ = nullptr, *value_ = nullptr, *unit_ = nullptr, *left_ = nullptr,
+             *right_ = nullptr, *meterFill_ = nullptr, *warnIcon_ = nullptr;
     int meterW_ = 0, w_ = 0;
     Freshness fresh_;
     Sparkline spark_;

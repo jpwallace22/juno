@@ -25,7 +25,8 @@ Sample takeSample(const VanState& v, Millis now) {
     Sample s;
     s.upMin = int32_t(now / kMinute);
     s.batterySoc = s.batteryCentiV = s.batteryDeciA = kUnknown;
-    s.solarW = s.solarYieldDaWh = s.fridgeDeciF = s.propaneMM = s.heaterRoom = s.dishLatencyMs = s.co2Ppm = s.fanSpeed = kUnknown;
+    s.solarW = s.solarYieldDaWh = s.fridgeDeciF = s.propaneMM = s.heaterRoom = s.dishLatencyMs = s.co2Ppm = s.fanSpeed =
+        kUnknown;
     s.heaterState = s.heaterFlags = s.dishState = s.fanMode = 0xFF;
 
     if (v.battery && fresh(v.batteryAt, kStaleBatteryS, now)) {
@@ -39,7 +40,8 @@ Sample takeSample(const VanState& v, Millis now) {
     }
     if (v.fridge && v.fridge->temperatureC && fresh(v.fridgeAt, kStaleFridgeS, now))
         s.fridgeDeciF = clamp16((*v.fridge->temperatureC * 9 / 5 + 32) * 10);
-    if (v.propaneTrustedMM && fresh(v.propaneTrustedAt, kStalePropaneS, now)) s.propaneMM = clamp16(*v.propaneTrustedMM);
+    if (v.propaneTrustedMM && fresh(v.propaneTrustedAt, kStalePropaneS, now))
+        s.propaneMM = clamp16(*v.propaneTrustedMM);
     if (v.heater && fresh(v.heaterAt, kStaleHeaterS, now)) {
         s.heaterState = uint8_t(v.heater->machineState);
         s.heaterFlags = uint8_t((v.heater->thermostatMode ? 1 : 0) | (v.heater->isOn() ? 2 : 0));
@@ -71,4 +73,3 @@ size_t restoreOlder(Ring<Sample>& ring, const Sample* older, size_t n, Sample* s
 }
 
 }  // namespace hub
-

@@ -34,7 +34,7 @@ bool requestTestNotification();
 uint32_t problemsSentUpTo();
 const char* bootId();        // random per boot (16 hex characters)
 uint32_t settingsVersion();  // the settings version the hub holds
-bool live();  // Juno is watching (snapshots every 5 s; visits more often)
+bool live();                 // Juno is watching (snapshots every 5 s; visits more often)
 std::string status();
 
 }  // namespace hub::uplink

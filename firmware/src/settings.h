@@ -21,8 +21,8 @@ uint32_t version();
 std::string json();  // the whole object, with `v`
 PropaneTank tank();  // with the full mark, if set
 std::string propaneSensor();
-bool keep();  // keep the history, log and clock through a restart (the "keep" switch)
-int screenSleepMin();  // minutes without a touch before the screen goes dark; 0: never
+bool keep();                  // keep the history, log and clock through a restart (the "keep" switch)
+int screenSleepMin();         // minutes without a touch before the screen goes dark; 0: never
 std::optional<Tilt> level();  // the tilt sensor's level ("tilt zero"), if set
 /// Notifications switched off, by key (the `notify` map; absent or true: on).
 std::set<std::string> notifyOff();

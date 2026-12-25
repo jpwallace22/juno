@@ -17,7 +17,7 @@ bool busy();
 
 // For the bench, over serial.
 const char* pressNamed(const char* name);
-void selfTest(Print& to);                // presses each button and times it at the pins
-void freezeTest(Print& to, bool hard);   // freezes the board in the middle of a press (hard: interrupts off)
+void selfTest(Print& to);               // presses each button and times it at the pins
+void freezeTest(Print& to, bool hard);  // freezes the board in the middle of a press (hard: interrupts off)
 
 }  // namespace buttons

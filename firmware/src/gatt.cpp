@@ -109,8 +109,7 @@ void Link::onNotify(uint8_t* data, size_t len) {
     if (r->function == uint8_t(juno::velit::Function::status) && r->payload.size() >= 5)
         STEP("notify fn %02X: mode %d gear %d set %d state %d", r->function, r->payload[1], r->payload[2],
              r->payload[3], r->payload[4]);
-    else
-        STEP("notify fn %02X (%u bytes)", r->function, unsigned(r->payload.size()));
+    else STEP("notify fn %02X (%u bytes)", r->function, unsigned(r->payload.size()));
     std::lock_guard<std::mutex> lock(mu_);
     if (r->function == uint8_t(juno::velit::Function::status)) heater_ = juno::velit::parseStatus(r->payload);
     else if (r->function == uint8_t(juno::velit::Function::sensors)) heaterSensors_ = r->payload;
@@ -226,7 +225,7 @@ Visit Link::command(const std::vector<uint8_t>& frame) {
         changed = !same(before, heaterNow());
     }
     v.ms = millis() - start;
-    v.text = describeHeater() + (already  ? "  (already set)"
+    v.text = describeHeater() + (already   ? "  (already set)"
                                  : changed ? "  (changed after " + std::to_string(waited) + " s)"
                                            : "  (no change seen)");
     fillHeater(v);

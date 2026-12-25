@@ -25,7 +25,8 @@ void test_always_connected() {
     for (bool watching : {false, true}) {
         LinkKeeper k;
         TEST_ASSERT_TRUE(k.next(T, false, false, watching) == Do::open);
-        for (Millis t = T; t < T + kHour; t += kSecond) TEST_ASSERT_TRUE(k.next(t, true, false, watching) == Do::nothing);
+        for (Millis t = T; t < T + kHour; t += kSecond)
+            TEST_ASSERT_TRUE(k.next(t, true, false, watching) == Do::nothing);
         TEST_ASSERT_TRUE(k.next(T + kHour, false, false, watching) == Do::open);  // dropped: straight back
     }
 }
@@ -68,7 +69,8 @@ void test_released_then_taken_back() {
     k.release(T + kSecond, 10 * kMinute);
     TEST_ASSERT_TRUE(k.released(T + kSecond));
     TEST_ASSERT_TRUE(k.next(T + kSecond, true, false, true) == Do::close);
-    for (Millis t = T + 2 * kSecond; t < T + 10 * kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, false, true) == Do::nothing);
+    for (Millis t = T + 2 * kSecond; t < T + 10 * kMinute; t += kSecond)
+        TEST_ASSERT_TRUE(k.next(t, false, false, true) == Do::nothing);
     TEST_ASSERT_TRUE(k.next(T + 5 * kMinute, false, true, true) == Do::giveUp);  // a tap meanwhile is dropped, not kept
     TEST_ASSERT_FALSE(k.released(T + 11 * kMinute));
     TEST_ASSERT_TRUE(k.next(T + 11 * kMinute, false, false, true) == Do::open);
@@ -78,7 +80,8 @@ void test_released_then_taken_back() {
 
 void test_only_a_board_thats_heard() {
     LinkKeeper k;
-    for (Millis t = T; t < T + kMinute; t += kSecond) TEST_ASSERT_TRUE(k.next(t, false, true, true, false) == Do::nothing);
+    for (Millis t = T; t < T + kMinute; t += kSecond)
+        TEST_ASSERT_TRUE(k.next(t, false, true, true, false) == Do::nothing);
     TEST_ASSERT_TRUE(k.next(T + kMinute, false, false, true, true) == Do::open);
 }
 
@@ -126,7 +129,8 @@ void test_saved_and_back() {
     TEST_ASSERT_EQUAL_UINT32(1766500000, r->epoch);
     TEST_ASSERT_TRUE(b.autoOn && b.running && b.lidOpen && !b.airOut);
     TEST_ASSERT_TRUE(b.speed == 7 && b.lastSpeed == 6 && b.wantedTemp == 71 && b.fanTemp == 74 && b.timerLeftS == 1234);
-    TEST_ASSERT_TRUE(b.lastNumber == 4000000001u && b.inFlight == Button::lid && b.ahead == Button::slower && b.boot == 0xFEDCBA98u);
+    TEST_ASSERT_TRUE(b.lastNumber == 4000000001u && b.inFlight == Button::lid && b.ahead == Button::slower &&
+                     b.boot == 0xFEDCBA98u);
     TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.calibration.volts, b.calibration.volts);
     for (int i = 0; i <= 10; i++) TEST_ASSERT_DOUBLE_WITHIN(1e-3, s.calibration.amps[i], b.calibration.amps[i]);
 }
@@ -142,7 +146,11 @@ void test_saved_unknowns_and_nonsense() {
 void test_whats_written_and_when() {
     Saved a;
     a.calibration = calibrated();
-    auto after = [&](auto change) { Saved b = a; change(b); return b; };
+    auto after = [&](auto change) {
+        Saved b = a;
+        change(b);
+        return b;
+    };
     // At once: a power cut would lose it for good.
     for (const Saved& b : {after([](Saved& s) { s.lidOpen = true; }), after([](Saved& s) { s.airOut = false; }),
                            after([](Saved& s) { s.running = true; }), after([](Saved& s) { s.autoOn = true; }),
@@ -152,9 +160,10 @@ void test_whats_written_and_when() {
         TEST_ASSERT_TRUE(worthSaving(a, b));
     }
     // Soon.
-    for (const Saved& b : {after([](Saved& s) { s.speed = 3, s.lastNumber = 8, s.inFlight = Button::faster; }),
-                           after([](Saved& s) { s.wantedTemp = 70; }), after([](Saved& s) { s.fanTemp = 70; }),
-                           after([](Saved& s) { s.timerLeftS = 900; }), after([](Saved& s) { s.calibration.amps[4] += 1; })}) {
+    for (const Saved& b :
+         {after([](Saved& s) { s.speed = 3, s.lastNumber = 8, s.inFlight = Button::faster; }),
+          after([](Saved& s) { s.wantedTemp = 70; }), after([](Saved& s) { s.fanTemp = 70; }),
+          after([](Saved& s) { s.timerLeftS = 900; }), after([](Saved& s) { s.calibration.amps[4] += 1; })}) {
         TEST_ASSERT_FALSE(saveAtOnce(a, b));
         TEST_ASSERT_TRUE(worthSaving(a, b));
     }

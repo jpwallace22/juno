@@ -94,7 +94,8 @@ static void shot(const char* name) {
     if (!f) return;
     fprintf(f, "P6 800 480 255\n");
     for (uint16_t p : pixels) {
-        const uint8_t c[3] = {uint8_t((p >> 11) * 255 / 31), uint8_t(((p >> 5) & 63) * 255 / 63), uint8_t((p & 31) * 255 / 31)};
+        const uint8_t c[3] = {uint8_t((p >> 11) * 255 / 31), uint8_t(((p >> 5) & 63) * 255 / 63),
+                              uint8_t((p & 31) * 255 / 31)};
         fwrite(c, 1, 3, f);
     }
     fclose(f);
@@ -229,7 +230,8 @@ void test_dashboard_cards_open() {
         const lv_color_t before = lv_obj_get_style_bg_color(c, LV_PART_MAIN);
         opened = 0;
         touch(c);
-        TEST_ASSERT_FALSE_MESSAGE(lv_color_eq(before, lv_obj_get_style_bg_color(c, LV_PART_MAIN)), "changes under the finger");
+        TEST_ASSERT_FALSE_MESSAGE(lv_color_eq(before, lv_obj_get_style_bg_color(c, LV_PART_MAIN)),
+                                  "changes under the finger");
         TEST_ASSERT_EQUAL_MESSAGE(0, lv_obj_get_style_transform_width(c, LV_PART_MAIN), "cards don't press in");
         TEST_ASSERT_EQUAL_MESSAGE(0, opened, "opens on letting go");
         lift();
@@ -445,7 +447,8 @@ void test_fan_mode_is_instant() {
 static lv_obj_t* slider() {  // the one wide clickable thing with nothing in it
     lv_obj_t* found = nullptr;
     each(lv_screen_active(), [&](lv_obj_t* o) {
-        if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_get_child_count(o) && area(o).y2 - area(o).y1 == 55) found = o;
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_get_child_count(o) && area(o).y2 - area(o).y1 == 55)
+            found = o;
     });
     TEST_ASSERT_NOT_NULL(found);
     return found;
@@ -520,7 +523,8 @@ void test_fan_leaving_forgets_a_held_step() {
 
 void test_settings_says_what_is_set() {
     openSettings();
-    for (const char* s : {"Notifications", "2 off", "2 min", "Set as level", "Up 6 days", "Wi-Fi good", "Firmware 0.6.0"})
+    for (const char* s :
+         {"Notifications", "2 off", "2 min", "Set as level", "Up 6 days", "Wi-Fi good", "Firmware 0.6.0"})
         TEST_ASSERT_TRUE_MESSAGE(says(s), s);
     tap("Notifications");
     TEST_ASSERT_EQUAL(1, opened);
@@ -584,7 +588,9 @@ void test_notification_switches() {
     notifypage::apply({}), run(100);
     TEST_ASSERT_TRUE(says("Battery low"));
     lv_obj_t* sw = nullptr;
-    each(lv_screen_active(), [&](lv_obj_t* o) { if (!sw && lv_obj_check_type(o, &lv_switch_class)) sw = o; });
+    each(lv_screen_active(), [&](lv_obj_t* o) {
+        if (!sw && lv_obj_check_type(o, &lv_switch_class)) sw = o;
+    });
     TEST_ASSERT_NOT_NULL(sw);
     switched.clear();
     touch(sw), lift();
@@ -600,9 +606,19 @@ static LevelPage leaning(double headUp, double rearUp) {
     LevelPage p;
     p.known = true, p.plan = planLevel({headUp, rearUp});
     p.headLevel = std::fabs(headUp) < kLevelDeg, p.endsLevel = std::fabs(rearUp) < kLevelDeg;
-    auto say = [](double d) { char s[16]; snprintf(s, sizeof s, "%.1f°", std::fabs(d)); return string(s); };
-    p.headWord = p.headLevel ? "Level" : headUp > 0 ? "Head up" : "Head down", p.headValue = p.headLevel ? "" : say(headUp);
-    p.endsWord = p.endsLevel ? "Level" : rearUp > 0 ? "Nose down" : "Nose up", p.endsValue = p.endsLevel ? "" : say(rearUp);
+    auto say = [](double d) {
+        char s[16];
+        snprintf(s, sizeof s, "%.1f°", std::fabs(d));
+        return string(s);
+    };
+    p.headWord = p.headLevel  ? "Level"
+                 : headUp > 0 ? "Head up"
+                              : "Head down",
+    p.headValue = p.headLevel ? "" : say(headUp);
+    p.endsWord = p.endsLevel  ? "Level"
+                 : rearUp > 0 ? "Nose down"
+                              : "Nose up",
+    p.endsValue = p.endsLevel ? "" : say(rearUp);
     if (p.headLevel && p.endsLevel) p.plan = {};
     return p;
 }
@@ -648,15 +664,19 @@ static Dashboard van() {
     v.fridge = f, v.fridgeAt = t;
     v.propaneTrustedMM = 150, v.propaneAt = t;
     fan::View w;
-    w.known = w.reachable = w.running = w.lidOpen = true, w.mode = fan::Mode::automatic, w.speed = 3, w.setTemp = 72, w.watts = 8;
+    w.known = w.reachable = w.running = w.lidOpen = true, w.mode = fan::Mode::automatic, w.speed = 3, w.setTemp = 72,
+    w.watts = 8;
     v.fan = w, v.fanAt = t;
     Day day;
     for (int i = 0; i < 48; i++) {
-        day.inside.points.push_back(int16_t(62 + 6 * std::sin(i / 7.0))), day.battery.points.push_back(int16_t(80 + 8 * std::sin(i / 9.0)));
-        day.solar.points.push_back(int16_t(std::max(0.0, 180 * std::sin(i / 15.0)))), day.fridge.points.push_back(int16_t(370 + 15 * std::sin(i / 2.0)));
+        day.inside.points.push_back(int16_t(62 + 6 * std::sin(i / 7.0))),
+            day.battery.points.push_back(int16_t(80 + 8 * std::sin(i / 9.0)));
+        day.solar.points.push_back(int16_t(std::max(0.0, 180 * std::sin(i / 15.0)))),
+            day.fridge.points.push_back(int16_t(370 + 15 * std::sin(i / 2.0)));
     }
     day.solar.lo = 0, day.solar.hi = 180;
-    day.inside.lo = 58, day.inside.hi = 71, day.battery.lo = 71, day.battery.hi = 88, day.fridge.lo = 351, day.fridge.hi = 392;
+    day.inside.lo = 58, day.inside.hi = 71, day.battery.lo = 71, day.battery.hi = 88, day.fridge.lo = 351,
+    day.fridge.hi = 392;
     return makeDashboard(v, t, {}, false, day);
 }
 void test_dashboard_pictures() {
@@ -715,11 +735,14 @@ int main() {
     heaterpage::build(heaterScreen, [] { backs++; });
     fanpage::build(fanScreen, [] { backs++; });
 
-    settingsScreen = lv_obj_create(nullptr), notifyScreen = lv_obj_create(nullptr), levelScreen = lv_obj_create(nullptr);
+    settingsScreen = lv_obj_create(nullptr), notifyScreen = lv_obj_create(nullptr),
+    levelScreen = lv_obj_create(nullptr);
     settingspage::build(settingsScreen, {[] { backs++; }, [] { opened++; }, [](int m) { sleeps.push_back(m); },
                                          [] { return levels += tiltReads, tiltReads; }});
-    kinds = {{"batteryLow", "battery", "Battery", "Battery low"}, {"batteryFault", "battery", "Battery", "Protection"},
-             {"fridgeWarm", "fridge", "Fridge", "Fridge warm"}, {"fanFault", "fan", "Fan", "Fan fault"}};
+    kinds = {{"batteryLow", "battery", "Battery", "Battery low"},
+             {"batteryFault", "battery", "Battery", "Protection"},
+             {"fridgeWarm", "fridge", "Fridge", "Fridge warm"},
+             {"fanFault", "fan", "Fan", "Fan fault"}};
     notifypage::build(notifyScreen, [] { backs++; });
     levelpage::build(levelScreen, [] { backs++; });
 

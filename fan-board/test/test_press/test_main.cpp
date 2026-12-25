@@ -57,10 +57,13 @@ void test_nothing_held_at_start() {
 }
 
 void test_each_button() {
-    const struct { Button b; uint8_t pins; uint32_t ms; } all[] = {
-        {Button::power, kPower, 750},     {Button::faster, kFaster, 150},
-        {Button::slower, kSlower, 150},   {Button::direction, kDirection, 150},
-        {Button::automatic, kAuto, 150},  {Button::hold, kAuto, 3500},
+    const struct {
+        Button b;
+        uint8_t pins;
+        uint32_t ms;
+    } all[] = {
+        {Button::power, kPower, 750},          {Button::faster, kFaster, 150},  {Button::slower, kSlower, 150},
+        {Button::direction, kDirection, 150},  {Button::automatic, kAuto, 150}, {Button::hold, kAuto, 3500},
         {Button::lid, kFaster | kSlower, 150},  // both together, down and up at the same moment
     };
     Bench b;
@@ -149,7 +152,8 @@ void test_one_step_in_advance() {
     uint32_t sent = 1;
     b.press(1, Button::faster);
     while (b.p.lastDone() < 10) {
-        if (sent < 10 && sent - b.p.lastDone() < 2) TEST_ASSERT_TRUE(b.press(++sent, Button::faster) == Answer::pressing);
+        if (sent < 10 && sent - b.p.lastDone() < 2)
+            TEST_ASSERT_TRUE(b.press(++sent, Button::faster) == Answer::pressing);
         b.run(20);
     }
     TEST_ASSERT_EQUAL(10, b.holds.size());
@@ -188,7 +192,10 @@ void test_only_one_and_only_steps_in_advance() {
 void test_steps_have_their_own_times() {
     Timing t;
     t.tap = 150, t.gap = 100, t.step = 90, t.stepGap = 40;
-    const struct { Button first, then; uint32_t held, pause, held2; } all[] = {
+    const struct {
+        Button first, then;
+        uint32_t held, pause, held2;
+    } all[] = {
         {Button::faster, Button::slower, 90, 40, 90},
         {Button::faster, Button::lid, 90, 100, 150},  // next to another button, the longer pause
         {Button::lid, Button::faster, 150, 100, 90},

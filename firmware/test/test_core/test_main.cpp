@@ -120,7 +120,7 @@ void test_history_marks_stale_readings_unknown() {
     van.v.airAt = kMinute;
     TEST_ASSERT_EQUAL(900, takeSample(van.v, 2 * kMinute).co2Ppm);
     TEST_ASSERT_EQUAL(kUnknown, takeSample(van.v, kMinute + 3 * kMinute).co2Ppm);  // stale after 2 min
-    TEST_ASSERT_NOT_EQUAL(kUnknown, later.batterySoc);  // battery stale only after 5 min
+    TEST_ASSERT_NOT_EQUAL(kUnknown, later.batterySoc);                             // battery stale only after 5 min
     Sample much = takeSample(van.v, kMinute + 2 * kHour);
     TEST_ASSERT_EQUAL(kUnknown, much.batterySoc);
     TEST_ASSERT_EQUAL(0xFF, much.heaterState);
@@ -146,8 +146,8 @@ void test_wifi_starlink_off_for_a_week_then_on() {
         if (a == WifiMachine::Action::connected && t >= on2 && !joinedAt) joinedAt = t;
         if (a == WifiMachine::Action::lost) losts++;
     }
-    TEST_ASSERT_EQUAL(1, losts);                                    // dropped once when Starlink went off
-    TEST_ASSERT_EQUAL(2, joins);                                    // and joined twice
+    TEST_ASSERT_EQUAL(1, losts);  // dropped once when Starlink went off
+    TEST_ASSERT_EQUAL(2, joins);  // and joined twice
     TEST_ASSERT_TRUE(joinedAt > cameBack && joinedAt - cameBack <= kMinute + 2 * kSecond);
     // About one quick scan a minute while off (~7 days + 2 h), never more.
     const int minutesOff = int((on1 + (on2 - off1)) / kMinute);
@@ -168,8 +168,8 @@ void test_wifi_join_failure_retries_next_minute() {
 
 // ---- 6. The report's device list stays at five, whatever else is nearby.
 void test_device_table_ignores_other_devices() {
-    DeviceTable t({"aa:00:00:00:00:01", "aa:00:00:00:00:02", "aa:00:00:00:00:03", "aa:00:00:00:00:04",
-                   "aa:00:00:00:00:05"});
+    DeviceTable t(
+        {"aa:00:00:00:00:01", "aa:00:00:00:00:02", "aa:00:00:00:00:03", "aa:00:00:00:00:04", "aa:00:00:00:00:05"});
     const long long before = liveBytes;
     std::mt19937 rng(7);
     char mac[18];
@@ -181,7 +181,7 @@ void test_device_table_ignores_other_devices() {
     }
     TEST_ASSERT_EQUAL(5, int(t.lines().size()));
     TEST_ASSERT_EQUAL(200, int(t.lines()[2].text.size()));  // long text is capped
-    TEST_ASSERT_TRUE(liveBytes <= before);                    // nothing kept from the strangers
+    TEST_ASSERT_TRUE(liveBytes <= before);                  // nothing kept from the strangers
 }
 
 // ---- 7. Two months of everything together, past millis()'s 49.7-day wrap: memory stays flat.
@@ -201,8 +201,8 @@ void test_two_months_memory_stays_flat() {
     long long baseline = -1, baselineBlocks = -1;
     for (Millis t = 5 * kSecond; t <= 60 * kDay; t += 5 * kSecond) {
         const bool starlinkOn = (t / (6 * kHour)) % 2 == 1;  // on and off every 6 hours
-        const int soc = 20 + int((t / kHour) % 80);           // drifts through "low" every few days
-        const bool fridgeHeard = (t / kDay) % 10 != 3;        // the fridge sensor drops out on some days
+        const int soc = 20 + int((t / kHour) % 80);          // drifts through "low" every few days
+        const bool fridgeHeard = (t / kDay) % 10 != 3;       // the fridge sensor drops out on some days
         van.readings(t, fridgeHeard, soc);
         van.v.heater->machineState = int((t / (90 * kMinute)) % 2);  // heater cycling
         if (minute.due(t)) {
@@ -242,7 +242,12 @@ void test_restore_older_history() {
     std::vector<Sample> storage(10), scratch(10);
     Ring<Sample> ring;
     ring.attach(storage.data(), storage.size());
-    auto sample = [](int32_t m) { Sample s{}; s.upMin = m; s.batterySoc = int16_t(m); return s; };
+    auto sample = [](int32_t m) {
+        Sample s{};
+        s.upMin = m;
+        s.batterySoc = int16_t(m);
+        return s;
+    };
     for (int32_t m = 0; m < 3; m++) ring.push(sample(m));  // since boot: minutes 0, 1, 2
     std::vector<Sample> older;
     for (int32_t m = -12; m <= 0; m++) older.push_back(sample(m));  // from the server: -12 .. 0 (0 overlaps)

@@ -87,15 +87,15 @@ void sent(uint32_t id) {
     keepPosition();
 }
 
-#define HUB_LOG(level)          \
-    va_list args;               \
-    va_start(args, fmt);        \
-    add(level, fmt, args);      \
+#define HUB_LOG(level)     \
+    va_list args;          \
+    va_start(args, fmt);   \
+    add(level, fmt, args); \
     va_end(args);
 
 void info(const char* fmt, ...) { HUB_LOG(Level::info) }
 void warn(const char* fmt, ...) { HUB_LOG(Level::warn) }
-void error(const char* fmt, ...) { HUB_LOG(Level::error) }
+void error(const char* fmt, ...){HUB_LOG(Level::error)}
 
 size_t count() {
     std::lock_guard<std::mutex> lock(mu);

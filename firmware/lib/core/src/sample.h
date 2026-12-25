@@ -15,10 +15,10 @@ constexpr int16_t kUnknown = INT16_MIN;
 
 #pragma pack(push, 1)
 struct Sample {
-    int32_t upMin;           // minutes since boot; negative: before it (restored from the server)
-    int16_t batterySoc;      // %
-    int16_t batteryCentiV;   // V × 100
-    int16_t batteryDeciA;    // A × 10, + charging
+    int32_t upMin;          // minutes since boot; negative: before it (restored from the server)
+    int16_t batterySoc;     // %
+    int16_t batteryCentiV;  // V × 100
+    int16_t batteryDeciA;   // A × 10, + charging
     int16_t solarW;
     int16_t solarYieldDaWh;  // Wh ÷ 10
     int16_t fridgeDeciF;     // °F × 10
@@ -28,9 +28,9 @@ struct Sample {
     uint8_t heaterFlags;     // bit 0 thermostat, bit 1 on
     uint8_t dishState;       // starlink::State; 0xFF unknown / off
     int16_t dishLatencyMs;
-    int16_t co2Ppm;          // the hub's CO2 sensor (new hub)
-    int16_t fanSpeed;        // 0 stopped, 1-10
-    uint8_t fanMode;         // fan::Mode; 0xFF unknown
+    int16_t co2Ppm;    // the hub's CO2 sensor (new hub)
+    int16_t fanSpeed;  // 0 stopped, 1-10
+    uint8_t fanMode;   // fan::Mode; 0xFF unknown
 };
 #pragma pack(pop)
 
@@ -72,7 +72,7 @@ struct Series {
     bool known() const { return lo != kUnknown; }
 };
 template <typename At>
-Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, size_t points = 48,
+Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::* field, size_t points = 48,
                  int32_t windowMin = 24 * 60, int scale = 1) {
     std::vector<int32_t> sum(points, 0), n(points, 0);
     Series out;
@@ -90,7 +90,8 @@ Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::*field, 
     }
     if (out.known()) out.lo = int16_t(out.lo * scale), out.hi = int16_t(out.hi * scale);
     out.points.resize(points);
-    for (size_t b = 0; b < points; b++) out.points[b] = n[b] ? int16_t((sum[b] * scale + n[b] * (scale > 1) / 2) / n[b]) : kUnknown;
+    for (size_t b = 0; b < points; b++)
+        out.points[b] = n[b] ? int16_t((sum[b] * scale + n[b] * (scale > 1) / 2) / n[b]) : kUnknown;
     return out;
 }
 
@@ -100,8 +101,10 @@ struct Day {
 };
 template <typename At>
 Day dayOf(At at, size_t count, int32_t nowUpMin) {
-    return {daySeries(at, count, nowUpMin, &Sample::batterySoc), daySeries(at, count, nowUpMin, &Sample::heaterRoom),
-            daySeries(at, count, nowUpMin, &Sample::solarW), daySeries(at, count, nowUpMin, &Sample::fridgeDeciF),
+    return {daySeries(at, count, nowUpMin, &Sample::batterySoc),
+            daySeries(at, count, nowUpMin, &Sample::heaterRoom),
+            daySeries(at, count, nowUpMin, &Sample::solarW),
+            daySeries(at, count, nowUpMin, &Sample::fridgeDeciF),
             daySeries(at, count, nowUpMin, &Sample::co2Ppm),
             daySeries(at, count, nowUpMin, &Sample::fanSpeed, 48, 24 * 60, 10)};
 }

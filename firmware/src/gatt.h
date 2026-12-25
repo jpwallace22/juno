@@ -49,8 +49,8 @@ public:
     void close();
     bool isOpen() const;
 
-    Visit read();                                       // battery: poll; heater: status and sensors
-    Visit command(const std::vector<uint8_t>& frame);   // heater: send as given, read back until it shows
+    Visit read();                                      // battery: poll; heater: status and sensors
+    Visit command(const std::vector<uint8_t>& frame);  // heater: send as given, read back until it shows
 
 private:
     Kind kind_;

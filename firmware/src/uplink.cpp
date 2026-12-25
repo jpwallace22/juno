@@ -44,32 +44,31 @@ bool started = false, open = false, welcomed = false, liveMode = false;
 Millis lastBeat = 0, lastSnap = 0;
 
 // Backfill progress (set by "welcome").
-uint32_t histUpTo = 0;    // newest minute the server has
-uint32_t logsUpTo = 0;    // newest log line id (this boot) the server has
-uint32_t problemsUpTo = 0;  // newest problem change id (this boot) the server has
-bool kindsSent = false;     // the catalogue, once per connection
+uint32_t histUpTo = 0;             // newest minute the server has
+uint32_t logsUpTo = 0;             // newest log line id (this boot) the server has
+uint32_t problemsUpTo = 0;         // newest problem change id (this boot) the server has
+bool kindsSent = false;            // the catalogue, once per connection
 volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kProblemsPerMessage = 10;
 constexpr size_t kLogsPerMessage = 20;
-Millis downSince = 0;     // when the server link was lost (0: up, or never up this boot)
+Millis downSince = 0;  // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
 bool backfillingHistory = false;
 
 // Restoring history after a restart: the server keeps every minute the hub sent, so once a boot the
 // hub asks for what's older than its own oldest row, a page at a time, then puts it ahead (history.h).
 constexpr size_t kRestorePage = 60;  // ~13 KB parsed: internal RAM is the tight one
-bool restored = false;            // done this boot (or nothing to ask for)
-Sample* restoring = nullptr;      // rows so far (PSRAM), oldest first; null when not restoring
+bool restored = false;               // done this boot (or nothing to ask for)
+Sample* restoring = nullptr;         // rows so far (PSRAM), oldest first; null when not restoring
 size_t restoringCount = 0;
-uint32_t restoreBefore = 0;       // epoch minute: rows before this
-int64_t bootMinute = 0;           // epoch minute of uptime minute 0, for turning rows back into samples
+uint32_t restoreBefore = 0;  // epoch minute: rows before this
+int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning rows back into samples
 
 // Commands wait here until loop() can run them (a GATT visit blocks for seconds).
 struct Pending {
     std::string id, heater, fan;
 };
 std::vector<Pending> commands;
-
 
 void sendJson(JsonDocument& doc) {
     std::string out;
@@ -340,11 +339,8 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
             open = welcomed = liveMode = false;
             stopRestore();  // asked again on the next welcome
             break;
-        case WStype_TEXT:
-            onMessage(reinterpret_cast<const char*>(payload), length);
-            break;
-        default:
-            break;
+        case WStype_TEXT: onMessage(reinterpret_cast<const char*>(payload), length); break;
+        default: break;
     }
 }
 

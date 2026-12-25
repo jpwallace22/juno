@@ -103,10 +103,10 @@ void test_clock() {
 // restarts that restored, in a row, and the next one starts fresh; running 5 minutes resets the count.
 void test_fail_safe() {
     KeptBoot b;
-    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 600) == KeepVerdict::restore);   // crash 1
-    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::restore);    // crash 2
-    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::failSafe);   // crash 3: fresh
-    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::failSafe);   // still, until settled
+    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 600) == KeepVerdict::restore);  // crash 1
+    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::restore);   // crash 2
+    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::failSafe);  // crash 3: fresh
+    TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 20) == KeepVerdict::failSafe);  // still, until settled
     keepSettled(b, kMagic);
     TEST_ASSERT_TRUE(keepAtBoot(b, kMagic, true, false, true, 900) == KeepVerdict::restore);
     // Planned restarts (updates) never count.

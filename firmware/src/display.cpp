@@ -65,12 +65,12 @@ lv_obj_t* pageScreens[kPages] = {};
 int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
 int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
 Millis slotUsedAt[kSlots] = {};
-uint16_t* slotFrame[kSlots] = {};       // the panel's frame buffers (PSRAM)
+uint16_t* slotFrame[kSlots] = {};  // the panel's frame buffers (PSRAM)
 Page current = kDashboard;
 int visibleSlot = 0;
-uint16_t* target = nullptr;             // where LVGL's drawing goes (flush)
-volatile int pendingFlip = -1;          // a slot to show once LVGL finishes drawing into it
-int64_t switchStartUs = 0;              // when the page switch began (console log)
+uint16_t* target = nullptr;     // where LVGL's drawing goes (flush)
+volatile int pendingFlip = -1;  // a slot to show once LVGL finishes drawing into it
+int64_t switchStartUs = 0;      // when the page switch began (console log)
 const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level", "fan", "settings"};
 
 void refresh();
@@ -172,7 +172,7 @@ struct Stats {
     uint32_t renders = 0;   // lv_timer_handler calls that drew something
     uint64_t renderUs = 0;  // total time in those calls (draw + copy)
     uint32_t renderMaxUs = 0;
-    uint64_t pixels = 0;    // copied into the frame buffer
+    uint64_t pixels = 0;  // copied into the frame buffer
     uint64_t copyUs = 0;
     uint64_t refreshUs = 0;  // building and applying the view model
     Millis since = 0;
@@ -297,7 +297,9 @@ void refresh() {
     if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
     else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
-    else if (current == kFan) fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, watching(), day).inside, statusBar(), nowMs());
+    else if (current == kFan)
+        fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, watching(), day).inside, statusBar(),
+                       nowMs());
     else if (current == kSettings) settingspage::apply(settingsNow(), statusBar());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
@@ -313,7 +315,9 @@ void task(void*) {
         esp_task_wdt_reset();
         const Millis now = nowMs();
         // The Level page stays on (you're watching it while you drive onto blocks); asked-for sleep still works.
-        if (awake && (sleepRequested || (current != kLevel && sleepMin && now - lastTouch >= Millis(sleepMin) * kMinute))) sleep(sleepRequested);
+        if (awake &&
+            (sleepRequested || (current != kLevel && sleepMin && now - lastTouch >= Millis(sleepMin) * kMinute)))
+            sleep(sleepRequested);
         if (const int p = wantPage; p >= 0) {
             wantPage = -1;
             showPage(Page(p));
@@ -372,14 +376,16 @@ bool begin() {
     pageScreens[kLevel] = lv_obj_create(nullptr);
     pageScreens[kFan] = lv_obj_create(nullptr);
     pageScreens[kSettings] = lv_obj_create(nullptr);
-    page::build(pageScreens[kDashboard], {[] { showHeater(); }, [] { showFan(); }, [] { showSettings(); }, [] { showLevel(); }});
+    page::build(pageScreens[kDashboard],
+                {[] { showHeater(); }, [] { showFan(); }, [] { showSettings(); }, [] { showLevel(); }});
     fanpage::build(pageScreens[kFan], [] { showDashboard(); });
     levelpage::build(pageScreens[kLevel], [] { showDashboard(); });
     notifypage::build(pageScreens[kNotifications], [] { showSettings(); });
-    settingspage::build(pageScreens[kSettings],
-                        {[] { showDashboard(); }, [] { showNotifications(); },
-                         [](int m) { settings::edit("{\"screenSleepMin\":" + std::to_string(m) + "}", "the hub screen"); },
-                         [] { return sensors::setLevel("the hub screen"); }});
+    settingspage::build(
+        pageScreens[kSettings],
+        {[] { showDashboard(); }, [] { showNotifications(); },
+         [](int m) { settings::edit("{\"screenSleepMin\":" + std::to_string(m) + "}", "the hub screen"); },
+         [] { return sensors::setLevel("the hub screen"); }});
     heaterpage::build(pageScreens[kHeater], [] { showDashboard(); });
     refresh();
     lv_timer_handler();

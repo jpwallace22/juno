@@ -13,8 +13,8 @@
 namespace hub::fanpage {
 
 void build(lv_obj_t* screen, std::function<void()> onBack);
-void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const Cell& inside,
-           const ui::Status& s, Millis now);
+void apply(const std::optional<fan::View>& v, Millis at, const Series& day, const Cell& inside, const ui::Status& s,
+           Millis now);
 void reset();  // forget what wasn't sent (leaving the page)
 
 }  // namespace hub::fanpage

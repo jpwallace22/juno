@@ -11,7 +11,7 @@ namespace hub::history {
 /// restoreAtBoot), or -1: with it the kept history carries on, shifted to before this boot; without it
 /// (a power cut, a first boot) the ring starts empty.
 bool begin(int64_t lastBootS);
-void poll();   // call from loop()
+void poll();  // call from loop()
 size_t count();
 bool at(size_t newestBack, Sample& out);  // 0 = newest
 std::string describe(const Sample& s);

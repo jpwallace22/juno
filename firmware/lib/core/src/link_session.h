@@ -13,13 +13,13 @@ public:
 
     /// What to do after one message.
     struct Reply {
-        bool welcome = false;      // send `welcome`, then a first `snap`
-        bool runCommand = false;   // run it, then send `ack` with `commandId`
+        bool welcome = false;                // send `welcome`, then a first `snap`
+        bool runCommand = false;             // run it, then send `ack` with `commandId`
         std::string commandId, heater, fan;  // `heater` or `fan`, as sent; the other is empty
-        std::string settings;      // a settings edit to apply (the message as sent), or empty
-        std::string immediate;     // a message to send now (e.g. a refused `cmd`'s ack), or empty
-        std::string note;          // for the console: what happened, or empty
-        long told = -1;            // the phone showed this problem episode itself (Bluetooth backup), or -1
+        std::string settings;                // a settings edit to apply (the message as sent), or empty
+        std::string immediate;               // a message to send now (e.g. a refused `cmd`'s ack), or empty
+        std::string note;                    // for the console: what happened, or empty
+        long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1
     };
     Reply onMessage(const std::string& json);
 

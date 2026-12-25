@@ -31,8 +31,7 @@ void logDecision() {
         log::info("keep: restored the history, log and clock (the last boot ran %lld s)", (long long)lastBoot);
     else if (verdict == KeepVerdict::failSafe || verdict == KeepVerdict::implausible)
         log::warn("keep: %s", keepVerdictText(verdict));
-    else
-        log::info("keep: %s", keepVerdictText(verdict));
+    else log::info("keep: %s", keepVerdictText(verdict));
 }
 
 void poll() {

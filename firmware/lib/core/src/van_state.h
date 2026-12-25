@@ -48,7 +48,7 @@ struct VanState {
 
     std::optional<juno::mopeka::Reading> propane;  // latest, any quality
     Millis propaneAt = 0;
-    std::optional<double> propaneTrustedMM;         // latest reading with ≥ 2 stars
+    std::optional<double> propaneTrustedMM;  // latest reading with ≥ 2 stars
     Millis propaneTrustedAt = 0;
 
     std::optional<juno::bthome::Reading> fridge;
@@ -67,7 +67,8 @@ struct VanState {
     Millis airAt = 0;
 
     std::optional<Tilt> tilt;
-    std::optional<Tilt> tiltMean, tiltSteady;  // the last 30 s averaged, and that held through people moving (leveling.h)
+    std::optional<Tilt> tiltMean,
+        tiltSteady;  // the last 30 s averaged, and that held through people moving (leveling.h)
     Millis tiltAt = 0;
 };
 

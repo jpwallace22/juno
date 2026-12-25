@@ -22,7 +22,7 @@ std::string timezone = kDefaultTimezone;
 bool started = false;
 
 constexpr uint32_t kClockMagic = 0x434C4B31;  // "CLK1"
-RTC_NOINIT_ATTR KeptClock kept;  // the chip's restart-proof memory: survives a restart, not a power cut
+RTC_NOINIT_ATTR KeptClock kept;               // the chip's restart-proof memory: survives a restart, not a power cut
 Millis lastKept = 0;
 int64_t restoredTo = 0;  // the time restored at boot (0: none), and when
 Millis restoredAtMs = 0;

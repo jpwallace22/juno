@@ -8,7 +8,7 @@ namespace hub::memwatch {
 /// At boot, after log::begin(). `unplanned`: this boot follows a crash or watchdog; the samples taken
 /// offline before it (whose log lines died with it) are logged again from the record.
 void begin(bool unplanned);
-void poll();               // call from loop(): a sample a minute after boot, then every 15 minutes
-std::string describe();    // console "memory": the last few samples
+void poll();             // call from loop(): a sample a minute after boot, then every 15 minutes
+std::string describe();  // console "memory": the last few samples
 
 }  // namespace hub::memwatch

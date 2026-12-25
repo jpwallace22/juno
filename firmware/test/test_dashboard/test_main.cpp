@@ -51,7 +51,7 @@ void test_battery_card() {
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
     TEST_ASSERT_EQUAL_STRING("13.21 V    −4.0 A", d.battery.left.c_str());
     TEST_ASSERT_EQUAL_STRING("2 days left", d.battery.right.c_str());  // 218.4 Ah / 4 A
-    TEST_ASSERT_TRUE(d.battery.age.empty());  // live: no age (the filled dot says so)
+    TEST_ASSERT_TRUE(d.battery.age.empty());                           // live: no age (the filled dot says so)
     TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
@@ -78,7 +78,8 @@ void test_stale_reading_keeps_its_value_with_its_age() {
     TEST_ASSERT_EQUAL_STRING("2d", makeDashboard(withBattery(78, -4.0), kNow + 49 * 60 * kMinute).battery.age.c_str());
     // 5 min is still on time, watching or not.
     TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute).battery.stale);
-    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute, {}, true).battery.age.empty());  // on schedule
+    TEST_ASSERT_TRUE(
+        makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute, {}, true).battery.age.empty());  // on schedule
 }
 
 // A dish the hub can't reach is "Offline", with no old numbers; one not asked yet is a dash.
@@ -156,7 +157,12 @@ void test_fridge_card() {
 void test_co2_in_plain_words() {
     VanState v;
     v.airAt = kNow;
-    struct Case { int ppm; const char* word; const char* detail; Tone tone; };
+    struct Case {
+        int ppm;
+        const char* word;
+        const char* detail;
+        Tone tone;
+    };
     for (const Case& c : {Case{420, "Fresh", "420 ppm", Tone::normal}, Case{850, "Good", "850 ppm", Tone::normal},
                           Case{1100, "Stuffy", "1100 ppm", Tone::warn}, Case{1600, "Poor", "1600 ppm", Tone::warn},
                           Case{2400, "Bad", "2400 ppm", Tone::bad}}) {

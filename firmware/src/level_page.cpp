@@ -134,8 +134,9 @@ struct Scene {
         picture(box, scenery, 0, 0);
         lv_obj_t* drawn = ui::plain(box);
         lv_obj_set_size(drawn, kSceneW, kSceneH);
-        lv_obj_add_event_cb(drawn, [](lv_event_t* e) { static_cast<Scene*>(lv_event_get_user_data(e))->draw(e); },
-                            LV_EVENT_DRAW_MAIN, this);
+        lv_obj_add_event_cb(
+            drawn, [](lv_event_t* e) { static_cast<Scene*>(lv_event_get_user_data(e))->draw(e); }, LV_EVENT_DRAW_MAIN,
+            this);
         edge = frame(box, kSceneW, kSceneH);
         onBaseline(label(box, font::title(), muted(), title), 18, 29);
         value = label(box, font::word(), ink());
@@ -180,7 +181,8 @@ void buildAbove(lv_obj_t* scr) {
         lv_obj_set_style_border_width(v.tire, 4, 0);
         lv_obj_set_style_border_color(v.tire, tireEdge(), 0);
         v.card = ui::rect(panel, driver ? 334 : 20, front ? 267 : 71, 108, 84, teak(), 16);
-        for (auto [l, base, font] : {std::tuple{&v.count, 46, font::value()}, {static_cast<lv_obj_t**>(nullptr), 63, font::title()}}) {
+        for (auto [l, base, font] :
+             {std::tuple{&v.count, 46, font::value()}, {static_cast<lv_obj_t**>(nullptr), 63, font::title()}}) {
             lv_obj_t* o = label(v.card, font, background(), "high");
             lv_obj_set_width(o, 40);
             lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
@@ -237,7 +239,9 @@ void build(lv_obj_t* scr, std::function<void()> onBack) {
     back = std::move(onBack);
     lv_obj_set_style_bg_color(scr, background(), 0);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    bar.build(scr, "Level", ink(), [](lv_event_t*) { if (back) back(); });
+    bar.build(scr, "Level", ink(), [](lv_event_t*) {
+        if (back) back();
+    });
 
     ends.scenery = unpack(pictures::sceneryEnds, true), ends.van = unpack(pictures::vanSide);
     ends.lamp = unpack(pictures::lampSide), ends.fire = unpack(pictures::fire);

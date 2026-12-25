@@ -18,7 +18,7 @@ struct Taps {
 };
 struct Now {
     int sleepMin = 2;
-    int notifyOff = 0;      // how many notifications are switched off
+    int notifyOff = 0;  // how many notifications are switched off
     bool levelSet = false;
     int64_t upS = 0;
     std::string wifi, firmware;

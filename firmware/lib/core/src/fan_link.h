@@ -21,10 +21,10 @@ public:
 private:
     static constexpr int kTries = 3;
     static constexpr Millis kBetween = kSecond, kWatchingRetry = 15 * kSecond, kRetry = kMinute;
-    int tries_ = 0;                    // failed, for the request at hand
-    Millis failedAt_ = 0;              // 0: never
+    int tries_ = 0;        // failed, for the request at hand
+    Millis failedAt_ = 0;  // 0: never
     Millis releasedUntil_ = 0;
-    bool forRequest_ = false;          // the last attempt was for something to press
+    bool forRequest_ = false;  // the last attempt was for something to press
 };
 
 }  // namespace hub::fan

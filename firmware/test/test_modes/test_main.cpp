@@ -21,7 +21,8 @@ void test_grace_before_idle() {
     ModeMachine m;
     m.update(10 * kSecond, true);
     // The watcher leaves; still watching for 30 s.
-    for (Millis t = 11 * kSecond; t < 40 * kSecond; t += kSecond) TEST_ASSERT_TRUE(m.update(t, false) == Mode::watching);
+    for (Millis t = 11 * kSecond; t < 40 * kSecond; t += kSecond)
+        TEST_ASSERT_TRUE(m.update(t, false) == Mode::watching);
     TEST_ASSERT_TRUE(m.inGrace());
     TEST_ASSERT_TRUE(m.update(40 * kSecond, false) == Mode::idle);
     TEST_ASSERT_TRUE(m.changed());

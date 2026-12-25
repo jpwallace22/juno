@@ -128,7 +128,8 @@ void sampleTilt() {
         static Millis warned = 0;
         if (!warned || nowMs() - warned >= kMinute) {
             warned = nowMs();
-            log::warn("sensors: tilt sensor read %.3f g (asleep or reset?): waking it again", std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z));
+            log::warn("sensors: tilt sensor read %.3f g (asleep or reset?): waking it again",
+                      std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z));
         }
         mpuWrite(0x6B, 0x00), mpuWrite(0x1C, 0x00), mpuWrite(0x1A, 0x06);
         return;
@@ -172,12 +173,12 @@ std::string describe() {
     char buf[400];
     int n = 0;
     if (state.air)
-        n += snprintf(buf + n, sizeof buf - n, "CO2 %d ppm  %.1f °C  %.0f %% RH", state.air->co2Ppm,
-                      state.air->tempC, state.air->humidityPercent);
-    else
-        n += snprintf(buf + n, sizeof buf - n, "CO2 -");
+        n += snprintf(buf + n, sizeof buf - n, "CO2 %d ppm  %.1f °C  %.0f %% RH", state.air->co2Ppm, state.air->tempC,
+                      state.air->humidityPercent);
+    else n += snprintf(buf + n, sizeof buf - n, "CO2 -");
     if (state.tilt) {
-        n += snprintf(buf + n, sizeof buf - n, "   tilt %+.4f %+.4f %+.4f g", state.tilt->x, state.tilt->y, state.tilt->z);
+        n += snprintf(buf + n, sizeof buf - n, "   tilt %+.4f %+.4f %+.4f g", state.tilt->x, state.tilt->y,
+                      state.tilt->z);
         if (level) {
             const Lean l = leanFrom(*level, *state.tilt);
             n += snprintf(buf + n, sizeof buf - n, "  (from level: x %+.1f°  z %+.1f°", l.x, l.z);
@@ -185,9 +186,10 @@ std::string describe() {
                 const Lean st = vanLean(leanFrom(*level, *state.tiltSteady));
                 const LevelPage pg = makeLevelPage(state.tiltSteady, level);
                 const int* L = pg.plan.layers;
-                n += snprintf(buf + n, sizeof buf - n,
-                              "; Level page: head %+.1f°  rear %+.1f°, blocks: driver front %d rear %d, passenger front %d rear %d",
-                              st.x, st.z, L[driverFront], L[driverRear], L[passengerFront], L[passengerRear]);
+                n += snprintf(
+                    buf + n, sizeof buf - n,
+                    "; Level page: head %+.1f°  rear %+.1f°, blocks: driver front %d rear %d, passenger front %d rear %d",
+                    st.x, st.z, L[driverFront], L[driverRear], L[passengerFront], L[passengerRear]);
             }
             snprintf(buf + n, sizeof buf - n, ")");
         } else {

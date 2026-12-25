@@ -30,7 +30,7 @@ void Console::begin() {
     Serial.begin(115200);
 #if ARDUINO_USB_CDC_ON_BOOT
     Serial.setTxTimeoutMs(0);  // never block when no USB host is reading (the S3's own USB)
-#endif  // the Waveshare's console is a UART through a USB-serial chip, which never blocks
+#endif                         // the Waveshare's console is a UART through a USB-serial chip, which never blocks
 }
 
 void Console::startNetwork() {

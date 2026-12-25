@@ -14,11 +14,18 @@ void setUp() {}
 void tearDown() {}
 
 constexpr Mode kModes[] = {Mode::off, Mode::vent, Mode::automatic, Mode::manual};
-const char* name(Mode m) { return m == Mode::off ? "off" : m == Mode::vent ? "vent" : m == Mode::manual ? "manual" : "auto"; }
+const char* name(Mode m) {
+    return m == Mode::off ? "off" : m == Mode::vent ? "vent" : m == Mode::manual ? "manual" : "auto";
+}
 
 char why[200];
-#define CHECK(cond, ...) \
-    do { if (!(cond)) { snprintf(why, sizeof why, __VA_ARGS__); TEST_FAIL_MESSAGE(why); } } while (0)
+#define CHECK(cond, ...)                            \
+    do {                                            \
+        if (!(cond)) {                              \
+            snprintf(why, sizeof why, __VA_ARGS__); \
+            TEST_FAIL_MESSAGE(why);                 \
+        }                                           \
+    } while (0)
 
 /// What's shown is what the fan is doing.
 void agrees(const Van& v, const char* when) {
@@ -41,12 +48,36 @@ Van in(Mode m, double cabinF = 90) {
     CHECK(v.f.mode() == m, "asked for %s, fan is %s", name(m), name(v.f.mode()));
     return v;
 }
-Request speed(int n) { Request q; q.speed = n; return q; }
-Request air(bool out) { Request q; q.airOut = out; return q; }
-Request lid(bool open) { Request q; q.lidOpen = open; return q; }
-Request temp(int f) { Request q; q.setTemp = f; return q; }
-Request timer(int min) { Request q; q.timerMin = min; return q; }
-Request resync() { Request q; q.resync = true; return q; }
+Request speed(int n) {
+    Request q;
+    q.speed = n;
+    return q;
+}
+Request air(bool out) {
+    Request q;
+    q.airOut = out;
+    return q;
+}
+Request lid(bool open) {
+    Request q;
+    q.lidOpen = open;
+    return q;
+}
+Request temp(int f) {
+    Request q;
+    q.setTemp = f;
+    return q;
+}
+Request timer(int min) {
+    Request q;
+    q.timerMin = min;
+    return q;
+}
+Request resync() {
+    Request q;
+    q.resync = true;
+    return q;
+}
 
 // ---- Modes
 
@@ -68,7 +99,10 @@ void test_every_mode_to_every_other() {
 
 /// Stopping the fan starts its lid closing. When it's wanted open it's turned round at once, not closed first.
 void test_the_lid_isnt_closed_first() {
-    struct { Mode from, to; int presses; } cases[] = {{Mode::manual, Mode::vent, 2}, {Mode::automatic, Mode::vent, 2}, {Mode::automatic, Mode::manual, 2}};
+    struct {
+        Mode from, to;
+        int presses;
+    } cases[] = {{Mode::manual, Mode::vent, 2}, {Mode::automatic, Mode::vent, 2}, {Mode::automatic, Mode::manual, 2}};
     for (auto c : cases)
         for (int running : {1, 4, 10}) {
             Van v = in(c.from);
@@ -79,9 +113,11 @@ void test_the_lid_isnt_closed_first() {
             v.ask(c.to);
             while (v.f.mode() != c.to || v.now < v.f.lidMovesUntil) {
                 v.step();
-                CHECK(v.now - asked < 6 * kSecond, "%s to %s at %d: the lid isn't open after 6 s", name(c.from), name(c.to), running);
+                CHECK(v.now - asked < 6 * kSecond, "%s to %s at %d: the lid isn't open after 6 s", name(c.from),
+                      name(c.to), running);
             }
-            CHECK(v.f.lidClosing <= kSecond, "%s to %s at %d: closed for %d ms", name(c.from), name(c.to), running, int(v.f.lidClosing));
+            CHECK(v.f.lidClosing <= kSecond, "%s to %s at %d: closed for %d ms", name(c.from), name(c.to), running,
+                  int(v.f.lidClosing));
             CHECK(v.finish(), "%s to %s: never settled", name(c.from), name(c.to));
             if (c.to == Mode::vent) TEST_ASSERT_EQUAL(c.presses, v.f.presses - presses);
             TEST_ASSERT_EQUAL_STRING("", v.hub.view(v.now).note.c_str());
@@ -104,7 +140,9 @@ void test_vent_from_a_closed_lid_opens_at_once() {
 
 /// Either of the two presses is missed, at every speed: made up, once.
 void test_a_missed_press_while_turning_round() {
-    struct { Mode from, to; } cases[] = {{Mode::manual, Mode::vent}, {Mode::automatic, Mode::vent}, {Mode::automatic, Mode::manual}};
+    struct {
+        Mode from, to;
+    } cases[] = {{Mode::manual, Mode::vent}, {Mode::automatic, Mode::vent}, {Mode::automatic, Mode::manual}};
     for (auto c : cases)
         for (int skip : {0, 1})
             for (int s = 1; s <= 10; s++)
@@ -116,7 +154,8 @@ void test_a_missed_press_while_turning_round() {
                     v.f.skip = skip, v.f.ignore = 1;
                     v.ask(c.to);
                     char w[90];
-                    snprintf(w, sizeof w, "%s (%d%s) to %s, press %d missed", name(c.from), s, shut ? ", shut" : "", name(c.to), skip + 1);
+                    snprintf(w, sizeof w, "%s (%d%s) to %s, press %d missed", name(c.from), s, shut ? ", shut" : "",
+                             name(c.to), skip + 1);
                     CHECK(v.finish(), "%s: never settled", w);
                     CHECK(v.f.mode() == c.to, "%s: fan is %s", w, name(v.f.mode()));
                     agrees(v, w);
@@ -369,7 +408,8 @@ void test_faults_with_a_step_in_advance() {
                 v.ask(m), v.finish();
                 v.ask(m == Mode::automatic ? temp(74) : speed(4));
                 CHECK(v.finish(), "%s: then never settled", w);
-                CHECK((m == Mode::automatic ? v.f.setTemp : v.f.speed) == (m == Mode::automatic ? 74 : 4), "%s: then wrong", w);
+                CHECK((m == Mode::automatic ? v.f.setTemp : v.f.speed) == (m == Mode::automatic ? 74 : 4),
+                      "%s: then wrong", w);
                 agrees(v, w);
             }
 }
@@ -393,7 +433,12 @@ void test_nothing_in_advance_of_an_unanswered_press() {
 // ---- Presses the fan ignores
 
 void test_measured_press_is_tried_once_more() {
-    struct { Mode from, to; } cases[] = {{Mode::off, Mode::manual}, {Mode::manual, Mode::off}, {Mode::off, Mode::automatic}, {Mode::automatic, Mode::off}};
+    struct {
+        Mode from, to;
+    } cases[] = {{Mode::off, Mode::manual},
+                 {Mode::manual, Mode::off},
+                 {Mode::off, Mode::automatic},
+                 {Mode::automatic, Mode::off}};
     for (auto c : cases) {
         Van v = in(c.from);
         v.f.ignore = 1;
@@ -409,7 +454,7 @@ void test_measured_press_is_tried_once_more() {
         TEST_ASSERT_EQUAL_STRING("no change", w.hub.view(w.now).note.c_str());
         w.f.ignore = 0;
         agrees(w, "gave up");
-        w.ask(c.to), w.finish();                      // and the note goes with the next request
+        w.ask(c.to), w.finish();  // and the note goes with the next request
         TEST_ASSERT_EQUAL_STRING("", w.hub.view(w.now).note.c_str());
     }
 }
@@ -456,14 +501,16 @@ void test_lid_motor_is_not_the_fan() {
     q.mode = Mode::vent;
     TEST_ASSERT_TRUE(c.request(q, t) == Answer::accepted);
     const uint32_t n = c.next(t).number;
-    const double real[][2] = {{13.38, -0.34}, {13.25, 1.11}, {13.20, 2.05}, {13.57, 1.57}, {13.46, 3.23}, {13.19, 14.71},
-                              {13.53, -1.14}, {13.43, 0.49}, {13.42, -0.65}, {13.64, 0.74}, {13.45, 0.66}, {13.36, 0.79},
-                              {13.68, 0.54}, {13.40, 0.40}, {13.40, 0.30}, {13.40, 0.30}, {13.40, 0.30}, {13.40, 0.30}};
+    const double real[][2] = {{13.38, -0.34}, {13.25, 1.11},  {13.20, 2.05}, {13.57, 1.57},  {13.46, 3.23},
+                              {13.19, 14.71}, {13.53, -1.14}, {13.43, 0.49}, {13.42, -0.65}, {13.64, 0.74},
+                              {13.45, 0.66},  {13.36, 0.79},  {13.68, 0.54}, {13.40, 0.40},  {13.40, 0.30},
+                              {13.40, 0.30},  {13.40, 0.30},  {13.40, 0.30}};
     for (const auto& r : real) {
         t += kSecond;
         heard(r[0], r[1], n);
         for (int i = 0; i < 9; i++) TEST_ASSERT_TRUE(c.next(t + i * 100).button == Button::none);
-        CHECK(c.view(t).mode == Mode::vent && c.view(t).lidOpen, "%d s in: shows %s", int((t - kMinute) / kSecond), name(c.view(t).mode));
+        CHECK(c.view(t).mode == Mode::vent && c.view(t).lidOpen, "%d s in: shows %s", int((t - kMinute) / kSecond),
+              name(c.view(t).mode));
     }
     TEST_ASSERT_FALSE(c.view(t).busy);
 }
@@ -478,7 +525,8 @@ void test_nothing_else_shows_on_the_way() {
                 v.ask(to);
                 for (int i = 0; i < 500; i++) {
                     v.step();
-                    CHECK(v.hub.view(v.now).mode == to, "%s to %s, %d ms in: shows %s", name(from), name(to), i * 100, name(v.hub.view(v.now).mode));
+                    CHECK(v.hub.view(v.now).mode == to, "%s to %s, %d ms in: shows %s", name(from), name(to), i * 100,
+                          name(v.hub.view(v.now).mode));
                 }
             }
 }
@@ -551,7 +599,8 @@ void test_slowing_down_takes_only_its_presses() {
     for (int s : {4, 3, 7, 3, 10, 1, 2, 1}) {
         const int before = v.f.presses;
         v.ask(speed(s)), v.finish();
-        CHECK(v.f.speed == s && v.f.presses - before == std::abs(s - at), "%d to %d: at %d after %d presses", at, s, v.f.speed, v.f.presses - before);
+        CHECK(v.f.speed == s && v.f.presses - before == std::abs(s - at), "%d to %d: at %d after %d presses", at, s,
+              v.f.speed, v.f.presses - before);
         TEST_ASSERT_EQUAL_STRING("", v.hub.view(v.now).note.c_str());
         at = s;
     }
@@ -625,7 +674,9 @@ void faultAtEveryStep(const char* what, Fault fault) {
                 Van v = settled;
                 v.ask(to), v.run(at);
                 // Unknowable: Auto pressed from closed, and the power gone before the motor turned.
-                if (what[0] == 'p' && from == Mode::off && to == Mode::automatic && at > 0 && !v.hub.view(v.now).running) continue;
+                if (what[0] == 'p' && from == Mode::off && to == Mode::automatic && at > 0 &&
+                    !v.hub.view(v.now).running)
+                    continue;
                 fault(v);
                 char w[80];
                 snprintf(w, sizeof w, "%s %d ms into %s to %s", what, int(at), name(from), name(to));
@@ -687,11 +738,15 @@ void test_set_temp_comes_back_after_a_power_cut() {
 
 void test_timer_steps() {
     // Every 5 minutes, from the time left; held, every 15.
-    const struct { int left; bool up; int by, to; } all[] = {
-        {37, true, 5, 40},   {37, false, 5, 35},   {0, true, 5, 5},      {40, true, 5, 45},   {40, false, 5, 35},
-        {5, false, 5, 0},    {3, false, 5, 0},     {0, false, 5, 0},     {239, true, 5, 240}, {240, true, 5, 240},
-        {240, false, 5, 235}, {40, true, 15, 45},  {40, false, 15, 30},  {45, true, 15, 60},  {10, false, 15, 0},
-        {235, true, 15, 240},
+    const struct {
+        int left;
+        bool up;
+        int by, to;
+    } all[] = {
+        {37, true, 5, 40},   {37, false, 5, 35},  {0, true, 5, 5},      {40, true, 5, 45},
+        {40, false, 5, 35},  {5, false, 5, 0},    {3, false, 5, 0},     {0, false, 5, 0},
+        {239, true, 5, 240}, {240, true, 5, 240}, {240, false, 5, 235}, {40, true, 15, 45},
+        {40, false, 15, 30}, {45, true, 15, 60},  {10, false, 15, 0},   {235, true, 15, 240},
     };
     for (const auto& c : all) {
         const int got = fan::timerStep(c.left * 60, c.up, c.by);

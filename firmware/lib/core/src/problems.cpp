@@ -133,7 +133,7 @@ Detector once(bool happened, std::string text) {
     };
 }
 
-std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::*field, int32_t windowMin) {
+std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::* field, int32_t windowMin) {
     std::optional<int16_t> best;
     int32_t oldestAgo = -1;
     Sample s;
@@ -149,7 +149,7 @@ std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::*field, in
     return best;
 }
 
-bool knownThroughout(const HistoryView& h, uint8_t Sample::*field, int32_t windowMin, int32_t maxGapMin) {
+bool knownThroughout(const HistoryView& h, uint8_t Sample::* field, int32_t windowMin, int32_t maxGapMin) {
     int32_t lastKnownAgo = 0;  // "now" counts as the start: the newest known reading must be recent
     bool any = false;
     Sample s;
