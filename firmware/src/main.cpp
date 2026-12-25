@@ -19,6 +19,7 @@
 #include "crash_report.h"
 #include "keep.h"
 #include "memory_watch.h"
+#include "command_id.h"
 #include "commands.h"
 #include "config.h"
 #include "device_table.h"
@@ -389,7 +390,7 @@ hub::gatt::Visit sendHeater(const std::vector<uint8_t>& frame) {
     return visitOnce("heater", HEATER_MAC, addr(heaterAddr), hub::gatt::Kind::heater, &frame);
 }
 
-/// A heater command from Juno via the server, sent exactly as given: any of
+/// A heater command, sent exactly as given: any of
 /// {"on": bool, "thermostat": bool}, {"thermostat": bool}, {"temp": n}, {"gear": n}, in that order.
 hub::uplink::CommandResult remoteHeater(const std::string& json) {
 #ifdef HUB_BENCH
@@ -407,7 +408,6 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
     if (d["gear"].is<int>()) frames.push_back(velit::setGear(uint8_t(d["gear"].as<int>())));
     if (frames.empty()) return r.why = "nothing to do", r;
 
-    hub::log::info("remote: heater %s", json.c_str());
     hub::gatt::Visit v;
     for (const auto& f : frames) {
         v = sendHeater(f);
@@ -427,9 +427,19 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
     return r;
 }
 
-/// A command from Juno, by the server or Bluetooth: `heater` or `fan`, as sent; the other is empty.
-hub::uplink::CommandResult remote(const std::string& heater, const std::string& fan) {
-    return fan.empty() ? remoteHeater(heater) : hub::rooffan::command(fan);
+/// Every command, wherever it's from: the server, Bluetooth, the hub's screen or its console. Its lines in the log carry
+/// its id (`task trace`). The fan's own say when it got there (roof_fan.cpp).
+hub::uplink::CommandResult remote(const hub::uplink::Command& c) {
+    const bool fan = !c.fan.empty();
+    const std::string id = hub::shortId(c.id.empty() ? hub::uplink::newCommandId() : c.id);
+    hub::log::info("cmd %s: %s %s from %s", id.c_str(), fan ? "fan" : "heater", (fan ? c.fan : c.heater).c_str(),
+                   c.from.c_str());
+    const hub::Millis at = hub::nowMs();
+    const hub::uplink::CommandResult r = fan ? hub::rooffan::command(id, c.fan) : remoteHeater(c.heater);
+    const double s = (hub::nowMs() - at) / 1000.0;
+    if (!r.ok) hub::log::warn("cmd %s: failed after %.1f s: %s", id.c_str(), s, r.why.c_str());
+    else if (!fan) hub::log::info("cmd %s: done in %.1f s", id.c_str(), s);
+    return r;
 }
 
 void printHelp() {
@@ -478,9 +488,7 @@ void handleCommand(const std::string& input) {
     while (!line.empty() && isspace(uint8_t(line.back()))) line.pop_back();
     if (line.empty()) return;
     hub::console.printf("> %s\n", line.c_str());
-    char word[16] = {};
     int n = 0;
-    std::vector<uint8_t> frame;
     if (line == "help") return printHelp();
     if (hub::problems::handleCommand(line)) return;
     if (hub::rooffan::handleCommand(line)) return;
@@ -606,35 +614,16 @@ void handleCommand(const std::string& input) {
         hub::console.printf("gatt step log %s\n", hub::gatt::stepLog ? "on" : "off");
         return;
     }
-#ifdef HUB_BENCH
-    // The same commands, applied to the mock heater.
-    std::string cmd;
-    if (line == "heater on") cmd = R"({"on":true,"thermostat":true})";
-    else if (line == "heater on manual") cmd = R"({"on":true,"thermostat":false})";
-    else if (line == "heater off") cmd = R"({"on":false})";
-    else if (line == "heater mode thermo") cmd = R"({"thermostat":true})";
-    else if (line == "heater mode manual") cmd = R"({"thermostat":false})";
-    else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) cmd = R"({"temp":)" + std::to_string(n) + "}";
-    else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) cmd = R"({"gear":)" + std::to_string(n) + "}";
-    if (!cmd.empty()) {
-        const auto r = hub::mock::heater(cmd);
-        hub::console.printf("heater (mock): %s\n", r.heaterJson.c_str());
-        return;
-    }
-#endif
-    if (line == "heater on") frame = velit::turnOn(true);
-    else if (line == "heater on manual") frame = velit::turnOn(false);
-    else if (line == "heater off") frame = velit::turnOff();
-    else if (line == "heater mode thermo") frame = velit::setMode(true);
-    else if (line == "heater mode manual") frame = velit::setMode(false);
-    else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) frame = velit::setTemp(uint8_t(n));
-    else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) frame = velit::setGear(uint8_t(n));
-    else {
-        (void)word;
-        hub::console.println("unknown command; type help");
-        return;
-    }
-    sendHeater(frame);
+    std::string heater;  // the bench's goes to the mock one
+    if (line == "heater on") heater = R"({"on":true,"thermostat":true})";
+    else if (line == "heater on manual") heater = R"({"on":true,"thermostat":false})";
+    else if (line == "heater off") heater = R"({"on":false})";
+    else if (line == "heater mode thermo") heater = R"({"thermostat":true})";
+    else if (line == "heater mode manual") heater = R"({"thermostat":false})";
+    else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) heater = R"({"temp":)" + std::to_string(n) + "}";
+    else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) heater = R"({"gear":)" + std::to_string(n) + "}";
+    else return void(hub::console.println("unknown command; type help"));
+    remote({"", "the console", heater, ""});
 }
 
 }  // namespace

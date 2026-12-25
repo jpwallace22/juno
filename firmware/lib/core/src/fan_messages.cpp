@@ -35,6 +35,16 @@ void write(JsonObject o, const View& v) {
     if (!v.note.empty()) o["note"] = v.note;
 }
 
+void write(JsonObject o, const Request& q) {
+    if (q.mode) o["mode"] = kModes[int(*q.mode)];
+    if (q.speed) o["speed"] = *q.speed;
+    if (q.airOut) o["airOut"] = *q.airOut;
+    if (q.lidOpen) o["lidOpen"] = *q.lidOpen;
+    if (q.setTemp) o["set"] = *q.setTemp;
+    if (q.timerMin) o["timer"] = *q.timerMin;
+    if (q.resync) o["resync"] = true;
+}
+
 Command readCommand(JsonVariantConst v) {
     constexpr const char* kBad = "bad command";
     if (!v.is<JsonObjectConst>()) return {std::nullopt, kBad};

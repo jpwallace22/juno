@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 /// What the hub and the fan's board say to each other over Bluetooth (docs/HUB.md, "Roof fan"). One copy,
 /// compiled into both. Numbers are little-endian; every message fits the smallest Bluetooth packet (20 bytes).
@@ -71,9 +72,32 @@ enum class Result : uint8_t {
     unreadable = 6
 };
 
-/// Board → hub: a report, or the answer to one ask (with a press's number).
+/// Something worth a line in the hub's log (`task logs`): the board has no way to the server itself. It keeps the last
+/// few until the hub is there to hear them.
+struct Note {
+    enum class What : uint8_t {
+        started = 1,           // `value`: why, a Restart
+        sensorLost = 2,        // no volts or amps any more
+        sensorBack = 3,        //
+        broadcastStopped = 4,  // by itself; started again
+        hungUp = 5,            // on someone who didn't sign in
+        noWifi = 6,            // asked for an update, but the van network wasn't seen; `value`: networks that were
+        updateFailed = 7,      // `value`: the updater's error
+        provedGood = 8,        // a new firmware is kept
+        lost = 9,              // `value`: notes dropped, more than it keeps
+    } what = What::started;
+    int32_t value = 0;
+    uint32_t agoS = 0;  // when it's told
+};
+enum class Restart : uint8_t { powerOn = 0, software = 1, crash = 2, brownout = 3, watchdog = 4, other = 5 };
+/// The line for the log, and whether it's a warning.
+std::string text(const Note& n);
+bool warns(const Note& n);
+
+/// Board → hub: a report, a note, or the answer to one ask (with a press's number).
 struct Tell {
     std::optional<Report> report;
+    std::optional<Note> note;
     Result result = Result::ok;
     uint32_t number = 0;
 };

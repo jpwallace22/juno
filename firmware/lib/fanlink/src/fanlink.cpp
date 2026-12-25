@@ -1,13 +1,15 @@
 #include "fanlink.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace fanlink {
 
 namespace {
 constexpr uint8_t kHeader[] = {0xFF, 0xFF, 'J', 'F', 1};
 constexpr size_t kReportSize = kBroadcastSize - sizeof kHeader;
-enum : uint8_t { kTellReport = 1, kTellResult = 2 };
+enum : uint8_t { kTellReport = 1, kTellResult = 2, kTellNote = 3 };
+constexpr size_t kNoteSize = 10;
 
 template <typename T>
 void put(uint8_t*& to, T v) {
@@ -104,6 +106,11 @@ Bytes write(const Tell& t) {
         b.d[0] = kTellReport;
         putReport(b.d.data() + 1, *t.report);
         b.n = 1 + kReportSize;
+    } else if (t.note) {
+        uint8_t* to = b.d.data();
+        *to++ = kTellNote, *to++ = uint8_t(t.note->what);
+        put(to, uint32_t(t.note->value)), put(to, t.note->agoS);
+        b.n = kNoteSize;
     } else {
         uint8_t* to = b.d.data();
         *to++ = kTellResult, *to++ = uint8_t(t.result);
@@ -119,11 +126,44 @@ std::optional<Tell> readTell(const uint8_t* d, size_t n) {
         t.report = getReport(d + 1);
         return t.report ? std::optional(t) : std::nullopt;
     }
+    if (n == kNoteSize && d[0] == kTellNote) {
+        Note note;
+        note.what = Note::What(d[1]);
+        d += 2;
+        note.value = int32_t(get<uint32_t>(d)), note.agoS = get<uint32_t>(d);
+        t.note = note;
+        return t;
+    }
     if (n != 6 || d[0] != kTellResult || d[1] > uint8_t(Result::unreadable)) return std::nullopt;
     t.result = Result(d[1]);
     d += 2;
     t.number = get<uint32_t>(d);
     return t;
+}
+
+std::string text(const Note& n) {
+    const std::string v = std::to_string(n.value);
+    switch (n.what) {
+        case Note::What::started: {
+            constexpr const char* kWhy[] = {"power on", "software", "crash", "brownout", "watchdog"};
+            const bool known = n.value >= 0 && size_t(n.value) < std::size(kWhy);
+            return std::string("started, reset: ") + (known ? kWhy[n.value] : "other");
+        }
+        case Note::What::sensorLost: return "its power sensor stopped answering";
+        case Note::What::sensorBack: return "its power sensor answers again";
+        case Note::What::broadcastStopped: return "its broadcast had stopped by itself; started again";
+        case Note::What::hungUp: return "hung up on someone who didn't sign in";
+        case Note::What::noWifi: return "asked for an update, but it doesn't see the van Wi-Fi (" + v + " networks)";
+        case Note::What::updateFailed: return "update failed (" + v + ")";
+        case Note::What::provedGood: return "new firmware kept";
+        case Note::What::lost: return v + " earlier notes lost";
+    }
+    return "note " + std::to_string(int(n.what)) + " (" + v + ")";  // from a newer board
+}
+
+bool warns(const Note& n) {
+    if (n.what == Note::What::started) return n.value > int32_t(Restart::software);
+    return n.what != Note::What::sensorBack && n.what != Note::What::provedGood;
 }
 
 std::optional<std::array<uint8_t, 16>> secretFrom(const char* hex) {

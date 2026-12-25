@@ -116,7 +116,7 @@ static void refreshHeater() { heaterpage::apply(heater, {}, commands::status(), 
 /// The main loop: the heater gets what's queued.
 static void deliver(bool ok = true, const string& why = "") {
     answer.ok = ok, answer.why = why;
-    commands::poll([](const string& json, const string&) { return sent.push_back(json), answer; });
+    commands::poll([](const uplink::Command& c) { return sent.push_back(c.heater), answer; });
 }
 static void expectSent(std::vector<string> want) {
     TEST_ASSERT_EQUAL_MESSAGE(want.size(), sent.size(), sent.empty() ? "nothing sent" : sent.back().c_str());

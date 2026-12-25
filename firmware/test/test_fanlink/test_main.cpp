@@ -117,6 +117,29 @@ void test_tells() {
     TEST_ASSERT_FALSE(readTell(odd, sizeof odd).has_value());
 }
 
+void test_notes() {
+    Tell t;
+    t.note = Note{Note::What::updateFailed, -2, 0x01020304};
+    const Bytes b = write(t);
+    check(b, {3, 7, 0xFE, 0xFF, 0xFF, 0xFF, 0x04, 0x03, 0x02, 0x01});
+    const auto back = readTell(b.d.data(), b.n);
+    TEST_ASSERT_TRUE(back && back->note && !back->report);
+    TEST_ASSERT_TRUE(back->note->what == Note::What::updateFailed);
+    TEST_ASSERT_EQUAL(-2, back->note->value);
+    TEST_ASSERT_EQUAL(0x01020304, back->note->agoS);
+    TEST_ASSERT_FALSE(readTell(b.d.data(), b.n - 1).has_value());
+
+    const auto started = [](Restart r) { return Note{Note::What::started, int32_t(r)}; };
+    TEST_ASSERT_EQUAL_STRING("started, reset: watchdog", text(started(Restart::watchdog)).c_str());
+    TEST_ASSERT_EQUAL_STRING("started, reset: other", text(started(Restart::other)).c_str());
+    TEST_ASSERT_FALSE(warns(started(Restart::powerOn)));
+    TEST_ASSERT_FALSE(warns(started(Restart::software)));  // after an update
+    TEST_ASSERT_TRUE(warns(started(Restart::crash)));
+    TEST_ASSERT_TRUE(warns(started(Restart::other)));
+    TEST_ASSERT_FALSE(warns({Note::What::sensorBack}));
+    TEST_ASSERT_EQUAL_STRING("note 42 (7)", text({Note::What(42), 7}).c_str());  // a newer board's still gets logged
+}
+
 void test_secret() {
     const auto s = secretFrom("000102030405060708090a0b0C0D0E0F");
     TEST_ASSERT_TRUE(s.has_value());
@@ -141,6 +164,7 @@ int main(int, char**) {
     RUN_TEST(test_an_empty_report_is_not_a_report);
     RUN_TEST(test_asks);
     RUN_TEST(test_tells);
+    RUN_TEST(test_notes);
     RUN_TEST(test_secret);
     RUN_TEST(test_buttons_are_numbered_as_the_hub_does);
     return UNITY_END();

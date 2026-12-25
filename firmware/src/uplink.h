@@ -19,8 +19,13 @@ struct CommandResult {
     std::string heaterJson;  // {"state":1,"on":true,...} or empty
     std::string fanJson;     // the fan's card, for a fan command
 };
-/// Runs one command from Juno: the "heater" or the "fan" object, as sent; the other is empty.
-using CommandHandler = std::function<CommandResult(const std::string& heater, const std::string& fan)>;
+/// One command: `heater` or `fan` is the object as sent, the other is empty.
+struct Command {
+    std::string id;    // as sent; empty: from here, and it's given one
+    std::string from;  // for the log: "the server", "the phone"
+    std::string heater, fan;
+};
+using CommandHandler = std::function<CommandResult(const Command&)>;
 
 using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 
@@ -33,6 +38,7 @@ bool requestTestNotification();
 /// The newest problem change the server has (this boot): what Bluetooth may still need to cover.
 uint32_t problemsSentUpTo();
 const char* bootId();        // random per boot (16 hex characters)
+std::string newCommandId();  // for a command from the hub's own screen or console
 uint32_t settingsVersion();  // the settings version the hub holds
 bool live();                 // Juno is watching (snapshots every 5 s; visits more often)
 std::string status();

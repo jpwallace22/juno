@@ -18,5 +18,7 @@ struct Command {
     const char* why = "";
 };
 Command readCommand(JsonVariantConst v);
+/// The same, written: how a request from the hub's own screen reads in the log.
+void write(JsonObject o, const Request& q);
 
 }  // namespace hub::fan

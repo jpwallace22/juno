@@ -3,6 +3,7 @@
 
 #include <string>
 
+#include "command_id.h"
 #include "framing.h"
 #include "glance.h"
 #include "link_session.h"
@@ -16,6 +17,15 @@ static std::string message(size_t n) {
     std::string s;
     for (size_t i = 0; i < n; i++) s += char('a' + i % 26);
     return s;
+}
+
+void test_command_ids_in_the_log() {
+    TEST_ASSERT_EQUAL_STRING("3fa9c1d2", shortId("3FA9C1D2-0E1D-4586-9787-30944A426A07").c_str());
+    TEST_ASSERT_EQUAL_STRING("f9", shortId("f9").c_str());
+    TEST_ASSERT_EQUAL_STRING("no-id", shortId("").c_str());
+    TEST_ASSERT_EQUAL_STRING("1a2b0007", madeId("1a2b3c4d5e6f7081", 7).c_str());
+    TEST_ASSERT_EQUAL_STRING("1a2b0000", madeId("1a2b3c4d5e6f7081", 0x10000).c_str());
+    TEST_ASSERT_EQUAL_STRING("1a2bffff", shortId(madeId("1a2b3c4d5e6f7081", 0xFFFF)).c_str());  // already short
 }
 
 // ---- Framing
@@ -206,6 +216,7 @@ void test_install_and_told() {
 
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_command_ids_in_the_log);
     RUN_TEST(test_split_and_join_at_common_mtus);
     RUN_TEST(test_split_refuses_what_cannot_fit);
     RUN_TEST(test_new_message_drops_an_incomplete_one);

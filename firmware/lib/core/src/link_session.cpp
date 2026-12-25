@@ -2,6 +2,8 @@
 
 #include <ArduinoJson.h>
 
+#include "command_id.h"
+
 namespace hub {
 
 namespace {
@@ -38,7 +40,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
             a["ok"] = false;
             a["why"] = "not-authorized";
             serializeJson(a, r.immediate);
-            r.note = "cmd before hello: refused";
+            r.note = "cmd " + shortId(d["id"] | "") + " before hello: refused";
             return r;
         }
         r.runCommand = true;

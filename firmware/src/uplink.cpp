@@ -7,10 +7,12 @@
 #include <WebSocketsClient.h>
 #include <esp_random.h>
 
+#include <atomic>
 #include <cmath>
 #include <mutex>
 
 #include "clock.h"
+#include "command_id.h"
 #include "console.h"
 #include "history.h"
 #include "net.h"
@@ -70,10 +72,10 @@ struct Pending {
 };
 std::vector<Pending> commands;
 
-void sendJson(JsonDocument& doc) {
+bool sendJson(JsonDocument& doc) {
     std::string out;
     serializeJson(doc, out);
-    ws.sendTXT(out.c_str(), out.size());
+    return ws.sendTXT(out.c_str(), out.size());
 }
 
 // ---- Messages to the server
@@ -291,7 +293,8 @@ void applySettings(JsonObject s) {
 
 void onMessage(const char* text, size_t n) {
     JsonDocument d;
-    if (deserializeJson(d, text, n)) return;
+    if (const auto e = deserializeJson(d, text, n))
+        return log::warn("server: a message it can't read (%s): dropped", e.c_str());
     const char* t = d["t"] | "";
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
@@ -422,7 +425,8 @@ void poll() {
     while (!commands.empty()) {
         Pending c = commands.front();
         commands.erase(commands.begin());
-        CommandResult r = handleCommand ? handleCommand(c.heater, c.fan) : CommandResult{false, "no handler", ""};
+        const Command command{c.id, "the server", c.heater, c.fan};
+        CommandResult r = handleCommand ? handleCommand(command) : CommandResult{false, "no handler", ""};
         JsonDocument d;
         d["t"] = "ack";
         d["id"] = c.id;
@@ -430,7 +434,7 @@ void poll() {
         if (!r.why.empty()) d["why"] = r.why;
         if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
         if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
-        sendJson(d);
+        if (!sendJson(d)) log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(c.id).c_str());
     }
 }
 
@@ -444,6 +448,10 @@ bool requestTestNotification() {
     return true;
 }
 const char* bootId() { return boot; }
+std::string newCommandId() {
+    static std::atomic<uint32_t> made{0};
+    return madeId(boot, ++made);
+}
 uint32_t settingsVersion() { return settings::version(); }
 bool live() { return connected() && liveMode; }
 

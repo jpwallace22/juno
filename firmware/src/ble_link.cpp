@@ -346,8 +346,13 @@ void poll() {
             problems::told(uint32_t(r.told), install);
         }
         if (r.runCommand) {
+            uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan};
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                if (Client* c = find(handle)) command.from = "the " + c->session.client() + " over Bluetooth";
+            }
             const uplink::CommandResult res =
-                handleCommand ? handleCommand(r.heater, r.fan) : uplink::CommandResult{false, "no handler", ""};
+                handleCommand ? handleCommand(command) : uplink::CommandResult{false, "no handler", ""};
             JsonDocument a;
             a["t"] = "ack";
             a["id"] = r.commandId;

@@ -74,6 +74,18 @@ void test_commands() {
     TEST_ASSERT_TRUE(fan::readCommand(c["resync"]).request->resync);
 }
 
+void test_a_request_written_reads_back() {
+    for (const char* json : {R"({"mode":"manual","speed":6,"airOut":false,"lidOpen":true,"set":72,"timer":45})",
+                             R"({"timer":0})", R"({"resync":true})"}) {
+        JsonDocument in, out;
+        TEST_ASSERT_FALSE(deserializeJson(in, json));
+        hub::fan::write(out.to<JsonObject>(), *hub::fan::readCommand(in.as<JsonVariantConst>()).request);
+        std::string back;
+        serializeJson(out, back);
+        TEST_ASSERT_EQUAL_STRING(json, back.c_str());
+    }
+}
+
 void test_commands_that_say_nothing() {
     auto why = [](const char* json) {
         JsonDocument d;
@@ -216,6 +228,7 @@ int main(int, char**) {
     RUN_TEST(test_snapshot);
     RUN_TEST(test_snapshot_of_every_mode);
     RUN_TEST(test_commands);
+    RUN_TEST(test_a_request_written_reads_back);
     RUN_TEST(test_commands_that_say_nothing);
     RUN_TEST(test_history_row);
     RUN_TEST(test_older_rows_still_read);
