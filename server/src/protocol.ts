@@ -77,7 +77,14 @@ export type ToHub =
   | { t: "history"; rows: HistoryRow[]; more: boolean };
 
 export type ToApp =
-  | { t: "state"; snapshot: Snapshot | null; at: number | null; lastSeen: number | null; hubOnline: boolean; health: unknown }
+  | {
+      t: "state";
+      snapshot: Snapshot | null;
+      at: number | null;
+      lastSeen: number | null;
+      hubOnline: boolean;
+      health: unknown;
+    }
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown; lastSeen?: number | null }

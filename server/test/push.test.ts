@@ -5,10 +5,13 @@ import { outcome, pushConfig, pushRequest, signToken } from "../src/push";
 import { APP, HUB, connect, hello, request, settle } from "./helpers";
 
 const cfg = pushConfig(env as unknown as Record<string, unknown>)!;
-const TOKEN_A = "a".repeat(64), TOKEN_B = "b".repeat(64);
+const TOKEN_A = "a".repeat(64),
+  TOKEN_B = "b".repeat(64);
 
 const b64urlDecode = (s: string) =>
-  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) =>
+    c.charCodeAt(0),
+  );
 
 describe("push: the pure parts", () => {
   it("signs Apple's token with the key (ES256), verifiable with its public half", async () => {
@@ -16,22 +19,51 @@ describe("push: the pure parts", () => {
     const [h, c, sig] = jwt.split(".");
     expect(JSON.parse(new TextDecoder().decode(b64urlDecode(h)))).toEqual({ alg: "ES256", kid: "TESTKEY123" });
     expect(JSON.parse(new TextDecoder().decode(b64urlDecode(c)))).toEqual({ iss: "TESTTEAM12", iat: 1_800_000_000 });
-    const der = Uint8Array.from(atob(cfg.keyPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (x) => x.charCodeAt(0));
+    const der = Uint8Array.from(atob(cfg.keyPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (x) =>
+      x.charCodeAt(0),
+    );
     const priv = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
     const jwk = (await crypto.subtle.exportKey("jwk", priv)) as JsonWebKey;
-    const pub = await crypto.subtle.importKey("jwk", { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, b64urlDecode(sig), new TextEncoder().encode(`${h}.${c}`));
+    const pub = await crypto.subtle.importKey(
+      "jwk",
+      { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y },
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    const ok = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      pub,
+      b64urlDecode(sig),
+      new TextEncoder().encode(`${h}.${c}`),
+    );
     expect(ok).toBe(true);
   });
 
   it("maps levels to Apple's interruption levels; updates are quiet", () => {
-    const n = { title: "Fridge", body: "Fridge warm", level: "normal" as const, tap: "fridge", key: "fridge-warm", collapse: "c1" };
+    const n = {
+      title: "Fridge",
+      body: "Fridge warm",
+      level: "normal" as const,
+      tap: "fridge",
+      key: "fridge-warm",
+      collapse: "c1",
+    };
     const body = (r: ReturnType<typeof pushRequest>) => JSON.parse(r.init.body as string);
     const normal = pushRequest(cfg, "sandbox", TOKEN_A, { ...n, badge: 2 }, "jwt");
     expect(normal.url).toBe(`https://apns.test/3/device/${TOKEN_A}`);
-    expect(normal.init.headers).toMatchObject({ "apns-collapse-id": "c1", "apns-topic": "com.example.juno", "apns-priority": "10" });
-    expect(body(normal)).toMatchObject({ aps: { "interruption-level": "active", sound: "default", badge: 2 }, tap: "fridge" });
-    expect(body(pushRequest(cfg, "sandbox", TOKEN_A, { ...n, level: "timeSensitive" }, "jwt")).aps["interruption-level"]).toBe("time-sensitive");
+    expect(normal.init.headers).toMatchObject({
+      "apns-collapse-id": "c1",
+      "apns-topic": "com.example.juno",
+      "apns-priority": "10",
+    });
+    expect(body(normal)).toMatchObject({
+      aps: { "interruption-level": "active", sound: "default", badge: 2 },
+      tap: "fridge",
+    });
+    expect(
+      body(pushRequest(cfg, "sandbox", TOKEN_A, { ...n, level: "timeSensitive" }, "jwt")).aps["interruption-level"],
+    ).toBe("time-sensitive");
     const silent = body(pushRequest(cfg, "sandbox", TOKEN_A, { ...n, level: "silent" }, "jwt"));
     expect(silent.aps["interruption-level"]).toBe("passive");
     expect(silent.aps.sound).toBeUndefined();
@@ -45,7 +77,10 @@ describe("push: the pure parts", () => {
     expect(outcome(200, "")).toEqual({ kind: "ok" });
     expect(outcome(410, '{"reason":"Unregistered"}')).toEqual({ kind: "gone", reason: "Unregistered" });
     expect(outcome(400, '{"reason":"BadDeviceToken"}')).toEqual({ kind: "gone", reason: "BadDeviceToken" });
-    expect(outcome(403, '{"reason":"InvalidProviderToken"}')).toEqual({ kind: "failed", reason: "InvalidProviderToken" });
+    expect(outcome(403, '{"reason":"InvalidProviderToken"}')).toEqual({
+      kind: "failed",
+      reason: "InvalidProviderToken",
+    });
   });
 });
 
@@ -74,8 +109,16 @@ describe("push: hub to phones, against a fake Apple", () => {
   const register = (install: string, token: string) =>
     request("/devices", { method: "POST", body: JSON.stringify({ install, token, env: "sandbox" }) });
   const change = (id: number, episode: number, type: string, extra: Record<string, unknown> = {}) => ({
-    id, episode, type, key: "fridge-warm", title: "Fridge", tap: "fridge", level: "normal",
-    text: type === "cleared" ? "Fridge cold again: 38 °F" : "Fridge warm: 42.1 °F for 30 min", at: 1_800_000_000, ...extra,
+    id,
+    episode,
+    type,
+    key: "fridge-warm",
+    title: "Fridge",
+    tap: "fridge",
+    level: "normal",
+    text: type === "cleared" ? "Fridge cold again: 38 °F" : "Fridge warm: 42.1 °F for 30 min",
+    at: 1_800_000_000,
+    ...extra,
   });
 
   it("notifies every phone once, updates the same notification when it clears, and counts badges per phone", async () => {
@@ -89,14 +132,19 @@ describe("push: hub to phones, against a fake Apple", () => {
     hub.send({ t: "problems", changes: [change(1, 1, "started")] }); // a resend: never twice
     await settle();
     expect(sent.map((s) => s.token).sort()).toEqual([TOKEN_A, TOKEN_B]);
-    expect(sent[0].body).toMatchObject({ aps: { alert: { title: "Fridge", body: "Fridge warm: 42.1 °F for 30 min" }, badge: 1 }, tap: "fridge" });
+    expect(sent[0].body).toMatchObject({
+      aps: { alert: { title: "Fridge", body: "Fridge warm: 42.1 °F for 30 min" }, badge: 1 },
+      tap: "fridge",
+    });
     const collapse = sent[0].collapse;
 
     sent = [];
     hub.send({ t: "problems", changes: [change(2, 1, "cleared")] });
     await settle();
     expect(sent).toHaveLength(2);
-    expect(sent.every((s) => s.collapse === collapse && s.body.aps.badge === undefined && !s.body.aps.sound)).toBe(true);
+    expect(sent.every((s) => s.collapse === collapse && s.body.aps.badge === undefined && !s.body.aps.sound)).toBe(
+      true,
+    );
 
     // Opening Juno on phone one: only its badge resets.
     await request("/devices/seen", { method: "POST", body: JSON.stringify({ install: "phone-one" }) });
@@ -145,9 +193,21 @@ describe("push: hub to phones, against a fake Apple", () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-l1"));
     await hub.nextOfType("welcome");
-    hub.send({ t: "problems", changes: [change(1, 1, "started", { key: "air-bad", title: "Air", text: "Air bad: 2140 ppm for 10 min", late: "2:49 PM" })] });
+    hub.send({
+      t: "problems",
+      changes: [
+        change(1, 1, "started", {
+          key: "air-bad",
+          title: "Air",
+          text: "Air bad: 2140 ppm for 10 min",
+          late: "2:49 PM",
+        }),
+      ],
+    });
     await settle();
-    expect(sent.find((s) => s.body.key === "air-bad")?.body.aps.alert.body).toBe("Air bad: 2140 ppm for 10 min (at 2:49 PM)");
+    expect(sent.find((s) => s.body.key === "air-bad")?.body.aps.alert.body).toBe(
+      "Air bad: 2140 ppm for 10 min (at 2:49 PM)",
+    );
     expect(sent.some((s) => s.token === "c".repeat(64))).toBe(true);
 
     sent = [];
@@ -205,7 +265,8 @@ describe("push: hub to phones, against a fake Apple", () => {
   });
 
   it("refuses a malformed registration", async () => {
-    expect((await request("/devices", { method: "POST", body: JSON.stringify({ install: "x", token: "not hex" }) })).status).toBe(400);
+    expect(
+      (await request("/devices", { method: "POST", body: JSON.stringify({ install: "x", token: "not hex" }) })).status,
+    ).toBe(400);
   });
 });
-

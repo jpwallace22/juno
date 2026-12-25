@@ -4,7 +4,17 @@
 import { type Env as PushEnv, type Notice, type Outcome, outcome, pushConfig, pushRequest, signToken } from "./push";
 import { DurableObject } from "cloudflare:workers";
 
-import type { Command, FromApp, FromHub, HistoryRow, ProblemChange, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
+import type {
+  Command,
+  FromApp,
+  FromHub,
+  HistoryRow,
+  ProblemChange,
+  ProblemKind,
+  Snapshot,
+  ToApp,
+  ToHub,
+} from "./protocol";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -82,7 +92,12 @@ export class Van extends DurableObject<Env> {
 
   /// The server's own log line (src "server"), beside the hub's.
   private log(lvl: "info" | "warn" | "error", text: string): void {
-    this.sql.exec("INSERT INTO logs (at, src, lvl, text) VALUES (?, 'server', ?, ?)", Math.floor(Date.now() / 1000), lvl, text);
+    this.sql.exec(
+      "INSERT INTO logs (at, src, lvl, text) VALUES (?, 'server', ?, ?)",
+      Math.floor(Date.now() / 1000),
+      lvl,
+      text,
+    );
     this.pruneLogs();
   }
 
@@ -174,7 +189,12 @@ export class Van extends DurableObject<Env> {
       const since = Number(url.searchParams.get("since") ?? 0) || 0;
       const until = Number(url.searchParams.get("until") ?? 0) || 2 ** 31;
       const lines = this.sql
-        .exec("SELECT at, src, boot, lvl, text FROM logs WHERE at >= ? AND at <= ? ORDER BY at, seq LIMIT ?", since, until, MAX_LOG_READ)
+        .exec(
+          "SELECT at, src, boot, lvl, text FROM logs WHERE at >= ? AND at <= ? ORDER BY at, seq LIMIT ?",
+          since,
+          until,
+          MAX_LOG_READ,
+        )
         .toArray();
       return Response.json({ lines });
     }
@@ -210,14 +230,27 @@ export class Van extends DurableObject<Env> {
           if (this.waiting.delete(id)) resolve({ t: "ack", id, ok: false, why: "no-answer" });
         }, CMD_WAIT_MS);
       });
-      this.log(ack.ok ? "info" : "warn", `command ${describe(command)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`);
+      this.log(
+        ack.ok ? "info" : "warn",
+        `command ${describe(command)} (watch): ${ack.ok ? "done" : `failed (${String(ack.why ?? "?")})`}`,
+      );
       return Response.json(ack);
     }
 
     if (path === "/devices" && request.method === "POST") {
       // A phone with Juno: its push token, registered (again) on every launch.
-      const b = (await request.json().catch(() => null)) as { install?: unknown; token?: unknown; env?: unknown } | null;
-      if (!b || typeof b.install !== "string" || typeof b.token !== "string" || !b.install || !/^[0-9a-f]{16,200}$/i.test(b.token))
+      const b = (await request.json().catch(() => null)) as {
+        install?: unknown;
+        token?: unknown;
+        env?: unknown;
+      } | null;
+      if (
+        !b ||
+        typeof b.install !== "string" ||
+        typeof b.token !== "string" ||
+        !b.install ||
+        !/^[0-9a-f]{16,200}$/i.test(b.token)
+      )
         return new Response("expected install, token", { status: 400 });
       const env = b.env === "production" ? "production" : "sandbox";
       const known = this.sql.exec("SELECT 1 FROM devices WHERE install = ?", b.install).toArray().length > 0;
@@ -390,9 +423,17 @@ export class Van extends DurableObject<Env> {
         const boot = (ws.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
         for (const t of msg.items ?? []) {
           if (typeof t?.episode !== "number" || typeof t.install !== "string") continue;
-          this.sql.exec("INSERT OR IGNORE INTO toldOverBluetooth (boot, episode, install) VALUES (?, ?, ?)", boot, t.episode, t.install);
-          const row = this.sql.exec<{ collapse: string }>("SELECT collapse FROM episodes WHERE boot = ? AND episode = ?", boot, t.episode).toArray()[0];
-          if (row) this.sql.exec("INSERT OR IGNORE INTO told (collapse, install) VALUES (?, ?)", row.collapse, t.install);
+          this.sql.exec(
+            "INSERT OR IGNORE INTO toldOverBluetooth (boot, episode, install) VALUES (?, ?, ?)",
+            boot,
+            t.episode,
+            t.install,
+          );
+          const row = this.sql
+            .exec<{ collapse: string }>("SELECT collapse FROM episodes WHERE boot = ? AND episode = ?", boot, t.episode)
+            .toArray()[0];
+          if (row)
+            this.sql.exec("INSERT OR IGNORE INTO told (collapse, install) VALUES (?, ?)", row.collapse, t.install);
           this.log("info", `problem episode ${t.episode}: phone ${t.install.slice(0, 8)} told over Bluetooth`);
         }
         break;
@@ -471,7 +512,14 @@ export class Van extends DurableObject<Env> {
   // sends its title, words, level and tap target; this keeps the ledger (never twice) and the badges.
 
   private testNotice(): Notice {
-    return { title: "Juno", body: "Test notification from Juno", level: "normal", tap: "hub", key: "test", collapse: `test.${Date.now()}` };
+    return {
+      title: "Juno",
+      body: "Test notification from Juno",
+      level: "normal",
+      tap: "hub",
+      key: "test",
+      collapse: `test.${Date.now()}`,
+    };
   }
 
   private devices(): Phone[] {
@@ -491,7 +539,14 @@ export class Van extends DurableObject<Env> {
         c.episode,
       )
       .toArray()[0];
-    const notice = (collapse: string): Notice => ({ title: c.title, body, level: c.level, tap: c.tap, key: c.key, collapse });
+    const notice = (collapse: string): Notice => ({
+      title: c.title,
+      body,
+      level: c.level,
+      tap: c.tap,
+      key: c.key,
+      collapse,
+    });
 
     if (c.type === "started") {
       if (row) return; // a resend
@@ -506,7 +561,12 @@ export class Van extends DurableObject<Env> {
         this.sql.exec("UPDATE episodes SET open = 0 WHERE boot = ? AND episode = ?", prior.boot, prior.episode);
         this.sql.exec(
           "INSERT INTO episodes (boot, episode, key, collapse, open, notified, startedAt) VALUES (?, ?, ?, ?, 1, ?, ?)",
-          boot, c.episode, c.key, prior.collapse, prior.notified, c.at,
+          boot,
+          c.episode,
+          c.key,
+          prior.collapse,
+          prior.notified,
+          c.at,
         );
         this.log("info", `problem ${c.key}: continues after a hub restart (not notified again)`);
         return;
@@ -514,12 +574,18 @@ export class Van extends DurableObject<Env> {
       const collapse = `${c.key}.${boot}.${c.episode}`;
       this.sql.exec(
         "INSERT INTO episodes (boot, episode, key, collapse, open, notified, startedAt) VALUES (?, ?, ?, ?, 1, 0, ?)",
-        boot, c.episode, c.key, collapse, c.at,
+        boot,
+        c.episode,
+        c.key,
+        collapse,
+        c.at,
       );
       // Phones that already showed it over Bluetooth (told before the problem itself arrived).
       this.sql.exec(
         "INSERT OR IGNORE INTO told (collapse, install) SELECT ?, install FROM toldOverBluetooth WHERE boot = ? AND episode = ?",
-        collapse, boot, c.episode,
+        collapse,
+        boot,
+        c.episode,
       );
       if (this.sql.exec("SELECT 1 FROM told WHERE collapse = ?", collapse).toArray().length)
         this.sql.exec("UPDATE episodes SET notified = 1 WHERE boot = ? AND episode = ?", boot, c.episode);
@@ -540,24 +606,27 @@ export class Van extends DurableObject<Env> {
       .exec<{ install: string }>("SELECT install FROM told WHERE collapse = ?", row.collapse)
       .toArray()
       .map((r) => r.install);
-    await this.sendTo(this.devices().filter((d) => told.includes(d.install)), { ...notice(row.collapse), quiet: true }, false);
+    await this.sendTo(
+      this.devices().filter((d) => told.includes(d.install)),
+      { ...notice(row.collapse), quiet: true },
+      false,
+    );
   }
 
   /// Phones not yet told about this episode (over Bluetooth, or a push already).
   private untold(collapse: string) {
     const told = new Set(
-      this.sql.exec<{ install: string }>("SELECT install FROM told WHERE collapse = ?", collapse).toArray().map((r) => r.install),
+      this.sql
+        .exec<{ install: string }>("SELECT install FROM told WHERE collapse = ?", collapse)
+        .toArray()
+        .map((r) => r.install),
     );
     return this.devices().filter((d) => !told.has(d.install));
   }
 
   /// Sends to each phone; returns how many Apple accepted. `count`: a new notification (the badge goes
   /// up); an update (a clear) leaves it.
-  private async sendTo(
-    devices: Phone[],
-    n: Notice,
-    count: boolean,
-  ): Promise<number> {
+  private async sendTo(devices: Phone[], n: Notice, count: boolean): Promise<number> {
     if (devices.length === 0) return 0;
     const cfg = pushConfig(this.env as unknown as Record<string, unknown>);
     if (!cfg) {
@@ -565,7 +634,8 @@ export class Van extends DurableObject<Env> {
       return 0;
     }
     const nowS = Math.floor(Date.now() / 1000);
-    if (!this.pushToken || nowS - this.pushToken.at > 50 * 60) this.pushToken = { token: await signToken(cfg, nowS), at: nowS };
+    if (!this.pushToken || nowS - this.pushToken.at > 50 * 60)
+      this.pushToken = { token: await signToken(cfg, nowS), at: nowS };
     let sent = 0;
     for (const d of devices) {
       const badge = count ? d.badge + 1 : undefined;
@@ -613,7 +683,8 @@ export class Van extends DurableObject<Env> {
       }
     } else {
       this.log("info", `Juno disconnected (${this.sockets("app").filter((s) => s !== ws).length} open)`);
-      if (this.sockets("app").filter((s) => s !== ws).length === 0) await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
+      if (this.sockets("app").filter((s) => s !== ws).length === 0)
+        await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
     }
   }
 

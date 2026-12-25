@@ -69,7 +69,13 @@ describe("history and settings", () => {
     hub.send(hello("boot-log"));
     expect(await hub.nextOfType("welcome")).toMatchObject({ logsUpTo: 0 });
     const at = Math.floor(Date.now() / 1000);
-    hub.send({ t: "log", lines: [[1, at - 5, "info", "server: connected"], [2, at - 4, "warn", "dish: unreachable"]] });
+    hub.send({
+      t: "log",
+      lines: [
+        [1, at - 5, "info", "server: connected"],
+        [2, at - 4, "warn", "dish: unreachable"],
+      ],
+    });
     hub.send({ t: "log", lines: [[2, at - 4, "warn", "dish: unreachable"]] }); // a resend: kept once
     await settle();
     const { lines } = (await (await request(`/logs?since=${at - 60}`)).json()) as {
@@ -93,7 +99,9 @@ describe("history and settings", () => {
     hub.send({ t: "beat", at, s: {}, h: { heapKB: 97 } });
     hub.send({ t: "beat", at, s: {}, h: { heapKB: 95 } }); // within 5 min: not another sample
     await settle();
-    const { samples } = (await (await request(`/health/history?since=${at - 60}`)).json()) as { samples: { h: { heapKB: number } }[] };
+    const { samples } = (await (await request(`/health/history?since=${at - 60}`)).json()) as {
+      samples: { h: { heapKB: number } }[];
+    };
     expect(samples.map((s) => s.h.heapKB)).toEqual([97]);
     hub.close();
   });

@@ -29,8 +29,20 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const known = ["/hub", "/app", "/snapshot", "/history", "/settings", "/cmd", "/logs", "/health/history",
-      "/devices", "/devices/seen", "/notify/test", "/problems"];
+    const known = [
+      "/hub",
+      "/app",
+      "/snapshot",
+      "/history",
+      "/settings",
+      "/cmd",
+      "/logs",
+      "/health/history",
+      "/devices",
+      "/devices/seen",
+      "/notify/test",
+      "/problems",
+    ];
     if (!known.includes(path)) return new Response("not found", { status: 404 });
 
     const expected = path === "/hub" ? env.HUB_TOKEN : env.APP_TOKEN;

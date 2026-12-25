@@ -37,7 +37,9 @@ describe("the roof fan", () => {
     hub.send({ t: "ack", id: "w1", ok: true, fan: fan.snapshot });
     expect(await (await reply).json()).toMatchObject({ id: "w1", ok: true, fan: fan.snapshot });
     for (const nothing of [{}, { fan: null }, { fan: "on" }])
-      expect((await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w2", ...nothing }) })).status).toBe(400);
+      expect((await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w2", ...nothing }) })).status).toBe(
+        400,
+      );
     app.close();
     hub.close();
     await settle();

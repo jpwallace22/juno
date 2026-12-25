@@ -13,7 +13,10 @@ export interface PushConfig {
 
 export function pushConfig(env: Record<string, unknown>): PushConfig | null {
   const s = (k: string) => (typeof env[k] === "string" && env[k] ? (env[k] as string) : undefined);
-  const keyPem = s("APNS_KEY"), keyId = s("APNS_KEY_ID"), teamId = s("APNS_TEAM_ID"), topic = s("APNS_TOPIC");
+  const keyPem = s("APNS_KEY"),
+    keyId = s("APNS_KEY_ID"),
+    teamId = s("APNS_TEAM_ID"),
+    topic = s("APNS_TOPIC");
   if (!keyPem || !keyId || !teamId || !topic) return null;
   return { keyPem, keyId, teamId, topic, hostOverride: s("APNS_HOST") };
 }
@@ -44,9 +47,8 @@ const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 /// The sign-in token Apple asks for (ES256 JWT), valid up to an hour; reuse it, Apple limits how often
 /// a new one can be made.
 export async function signToken(cfg: PushConfig, nowS: number): Promise<string> {
-  const der = Uint8Array.from(
-    atob(cfg.keyPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")),
-    (c) => c.charCodeAt(0),
+  const der = Uint8Array.from(atob(cfg.keyPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), (c) =>
+    c.charCodeAt(0),
   );
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const signing = `${b64urlText(JSON.stringify({ alg: "ES256", kid: cfg.keyId }))}.${b64urlText(
@@ -58,7 +60,13 @@ export async function signToken(cfg: PushConfig, nowS: number): Promise<string> 
 
 /// The request for one phone.
 export function pushRequest(cfg: PushConfig, env: Env, deviceToken: string, n: Notice, token: string) {
-  const level = n.quiet ? "passive" : n.level === "timeSensitive" ? "time-sensitive" : n.level === "silent" ? "passive" : "active";
+  const level = n.quiet
+    ? "passive"
+    : n.level === "timeSensitive"
+      ? "time-sensitive"
+      : n.level === "silent"
+        ? "passive"
+        : "active";
   const aps: Record<string, unknown> = {
     alert: { title: n.title, body: n.body },
     "interruption-level": level,
