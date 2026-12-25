@@ -20,6 +20,7 @@
 extern "C" bool verifyRollbackLater() { return true; }
 
 namespace {
+using What = fanlink::Note::What;
 constexpr const char* kName = "junofan";  // junofan.local
 
 // VanTurtle's custom firmware specification.
@@ -34,17 +35,19 @@ WiFiServer console(23);
 board::Window window;
 bool radio = false, online = false;  // Wi-Fi switched on; joined, ready for updates
 uint32_t triedAt = 0;
+bool missed = false;  // the van network, since the Wi-Fi was switched on
 
-const char* resetReason() {
+fanlink::Restart restart() {
+    using fanlink::Restart;
     switch (esp_reset_reason()) {
-        case ESP_RST_POWERON: return "power on";
-        case ESP_RST_SW: return "software";
-        case ESP_RST_PANIC: return "crash";
-        case ESP_RST_BROWNOUT: return "brownout";
+        case ESP_RST_POWERON: return Restart::powerOn;
+        case ESP_RST_SW: return Restart::software;
+        case ESP_RST_PANIC: return Restart::crash;
+        case ESP_RST_BROWNOUT: return Restart::brownout;
         case ESP_RST_INT_WDT:
         case ESP_RST_TASK_WDT:
-        case ESP_RST_WDT: return "watchdog";
-        default: return "other";
+        case ESP_RST_WDT: return Restart::watchdog;
+        default: return Restart::other;
     }
 }
 
@@ -75,11 +78,14 @@ fanlink::Report measured() {
     static uint32_t readAt = 0;
     if (!r.boot) r.boot = esp_random() | 1, r.powerCut = esp_reset_reason() == ESP_RST_POWERON;
     static board::Peak peak;
+    static bool sensorOk = true;  // so a board that starts without it says so
     if (!readAt || millis() - readAt >= 300) {
         readAt = millis() | 1;
         averageSensor();
         uint16_t shunt = 0, bus = 0;
-        r.sensor = sensor(1, shunt) && sensor(2, bus);
+        const bool heard = sensor(1, shunt) && sensor(2, bus);
+        if (heard != sensorOk) hublink::note(heard ? What::sensorBack : What::sensorLost);
+        r.sensor = sensorOk = heard;
         r.shunt = int16_t(shunt), r.millivolts = uint16_t(bus * 5 / 4);  // 1.25 mV each
         if (r.sensor) peak.add(r.shunt, millis());
         r.peak = r.sensor ? fanlink::peakStep(peak.highest()) : 0;
@@ -93,8 +99,9 @@ fanlink::Report measured() {
 void report(Print& to) {
     uint16_t maker = 0, die = 0, shunt = 0, bus = 0;
     const bool heard = sensor(0xFE, maker) && sensor(0xFF, die) && sensor(1, shunt) && sensor(2, bus);
-    to.printf("junofan built %s %s, slot %s, up %lu s, reset: %s\n", __DATE__, __TIME__,
-              esp_ota_get_running_partition()->label, millis() / 1000, resetReason());
+    to.printf("junofan built %s %s, slot %s, up %lu s; %s\n", __DATE__, __TIME__,
+              esp_ota_get_running_partition()->label, millis() / 1000,
+              fanlink::text({What::started, int32_t(restart())}).c_str());
     if (heard)
         to.printf("power sensor: maker %04X, die %04X, %.2f V, shunt %.1f uV\n", maker, die, bus * 0.00125,
                   int16_t(shunt) * 2.5);
@@ -124,14 +131,15 @@ void join() {
         WiFi.scanDelete();
         return;
     }
-    Serial.printf("wifi: van network not seen (%d networks)\n", n);
+    if (!missed) hublink::note(What::noWifi, n);  // once each time it's switched on
+    missed = true;
     WiFi.scanDelete();
 }
 
 /// `on`: an update may come (window.h).
 void wifi(bool on) {
     if (on && !radio) {
-        radio = true;
+        radio = true, missed = false;
         WiFi.mode(WIFI_STA);
         join();
     }
@@ -205,10 +213,11 @@ void setup() {
         digitalWrite(kRed, millis() / 100 % 2);
     });
     ArduinoOTA.onError([](ota_error_t e) {
-        Serial.printf("update failed (%d)\n", int(e));
+        hublink::note(What::updateFailed, int32_t(e));
         digitalWrite(kRed, HIGH);
     });
 
+    hublink::note(What::started, int32_t(restart()));
     hublink::begin(measured());
 
     WiFi.persistent(false);
@@ -229,7 +238,7 @@ void loop() {
     switch (prove->update(millis(), online, asked)) {
         case board::Verdict::good:
             esp_ota_mark_app_valid_cancel_rollback();
-            Serial.printf("firmware: good\n");
+            hublink::note(What::provedGood);
             break;
         case board::Verdict::rollBack:
             Serial.printf("firmware: couldn't be updated again, going back to the last one\n");

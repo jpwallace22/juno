@@ -9,6 +9,7 @@
 #include "broadcast.h"
 #include "buttons.h"
 #include "news.h"
+#include "notes.h"
 #include "secrets.h"
 #include "session.h"
 
@@ -18,7 +19,8 @@ namespace {
 constexpr uint32_t kEveryMs = 1000;
 constexpr uint16_t kNobody = BLE_HS_CONN_HANDLE_NONE;
 
-std::mutex mu;  // the session: Bluetooth's task and the main loop
+std::mutex mu;  // the session and the notes: Bluetooth's task and the main loop
+board::Notes notes;
 std::atomic<bool> asksUpdate{false};
 board::Session session(fanlink::secretFrom(FAN_SECRET), buttons::press, buttons::set, [] { asksUpdate = true; });
 uint16_t peer = kNobody;
@@ -27,9 +29,21 @@ fanlink::Report last;
 uint32_t lastAt = 0;
 uint32_t connects = 0, restarts = 0;  // connections taken; times the broadcast had stopped by itself
 
-void send(const fanlink::Tell& t) {
+bool send(const fanlink::Tell& t) {
     const fanlink::Bytes b = fanlink::write(t);
-    tell->notify(b.d.data(), b.n);
+    return tell->notify(b.d.data(), b.n);
+}
+
+/// What happened since the hub was last here, one at a time; one it can't be sent stays for the next round.
+void tellNotes() {
+    fanlink::Tell t;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        t.note = notes.next(millis());
+    }
+    if (!t.note || !send(t)) return;
+    std::lock_guard<std::mutex> lock(mu);
+    notes.told();
 }
 
 struct Server : NimBLEServerCallbacks {
@@ -66,6 +80,12 @@ void air(const fanlink::Report& r) {
 }
 }  // namespace
 
+void note(fanlink::Note::What what, int32_t value) {
+    Serial.printf("%s\n", fanlink::text({what, value}).c_str());
+    std::lock_guard<std::mutex> lock(mu);
+    notes.add(what, value, millis());
+}
+
 void begin(const fanlink::Report& first) {
     last = first;
     NimBLEDevice::init(fanlink::kName);
@@ -93,18 +113,27 @@ void begin(const fanlink::Report& first) {
 void poll(const fanlink::Report& r) {
     uint16_t drop = kNobody;
     bool signedIn, alone;
+    static uint16_t dropped = kNobody;
     {
         std::lock_guard<std::mutex> lock(mu);
         if (session.hangUp(millis())) drop = peer;
         signedIn = session.signedIn();
         alone = peer == kNobody;
     }
-    if (drop != kNobody) NimBLEDevice::getServer()->disconnect(drop);
+    if (drop != kNobody) {
+        NimBLEDevice::getServer()->disconnect(drop);
+        if (drop != dropped) note(fanlink::Note::What::hungUp);  // once each: it can take a few rounds to go
+    }
+    dropped = drop;
+    if (signedIn) tellNotes();
 
     if (!board::news(r, last) && millis() - lastAt < kEveryMs) return;
     lastAt = millis(), last = r;
     air(r);
-    if (alone && !NimBLEDevice::getAdvertising()->isAdvertising() && NimBLEDevice::startAdvertising()) restarts++;
+    if (alone && !NimBLEDevice::getAdvertising()->isAdvertising() && NimBLEDevice::startAdvertising()) {
+        restarts++;
+        note(fanlink::Note::What::broadcastStopped);
+    }
     if (signedIn) {
         fanlink::Tell t;
         t.report = r;
