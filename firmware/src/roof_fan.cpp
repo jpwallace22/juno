@@ -166,6 +166,10 @@ void close() {
 
 /// Connects and signs in. Why not, if it didn't work.
 const char* open() {
+    struct Turn {
+        Turn() { gatt::fanConnecting = true; }
+        ~Turn() { gatt::fanConnecting = false; }
+    } turn;
     std::lock_guard<std::recursive_mutex> radio(gatt::radio);  // one device connecting at a time
     close();
     if (stopped) return "updating";

@@ -117,7 +117,8 @@ static void refreshHeater() { heaterpage::apply(heater, {}, commands::status(), 
 /// The main loop: the heater gets what's queued.
 static void deliver(bool ok = true, const string& why = "") {
     answer.ok = ok, answer.why = why;
-    commands::poll([](const uplink::Command& c) { return sent.push_back(c.heater), answer; });
+    commands::poll(
+        [](const uplink::Command& c, const uplink::Answered& answered) { sent.push_back(c.heater), answered(answer); });
 }
 static void expectSent(std::vector<string> want) {
     TEST_ASSERT_EQUAL_MESSAGE(want.size(), sent.size(), sent.empty() ? "nothing sent" : sent.back().c_str());
@@ -349,6 +350,27 @@ void test_the_mode_slides_and_shows_its_controls() {
     TEST_ASSERT_TRUE_MESSAGE(under("Thermostat") && says("70°"), "and slides back if it didn't happen");
 }
 
+/// The main loop hands a command on and carries on: the heater takes seconds, and a fan command mustn't wait for it.
+void test_a_heater_command_is_handed_on_without_waiting() {
+    std::vector<uplink::Answered> waiting;
+    auto poll = [&] {
+        commands::poll([&](const uplink::Command& c, const uplink::Answered& answered) {
+            sent.push_back(c.heater), waiting.push_back(answered);
+        });
+    };
+    commands::submit("first", "temp"), poll();  // back at once, unanswered
+    expectSent({"first"});
+    commands::submit("second", "gear"), commands::submit("third", "gear"), poll();
+    expectSent({"first"});  // the next goes once that's answered
+    TEST_ASSERT_TRUE(commands::status().pending);
+    waiting[0]({true}), poll();
+    expectSent({"first", "third"});
+    TEST_ASSERT_TRUE(commands::status().pending);
+    waiting[1]({false, "heater-not-responding"});
+    TEST_ASSERT_FALSE(commands::status().pending);
+    TEST_ASSERT_TRUE(commands::status().failed);
+    TEST_ASSERT_EQUAL(commands::status().submitted, commands::status().finished);
+}
 void test_taps_show_without_waiting_for_the_refresh() {
     openHeater(false);
     tap("Turn on");
@@ -821,6 +843,7 @@ int main() {
     RUN_TEST(test_never_finished_rolls_back_after_30s);
     RUN_TEST(test_cooling_down_still_turns_on);
     RUN_TEST(test_the_last_tap_wins);
+    RUN_TEST(test_a_heater_command_is_handed_on_without_waiting);
     RUN_TEST(test_the_mode_slides_and_shows_its_controls);
     RUN_TEST(test_gear);
     RUN_TEST(test_taps_show_without_waiting_for_the_refresh);

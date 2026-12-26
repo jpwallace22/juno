@@ -25,7 +25,10 @@ struct Command {
     std::string from;  // for the log: "the server", "the phone"
     std::string heater, fan;
 };
-using CommandHandler = std::function<CommandResult(const Command&)>;
+/// Runs a command without waiting for it: the fan's is answered at once, the heater's seconds later. `answered` is
+/// called once for every command, from the main loop.
+using Answered = std::function<void(const CommandResult&)>;
+using CommandHandler = std::function<void(const Command&, const Answered& answered)>;
 
 using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 

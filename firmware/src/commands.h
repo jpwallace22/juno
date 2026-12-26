@@ -3,8 +3,8 @@
 
 #include "uplink.h"
 
-/// Heater commands from the hub's own screen. The screen task can't run them (a command takes
-/// seconds on the heater's Bluetooth link), so it queues them here and the main loop runs them
+/// Heater commands from the hub's own screen. The screen task can't wait for them (a command takes
+/// seconds on the heater's Bluetooth link), so it queues them here and the main loop hands them on
 /// through the same handler as Juno's commands (docs/MESSAGES.md, "Commands"). Thread-safe.
 namespace hub::commands {
 
@@ -12,7 +12,7 @@ namespace hub::commands {
 /// what it sets ("power", "mode", "temp", "gear"): the last tap wins, so a command for the same control
 /// still waiting in the queue is replaced, not followed (tapping Manual, Thermostat, Manual sends one).
 void submit(const std::string& heaterJson, const char* control);
-/// Call from loop(): runs what's queued, one at a time.
+/// Call from loop(): hands on what's queued, the next once the last is answered. Never waits.
 void poll(const uplink::CommandHandler& run);
 
 struct Status {

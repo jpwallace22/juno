@@ -69,7 +69,7 @@ size_t restoringCount = 0;
 uint32_t restoreBefore = 0;  // epoch minute: rows before this
 int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning rows back into samples
 
-// Commands wait here until loop() can run them (a GATT visit blocks for seconds).
+// Commands wait here until poll() is out of the WebSocket's callback.
 struct Pending {
     std::string id, heater, fan;
 };
@@ -286,6 +286,18 @@ void sendLogs() {
     log::sent(logsUpTo);
 }
 
+void sendAnswer(const std::string& id, const CommandResult& r) {
+    JsonDocument d;
+    d["t"] = "ack";
+    d["id"] = id;
+    d["ok"] = r.ok;
+    if (!r.why.empty()) d["why"] = r.why;
+    if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
+    if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
+    if (!open || !sendJson(d))
+        log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(id).c_str());
+}
+
 // ---- Messages from the server
 
 void applySettings(JsonObject s) {
@@ -365,8 +377,8 @@ void start() {
     // Connecting holds up the main loop, and so every command: seldom enough that it's mostly free (platformio.ini
     // limits each try).
     ws.setReconnectInterval(15'000);
-    // A Starlink handover can kill the connection silently: noticed in about 25 s. Two misses, as a heater command can
-    // hold the loop past one.
+    // A Starlink handover can kill the connection silently: noticed in about 25 s. Two misses, as reaching
+    // the dish can hold the loop past one.
     ws.enableHeartbeat(15'000, 5'000, 2);
     started = true;
     console.printf("uplink: connecting to %s:%d%s\n", HUB_SERVER_HOST, HUB_SERVER_PORT, HUB_SERVER_TLS ? " (TLS)" : "");
@@ -430,20 +442,12 @@ void poll() {
         sendSnapshot("beat");
     }
 
-    // Commands run here, outside the WebSocket callback, because a heater visit takes seconds.
+    // Commands run here, outside the WebSocket callback. The heater's answer comes seconds later (main.cpp).
     while (!commands.empty()) {
         Pending c = commands.front();
         commands.erase(commands.begin());
         const Command command{c.id, "the server", c.heater, c.fan};
-        CommandResult r = handleCommand ? handleCommand(command) : CommandResult{false, "no handler", ""};
-        JsonDocument d;
-        d["t"] = "ack";
-        d["id"] = c.id;
-        d["ok"] = r.ok;
-        if (!r.why.empty()) d["why"] = r.why;
-        if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
-        if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
-        if (!sendJson(d)) log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(c.id).c_str());
+        handleCommand(command, [id = c.id](const CommandResult& r) { sendAnswer(id, r); });
     }
 }
 

@@ -14,6 +14,7 @@ struct Queued {
 };
 std::deque<Queued> queue;
 Status current;
+bool running = false;  // handed on, not answered yet
 }  // namespace
 
 void submit(const std::string& heaterJson, const char* control) {
@@ -30,16 +31,19 @@ void poll(const uplink::CommandHandler& run) {
         std::string next;
         {
             std::lock_guard<std::mutex> lock(mu);
-            if (queue.empty()) return;
+            if (running || queue.empty()) return;
             next = queue.front().json;
             queue.pop_front();
+            running = true;
         }
-        const uplink::CommandResult r = run({"", "the hub's screen", next, ""});
-        std::lock_guard<std::mutex> lock(mu);
-        current.failed = !r.ok;
-        current.why = r.why;
-        current.pending = !queue.empty();
-        current.finished++;
+        run({"", "the hub's screen", next, ""}, [](const uplink::CommandResult& r) {
+            std::lock_guard<std::mutex> lock(mu);
+            running = false;
+            current.failed = !r.ok;
+            current.why = r.why;
+            current.pending = !queue.empty();
+            current.finished++;
+        });
     }
 }
 

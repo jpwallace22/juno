@@ -66,9 +66,10 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: battery and heater, Wi-Fi, server link, app link, history, problems, console |
+| Main loop | Almost everything: Wi-Fi, server link, app link, every command as it comes, history, problems, console |
+| `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL |
-| `fan` | The fan's connection and presses, so a slow heater command never delays them |
+| `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time: if the fan's has dropped, making it again waits for one being made to the battery or heater (5 s if that fails), then goes first |
 | NimBLE host | Scan and connection callbacks. Keep them short, and keep no pointer to an advert |
 
 Shared state is `hub::state`, always read and written under `stateMu`.
@@ -90,7 +91,7 @@ The rule is `lib/core/src/modes.h`. Console `mode` says who is watching; `idle` 
 A command asks for a state ("Manual, speed 6"). It comes from the hub's screen, from an app over Bluetooth or through the
 server, and all three run the same handler. Nothing is limited or checked: the devices have their own safeties.
 
-- **Heater:** the hub sends the frame, then reads the status once a second for up to 8 s until it changes, because the heater
+- **Heater:** handed to the `devices` task, in the order they came, and answered when it's done. One can wait for a connection being made or the command before it. An update or a console `restart` waits for them. The hub sends the frame, then reads the status once a second for up to 8 s until it changes, because the heater
   reports its old state for about 3 s. The answer carries the state read back.
 - **Fan:** answered at once, and carried out after. `busy` in the snapshot shows it's still getting there.
 - **Offline:** the server answers `van-offline` at once and never queues a command, so nothing moves hours later.
@@ -222,7 +223,7 @@ keeps running and the next restart goes back.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
   `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
-- **A watchdog** restarts the hub if the main loop or the screen hangs for 60 s.
+- **A watchdog** restarts the hub if the main loop, the `devices` task or the screen hangs for 60 s.
 
 The console can also cause things on demand, so nothing has to be waited for: `problem raise KEY`, `test watchdog`, `ble retry`,
 `wifi cycles N`, `scan cycles N`, `fan stress N`, `screen page NAME`, `screen stress N`. **Its `heater …`, `fan {…}` and

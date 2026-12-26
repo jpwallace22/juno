@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "clock.h"
+#include "command_id.h"
 #include "config.h"
 #include "console.h"
 #include "framing.h"
@@ -119,6 +120,26 @@ uint8_t nextNumber(uint16_t handle) {
     std::lock_guard<std::mutex> lock(mu);
     Client* c = find(handle);
     return c ? c->nextNumber++ : 0;
+}
+
+/// A heater command's answer comes seconds after it was asked for: the app may have gone by then.
+void sendAnswer(uint16_t handle, const std::string& id, const uplink::CommandResult& r) {
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        const Client* c = find(handle);
+        if (!c || !c->session.authed())
+            return log::warn("cmd %s: the app is gone, so it doesn't get the answer", shortId(id).c_str());
+    }
+    JsonDocument a;
+    a["t"] = "ack";
+    a["id"] = id;
+    a["ok"] = r.ok;
+    if (!r.why.empty()) a["why"] = r.why;
+    if (!r.heaterJson.empty()) a["heater"] = serialized(r.heaterJson);
+    if (!r.fanJson.empty()) a["fan"] = serialized(r.fanJson);
+    std::string out;
+    serializeJson(a, out);
+    send(handle, nextNumber(handle), out);
 }
 
 std::string snapJson() {
@@ -415,18 +436,9 @@ void poll() {
                 std::lock_guard<std::mutex> lock(mu);
                 if (Client* c = find(handle)) command.from = "the " + c->session.client() + " over Bluetooth";
             }
-            const uplink::CommandResult res =
-                handleCommand ? handleCommand(command) : uplink::CommandResult{false, "no handler", ""};
-            JsonDocument a;
-            a["t"] = "ack";
-            a["id"] = r.commandId;
-            a["ok"] = res.ok;
-            if (!res.why.empty()) a["why"] = res.why;
-            if (!res.heaterJson.empty()) a["heater"] = serialized(res.heaterJson);
-            if (!res.fanJson.empty()) a["fan"] = serialized(res.fanJson);
-            std::string out;
-            serializeJson(a, out);
-            send(handle, nextNumber(handle), out);
+            handleCommand(command, [to = handle, id = r.commandId](const uplink::CommandResult& res) {
+                sendAnswer(to, id, res);
+            });
         }
     }
 

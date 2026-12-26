@@ -8,6 +8,7 @@ namespace hub::gatt {
 
 bool stepLog = false;
 std::recursive_mutex radio;
+std::atomic<bool> fanConnecting{false};
 
 namespace {
 const NimBLEUUID kService("FFE0"), kNotify("FFE1"), kWrite("FFE2");
@@ -210,6 +211,10 @@ Visit Link::command(const std::vector<uint8_t>& frame) {
     Visit v;
     const uint32_t start = millis();
     if (!isOpen()) return v.text = "not connected", v;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        heater_.reset();  // an old reading must not pass for this command's answer
+    }
     heaterWrite(juno::velit::statusQuery(), true);
     const auto before = heaterNow();
     if (!heaterWrite(frame, false)) return v.text = "write failed", v.ms = millis() - start, v;
@@ -230,27 +235,6 @@ Visit Link::command(const std::vector<uint8_t>& frame) {
                                            : "  (no change seen)");
     fillHeater(v);
     return v;
-}
-
-// ---- One-off visits
-
-namespace {
-Visit visit(Kind kind, const NimBLEAddress& addr, const std::vector<uint8_t>* frame) {
-    Link l(kind);
-    Visit v;
-    const uint32_t start = millis();
-    if (!l.open(addr, v.text)) return v.ms = millis() - start, v;
-    v = frame ? l.command(*frame) : l.read();
-    l.close();
-    v.ms = millis() - start;
-    return v;
-}
-}  // namespace
-
-Visit battery(const NimBLEAddress& addr) { return visit(Kind::battery, addr, nullptr); }
-Visit heater(const NimBLEAddress& addr) { return visit(Kind::heater, addr, nullptr); }
-Visit heaterCommand(const NimBLEAddress& addr, const std::vector<uint8_t>& frame) {
-    return visit(Kind::heater, addr, &frame);
 }
 
 }  // namespace hub::gatt

@@ -4,7 +4,11 @@
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
 #include <esp_system.h>
+#include <esp_task_wdt.h>
+#include <freertos/idf_additions.h>
 
+#include <atomic>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <string>
@@ -60,13 +64,15 @@ constexpr hub::Millis kHoldRetryEvery = 15 * hub::kSecond;   // a held device we
 // Watching or idle (lib/core/modes.h, docs/HUB.md, "Watching and idle").
 hub::ModeMachine modes;
 volatile bool skipGrace = false;  // console "idle"
+// The devices' task only, like everything that connects to them (devicesTask).
 hub::gatt::Link batteryLink(hub::gatt::Kind::battery), heaterLink(hub::gatt::Kind::heater);
 
 // The battery's and heater's addresses (with their type) as last seen by the scanner.
 std::mutex addrMu;
 NimBLEAddress batteryAddr, heaterAddr;
 volatile bool scanPaused = false;
-volatile bool logBTHome = false;  // console "log bthome on|off"
+std::atomic<bool> devicesStop{false}, devicesStopped{false};  // a firmware update is starting (stopDevices)
+volatile bool logBTHome = false;                              // console "log bthome on|off"
 
 std::mutex mu;
 // One report line per van device; other people's devices are never stored (lib/core, tested).
@@ -310,8 +316,26 @@ void store(const char* label, const char* mac, const hub::gatt::Visit& v, bool q
     setText(mac, (v.ok ? "" : "last read failed: ") + v.text);
 }
 
-/// One visit (connect, read or command, disconnect) with scanning paused while it connects.
-hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, hub::gatt::Kind kind,
+/// Connects, with the scan stopped. The radio is held for that alone: the fan's task may need it to reach its board,
+/// and goes first if it's waiting.
+bool openLink(hub::gatt::Link& link, const NimBLEAddress& a, std::string& why) {
+    hub::ota::feed();
+    // Closing the last connection only begins it, and the device can't be connected to again until it's gone (2.56 s at
+    // most, when the device has stopped answering).
+    ble_gap_conn_desc old;
+    for (int i = 0; i < 300 && ble_gap_conn_find_by_addr(a.getBase(), &old) == 0; i++) delay(10);
+    while (hub::gatt::fanConnecting) delay(10);
+    hub::ota::feed();
+    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
+    pauseScan();
+    const bool ok = link.open(a, why);
+    resumeScan();
+    hub::ota::feed();
+    return ok;
+}
+
+/// One visit: connect, read or command, disconnect.
+hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, hub::gatt::Link& link,
                            const std::vector<uint8_t>* frame = nullptr) {
     hub::gatt::Visit v;
     if (a.isNull()) {
@@ -319,12 +343,12 @@ hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, 
         hub::console.printf("%s: not heard yet\n", label);
         return v;
     }
-    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
-    pauseScan();
-    v = kind == hub::gatt::Kind::battery ? hub::gatt::battery(a)
-        : frame                          ? hub::gatt::heaterCommand(a, *frame)
-                                         : hub::gatt::heater(a);
-    resumeScan();
+    const uint32_t start = millis();
+    if (openLink(link, a, v.text)) {
+        v = frame ? link.command(*frame) : link.read();
+        link.close();
+    }
+    v.ms = millis() - start;
     store(label, mac, v);
     return v;
 }
@@ -337,25 +361,21 @@ struct Held {
     // cppcheck-suppress uninitMemberVarNoCtor ; a reference is always set
     NimBLEAddress& seen;  // as last seen by the scanner
     hub::Millis lastRead = 0, lastTry = 0;
-    bool failing = false;  // logged once, until it connects
+    bool failing = false;           // logged once, until it connects
+    std::atomic<bool> held{false};  // for the other tasks: the link itself is this one's
 
     void poll(hub::Millis now) {
         if (!link.isOpen()) {
+            held = false;
             if (lastTry && now - lastTry < kHoldRetryEvery) return;
             lastTry = now;
             const NimBLEAddress a = addr(seen);
             if (a.isNull()) return;
             std::string why;
-            bool ok;
-            {
-                std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
-                pauseScan();
-                ok = link.open(a, why);
-                resumeScan();
-            }
+            const bool ok = openLink(link, a, why);
             if (ok) hub::log::info("%s: holding (watching)", label);
             else if (!failing) hub::log::warn("%s: can't connect: %s; trying again every few s", label, why.c_str());
-            failing = !ok;
+            failing = !ok, held = ok;
             if (!ok) return setText(mac, "can't hold: " + why);
             lastRead = 0;
         }
@@ -365,6 +385,7 @@ struct Held {
     }
 
     void release() {
+        held = false;
         if (!link.isOpen()) return;
         link.close();
         hub::log::info("%s: released", label);
@@ -373,15 +394,14 @@ struct Held {
 Held heldBattery{batteryLink, "battery", BATTERY_MAC, batteryAddr};
 Held heldHeater{heaterLink, "heater", HEATER_MAC, heaterAddr};
 
+void runHeaterCommands();
 void visitAll() {
-#ifdef HUB_BENCH
-    hub::console.printf("bench: no visits, the battery and heater are mock data\n");
-    return;
-#endif
     if (batteryLink.isOpen()) store("battery", BATTERY_MAC, batteryLink.read());
-    else visitOnce("battery", BATTERY_MAC, addr(batteryAddr), hub::gatt::Kind::battery);
+    else visitOnce("battery", BATTERY_MAC, addr(batteryAddr), batteryLink);
+    runHeaterCommands();  // a command goes before the next device
+    if (devicesStop) return;
     if (heaterLink.isOpen()) store("heater", HEATER_MAC, heaterLink.read());
-    else visitOnce("heater", HEATER_MAC, addr(heaterAddr), hub::gatt::Kind::heater);
+    else visitOnce("heater", HEATER_MAC, addr(heaterAddr), heaterLink);
 }
 
 /// Sends one heater frame: on the held link while watching, else in a visit of its own.
@@ -391,16 +411,12 @@ hub::gatt::Visit sendHeater(const std::vector<uint8_t>& frame) {
         store("heater", HEATER_MAC, v);
         return v;
     }
-    return visitOnce("heater", HEATER_MAC, addr(heaterAddr), hub::gatt::Kind::heater, &frame);
+    return visitOnce("heater", HEATER_MAC, addr(heaterAddr), heaterLink, &frame);
 }
 
 /// A heater command, sent exactly as given: any of
 /// {"on": bool, "thermostat": bool}, {"thermostat": bool}, {"temp": n}, {"gear": n}, in that order.
 hub::uplink::CommandResult remoteHeater(const std::string& json) {
-#ifdef HUB_BENCH
-    hub::console.printf("remote: heater %s (mock)\n", json.c_str());
-    return hub::mock::heater(json);
-#endif
     hub::uplink::CommandResult r;
     JsonDocument d;
     if (deserializeJson(d, json)) return r.why = "bad command", r;
@@ -414,6 +430,7 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
 
     hub::gatt::Visit v;
     for (const auto& f : frames) {
+        hub::ota::feed();
         v = sendHeater(f);
         if (!v.ok) return r.why = "heater-not-responding", r;
     }
@@ -431,19 +448,133 @@ hub::uplink::CommandResult remoteHeater(const std::string& json) {
     return r;
 }
 
+// ---- The devices' task
+//
+// Everything that connects to the battery and heater. A connection takes a second or two, 5 when it fails, and a
+// heater command longer: on a task of its own none of that holds up the main loop, and so a fan command.
+
+struct HeaterCommand {
+    std::string id, json;
+    hub::uplink::Answered answered;
+    hub::Millis at = 0;
+    hub::uplink::CommandResult result;
+};
+std::mutex heaterMu;  // the next two
+std::deque<HeaterCommand> heaterAsked, heaterAnswered;
+std::atomic<bool> visitWanted{false};  // console "visit"
+std::atomic<bool> devicesWorking{false};
+TaskHandle_t devicesHandle = nullptr;          // null: it couldn't start
+bool restartWanted = false;                    // console "restart"
+constexpr uint32_t kDevicesStack = 10 * 1024;  // in PSRAM: internal RAM is the scarce one. So it must not write flash.
+
+/// Runs the heater commands that are waiting, in the order they came.
+void runHeaterCommands() {
+    while (!devicesStop) {
+        HeaterCommand c;
+        {
+            std::lock_guard<std::mutex> lock(heaterMu);
+            if (heaterAsked.empty()) return;
+            c = std::move(heaterAsked.front());
+            heaterAsked.pop_front();
+        }
+        hub::ota::feed();
+        c.result = remoteHeater(c.json);
+        std::lock_guard<std::mutex> lock(heaterMu);
+        heaterAnswered.push_back(std::move(c));
+    }
+}
+
+void devicesTask(void*) {
+    esp_task_wdt_add(nullptr);  // as the main loop: stuck for a minute, the hub restarts
+    bool held = false, firstVisit = true;
+    hub::Millis lastVisit = 0;
+    while (true) {
+        hub::ota::feed();
+        if (devicesStop) {
+            devicesStopped = true;
+            delay(500);
+            continue;
+        }
+        devicesWorking = true;
+        runHeaterCommands();
+        const bool hold = hub::watching();
+        if (held && !hold) {
+            heldBattery.release();
+            heldHeater.release();
+            lastVisit = hub::nowMs();  // just read; the next visit is 5 min away
+            firstVisit = false;
+        }
+        held = hold;
+        const hub::Millis now = hub::nowMs();
+        if (visitWanted.exchange(false)) {
+            visitAll();
+        } else if (hold) {
+            heldBattery.poll(now);
+            runHeaterCommands();  // a command goes before the next device
+            if (!devicesStop) heldHeater.poll(hub::nowMs());
+        } else if (firstVisit ? now > kFirstVisitAfter : now - lastVisit >= hub::kIdleVisitEvery) {
+            firstVisit = false;
+            lastVisit = now;
+            visitAll();
+        }
+        devicesWorking = false;
+        delay(20);
+    }
+}
+
+/// The heater's answers, from the main loop: the server's and Bluetooth's links are its.
+void sendHeaterAnswers() {
+    std::deque<HeaterCommand> done;
+    {
+        std::lock_guard<std::mutex> lock(heaterMu);
+        done.swap(heaterAnswered);
+    }
+    for (const auto& c : done) {
+        const double s = (hub::nowMs() - c.at) / 1000.0;
+        if (c.result.ok) hub::log::info("cmd %s: done in %.1f s", c.id.c_str(), s);
+        else hub::log::warn("cmd %s: failed after %.1f s: %s", c.id.c_str(), s, c.result.why.c_str());
+        c.answered(c.result);
+    }
+}
+
+/// Whether the battery and heater are being worked on, or a heater command waits or hasn't been answered. An update or
+/// a restart waits until not: either would cut a command short.
+bool devicesBusy() {
+    std::lock_guard<std::mutex> lock(heaterMu);
+    return devicesWorking || !heaterAsked.empty() || !heaterAnswered.empty();
+}
+
+/// A firmware update is starting, so no heater command is under way (devicesBusy). A reading or a connection may have
+/// begun just now: it finishes. Short, since the Mac waits only 10 s for the hub to fetch the update.
+void stopDevices() {
+    devicesStop = true;
+    if (!devicesHandle) return;
+    for (int i = 0; i < 100 && !devicesStopped; i++) delay(50);
+    if (!devicesStopped) hub::log::warn("battery and heater: still busy as the update starts");
+}
+
 /// Every command, wherever it's from: the server, Bluetooth, the hub's screen or its console. Its lines in the log carry
-/// its id (`task trace`). The fan's own say when it got there (roof_fan.cpp).
-hub::uplink::CommandResult remote(const hub::uplink::Command& c) {
+/// its id (`task trace`). The fan's own say when it got there (roof_fan.cpp). Main loop only, and never waits.
+void remote(const hub::uplink::Command& c, const hub::uplink::Answered& answered) {
     const bool fan = !c.fan.empty();
     const std::string id = hub::shortId(c.id.empty() ? hub::uplink::newCommandId() : c.id);
     hub::log::info("cmd %s: %s %s from %s", id.c_str(), fan ? "fan" : "heater", (fan ? c.fan : c.heater).c_str(),
                    c.from.c_str());
     const hub::Millis at = hub::nowMs();
-    const hub::uplink::CommandResult r = fan ? hub::rooffan::command(id, c.fan) : remoteHeater(c.heater);
-    const double s = (hub::nowMs() - at) / 1000.0;
-    if (!r.ok) hub::log::warn("cmd %s: failed after %.1f s: %s", id.c_str(), s, r.why.c_str());
-    else if (!fan) hub::log::info("cmd %s: done in %.1f s", id.c_str(), s);
-    return r;
+    if (!fan) {
+        HeaterCommand h{id, c.heater, answered, at, {}};
+        std::lock_guard<std::mutex> lock(heaterMu);
+#ifdef HUB_BENCH
+        h.result = hub::mock::heater(c.heater);
+        return heaterAnswered.push_back(std::move(h));
+#endif
+        if (devicesHandle) return heaterAsked.push_back(std::move(h));
+        h.result.why = "heater-not-responding";  // no task to run it: it fails now
+        return heaterAnswered.push_back(std::move(h));
+    }
+    const hub::uplink::CommandResult r = hub::rooffan::command(id, c.fan);
+    if (!r.ok) hub::log::warn("cmd %s: failed: %s", id.c_str(), r.why.c_str());
+    answered(r);
 }
 
 /// Who's looking, and so keeps the hub reading every 5 s; empty when nobody is.
@@ -511,18 +642,21 @@ void handleCommand(const std::string& input) {
     if (hub::problems::handleCommand(line)) return;
     if (hub::rooffan::handleCommand(line)) return;
     if (line == "report") return printReport();
-    if (line == "visit") return visitAll();
-    if (line == "restart") {
-        hub::log::info("hub: restarting (console)");
-        delay(200);
-        ESP.restart();
-    }
+#ifdef HUB_BENCH
+    if (line == "visit") return hub::console.println("bench: no visits, the battery and heater are mock data");
+#else
+    if (line == "visit") return void(visitWanted = true);
+#endif
+    if (line == "restart") return void(restartWanted = true);  // loop()
     if (line == "mode") {
         const bool w = modes.mode() == hub::Mode::watching;
         const std::string who = watchers();
         hub::console.printf("mode: %s%s; watchers: %s; battery %s, heater %s\n", w ? "watching" : "idle",
                             w && modes.inGrace() ? " (grace)" : "", who.empty() ? "none" : who.c_str(),
-                            batteryLink.isOpen() ? "held" : "free", heaterLink.isOpen() ? "held" : "free");
+                            heldBattery.held ? "held" : "free", heldHeater.held ? "held" : "free");
+        if (devicesHandle)
+            hub::console.printf("battery and heater: task stack free %u B\n",
+                                unsigned(uxTaskGetStackHighWaterMark(devicesHandle)));
         return;
     }
     if (line == "idle") {
@@ -640,7 +774,7 @@ void handleCommand(const std::string& input) {
     else if (sscanf(line.c_str(), "heater temp %d", &n) == 1) heater = R"({"temp":)" + std::to_string(n) + "}";
     else if (sscanf(line.c_str(), "heater gear %d", &n) == 1) heater = R"({"gear":)" + std::to_string(n) + "}";
     else return void(hub::console.println("unknown command; type help"));
-    remote({"", "the console", heater, ""});
+    remote({"", "the console", heater, ""}, [](const hub::uplink::CommandResult&) {});  // the log says
 }
 
 }  // namespace
@@ -709,6 +843,11 @@ void setup() {
     if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
     hub::rooffan::begin();
 #ifndef HUB_BENCH
+    if (xTaskCreatePinnedToCoreWithCaps(devicesTask, "devices", kDevicesStack, nullptr, 1, &devicesHandle, 1,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        devicesHandle = nullptr;
+        hub::log::error("battery and heater: their task couldn't start");
+    }
     hub::usage::begin();
 #endif
     hub::uplink::begin(resetReason(), remote, [](JsonObject h) {
@@ -720,6 +859,9 @@ void setup() {
     });
     hub::ota::setHooks(
         [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
+#ifndef HUB_BENCH
+            stopDevices();
+#endif
             hub::rooffan::stop();
             scanPaused = true;
             NimBLEDevice::getScan()->stop();
@@ -740,6 +882,7 @@ void hub::gatt::pauseScan() {
 }
 
 void hub::gatt::resumeScan() {
+    if (devicesStop) return;  // an update has the radio
     scanPaused = false;
     NimBLEDevice::getScan()->start(0, true, true);  // keep the list (see setup)
 }
@@ -748,10 +891,8 @@ namespace hub {
 bool watching() { return modes.mode() == Mode::watching; }
 }  // namespace hub
 
-/// Watching or idle: who is looking, and what that means for the battery and heater.
+/// Watching or idle: who is looking. The devices' task does what that means for the battery and heater.
 static void pollModes(hub::Millis now) {
-    static hub::Millis lastVisit = 0;
-    static bool firstVisit = true;
     bool watcher = hub::uplink::live();
     watcher = watcher || hub::ble::watching() || hub::screen::isAwake();
     if (skipGrace && !watcher) {
@@ -763,25 +904,6 @@ static void pollModes(hub::Millis now) {
         const bool w = modes.mode() == hub::Mode::watching;
         if (w) hub::log::info("mode: watching (%s), reading every 5 s", watchers().c_str());
         else hub::log::info("mode: idle (visiting every 5 min)");
-        if (!w) {
-            heldBattery.release();
-            heldHeater.release();
-            lastVisit = now;  // just read; the next visit is 5 min away
-            firstVisit = false;
-        }
-    }
-#ifdef HUB_BENCH
-    (void)lastVisit;  // mock devices: nothing to hold or visit
-    (void)firstVisit;
-    return;
-#endif
-    if (modes.mode() == hub::Mode::watching) {
-        heldBattery.poll(now);
-        heldHeater.poll(now);
-    } else if ((firstVisit && now > kFirstVisitAfter) || (!firstVisit && now - lastVisit >= hub::kIdleVisitEvery)) {
-        firstVisit = false;
-        lastVisit = now;
-        visitAll();
     }
 }
 
@@ -792,7 +914,14 @@ void loop() {
     hub::ota::feed();
     hub::memwatch::poll();
     hub::keep::poll();  // the kept clock each second; the fail-safe count clears after 5 min
-    hub::ota::poll();
+    if (!devicesBusy()) {
+        if (restartWanted) {
+            hub::log::info("hub: restarting (console)");
+            delay(200);
+            ESP.restart();
+        }
+        hub::ota::poll();
+    }
     hub::console.poll(handleCommand);
 #ifndef HUB_BENCH  // the bench never joins Wi-Fi: mock data only, so no server link either
     scanTestPoll();
@@ -808,6 +937,7 @@ void loop() {
     hub::sensors::poll();
     hub::ble::poll();
     hub::commands::poll(remote);  // from the hub's own screen
+    sendHeaterAnswers();
 #ifdef HUB_BENCH
     hub::mock::poll();  // in place of the devices
 #endif
