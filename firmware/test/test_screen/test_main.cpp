@@ -25,6 +25,7 @@
 #include "roof_fan.h"
 #include "settings.h"
 #include "settings_page.h"
+#include "space_beam_view.h"
 #include "theme.h"
 #include "uplink.h"
 
@@ -101,7 +102,7 @@ static void shot(const char* name) {
     fclose(f);
 }
 
-static lv_obj_t *dashboardScreen, *heaterScreen, *fanScreen, *settingsScreen, *notifyScreen, *levelScreen;
+static lv_obj_t *dashboardScreen, *heaterScreen, *fanScreen, *settingsScreen, *notifyScreen, *levelScreen, *beamScreen;
 static int backs = 0, opened = 0;
 
 // ---- The heater: what it's doing, and what the page sent
@@ -225,7 +226,7 @@ void test_buttons_press_in() {
 void test_dashboard_cards_open() {
     lv_screen_load(dashboardScreen);
     run(50);
-    for (const char* s : {"Heater", "Fan"}) {
+    for (const char* s : {"Heater", "Fan", "Space Beam"}) {
         lv_obj_t* c = control(s);
         const lv_color_t before = lv_obj_get_style_bg_color(c, LV_PART_MAIN);
         opened = 0;
@@ -645,9 +646,22 @@ void test_level_page() {
 
 // ---- What the dashboard shows
 
+static void spaceBeam(VanState& v, juno::starlink::State state) {
+    juno::starlink::Summary s;
+    s.state = state;
+    s.latencyMs = 25, s.dishUptimeS = 6 * 3600 + 12 * 60, s.downlinkBps = 1.2e6, s.upFraction = 0.997;
+    s.obstructedFraction = 0.004, s.powerNowW = 23, s.powerAvgW = 24, s.powerMinW = 19, s.powerMaxW = 31;
+    s.dropouts = {{"Obstructed", 3, 14}, {"No schedule", 1, 4}};
+    v.dish = s, v.dishAt = clockMs, v.dishLost = false;
+    usage::Month m;
+    m.gb = 37.6, m.limitGB = 300, m.pct = 13, m.length = 31, m.high = 10.1, m.from = "Dec 4", m.to = "Jan 4";
+    m.days = {0.5, 0, 2.2, 0.8, 0, 0, 0, 0, 0, 1, 3.7, 2.9, 10.1, 2.2, 1.9, 0.3, 3.9, 1.2, 0.3, 3.4, 2.4, 1.2};
+    v.usage = m, v.usageAt = clockMs;
+}
 static Dashboard van() {
     VanState v;
     const Millis t = clockMs;
+    spaceBeam(v, juno::starlink::State::online);
     juno::redodo::Reading b;
     b.volts = 13.21, b.amps = -4.0, b.socPercent = 78, b.remainingAh = 218.4, b.capacityAh = 280, b.cellTempC = 20;
     v.battery = b, v.batteryAt = t;
@@ -690,10 +704,36 @@ void test_dashboard_pictures() {
     d.heater.state.fault = true, d.heater.state.look = DeviceState::Look::off, d.heater.state.word = "Off";
     d.heater.state.line = "", d.heater.state.note = "Fault 14: CO exceeded";
     d.fan.stale = true, d.fan.age = "14m", d.air.stale = true, d.air.right = "14m ago";
+    VanState cut;
+    spaceBeam(cut, juno::starlink::State::obstructed), d.spaceBeam = makeDashboard(cut, clockMs).spaceBeam;
     d.battery.warning = "Protection: cell over-voltage", d.fridge.stale = true, d.fridge.age = "2h";
     page::apply(d, s), run(50), shot("dashboard-trouble");
     page::apply(makeDashboard(VanState{}, clockMs), s), run(50), shot("dashboard-never");
     page::apply(van(), s);
+}
+
+void test_space_beam_page() {
+    lv_screen_load(beamScreen);
+    constexpr int64_t now = 1798208040;  // Dec 25
+    VanState v;
+    spaceBeam(v, juno::starlink::State::online);
+    auto show = [&](const char* name) {
+        beampage::apply(makeSpaceBeamPage(v, clockMs, true, now), {}), run(50), shot(name);
+    };
+    show("beam");
+    TEST_ASSERT_TRUE(says("Online") && says("25 ms") && says("37.6") && says("/ 300 GB") && says("Resets Jan 4"));
+    TEST_ASSERT_TRUE(says("6h 12m") && says("3 times, 14 s") && !says("Sign-in expired"));
+    v.signInEnded = true, clockMs += 3 * 3600 * 1000, v.dishAt = clockMs;
+    show("beam-ended");
+    TEST_ASSERT_TRUE(says("Sign-in expired") && says("3h ago") && says("37.6"));
+    v.signInEnded = false, v.dish.reset(), v.dishLost = true;
+    show("beam-offline");
+    TEST_ASSERT_TRUE(says("Offline") && says("3h ago") && !says("25 ms") && !says("Obstructed:"));
+    v = {}, v.dishLost = true;
+    show("beam-never");
+    TEST_ASSERT_TRUE(!says("Resets Jan 4") && !says("/ 300 GB"));
+    backs = 0, tap("Space Beam");
+    TEST_ASSERT_EQUAL(1, backs);
 }
 
 /// LVGL's pool is 256 KB on the hub; every page is built at startup and stays. Half of it is this Mac's wider pointers.
@@ -731,7 +771,8 @@ int main() {
         data->point = finger, data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     dashboardScreen = lv_obj_create(nullptr), heaterScreen = lv_obj_create(nullptr), fanScreen = lv_obj_create(nullptr);
-    page::build(dashboardScreen, {[] { opened++; }, [] { opened++; }, [] { opened++; }, [] { opened++; }});
+    page::build(dashboardScreen,
+                {[] { opened++; }, [] { opened++; }, [] { opened++; }, [] { opened++; }, [] { opened++; }});
     heaterpage::build(heaterScreen, [] { backs++; });
     fanpage::build(fanScreen, [] { backs++; });
 
@@ -745,6 +786,8 @@ int main() {
              {"fanFault", "fan", "Fan", "Fan fault"}};
     notifypage::build(notifyScreen, [] { backs++; });
     levelpage::build(levelScreen, [] { backs++; });
+    beamScreen = lv_obj_create(nullptr);
+    beampage::build(beamScreen, [] { backs++; });
 
     UNITY_BEGIN();
     RUN_TEST(test_buttons_press_in);
@@ -781,6 +824,7 @@ int main() {
     RUN_TEST(test_notification_switches);
     RUN_TEST(test_level_page);
     RUN_TEST(test_dashboard_pictures);
+    RUN_TEST(test_space_beam_page);
     RUN_TEST(test_the_reason_goes_once_the_heater_does_something_else);
     RUN_TEST(test_the_box_says_starting_until_the_heater_does);
     RUN_TEST(test_the_pages_fit_in_lvgls_pool);

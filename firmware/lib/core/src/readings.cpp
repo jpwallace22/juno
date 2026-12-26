@@ -92,6 +92,8 @@ Millis freshFor(Device d, bool watching) {
         // The hub's own sensors: every 5 s and every second.
         case Device::air: return 15 * kSecond;
         case Device::tilt: return 5 * kSecond;
+        // Starlink's count of the data used: every 15 min while Space Beam is online (usage.h).
+        case Device::usage: return 35 * kMinute;
     }
     return kMinute;
 }

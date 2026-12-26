@@ -8,6 +8,7 @@
 #include "mopeka.h"
 #include "redodo.h"
 #include "starlink.h"
+#include "usage.h"
 #include "velit.h"
 #include "victron.h"
 
@@ -59,6 +60,10 @@ struct VanState {
     /// The hub can't reach the dish (`dish` is then empty): shown as "Offline". Not a dish state, because a known
     /// state in the history means the dish was on (the "on for 24 h" notification).
     bool dishLost = false;
+
+    std::optional<usage::Month> usage;  // Space Beam's data this billing month, as Starlink counts it
+    Millis usageAt = 0;
+    bool signInEnded = false;  // Starlink no longer takes the saved sign-in: the figure stays, and gets old
 
     std::optional<fan::View> fan;
     Millis fanAt = 0;

@@ -1,5 +1,5 @@
 {
-  "about": "What the heater and the fan are called, and how they look, in every state: the hub's screen (test_device_state) and the phone (JunoKit DeviceStateTests) both read this. `phoneNote`: where the phone's small line differs from the hub's.",
+  "about": "What the heater, the fan and Space Beam are called, and how they look, in every state: the hub's screen (test_device_state) and the phone (JunoKit DeviceStateTests) both read this. `phoneNote`: where the phone's small line differs from the hub's.",
   "cases": [
     {"name": "heater off", "heater": {"state": 0, "on": false, "thermo": true, "set": 70, "gear": 3}, "look": "off", "word": "Off", "line": "", "note": "", "bar": 0, "barOf": 10, "fault": false},
     {"name": "heating to a temperature", "heater": {"state": 1, "on": true, "thermo": true, "set": 70, "gear": 3}, "look": "running", "word": "Heating", "line": "to 70°", "note": "Thermostat", "phoneNote": "", "bar": 0, "barOf": 5, "fault": false},
@@ -22,6 +22,12 @@
     {"name": "Manual, air in", "fan": {"mode": "manual", "running": true, "speed": 5, "lidOpen": true, "airOut": false, "set": 72, "timerS": 0, "w": 21.4}, "look": "running", "word": "Running", "line": "Manual", "note": "21 W", "phoneNote": "Air in", "bar": 5, "barOf": 10, "fault": false},
     {"name": "the timer", "fan": {"mode": "manual", "running": true, "speed": 6, "lidOpen": true, "airOut": true, "set": 72, "timerS": 2700, "w": 0}, "look": "running", "word": "Running", "line": "Manual", "note": "45m left", "bar": 6, "barOf": 10, "fault": false},
     {"name": "lid closed: recirculating", "fan": {"mode": "manual", "running": true, "speed": 9, "lidOpen": false, "airOut": true, "set": 72, "timerS": 0, "w": 0}, "look": "running", "word": "Running", "line": "Manual", "note": "Recirc", "bar": 9, "barOf": 10, "fault": false},
-    {"name": "a failed command doesn't make a running fan look stopped", "fan": {"mode": "auto", "running": true, "speed": 3, "lidOpen": true, "airOut": true, "set": 72, "timerS": 0, "w": 0}, "problem": "No change", "look": "running", "word": "Running", "line": "", "note": "No change", "bar": 3, "barOf": 10, "fault": true}
+    {"name": "a failed command doesn't make a running fan look stopped", "fan": {"mode": "auto", "running": true, "speed": 3, "lidOpen": true, "airOut": true, "set": 72, "timerS": 0, "w": 0}, "problem": "No change", "look": "running", "word": "Running", "line": "", "note": "No change", "bar": 3, "barOf": 10, "fault": true},
+    {"name": "Space Beam online", "dish": {"state": "online", "latencyMs": 25.4}, "look": "running", "word": "Online", "line": "25 ms", "note": "", "bar": 0, "barOf": 10, "fault": false},
+    {"name": "Space Beam obstructed: on, with no internet", "dish": {"state": "obstructed", "latencyMs": 31}, "look": "waiting", "word": "Obstructed", "line": "31 ms", "note": "", "bar": 0, "barOf": 10, "fault": false},
+    {"name": "Space Beam, no signal", "dish": {"state": "noSignal"}, "look": "waiting", "word": "No signal", "line": "", "note": "", "bar": 0, "barOf": 10, "fault": false},
+    {"name": "Space Beam, account issue", "dish": {"state": "accountIssue"}, "look": "waiting", "word": "Account issue", "line": "", "note": "", "bar": 0, "barOf": 10, "fault": false},
+    {"name": "Space Beam off or out of reach", "dish": {"state": "offline"}, "look": "off", "word": "Offline", "line": "", "note": "", "bar": 0, "barOf": 10, "fault": false},
+    {"name": "Space Beam's own alert", "dish": {"state": "online", "latencyMs": 25}, "problem": "Update pending", "look": "running", "word": "Online", "line": "", "note": "Update pending", "bar": 0, "barOf": 10, "fault": true}
   ]
 }

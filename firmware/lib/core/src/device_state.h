@@ -3,9 +3,10 @@
 #include <string>
 
 #include "fan.h"
+#include "starlink.h"
 #include "velit.h"
 
-/// The heater or the fan in words, and how it looks: the hub's screens (docs/DESIGN.md). The same words and looks as
+/// The heater, the fan or Space Beam in words, and how it looks: the hub's screens (docs/DESIGN.md). The same words and looks as
 /// the phone's (JunoKit DeviceState), tested against the same cases (test/fixtures/device_states.json); only the small
 /// line differs in places, and the cases say where.
 namespace hub {
@@ -15,7 +16,7 @@ struct DeviceState {
         unknown,  // never heard
         off,
         waiting,  // on or on its way, and not running
-        running,  // the only one in solid colour
+        running,  // the only one in solid colour; Space Beam: online
     };
     Look look = Look::unknown;
     std::string word = "–";
@@ -30,5 +31,7 @@ struct DeviceState {
 DeviceState heaterState(const juno::velit::Status& s, std::optional<bool> starting = std::nullopt,
                         const std::string& problem = "");
 DeviceState fanState(const fan::View& v);
+/// Solid only when it's online: on but with no internet looks like waiting. No reading: Offline if it's `lost`.
+DeviceState spaceBeamState(const std::optional<juno::starlink::Summary>& s, bool lost, const std::string& problem = "");
 
 }  // namespace hub

@@ -22,6 +22,7 @@ It's `firmware/lib/core/src/problem_catalog.cpp`, one entry each. The hub checks
 | `air-bad` | CO₂ at 2,000 ppm for 10 min | Normal | 1,800 ppm |
 | `van-cold` | Below 38 °F inside for 10 min | Normal | 40 °F |
 | `starlink-on-long` | Space Beam on for 24 h | Normal | Switched off |
+| `starlink-sign-in` | Starlink no longer takes the hub's sign-in ([`HUB.md`](HUB.md#data-usage)) | Normal | A new sign-in works |
 | `hub-crash` | A restart nobody asked for | Silent | — |
 | `silent-battery`, `silent-heater`, `silent-fan`, `silent-fridge`, `silent-propane`, `silent-solar` | Not heard for 30 min | Silent | Heard again |
 

@@ -173,6 +173,7 @@ One object per device, missing until the hub has heard it. The apps show the hub
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
 | `fridge` | `f` °F, `state` (`cold`, `warm`, `freezing`), `lo` and `hi` over 24 h (`f`, `agoS`), `rh` %, `bat` % |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW`, `powerAvgW`, `powerMinW`, `powerMaxW`, `dropouts` (`cause`, `count`, `seconds`), `alert`, `warn`. Shown to people as Space Beam |
+| `usage` | Space Beam's data this billing month, by Starlink's count: `gb`, `limitGB` (missing: no limit), `pct` of it, `from` and `to` ("Dec 4", "Jan 4"), `ended` (true: Starlink no longer takes the hub's sign-in). With no figure yet, only `ended` and a null `age` |
 | `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left, `timerSteps` min, `w`, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen) |
 | `air` | `co2` ppm, `word` ("Fresh" to "Bad"), `level`, `tC` (warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: gravity in g, on the board's axes |
@@ -194,7 +195,8 @@ Sent beside the snapshot as `h`.
 ### Day
 
 `bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p` (48 half-hour points, oldest first, null for
-unknown), `lo` and `hi`.
+unknown), `lo` and `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `length` (days in the month) and
+`hi` (the most in a day).
 
 ### History row
 

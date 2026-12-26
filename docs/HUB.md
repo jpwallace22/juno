@@ -15,6 +15,7 @@ What it says to the apps and the server is in [`MESSAGES.md`](MESSAGES.md), the 
 | Roof fan | Bluetooth broadcast; a connection for presses | About every second | 1 min |
 | Propane, fridge | Bluetooth broadcast | About every minute | 2.5 min |
 | Space Beam (the dish) | HTTP on the van's Wi-Fi | Every 5 s while watching, else every minute; its history every 15 min | 15 s watching, else 2 min 10 s |
+| Space Beam's data usage | Starlink's account service, over the internet | Every 15 min while Space Beam is online | 35 min |
 | Air (CO₂), tilt | On its own I2C bus | Every 5 s; every second | 15 s; 5 s |
 
 What a reading means (levels, "warm", time left, fault wording, how long it stays fresh) is all in
@@ -143,6 +144,21 @@ Offline is normal: Starlink is off unless someone switches it on.
 4. It then sends a snapshot every 15 min, or every 5 s while someone is watching remotely.
 
 Nothing can connect in from the internet. On the van's own Wi-Fi the hub answers as `junohub.local`, for its console and updates.
+
+### Data usage
+
+Starlink's own count for the billing month, the one its app shows, without low-speed data. The dish doesn't know it, so the hub
+asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVICES.md`](DEVICES.md#starlinks-account-service)).
+
+- **A saved sign-in** gets 15 minutes of access each time. If Starlink sends a newer one along, the hub saves it. It's in a flash
+  partition of its own, never in the settings (those go to the server and the phone), the log or a message.
+- **How long it lasts isn't known.** Refused twice in a row, it has ended: a notification, "Sign-in expired" beside the figure, and
+  the figure stays with its age. The hub then tries every 6 h.
+- **A new one:** sign in at starlink.com in a browser, open the developer tools' Network tab, reload, and copy the `Cookie`
+  request header of the page itself. Then `task hub:sign-in`, on the van's Wi-Fi. It checks the sign-in, sends it and clears the clipboard.
+- **It has its own task**, behind everything else and with its stack in PSRAM: waiting for the internet in the main loop would hold up
+  a command. That task must not write flash, so the main loop saves the sign-in.
+- The figure is forgotten when its month ends, and at a restart until Starlink has been asked again.
 
 ## History
 

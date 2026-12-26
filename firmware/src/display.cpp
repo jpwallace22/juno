@@ -35,6 +35,8 @@
 #include "sensors.h"
 #include "settings.h"
 #include "settings_page.h"
+#include "space_beam_page.h"
+#include "space_beam_view.h"
 #include "uplink.h"
 #include "uptime.h"
 
@@ -59,10 +61,10 @@ TaskHandle_t taskHandle = nullptr;
 // unchanged, so only changed numbers visibly update). Opening one that isn't is drawn off-screen into a
 // free slot and shown when finished: never a top-to-bottom wipe. A new page: an entry in Page, a screen
 // in pageScreens, and its apply in refresh().
-enum Page { kDashboard, kHeater, kNotifications, kLevel, kFan, kSettings, kPages };
+enum Page { kDashboard, kHeater, kNotifications, kLevel, kFan, kSettings, kSpaceBeam, kPages };
 constexpr int kSlots = 3;
 lv_obj_t* pageScreens[kPages] = {};
-int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
+int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
 int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
 Millis slotUsedAt[kSlots] = {};
 uint16_t* slotFrame[kSlots] = {};  // the panel's frame buffers (PSRAM)
@@ -71,7 +73,7 @@ int visibleSlot = 0;
 uint16_t* target = nullptr;     // where LVGL's drawing goes (flush)
 volatile int pendingFlip = -1;  // a slot to show once LVGL finishes drawing into it
 int64_t switchStartUs = 0;      // when the page switch began (console log)
-const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level", "fan", "settings"};
+const char* const kPageNames[kPages] = {"dashboard", "heater", "notifications", "level", "fan", "settings", "beam"};
 
 void refresh();
 
@@ -117,6 +119,7 @@ void showNotifications() { wantPage = kNotifications; }
 void showLevel() { wantPage = kLevel; }
 void showFan() { wantPage = kFan; }
 void showSettings() { wantPage = kSettings; }
+void showSpaceBeam() { wantPage = kSpaceBeam; }
 
 // ---- Sleep: the backlight goes off after a while without a touch, and the screen stops counting as
 // someone watching (docs/HUB.md, "Watching and idle"). A touch on a dark screen only wakes it.
@@ -300,6 +303,8 @@ void refresh() {
     else if (current == kFan)
         fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, watching(), day).inside, statusBar(),
                        nowMs());
+    else if (current == kSpaceBeam)
+        beampage::apply(makeSpaceBeamPage(v, nowMs(), watching(), clock::synced() ? time(nullptr) : 0), statusBar());
     else if (current == kSettings) settingspage::apply(settingsNow(), statusBar());
     else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
 }
@@ -376,8 +381,10 @@ bool begin() {
     pageScreens[kLevel] = lv_obj_create(nullptr);
     pageScreens[kFan] = lv_obj_create(nullptr);
     pageScreens[kSettings] = lv_obj_create(nullptr);
-    page::build(pageScreens[kDashboard],
-                {[] { showHeater(); }, [] { showFan(); }, [] { showSettings(); }, [] { showLevel(); }});
+    pageScreens[kSpaceBeam] = lv_obj_create(nullptr);
+    page::build(pageScreens[kDashboard], {[] { showHeater(); }, [] { showFan(); }, [] { showSettings(); },
+                                          [] { showLevel(); }, [] { showSpaceBeam(); }});
+    beampage::build(pageScreens[kSpaceBeam], [] { showDashboard(); });
     fanpage::build(pageScreens[kFan], [] { showDashboard(); });
     levelpage::build(pageScreens[kLevel], [] { showDashboard(); });
     notifypage::build(pageScreens[kNotifications], [] { showSettings(); });

@@ -69,4 +69,14 @@ DeviceState fanState(const fan::View& v) {
     return with(std::move(d), v.note);
 }
 
+DeviceState spaceBeamState(const std::optional<juno::starlink::Summary>& s, bool lost, const std::string& problem) {
+    using State = juno::starlink::State;
+    if (!s && !lost) return {};
+    const State now = s ? s->state : State::offline;
+    const Look look = now == State::online ? Look::running : now == State::offline ? Look::off : Look::waiting;
+    std::string ms;
+    if (s && s->latencyMs && look != Look::off) ms = std::to_string(std::lround(*s->latencyMs)) + " ms";
+    return with(say(look, juno::starlink::stateName(now), ms), problem);
+}
+
 }  // namespace hub

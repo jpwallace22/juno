@@ -12,7 +12,7 @@
 namespace hub::page {
 
 struct Taps {
-    std::function<void()> heater, fan, settings, level;
+    std::function<void()> heater, fan, settings, level, spaceBeam;
 };
 void build(lv_obj_t* screen, Taps taps);
 void apply(const Dashboard& d, const ui::Status& s);

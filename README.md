@@ -102,6 +102,7 @@ and the Apple Developer Program (for push notifications).
 | `app:sim`, `app:deploy` | Run Juno in the Simulator; install on the iPhone and watch |
 | `hub:deploy`, `hub:console` | Install on the hub over Wi-Fi; its console |
 | `hub:deploy:usb`, `hub:console:usb` | The same over USB |
+| `hub:sign-in` | Give the hub a new Starlink sign-in, for Space Beam's data usage |
 | `fan:deploy` | Install on the fan's board |
 | `server:deploy` | Install on Cloudflare (`server:dev` to run it locally) |
 | `status`, `live` | What the server holds for the van; the live stream |

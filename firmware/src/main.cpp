@@ -40,6 +40,7 @@
 #include "screen.h"
 #include "sensors.h"
 #include "settings.h"
+#include "data_usage.h"
 #include "velit.h"
 #include "victron.h"
 
@@ -239,6 +240,7 @@ void printReport() {
         hub::clock::format(hub::clock::synced() ? uint32_t(time(nullptr)) : 0, clk, sizeof clk);
         hub::console.printf("dish     %s  (%s, history %u min)\n", hub::dish::describe().c_str(), clk,
                             unsigned(hub::history::count()));
+        hub::console.printf("usage    %s\n", hub::usage::describe().c_str());
     }
     hub::console.printf("sensors  %s\n", hub::sensors::describe().c_str());
 #ifdef HUB_BENCH
@@ -451,7 +453,8 @@ void printHelp() {
         "  heater mode thermo|manual\n"
         "  heater temp <n>           set temperature (heater's unit)\n"
         "  heater gear <n>           set gear (manual mode)\n"
-        "  dish                      read Starlink now\n"
+        "  dish                      read Starlink now, and its data usage\n"
+        "  sign-in <cookies>         save a new Starlink sign-in (task hub:sign-in sends it)\n"
         "  history [n]               last n per-minute samples (default 10)\n"
         "  log gatt on|off           show each GATT step\n"
         "  log bthome on|off         show every BTHome (fridge-type) broadcast\n"
@@ -479,7 +482,7 @@ void printHelp() {
         "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
         "\n  clients                   Juno apps connected over Bluetooth"
         "\n  screen [reset|stress <s>] screen measurements"
-        "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan)"
+        "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan, settings, beam)"
         "\n  touch log on|off          print where each touch lands");
 }
 
@@ -487,6 +490,10 @@ void handleCommand(const std::string& input) {
     std::string line = input;
     while (!line.empty() && isspace(uint8_t(line.back()))) line.pop_back();
     if (line.empty()) return;
+    if (line.rfind("sign-in ", 0) == 0) {  // a secret: before the line is repeated
+        hub::console.printf("sign-in: %s\n", hub::usage::signIn(line.substr(8)).c_str());
+        return;
+    }
     hub::console.printf("> %s\n", line.c_str());
     int n = 0;
     if (line == "help") return printHelp();
@@ -574,8 +581,9 @@ void handleCommand(const std::string& input) {
     if (line == "screen reset") return hub::screen::resetStats(), void(hub::console.printf("screen: stats reset\n"));
     if (line.rfind("screen page ", 0) == 0) {
         if (!hub::screen::page(line.substr(12)))
-            hub::console.printf("screen: no page \"%s\" (dashboard, heater, notifications, level)\n",
-                                line.substr(12).c_str());
+            hub::console.printf(
+                "screen: no page \"%s\" (dashboard, heater, notifications, level, fan, settings, beam)\n",
+                line.substr(12).c_str());
         return;
     }
     if (sscanf(line.c_str(), "screen stress %d", &n) == 1) {
@@ -591,6 +599,7 @@ void handleCommand(const std::string& input) {
     }
     if (line == "dish") {
         hub::console.printf("dish: %s\n", hub::dish::readNow().c_str());
+        hub::usage::askNow();
         return;
     }
     if (line.rfind("history", 0) == 0) {
@@ -689,6 +698,9 @@ void setup() {
     hub::history::begin(lastBootS);
     if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
     hub::rooffan::begin();
+#ifndef HUB_BENCH
+    hub::usage::begin();
+#endif
     hub::uplink::begin(resetReason(), remote, [](JsonObject h) {
         // Each van device's latest Bluetooth signal, so Juno can show reception at the hub.
         std::lock_guard<std::mutex> lock(mu);
@@ -778,6 +790,7 @@ void loop() {
 #endif
 #ifndef HUB_BENCH  // the bench has mock Starlink data and no dish
     hub::dish::poll();
+    hub::usage::poll();
 #endif
     hub::history::poll();
     hub::problems::poll();

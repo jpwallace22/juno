@@ -107,6 +107,15 @@ HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching, const Da
     return p;
 }
 
+std::string limitText(const usage::Month& m) { return m.limitGB > 0 ? fmt("/ %.0f GB", m.limitGB) : "GB"; }
+
+StateCard spaceBeam(const VanState& v, Millis now, bool watching) {
+    const std::string problem = v.dish ? readings::dishWarning(*v.dish) : "";
+    StateCard c = stateCard(spaceBeamState(v.dish, v.dishLost, problem), cell(Device::dish, v.dishAt, now, watching));
+    if (v.dishLost) c.heard = true, c.stale = false;  // the hub knows it now
+    return c;
+}
+
 double PropaneTank::fraction(double mm) const {
     return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
 }
@@ -181,26 +190,25 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         d.propane = never();
     }
 
-    if (v.dish) {
-        const auto& s = *v.dish;
-        Cell& c = d.starlink = cell(Device::dish, v.dishAt, now, watching);
-        c.word = true;
-        c.value = starlink::stateName(s.state);
-        c.tone = s.state == starlink::State::online ? Tone::normal : Tone::warn;
+    SpaceBeamCard& beam = d.spaceBeam;
+    static_cast<StateCard&>(beam) = spaceBeam(v, now, watching);
+    const DeviceState& s = beam.state;
+    if (v.dish && s.look != DeviceState::Look::off && !s.fault) {
         // Latency, then how long the dish has been on (wide gap: two readings, one line).
-        if (s.latencyMs) c.left = fmt("%.0f ms", *s.latencyMs);
-        if (s.dishUptimeS > 0) c.left += (c.left.empty() ? "" : "    ") + onFor(s.dishUptimeS);
-        if (s.powerNowW) c.right = fmt("%.0f W", *s.powerNowW);
-        c.warning = readings::dishWarning(s);
-    } else {
-        d.starlink = v.dishLost ? never(starlink::stateName(starlink::State::offline)) : never();
-        d.starlink.word = true;
+        beam.left = s.line;
+        if (v.dish->dishUptimeS > 0) beam.left += (beam.left.empty() ? "" : "    ") + onFor(v.dish->dishUptimeS);
+        if (v.dish->powerNowW) beam.right = fmt("%.0f W", *v.dish->powerNowW);
+    }
+    beam.state.line.clear();
+    if (v.usage) {
+        // "Obstructed" leaves no room beside it: the figure then goes under it.
+        if (s.look == DeviceState::Look::waiting) beam.right = fmt("%.1f GB", v.usage->gb);
+        else beam.used = fmt("%.1f", v.usage->gb), beam.limit = limitText(*v.usage);
     }
 
     if (v.air) {
         const int ppm = v.air->co2Ppm;
         Cell& c = d.air = cell(Device::air, v.airAt, now, watching);
-        c.word = true;
         c.value = airWord(ppm);
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;

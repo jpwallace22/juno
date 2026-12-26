@@ -184,6 +184,19 @@ void buildSnapshot(JsonObject s) {
         d["age"] = 0;
         addFresh(d, Device::dish, now, now);
     }
+    // The data used this billing month, by Starlink's own count.
+    if (v.usage || v.signInEnded) {
+        JsonObject o = s["usage"].to<JsonObject>();
+        if (v.usage) {
+            o["gb"] = std::round(v.usage->gb * 10) / 10;
+            if (v.usage->limitGB > 0) o["limitGB"] = v.usage->limitGB;
+            o["pct"] = v.usage->pct;
+            o["from"] = v.usage->from, o["to"] = v.usage->to;
+        }
+        if (v.signInEnded) o["ended"] = true;
+        addAge(o, v.usageAt, now);
+        addFresh(o, Device::usage, v.usageAt, now);
+    }
     if (v.fan) {
         JsonObject o = s["fan"].to<JsonObject>();
         fan::write(o, *v.fan);
@@ -250,6 +263,17 @@ void buildDay(JsonObject d) {
     series("fridge", day.fridge, 10);
     series("air", day.air, 1);  // CO2 ppm
     if (day.fan.known()) series("fan", day.fan, 10);
+    std::optional<usage::Month> month;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        month = state.usage;
+    }
+    if (!month) return;
+    JsonObject o = d["usage"].to<JsonObject>();
+    JsonArray days = o["days"].to<JsonArray>();
+    for (float gb : month->days) days.add(std::round(gb * 10) / 10);
+    o["length"] = month->length;
+    o["hi"] = std::round(month->high * 10) / 10;
 }
 
 }  // namespace hub::messages

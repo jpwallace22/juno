@@ -41,6 +41,7 @@ var rules = []rule{
 	},
 	{
 		files: re(`^((Juno|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift|firmware/(src/.*_(page|view)|src/ui|lib/core/src/.*)\.(h|cpp))$`),
+		but:   re(`^firmware/lib/core/src/starlink_account\.cpp$`), // the name of Starlink's cookie; nobody reads it
 		line:  re(`"[^"]*(Starlink|[Dd]iesel)[^"]*"`),
 		why:   `people read "Space Beam", and the heater burns gasoline`,
 	},

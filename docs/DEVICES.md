@@ -219,6 +219,19 @@ sequenceDiagram
 | Outage causes | starting up, stowed, overheated, no schedule, no satellites, obstructed, no downlink, network, moving, cable test, sleeping, searching sky, RF off |
 | Alerts | motors stuck, too hot (shut down or slowed), unexpected location, not level, slow Ethernet, update pending, melting snow, power supply too hot, power-save sleep, low motor current, weaker signal, obstruction map reset, water in dish or router, no Ethernet link |
 
+### Starlink's account service
+
+Unofficial: what starlink.com's own pages use. Starlink's documented API needs an Enterprise account. Each answer is JSON.
+
+| Step | Request | Sent with it |
+|---|---|---|
+| 1. Access for 15 min | `www.starlink.com/api/auth/auth/refresh-token` | The sign-in: the `Starlink.Com.Access.V1` cookie with its parts `C1`, `C2` (about 5.5 KB). `Starlink.Com.Sso` alone is refused |
+| 2. The account and line, once | `api.starlink.com/webagg/v2/accounts/service-lines` | `Authorization: Bearer` with the access, and no cookie: both together are refused |
+| 3. The usage | `api.starlink.com/telemetryagg/v1/data-usage/account/…/service-line/…/annotated` | The same |
+
+The usage has seven billing months. Each has `dailyData`: a day's GB per kind of data, in the order of `dataBuckets` ("Low Speed Data",
+"Roam Data"). Months and days start at midnight UTC. The plan's limit is `servicePlan.usageLimitGB`.
+
 ## MaxxFan and its board
 
 The fan has no radio of its own. A VanTurtle Smart Controller plugs into its wall-panel port over an 8-wire Ethernet cable,

@@ -16,8 +16,8 @@ using ui::textColour;
 
 Taps taps;
 ui::StatusBar bar;
-ui::Card solar, fridge, propane, starlink;
-ui::StateBox heater, fan;
+ui::Card solar, fridge, propane;
+ui::StateBox heater, fan, spaceBeam;
 
 // The frame: Inside and the battery on the left, two columns of three on the right.
 constexpr int kM = size::screenMargin, kG = size::cardGap, kTop = ui::kTop, kLeftW = 300;
@@ -156,9 +156,10 @@ void build(lv_obj_t* scr, Taps t) {
     solar.build(scr, x0, y(1), kColW, {icon::solar, "Solar", mustard(), false, 84, {50, true}});
     fridge.build(scr, x1, y(1), kColW, {icon::fridge, "Fridge", glacier(), false, 66, {40, false}});
     propane.build(scr, x0, y(2), kColW, {icon::propane, "Propane", teak(), true});
-    starlink.build(scr, x1, y(2), kColW, {icon::starlink, "Space Beam", dusk()});
+    spaceBeam.build(scr, x1, y(2), kColW, {icon::starlink, "Space Beam", dusk(), duskPressed(), dusk(), false, true});
     opens(heater, taps.heater);
     opens(fan, taps.fan);
+    opens(spaceBeam, taps.spaceBeam);
 }
 
 void apply(const Dashboard& d, const ui::Status& s) {
@@ -170,7 +171,7 @@ void apply(const Dashboard& d, const ui::Status& s) {
     solar.apply(d.solar, &d.day.solar);
     fridge.apply(d.fridge, &d.day.fridge);
     propane.apply(d.propane);
-    starlink.apply(d.starlink);
+    spaceBeam.apply(d.spaceBeam);
 }
 
 }  // namespace hub::page

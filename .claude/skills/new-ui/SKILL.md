@@ -18,7 +18,7 @@ and never heard. Look for what the owner has already said about that element.
 - Data only: no advice, explanation or filler. A word instead of a number the owner can't read ("Good", not only ppm).
 - The words, levels and states come from the hub. Missing one? `/hub-message`.
 - "Space Beam", never "Starlink". Ages never in seconds.
-- Solid colour means running, and nothing else.
+- Solid colour means running (Space Beam: online), and nothing else.
 
 ## 3. Build it
 

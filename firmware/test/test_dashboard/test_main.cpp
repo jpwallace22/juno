@@ -34,8 +34,8 @@ void test_nothing_heard_shows_dashes() {
         TEST_ASSERT_TRUE(c->age.empty() && c->left.empty() && c->right.empty());
         TEST_ASSERT_EQUAL(-1, c->meter);
     }
-    TEST_ASSERT_EQUAL_STRING("–", d.starlink.value.c_str());
-    TEST_ASSERT_FALSE(d.starlink.heard);
+    TEST_ASSERT_EQUAL_STRING("–", d.spaceBeam.state.word.c_str());
+    TEST_ASSERT_FALSE(d.spaceBeam.heard);
     for (const StateCard* c : {&d.heater, &d.fan}) {
         TEST_ASSERT_EQUAL_STRING("–", c->state.word.c_str());
         TEST_ASSERT_TRUE(!c->heard && c->state.look == DeviceState::Look::unknown);
@@ -46,7 +46,6 @@ void test_battery_card() {
     Dashboard d = makeDashboard(withBattery(78, -4.0), kNow + 12 * kSecond);
     TEST_ASSERT_EQUAL_STRING("78", d.battery.value.c_str());
     TEST_ASSERT_EQUAL_STRING("%", d.battery.unit.c_str());
-    TEST_ASSERT_FALSE(d.battery.word);
     TEST_ASSERT_EQUAL(78, d.battery.meter);
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
     TEST_ASSERT_EQUAL_STRING("13.21 V    −4.0 A", d.battery.left.c_str());
@@ -85,11 +84,11 @@ void test_stale_reading_keeps_its_value_with_its_age() {
 // A dish the hub can't reach is "Offline", with no old numbers; one not asked yet is a dash.
 void test_unreachable_dish_is_offline() {
     VanState v;
-    TEST_ASSERT_EQUAL_STRING("–", makeDashboard(v, kNow).starlink.value.c_str());
+    TEST_ASSERT_EQUAL_STRING("–", makeDashboard(v, kNow).spaceBeam.state.word.c_str());
     v.dishLost = true;
     const Dashboard d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("Offline", d.starlink.value.c_str());
-    TEST_ASSERT_TRUE(d.starlink.left.empty());
+    TEST_ASSERT_EQUAL_STRING("Offline", d.spaceBeam.state.word.c_str());
+    TEST_ASSERT_TRUE(d.spaceBeam.left.empty());
     // Not "on" in the history: the "on for 24 h" notification counts known states.
     TEST_ASSERT_EQUAL(0xFF, takeSample(v, kNow).dishState);
 }
@@ -169,7 +168,6 @@ void test_co2_in_plain_words() {
         v.air = Air{c.ppm, 22, 40};
         const Dashboard d = makeDashboard(v, kNow);
         TEST_ASSERT_EQUAL_STRING(c.word, d.air.value.c_str());
-        TEST_ASSERT_TRUE(d.air.word);
         TEST_ASSERT_EQUAL_STRING(c.detail, d.air.left.c_str());
         TEST_ASSERT_TRUE(d.air.tone == c.tone);
         TEST_ASSERT_EQUAL_STRING("40% humidity", d.air.right.c_str());
@@ -198,9 +196,24 @@ void test_dish_on_for() {
     s.latencyMs = 28, s.powerNowW = 23, s.dishUptimeS = 6 * 3600 + 12 * 60;
     v.dish = s;
     v.dishAt = kNow;
-    const Dashboard d = makeDashboard(v, kNow);
-    TEST_ASSERT_EQUAL_STRING("28 ms    6h 12m", d.starlink.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("23 W", d.starlink.right.c_str());
+    Dashboard d = makeDashboard(v, kNow);
+    TEST_ASSERT_EQUAL_STRING("28 ms    6h 12m", d.spaceBeam.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("23 W", d.spaceBeam.right.c_str());
+    TEST_ASSERT_TRUE(d.spaceBeam.used.empty() && d.spaceBeam.limit.empty());
+
+    // The data used is beside the state, whether or not the dish is on; under a long word instead.
+    usage::Month m;
+    m.gb = 37.61, m.limitGB = 300;
+    v.usage = m, v.usageAt = kNow;
+    d = makeDashboard(v, kNow);
+    TEST_ASSERT_EQUAL_STRING("37.6", d.spaceBeam.used.c_str());
+    TEST_ASSERT_EQUAL_STRING("/ 300 GB", d.spaceBeam.limit.c_str());
+    v.dish->state = juno::starlink::State::obstructed;
+    d = makeDashboard(v, kNow);
+    TEST_ASSERT_TRUE(d.spaceBeam.used.empty());
+    TEST_ASSERT_EQUAL_STRING("37.6 GB", d.spaceBeam.right.c_str());
+    v.dish.reset(), v.dishLost = true;
+    TEST_ASSERT_EQUAL_STRING("37.6", makeDashboard(v, kNow).spaceBeam.used.c_str());
 }
 
 // Bucketed by time over the last day, oldest first; gaps (no history yet) stay unknown.

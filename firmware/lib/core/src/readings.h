@@ -50,7 +50,7 @@ const char* fridgeName(FridgeState s);  // "cold", "warm", "freezing"
 // ---- Fresh: the reading arrived when the hub expected it. Each device is read or heard on its own
 // schedule (the battery and heater every 5 s while watching, every 5 min idle; broadcasts every few
 // seconds to a minute), so "old" is a missed schedule, not a fixed age.
-enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt, fan };
+enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt, fan, usage };
 /// How long a reading stays fresh: 5 min for the battery and heater; the rest about two of their intervals, plus slack.
 Millis freshFor(Device d, bool watching);
 bool fresh(Device d, Millis at, Millis now, bool watching);

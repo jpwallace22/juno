@@ -164,6 +164,16 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
         },
         {"Space Beam on for 24 h", "Space Beam off"});
 
+    // Starlink no longer takes the sign-in its data usage is read with (docs/HUB.md, "Data usage").
+    add("starlink-sign-in", "Space Beam", "starlink", "starlink", "Space Beam", "Sign-in expired", N::normal,
+        whenever(
+            [](const ProblemInputs& in) -> std::optional<std::string> {
+                if (in.v.signInEnded) return std::string("Sign-in expired");
+                return std::nullopt;
+            },
+            "Signed in again"),
+        {"Sign-in expired", "Signed in again"});
+
     // The hub itself: a restart it didn't choose.
     bool unplanned = false;
     for (const char* r : kUnplannedResets) unplanned |= std::strcmp(resetReason, r) == 0;

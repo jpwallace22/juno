@@ -10,6 +10,7 @@ Console console;
 
 namespace {
 constexpr uint16_t kPort = 23;
+constexpr size_t kLongestLine = 8 * 1024;  // a Starlink sign-in is about 5.5 KB
 WiFiServer server(kPort);
 WiFiClient client;
 bool serverUp = false;
@@ -20,7 +21,7 @@ void feed(std::string& line, char c, const std::function<void(const std::string&
     if (c == '\n' || c == '\r') {
         if (!line.empty()) onLine(line);
         line.clear();
-    } else if (line.size() < 80) {
+    } else if (line.size() < kLongestLine) {
         line += c;
     }
 }
@@ -55,6 +56,7 @@ void Console::poll(const std::function<void(const std::string&)>& onLine) {
         if (serverUp && server.hasClient()) {
             client.stop();  // newest connection wins
             client = server.accept();
+            tcpLine.clear();  // half a line from the last one isn't this one's
             client.setNoDelay(true);
             client.print("Juno Hub console · type help\r\n");
         }

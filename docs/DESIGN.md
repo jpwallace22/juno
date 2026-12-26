@@ -59,16 +59,16 @@ in the tokens file, never in a generated file.
 | Fault | Card outlined in rust, the fault line (above) |
 | Never heard | A dash, greyed, no dot |
 
-## The heater and the fan
+## The heater, the fan and Space Beam
 
 Readable at a glance, without reading. The words and looks come from the hub's state alone: JunoKit's `DeviceState` in the app,
 `device_state.h` on the hub: two copies, so change both. A solid card has its own pressed shade.
 
 | Look | Means |
 |---|---|
-| Solid device colour | Running, and nothing else. Never an old reading |
-| Outlined in the device's colour | On and waiting, starting or cooling down |
-| Grey, no set temperature | Off |
+| Solid device colour | Running or, for Space Beam, online, and nothing else. Never an old reading |
+| Outlined in the device's colour | On and waiting, starting or cooling down. Space Beam: on, with no internet |
+| Grey, no set temperature | Off. Space Beam: offline |
 | Outlined in rust, the problem in words | A fault, or a command that didn't happen. If it's running it stays solid |
 
 The bar on the right is the fan's speed or, in Manual, the heater's level: higher is more. The inside temperature is

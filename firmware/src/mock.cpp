@@ -110,7 +110,13 @@ void refresh() {
     dish.powerMinW = 18;
     dish.powerMaxW = 34;
 
+    usage::Month month;
+    month.gb = 37.6, month.limitGB = 300, month.pct = 13, month.length = 31, month.high = 10.1;
+    month.days = {0.5, 0, 2.2, 0.8, 0, 0, 0, 0, 0, 1, 3.7, 2.9, 10.1, 2.2, 1.9, 0.3, 3.9, 1.2, 0.3, 3.4, 2.4, 0.8};
+    month.from = "Dec 4", month.to = "Jan 4";
+
     std::lock_guard<std::mutex> lock(stateMu);
+    state.usage = month, state.usageAt = now;
     state.solar = solar, state.solarAt = now;
     state.battery = battery, state.batteryAt = now;
     state.heater = heaterStatus, state.heaterSensors = heaterSensors, state.heaterAt = now;

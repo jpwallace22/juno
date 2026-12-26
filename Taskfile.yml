@@ -220,6 +220,13 @@ tasks:
     cmds:
       - nc junohub.local 23
 
+  hub:sign-in:
+    desc: Give the hub a new Starlink sign-in from the clipboard, for the data usage (docs/HUB.md, "Data usage")
+    dir: scripts
+    silent: true
+    cmds:
+      - go run ./signin {{.CLI_ARGS}}
+
   hub:console:usb:
     desc: The hub's console over USB (press RESET first if it shows nothing)
     dir: firmware

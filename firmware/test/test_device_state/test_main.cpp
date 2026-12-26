@@ -42,6 +42,17 @@ void test_every_state() {
         if (c["heater"].is<JsonObjectConst>()) {
             const auto starting = c["starting"].is<bool>() ? std::optional(c["starting"].as<bool>()) : std::nullopt;
             d = heaterState(heater(c["heater"]), starting, problem);
+        } else if (c["dish"].is<JsonObjectConst>()) {
+            juno::starlink::Summary s;
+            const std::string state = c["dish"]["state"];
+            using State = juno::starlink::State;
+            s.state = state == "online"       ? State::online
+                      : state == "obstructed" ? State::obstructed
+                      : state == "noSignal"   ? State::noSignal
+                      : state == "offline"    ? State::offline
+                                              : State::accountIssue;
+            if (c["dish"]["latencyMs"].is<double>()) s.latencyMs = c["dish"]["latencyMs"].as<double>();
+            d = spaceBeamState(s, false, problem);
         } else {
             fan::View v = fanIn(c["fan"]);
             v.note = problem;

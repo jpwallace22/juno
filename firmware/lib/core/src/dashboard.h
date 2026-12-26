@@ -20,7 +20,6 @@ enum class Tone { normal, good, warn, bad };
 struct Cell {
     std::string value;        // "99", "Standby"; "–" never heard
     std::string unit;         // "%", "W"; empty if none
-    bool word = false;        // the value is a word, not a number (it's drawn in another font)
     std::string left, right;  // the detail line
     std::string range;        // the battery's 24 h: "62% to 99%"
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
@@ -38,9 +37,16 @@ struct StateCard {
     std::string age;  // only once stale
 };
 
+/// Space Beam's card: its state, with the data used beside it and the dish's readings under it.
+struct SpaceBeamCard : StateCard {
+    std::string used, limit;  // "37.6", "/ 300 GB"; both empty if not known, or if the word needs the room
+    std::string left, right;  // "28 ms    6h 12m", "23 W"
+};
+
 struct Dashboard {
-    Cell battery, inside, solar, fridge, propane, starlink, air;  // the air is a line in Inside
+    Cell battery, inside, solar, fridge, propane, air;  // the air is a line in Inside
     StateCard heater, fan;
+    SpaceBeamCard spaceBeam;
     Day day;  // the sparklines
 };
 
@@ -58,6 +64,10 @@ std::string onFor(double seconds);
 
 /// "3 days left", "7 h to full", "Full", "Steady".
 std::string etaText(const readings::BatteryEta& e);
+/// Space Beam's state, for its card and its page.
+StateCard spaceBeam(const VanState& v, Millis now, bool watching);
+/// "/ 300 GB", or "GB" on a plan with no limit.
+std::string limitText(const usage::Month& m);
 
 /// CO2 in plain words: "Fresh", "Good", "Stuffy", "Poor", "Bad". Outdoor air is ~420 ppm; above ~1000
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.

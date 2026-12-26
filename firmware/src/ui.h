@@ -110,7 +110,7 @@ private:
     Sparkline spark_;
 };
 
-/// The heater's or the fan's state, readable from across the van: solid in its colour while it runs, outlined while
+/// The heater's, the fan's or Space Beam's state, readable from across the van: solid in its colour while it runs, outlined while
 /// it waits, grey while it's off, outlined in rust when something went wrong. A dashboard card or the top of a page.
 class StateBox {
 public:
@@ -118,11 +118,13 @@ public:
         const char* icon{};
         const char* title{};
         lv_color_t tint, pressed, track;
-        bool page = false;  // the top of its page: larger, no bar (the controls are beside it), and it doesn't open
+        bool page = false;     // the top of its page: larger, no bar (the controls are beside it), and it doesn't open
+        bool figures = false;  // Space Beam's card: two figures beside the word, two under it
     };
     static constexpr int kPageH = 142;
     void build(lv_obj_t* parent, int x, int y, int w, const Spec& spec);
     void apply(const StateCard& c, const std::string& note = "");
+    void apply(const SpaceBeamCard& c);
     lv_obj_t* obj() const { return box_; }
 
 private:
@@ -130,6 +132,7 @@ private:
     int w_ = 0;
     lv_obj_t *box_ = nullptr, *icon_ = nullptr, *title_ = nullptr, *body_ = nullptr, *word_ = nullptr, *line_ = nullptr,
              *note_ = nullptr, *bar_ = nullptr, *fill_ = nullptr;
+    lv_obj_t *used_ = nullptr, *limit_ = nullptr, *left_ = nullptr, *right_ = nullptr;  // `figures`
     lv_color_t pressed_{};
     int noteAt_ = -1;  // where the small line was last put
     Freshness fresh_;

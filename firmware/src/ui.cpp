@@ -335,11 +335,6 @@ void Card::apply(const Cell& c, const Series* day) {
     fresh_.apply(c.heard, c.stale, c.age);
     faded(body_, c.stale);
 
-    const lv_font_t* f = c.word ? font::word() : font::value();
-    if (lv_obj_get_style_text_font(value_, LV_PART_MAIN) != f) {
-        lv_obj_set_style_text_font(value_, f, 0);
-        onBaseline(value_, size::cardPadding - 1, 81);
-    }
     textColour(value_, !c.heard ? muted() : toneColour(c.tone));
     const bool moved = strcmp(lv_label_get_text(value_), c.value.c_str()) != 0;
     text(value_, c.value);
@@ -367,7 +362,7 @@ void Card::apply(const Cell& c, const Series* day) {
     if (spec_.chart && day) spark_.set(c.heard ? *day : Series{});
 }
 
-// ---- The heater's and the fan's state
+// ---- The heater's, the fan's and Space Beam's state
 
 void StateBox::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     spec_ = spec, w_ = w;
@@ -390,7 +385,13 @@ void StateBox::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     line_ = label(body_, font::heading(), ink());
     onBaseline(line_, pad, spec.page ? 114 : 112);
     note_ = label(body_, spec.page ? font::body() : font::detail(), muted());
-    if (!spec.page) {
+    if (spec.figures) {
+        const int right = w - 2 * e - pad;
+        endsAt(used_ = label(body_, font::title(), muted()), right, 61);
+        endsAt(limit_ = label(body_, font::detail(), muted()), right, 79);
+        onBaseline(left_ = label(body_, font::detail(), muted()), pad, 112);
+        endsAt(right_ = label(body_, font::detail(), muted()), right, 112);
+    } else if (!spec.page) {
         constexpr int barTop = 38, barH = Card::kH - 4 - 12 - barTop;
         bar_ =
             rect(body_, w - 2 * e - 13 - size::barWidth, barTop, size::barWidth, barH, spec.track, size::barWidth / 2);
@@ -454,6 +455,13 @@ void StateBox::apply(const StateCard& c, const std::string& note) {
     const int full = lv_obj_get_style_height(bar_, LV_PART_MAIN), fh = full * std::min(s.bar, s.barOf) / s.barOf;
     if (lv_obj_get_style_height(fill_, LV_PART_MAIN) != fh)
         lv_obj_set_height(fill_, fh), lv_obj_set_y(fill_, full - fh);
+}
+
+void StateBox::apply(const SpaceBeamCard& c) {
+    apply(static_cast<const StateCard&>(c));
+    const lv_color_t colour = c.state.look == DeviceState::Look::running && !c.stale ? background() : muted();
+    for (auto [l, s] : {std::pair{used_, &c.used}, {limit_, &c.limit}, {left_, &c.left}, {right_, &c.right}})
+        text(l, *s), textColour(l, colour);
 }
 
 // ---- Inside, on a page

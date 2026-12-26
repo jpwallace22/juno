@@ -22,6 +22,7 @@ inline lv_color_t rust() { return lv_color_hex(0xE0735A); }  // faults, warnings
 inline lv_color_t chosen() { return lv_color_hex(0x4A5A42); }  // the chosen mode or level, the big button's edge
 inline lv_color_t apricotPressed() { return lv_color_hex(0xD1855A); }  // a solid heater card under the finger
 inline lv_color_t tealPressed() { return lv_color_hex(0x55A090); }  // a solid fan card under the finger
+inline lv_color_t duskPressed() { return lv_color_hex(0x9489B5); }  // a solid Space Beam card under the finger
 inline lv_color_t apricotTrack() { return lv_color_hex(0xC68057); }  // the level bar's track on solid apricot
 inline lv_color_t tealTrack() { return lv_color_hex(0x549A89); }  // the speed bar's track on solid teal
 inline lv_color_t ground() { return lv_color_hex(0x3A4933); }  // the ground the van stands on (Level)
@@ -76,6 +77,7 @@ inline const lv_font_t* iconLarge() { return &font_iconLarge; }  // 36 px: butto
 
 /// Icons: UTF-8 text in an icon font.
 namespace hub::theme::icon {
+constexpr const char down[] = "\xEE\x81\x82";  // Lucide arrow-down
 constexpr const char settings[] = "\xEE\x85\x94";  // Lucide settings
 constexpr const char sleep[] = "\xEE\x84\x9E";  // Lucide moon
 constexpr const char hub[] = "\xEE\x82\xA9";  // Lucide cpu
