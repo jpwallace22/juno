@@ -6,15 +6,15 @@ import JunoKit
 @main
 struct JunoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var van = Van()
-    @State private var spaceBeam = SpaceBeam()
-    @State private var remote = RemoteVan()
-    @State private var hubLink = HubLink()
     @Environment(\.scenePhase) private var scenePhase
+
+    private var van: Van { appDelegate.van }
+    private var remote: RemoteVan { appDelegate.remote }
+    private var hubLink: HubLink { appDelegate.hubLink }
 
     var body: some Scene {
         WindowGroup {
-            DashboardView(van: van, spaceBeam: spaceBeam, remote: remote, hubLink: hubLink)
+            DashboardView(van: van, spaceBeam: appDelegate.spaceBeam, remote: remote, hubLink: hubLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active {
                         remote.start()
@@ -36,39 +36,63 @@ struct JunoApp: App {
                         try? await Task.sleep(for: .seconds(2))
                     }
                 }
-                .onAppear {
-                    Notifications.shared.server = remote
-                    hubLink.bluetooth.install = Notifications.shared.install
-                    Notifications.shared.onShownLocally = { [hubLink] episode in
-                        hubLink.bluetooth.sendTold(episode: episode)
-                    }
-                    if !RemoteVan.useDemo { Notifications.shared.start() }
-                    remote.onSnapshot = { [van, spaceBeam] snapshot, at in
-                        van.apply(snapshot, at: at)
-                        spaceBeam.apply(snapshot.usage, at: at)
-                        if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
-                            spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
-                        }
-                    }
-                    remote.onAck = { [van, hubLink] ack in
-                        hubLink.answered(ack.id)
-                        van.ack(ack)
-                    }
-                    remote.onChange = { [hubLink, remote] in hubLink.update(remote) }
-                    hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }
-                    // Heater commands go through the hub: Bluetooth in the van, the server away.
-                    if !van.demo {
-                        van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
-                    }
-                    if !van.demo {
-                        van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
-                    }
-                    // The hub over Bluetooth speaks the server's messages: same handling.
-                    hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
-                    // Settings are the hub's (notification switches): edits go to it.
-                    remote.sendSettings = { [hubLink, remote] fields in hubLink.sendSettings(fields, viaServer: remote)
-                    }
-                }
         }
+    }
+}
+
+/// What Juno is made of, wired up when it launches. iOS also launches it in the background, with nothing on screen, for a message
+/// from the hub over Bluetooth (the notification backup): the link has to be there again before launching ends, or the message is lost.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    let van = Van()
+    let spaceBeam = SpaceBeam()
+    let remote = RemoteVan()
+    let hubLink = HubLink()
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        connect()
+        if !RemoteVan.useDemo { Notifications.shared.start() }
+        hubLink.launched()
+        return true
+    }
+
+    private func connect() {
+        Notifications.shared.server = remote
+        hubLink.bluetooth.install = Notifications.shared.install
+        Notifications.shared.onShownLocally = { [hubLink] episode in
+            hubLink.bluetooth.sendTold(episode: episode)
+        }
+        remote.onSnapshot = { [van, spaceBeam] snapshot, at in
+            van.apply(snapshot, at: at)
+            spaceBeam.apply(snapshot.usage, at: at)
+            if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
+                spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
+            }
+        }
+        remote.onAck = { [van, hubLink] ack in
+            hubLink.answered(ack.id)
+            van.ack(ack)
+        }
+        remote.onChange = { [hubLink, remote] in hubLink.update(remote) }
+        hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }
+        // Commands go through the hub: Bluetooth in the van, the server away.
+        if !van.demo {
+            van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+            van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+        }
+        // The hub over Bluetooth speaks the server's messages: same handling.
+        hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
+        // Settings are the hub's (notification switches): edits go to it.
+        remote.sendSettings = { [hubLink, remote] fields in hubLink.sendSettings(fields, viaServer: remote) }
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Notifications.shared.registered(token: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Notifications.shared.registrationFailed(error)
     }
 }

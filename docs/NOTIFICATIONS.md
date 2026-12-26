@@ -46,7 +46,8 @@ flowchart LR
   hub restarts carries on as the same one.
 - **After being offline,** only what's still wrong is sent, with when it started if that was over 10 min ago. What came and went is
   only in the logs.
-- **Over Bluetooth** is best effort. It works while Juno is running or in the background, not after it's been swiped away.
+- **Over Bluetooth** is best effort. It works while Juno is running or in the background, and iOS launches Juno again
+  for it if it had closed it. Not after Juno's been swiped away.
 - **The badge** counts what a phone hasn't seen. Opening Juno clears that phone's.
 - **Tapping** opens that device.
 

@@ -120,14 +120,3 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 }
-
-/// Apple's registration callbacks arrive on the app delegate.
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Task { @MainActor in Notifications.shared.registered(token: deviceToken) }
-    }
-
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        Task { @MainActor in Notifications.shared.registrationFailed(error) }
-    }
-}

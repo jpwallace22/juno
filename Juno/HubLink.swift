@@ -15,6 +15,12 @@ final class HubLink {
     /// Nothing from the hub over Bluetooth for this long: it's not usable, even if it looks connected.
     private static let lostAfter: TimeInterval = 10
 
+    /// Juno launched, perhaps by iOS in the background: pick the Bluetooth link up again, without snapshots until it's on screen.
+    func launched() {
+        bluetooth.setLive(false)
+        bluetooth.start()
+    }
+
     /// Juno on screen. Coming back from Notification Center isn't a new start: what's connected stays.
     func foreground() {
         if !active { choice = LinkChoice() }
