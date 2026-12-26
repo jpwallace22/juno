@@ -31,11 +31,11 @@ jobs:
         run: |
           brew install go-task xcodegen platformio bun
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - &platformio
-        uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.platformio
-          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
+          key: pio-test-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
+          restore-keys: pio-test-${{ runner.os }}-
       - run: task setup
       - run: task lint
       - run: task test
@@ -46,5 +46,11 @@ jobs:
       - *checkout
       - *go
       - *tools
-      - *platformio
+      - uses: actions/cache@v6 # its own: this job rebuilds the hub's framework, and the fan's board has a folder of its own
+        with:
+          path: |
+            ~/.platformio
+            ~/.platformio-fan
+          key: pio-build-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
+          restore-keys: pio-build-${{ runner.os }}-
       - run: task build
