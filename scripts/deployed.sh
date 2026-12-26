@@ -13,7 +13,8 @@ cd "$(dirname "$0")/.."
 case ${2:-} in
   server) FILES="server/src server/wrangler.jsonc server/package.json server/bun.lock server/tsconfig.json" ;;
   hub) FILES="firmware/src firmware/lib firmware/include firmware/patches firmware/platformio.ini firmware/partitions_16MB.csv" ;;
-  fan) FILES="fan-board/src fan-board/lib fan-board/platformio.ini firmware/lib/fanlink firmware/include/secrets.h firmware/patches" ;;
+  fan) FILES="fan-board/src fan-board/lib fan-board/platformio.ini firmware/lib/fanlink firmware/include/secrets.h
+    firmware/patches/nimble-connection-tables.patch" ;; # the other patch is the hub's
   app) FILES="Juno Watch WatchWidgets Shared JunoKit/Sources project.yml" ;;
   *) echo "deployed.sh: same, start or done, then server, hub, fan or app" >&2; exit 2 ;;
 esac
