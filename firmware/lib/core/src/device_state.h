@@ -6,7 +6,8 @@
 #include "velit.h"
 
 /// The heater or the fan in words, and how it looks: the hub's screens (docs/DESIGN.md). The same words and looks as
-/// the phone's (JunoKit DeviceState), tested against the same cases (test/test_device_state).
+/// the phone's (JunoKit DeviceState), tested against the same cases (test/fixtures/device_states.json); only the small
+/// line differs in places, and the cases say where.
 namespace hub {
 
 struct DeviceState {

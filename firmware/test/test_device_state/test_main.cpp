@@ -1,75 +1,81 @@
-// The heater's and fan's words and looks: the same cases as the phone's (JunoKit DeviceStateTests), and only
-// "running" is solid.
+// The heater's and fan's words and looks, against the cases the phone's tests read too (fixtures/device_states.json).
+#include <ArduinoJson.h>
 #include <unity.h>
+
+#include <fstream>
+#include <sstream>
 
 #include "device_state.h"
 
 using namespace hub;
-using Look = DeviceState::Look;
 
 void setUp() {}
 void tearDown() {}
 
-static void is(const DeviceState& d, Look look, const char* word, const char* line = "", const char* note = "",
-               int bar = 0, bool fault = false) {
-    TEST_ASSERT_EQUAL_STRING(word, d.word.c_str());
-    TEST_ASSERT_TRUE_MESSAGE(d.look == look, word);
-    TEST_ASSERT_EQUAL_STRING(line, d.line.c_str());
-    TEST_ASSERT_EQUAL_STRING(note, d.note.c_str());
-    TEST_ASSERT_EQUAL(bar, d.bar);
-    TEST_ASSERT_EQUAL(fault, d.fault);
-}
-static juno::velit::Status heater(int state, bool thermostat = true) {
+static JsonDocument examples;
+
+static juno::velit::Status heater(JsonObjectConst o) {
     juno::velit::Status s;
-    s.machineState = state, s.thermostatMode = thermostat, s.setTemp = 70, s.fahrenheit = true, s.gear = 3;
+    s.machineState = o["state"], s.thermostatMode = o["thermo"], s.setTemp = o["set"], s.gear = o["gear"];
+    s.fahrenheit = true;
     return s;
 }
-static fan::View fanIn(fan::Mode m, int speed = 0, bool lid = true) {
+static fan::View fanIn(JsonObjectConst o) {
     fan::View v;
     v.known = v.reachable = true;
-    v.mode = m, v.speed = speed, v.running = speed > 0, v.lidOpen = lid, v.setTemp = 72;
+    const std::string mode = o["mode"];
+    v.mode = mode == "off"    ? fan::Mode::off
+             : mode == "vent" ? fan::Mode::vent
+             : mode == "auto" ? fan::Mode::automatic
+                              : fan::Mode::manual;
+    v.running = o["running"], v.speed = o["speed"], v.lidOpen = o["lidOpen"], v.airOut = o["airOut"];
+    v.setTemp = o["set"], v.timerLeftS = o["timerS"], v.watts = o["w"];
     return v;
 }
 
-void test_heater_states() {
-    is(heaterState(heater(0)), Look::off, "Off");
-    is(heaterState(heater(1)), Look::running, "Heating", "to 70°", "Thermostat");
-    is(heaterState(heater(1, false)), Look::running, "Heating", "Manual", "", 3);
-    TEST_ASSERT_EQUAL(5, heaterState(heater(1, false)).barOf);
-    is(heaterState(heater(2)), Look::waiting, "Cooling", "", "Shutting down");
-    is(heaterState(heater(3)), Look::waiting, "Waiting", "set 70°", "Thermostat");
-    is(heaterState(heater(5)), Look::off, "Clean complete");
+void test_every_state() {
+    constexpr const char* kLooks[] = {"unknown", "off", "waiting", "running"};  // by Look
+    for (JsonObjectConst c : examples["cases"].as<JsonArrayConst>()) {
+        const char* name = c["name"];
+        const std::string problem = c["problem"] | "";
+        DeviceState d;
+        if (c["heater"].is<JsonObjectConst>()) {
+            const auto starting = c["starting"].is<bool>() ? std::optional(c["starting"].as<bool>()) : std::nullopt;
+            d = heaterState(heater(c["heater"]), starting, problem);
+        } else {
+            fan::View v = fanIn(c["fan"]);
+            v.note = problem;
+            d = fanState(v);
+        }
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c["look"], kLooks[int(d.look)], name);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c["word"], d.word.c_str(), name);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c["line"], d.line.c_str(), name);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE(c["note"], d.note.c_str(), name);
+        TEST_ASSERT_EQUAL_MESSAGE(c["bar"].as<int>(), d.bar, name);
+        TEST_ASSERT_EQUAL_MESSAGE(c["barOf"].as<int>(), d.barOf, name);
+        TEST_ASSERT_EQUAL_MESSAGE(c["fault"].as<bool>(), d.fault, name);
+    }
 }
 
-void test_heater_taps_and_problems() {
-    is(heaterState(heater(0), true), Look::waiting, "Starting…", "to 70°", "Thermostat");
-    is(heaterState(heater(0, false), true), Look::waiting, "Starting…", "Manual");
-    is(heaterState(heater(1), false), Look::waiting, "Stopping…");
-    // The problem takes the other lines' place, in either state.
-    is(heaterState(heater(0), std::nullopt, "no response"), Look::off, "Off", "", "No response", 0, true);
-    is(heaterState(heater(1), std::nullopt, "Fault 14: CO exceeded"), Look::running, "Heating", "",
-       "Fault 14: CO exceeded", 0, true);
+void test_never_heard() {
+    TEST_ASSERT_TRUE(fanState({}).look == DeviceState::Look::unknown);
+    TEST_ASSERT_EQUAL_STRING("–", fanState({}).word.c_str());
 }
 
-void test_fan_states() {
-    is(fanState({}), Look::unknown, "–");
-    is(fanState(fanIn(fan::Mode::off, 0, false)), Look::off, "Off", "", "Lid closed");
-    is(fanState(fanIn(fan::Mode::vent)), Look::off, "Vent", "", "Lid open, fan off");
-    is(fanState(fanIn(fan::Mode::automatic)), Look::waiting, "Waiting", "Auto 72°", "0 W");
-    fan::View v = fanIn(fan::Mode::automatic, 3);
-    v.watts = 8.2;
-    is(fanState(v), Look::running, "Running", "Auto 72°", "8 W", 3);
-    v.note = "no change";
-    is(fanState(v), Look::running, "Running", "", "No change", 3, true);
-    v = fanIn(fan::Mode::manual, 6), v.timerLeftS = 2700;
-    is(fanState(v), Look::running, "Running", "Manual", "45m left", 6);
-    is(fanState(fanIn(fan::Mode::manual, 9, false)), Look::running, "Running", "Manual", "Recirc", 9);
+/// The fan's own notes come in lower case; the page's sentence starts with a capital.
+void test_a_problem_starts_with_a_capital() {
+    TEST_ASSERT_EQUAL_STRING("No response", heaterState({}, std::nullopt, "no response").note.c_str());
 }
 
 int main(int, char**) {
+    std::ifstream f(DEVICE_STATES_PATH);
+    std::stringstream all;
+    all << f.rdbuf();
     UNITY_BEGIN();
-    RUN_TEST(test_heater_states);
-    RUN_TEST(test_heater_taps_and_problems);
-    RUN_TEST(test_fan_states);
+    if (deserializeJson(examples, all.str()) || examples["cases"].size() == 0)
+        return printf("can't read %s\n", DEVICE_STATES_PATH), 1;
+    RUN_TEST(test_every_state);
+    RUN_TEST(test_never_heard);
+    RUN_TEST(test_a_problem_starts_with_a_capital);
     return UNITY_END();
 }

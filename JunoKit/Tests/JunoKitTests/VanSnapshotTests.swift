@@ -1,8 +1,8 @@
 import XCTest
 @testable import JunoKit
 
-/// Decodes a real live message the hub sent through the Juno server on 2026-12-06
-/// (Fixtures/hub-snap.json), so the Swift side matches what the firmware actually produces.
+/// Decodes a whole snapshot as the hub sent it to the server on 2026-12-25 (Fixtures/hub-snap.json; the sensor's id,
+/// altitude and tilt are made up), so the Swift side matches what the firmware produces. A new field goes in it too.
 final class VanSnapshotTests: XCTestCase {
     private func fixture() throws -> Data {
         try Data(
@@ -11,41 +11,58 @@ final class VanSnapshotTests: XCTestCase {
     }
 
     func testRealSnapDecodes() throws {
-        guard case let .snap(at, s, health) = ServerMessage.decode(try fixture()) else { return XCTFail("not a snap") }
-        XCTAssertEqual(at.timeIntervalSince1970, 1_796_596_375)
+        guard case let .snap(at, s, _) = ServerMessage.decode(try fixture()) else { return XCTFail("not a snap") }
+        XCTAssertEqual(at.timeIntervalSince1970, 1_798_244_944)
 
-        let b = try XCTUnwrap(s.battery).reading
-        XCTAssertEqual(b.socPercent, 99)
-        XCTAssertEqual(b.volts, 13.504, accuracy: 0.0001)
+        let battery = try XCTUnwrap(s.battery), b = battery.reading
+        XCTAssertEqual(b.socPercent, 98)
+        XCTAssertEqual(b.volts, 13.276, accuracy: 0.0001)
         XCTAssertEqual(b.capacityAh, 286)
-        XCTAssertEqual(b.cellMillivolts, [3377, 3376, 3375, 3376])
-        XCTAssertEqual(b.cellDeltaMillivolts, 2)
-        XCTAssertEqual(VanSnapshot.readingDate(at: at, age: s.battery?.age)?.timeIntervalSince1970, 1_796_596_372)
+        XCTAssertEqual(b.cellMillivolts, [3319, 3319, 3319, 3319])
+        XCTAssertEqual(battery.level, "good")
+        XCTAssertEqual(battery.eta?.estimate, .toEmpty(hours: 65.7))
+        XCTAssertEqual(VanSnapshot.readingDate(at: at, age: battery.age)?.timeIntervalSince1970, 1_798_244_928)
 
         let solar = try XCTUnwrap(s.solar).reading
-        XCTAssertEqual(solar.pvWatts, 80)
-        XCTAssertEqual(solar.chargeStateName, "Float")
+        XCTAssertEqual(solar.pvWatts, 3)
+        XCTAssertEqual(solar.chargeStateName, "Bulk")
 
         let h = try XCTUnwrap(s.heater)
         XCTAssertEqual(h.status.stateName, "Standby")
-        XCTAssertTrue(h.status.thermostatMode)
-        XCTAssertEqual(h.status.setTemp, 67)
+        XCTAssertFalse(h.status.thermostatMode)
+        XCTAssertEqual(h.status.setTemp, 75)
+        XCTAssertEqual(h.status.takes, 40...99)
         XCTAssertEqual(h.status.unit, .fahrenheit)
-        XCTAssertEqual(h.sensors.roomTemp, 79)
+        XCTAssertEqual(h.sensors.roomTemp, 69)
 
         let p = try XCTUnwrap(s.propane)
-        XCTAssertEqual(p.reading.levelMM, 130.34, accuracy: 0.01)
+        XCTAssertEqual(p.reading.levelMM, 129.57, accuracy: 0.01)
         XCTAssertEqual(p.reading.quality, .high)
-        XCTAssertEqual(p.reading.sensorID, "B620E3")
+        XCTAssertEqual(p.reading.sensorID, "A1B2C3")
+        XCTAssertEqual(p.pct, 43)
+        XCTAssertEqual(p.lb, 4.5)
+        XCTAssertEqual(p.level, "good")
 
-        XCTAssertEqual(try XCTUnwrap(s.fridge).reading.temperatureF ?? 0, 38.12, accuracy: 0.01)
+        let f = try XCTUnwrap(s.fridge)
+        XCTAssertEqual(f.reading.temperatureF ?? 0, 40.28, accuracy: 0.01)
+        XCTAssertEqual(f.state, "warm")
+        XCTAssertEqual(f.lo, .init(f: 33.4, agoS: 24780))
 
         let dish = try XCTUnwrap(s.starlink).summary
         XCTAssertEqual(dish.state, .online)
-        XCTAssertEqual(dish.dropouts.first?.cause, "Network")
+        XCTAssertEqual(dish.dropouts.first?.cause, "Obstructed")
         XCTAssertNotNil(dish.powerNowW)
 
-        _ = health  // this capture predates the server passing health through; see testStateAndAckAndHub
+        XCTAssertEqual(s.fan?.mode, .off)
+        XCTAssertEqual(s.fan?.set, 76)
+        XCTAssertEqual(s.air?.co2, 1308)
+        XCTAssertEqual(s.air?.word, "Stuffy")
+
+        let fresh = [
+            battery.freshS, s.solar?.freshS, h.freshS, p.freshS, f.freshS, s.starlink?.freshS, s.fan?.freshS,
+            s.air?.freshS,
+        ]
+        XCTAssertEqual(fresh, [300, 60, 300, 150, 150, 130, 60, 15])
     }
 
     func testStateAndAckAndHub() {

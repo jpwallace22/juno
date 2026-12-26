@@ -27,6 +27,7 @@ One contract, written in C++, TypeScript and Swift. `docs/MESSAGES.md` is the re
 ## Prove it
 
 Use **one example file that every side's tests read**, as `firmware/test/fixtures/fan.json` is. Don't copy cases by hand: they
-drift. JunoKit's `hub-snap.json` is an old capture, so it doesn't prove a newer field.
+drift. JunoKit's `hub-snap.json` is a whole snapshot from the real hub (2026-12-25, its private values replaced): add a new
+field to it.
 
 Run `task check`. Tell the owner what has to be installed, and in which order.

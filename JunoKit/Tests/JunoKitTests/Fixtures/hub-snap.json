@@ -1,1 +1,209 @@
-{"t":"snap","at":1796596375,"s":{"battery":{"soc":99,"v":13.504,"a":0,"ah":286.13,"cap":286,"tC":15,"cells":[3377,3376,3375,3376],"fault":0,"cycles":19,"health":104,"age":3},"solar":{"w":80,"state":5,"yieldWh":710,"v":13.49,"a":5.8,"err":0,"age":0},"heater":{"state":0,"on":false,"thermo":true,"set":67,"f":true,"gear":1,"fault":0,"room":79,"v":13.3,"alt":202,"age":0},"propane":{"mm":130.3423464,"q":3,"tC":19,"batV":2.96875,"tx":-0.125,"ty":-0.047852,"id":"B620E3","mmAge":8,"age":8},"fridge":{"f":38.12,"rh":29,"bat":100,"age":17},"starlink":{"state":"online","latencyMs":25.98038991,"upFraction":0.999853223,"dishUptimeS":5722,"obstructedFraction":0.00000352099,"packetLoss":0.006484127,"downlinkBps":10687.09,"powerNowW":45.41608391,"powerAvgW":24.74240838,"powerMinW":10.15918,"powerMaxW":51.12969,"dropouts":[{"cause":"Network","count":1,"seconds":0.839855633}],"age":0}}}
+{
+ "t": "snap",
+ "at": 1798244944,
+ "s": {
+  "battery": {
+   "soc": 98,
+   "v": 13.276,
+   "a": -4.304,
+   "ah": 282.61,
+   "cap": 286,
+   "tC": 14,
+   "cells": [
+    3319,
+    3319,
+    3319,
+    3319
+   ],
+   "fault": 0,
+   "cycles": 21,
+   "health": 104,
+   "age": 16,
+   "level": "good",
+   "eta": {
+    "k": "toEmpty",
+    "h": 65.7
+   },
+   "freshS": 300
+  },
+  "solar": {
+   "w": 3,
+   "state": 3,
+   "yieldWh": 520,
+   "v": 13.12,
+   "a": 0.2,
+   "err": 0,
+   "age": 0,
+   "freshS": 60
+  },
+  "heater": {
+   "state": 0,
+   "on": false,
+   "thermo": false,
+   "set": 75,
+   "f": true,
+   "setLo": 40,
+   "setHi": 99,
+   "gear": 3,
+   "fault": 0,
+   "room": 69,
+   "v": 6.5,
+   "alt": 202,
+   "age": 14,
+   "freshS": 300
+  },
+  "propane": {
+   "mm": 129.5664991,
+   "pct": 43,
+   "level": "good",
+   "lb": 4.5,
+   "q": 3,
+   "tC": 19,
+   "batV": 2.9375,
+   "tx": -0.125,
+   "ty": -0.048828,
+   "id": "A1B2C3",
+   "mmAge": 0,
+   "age": 0,
+   "freshS": 150
+  },
+  "fridge": {
+   "f": 40.28,
+   "state": "warm",
+   "lo": {
+    "f": 33.4,
+    "agoS": 24780
+   },
+   "hi": {
+    "f": 40.3,
+    "agoS": 0
+   },
+   "rh": 37,
+   "bat": 86,
+   "age": 203,
+   "freshS": 150
+  },
+  "starlink": {
+   "state": "online",
+   "latencyMs": 93.09665019,
+   "upFraction": 0.994693458,
+   "dishUptimeS": 29734,
+   "obstructedFraction": 0.001421,
+   "packetLoss": 0.001373016,
+   "downlinkBps": 7885.292,
+   "powerNowW": 21.64192607,
+   "powerAvgW": 22.94653489,
+   "powerMinW": 10.18466,
+   "powerMaxW": 47.81907,
+   "dropouts": [
+    {
+     "cause": "Obstructed",
+     "count": 63,
+     "seconds": 53.58034458
+    },
+    {
+     "cause": "No downlink",
+     "count": 65,
+     "seconds": 45.74269206
+    },
+    {
+     "cause": "Network",
+     "count": 53,
+     "seconds": 44.44183115
+    },
+    {
+     "cause": "Searching sky",
+     "count": 3,
+     "seconds": 12.97996946
+    },
+    {
+     "cause": "Other",
+     "count": 6,
+     "seconds": 1.03987777
+    }
+   ],
+   "age": 12,
+   "freshS": 130
+  },
+  "fan": {
+   "mode": "off",
+   "running": false,
+   "speed": 0,
+   "lidOpen": false,
+   "airOut": true,
+   "set": 76,
+   "timerS": 0,
+   "timerSteps": [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60,
+    65,
+    70,
+    75,
+    80,
+    85,
+    90,
+    95,
+    100,
+    105,
+    110,
+    115,
+    120,
+    125,
+    130,
+    135,
+    140,
+    145,
+    150,
+    155,
+    160,
+    165,
+    170,
+    175,
+    180,
+    185,
+    190,
+    195,
+    200,
+    205,
+    210,
+    215,
+    220,
+    225,
+    230,
+    235,
+    240
+   ],
+   "w": 0.3,
+   "busy": false,
+   "resyncing": false,
+   "age": 0,
+   "freshS": 60
+  },
+  "air": {
+   "co2": 1308,
+   "word": "Stuffy",
+   "level": "low",
+   "tC": 24.9,
+   "rh": 37,
+   "age": 1,
+   "freshS": 15
+  },
+  "tilt": {
+   "x": 0.012,
+   "y": -0.998,
+   "z": 0.021,
+   "age": 0,
+   "freshS": 5
+  }
+ }
+}
