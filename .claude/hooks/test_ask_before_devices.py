@@ -48,6 +48,10 @@ ASKS = [
     "./deploy.sh",
     "cd juno && sh deploy.sh -v",
     "task app:deploy",
+    "task deploy",
+    "task check deploy",
+    "task --yes deploy",
+    "task lint app:sim:real",
 ]
 PASSES = [
     f"(sleep 1; printf 'report\\r\\n'; sleep 2) | {HUB}",
@@ -57,6 +61,7 @@ PASSES = [
     f"echo 'screen page heater' | {HUB}",
     "nc -z junohub.local 23",
     "task hub:deploy",
+    "task server:deploy",
     "task check --force",
     "echo report | task hub:console:usb",
     "task hub:check-bluetooth",

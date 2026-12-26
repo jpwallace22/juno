@@ -91,10 +91,13 @@ def reason(command):
         return "This presses the real fan's buttons."
     if re.search(r"\b(go\s+run|probe)\b[^;&|\n]*\shub\b(\s+-\S+(\s+\d\S*)?)*\s+[^\s;&|<>\-\d]", command):
         return "This has the hub run a command on the real fan."
-    if re.search(r"\btask\s+app:sim:real\b|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command):
+    if re.search(
+        r"\btask\b[^;&|\n]*\sapp:sim:real(?![\w:-])|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command
+    ):
         return "This runs Juno in the simulator against the real van: its buttons work the real fan and heater."
     if re.search(
-        r"\btask\s+app:deploy\b|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b", command
+        r"\btask\b[^;&|\n]*\s(app:)?deploy(?![\w:.-])|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b",
+        command,
     ):
         return "This installs Juno on the owner's phone or watch. The owner does that."
     return console_reason(command)

@@ -74,6 +74,17 @@ tasks:
       - task: design:tokens
       - task: design:pictures
 
+  deploy:
+    desc: "Install everything, in order: server, hub, fan's board, iPhone and watch. Checks first; stops at the first failure"
+    interactive: true
+    cmds:
+      - task: check
+      - task: server:deploy
+      - task: hub:deploy
+      - task: hub:wait
+      - task: fan:deploy
+      - task: app:deploy
+
   # ---- The van, from anywhere
 
   status:
@@ -466,6 +477,14 @@ tasks:
     run: once
     cmds:
       - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare
+
+  hub:wait:
+    # Until the hub is back after an update: it lets go of the fan's board for fan:deploy
+    silent: true
+    cmds:
+      - echo "Waiting for the hub to restart"
+      - sleep 10   # still the old one until it has
+      - for i in $(seq 60); do nc -z -G 2 junohub.local 23 2>/dev/null && exit 0; sleep 2; done; echo "The hub didn't come back in 2 minutes" >&2; exit 1
 
   hub:archive:
     desc: Keep an installed build for decoding its crash reports (firmware/builds/<fingerprint>.elf; task crash)

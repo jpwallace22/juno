@@ -60,7 +60,7 @@ Say what you checked and what you didn't.
 
 ## Installing and committing
 
-- **The owner installs the apps.** Never `deploy.sh` or `task app:deploy`; say it's ready.
+- **The owner installs the apps.** Never `deploy.sh`, `task app:deploy` or `task deploy` (everything); say it's ready.
 - Updating the hub over Wi-Fi is fine without asking. Checks after it only read.
 - Commit finished work without asking, one topic each. Don't push unless asked. This repo is public: no secrets, addresses
   or location.
