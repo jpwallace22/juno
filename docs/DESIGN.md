@@ -9,7 +9,6 @@ code.
 [hub heater page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubHeaterNext),
 [phone home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome) and its
 [heater and fan tiles](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneTileStates),
-[watch Air page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Watch),
 [token sheet](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Tokens).
 New UI is mocked up there and approved before it's built; a thing already designed on one screen is
 copied exactly to the others.
