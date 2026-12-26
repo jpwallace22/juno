@@ -211,13 +211,16 @@ keeps running and the next restart goes back.
 | Why it crashed | `task crash`: the crash report as source lines |
 | What it's doing now | Its console: `task hub:console`, then `help` |
 
-- **Log lines** (`hub::log`) are kept while offline, up to 2,000, and sent later with their own times. Each is at most 149 characters.
+- **Log lines** (`hub::log`) are kept while offline, up to 2,000 (about a week offline as it's usually used), and sent later with their own times.
+  Each is at most 149 characters. The apps keep 1,000 each. When one fills up the oldest go, and a line says how many.
+- **An app's visit** reads `app: opened`, `way to the hub: …`, `app: closed`. `app: started` with no `opened` after it: iOS started Juno in the
+  background. The hub's `mode: watching (…)` says who keeps it busy, and its disconnect line who left; a glance is the watch's complication.
 - **A command's lines** all start `cmd 3fa9c1d2:`, the first 8 characters of its `id`, on every side. Ones from the hub's own screen and
   console get an id too. A fan request that replaces another says so, since the presses are then the new one's.
 - **The fan's board** has no way to the server. It keeps its last 8 events (why it started, its power sensor lost, a failed update) and
   tells the hub when they connect: `fan board:` lines.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
-  `firmware/builds` by its fingerprint, which is how `task crash` finds the right source lines.
+  `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
 - **A watchdog** restarts the hub if the main loop or the screen hangs for 60 s.
 

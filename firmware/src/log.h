@@ -21,6 +21,8 @@ struct Line {
 /// restoreAtBoot), or -1. With it, lines the server never got carry on into this boot (renumbered, their
 /// times shifted to before it); lines it already has are dropped. Lines before begin() go to the console only.
 bool begin(int64_t lastBootS);
+/// How many lines were pushed out before the server got them, when it has them up to `upTo`. Told once.
+uint32_t lost(uint32_t upTo);
 /// The server has every line up to `id` (this boot's numbering): those needn't survive a restart.
 void sent(uint32_t id);
 void info(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

@@ -19,6 +19,7 @@ constexpr size_t kCapacity = 2000;  // ~1.5 days of a busy hub; the server keeps
 Ring<Line> queue;
 std::mutex mu;
 uint32_t nextId = 1;
+uint32_t lostBefore = 0;  // pushed out before this boot, not told yet
 
 // Kept through a restart (kept.h): the lines, where the ring stands, and what the server already has.
 constexpr uint32_t kLogMagic = 0x4C4F4731;  // "LOG1"
@@ -59,7 +60,9 @@ bool begin(int64_t lastBootS) {
         if (unsent) {
             for (size_t back = have; back-- > 0;) {
                 Line l;
-                if (queue.at(back, l) && l.id > sentUpTo) unsent[carried++] = l;
+                if (!queue.at(back, l) || l.id <= sentUpTo) continue;
+                if (!carried) lostBefore = l.id - sentUpTo - 1;
+                unsent[carried++] = l;
             }
             queue.clear();
             for (size_t i = 0; i < carried; i++) {
@@ -78,6 +81,15 @@ bool begin(int64_t lastBootS) {
     keepPosition();
     if (carried) console.printf("log: %u line(s) from before the restart, not yet on the server\n", unsigned(carried));
     return true;
+}
+
+uint32_t lost(uint32_t upTo) {
+    std::lock_guard<std::mutex> lock(mu);
+    uint32_t n = lostBefore;
+    lostBefore = 0;
+    if (Line oldest; queue.count() && queue.at(queue.count() - 1, oldest) && oldest.id > upTo + 1)
+        n += oldest.id - upTo - 1;
+    return n;
 }
 
 void sent(uint32_t id) {

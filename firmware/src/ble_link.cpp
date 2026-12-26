@@ -59,6 +59,13 @@ struct Client {
     uint32_t problemsUpTo = 0;       // the newest problem change this client has (the Bluetooth backup)
     int8_t signal = 0, weakest = 0;  // dBm, as the hub hears it (0: not read yet)
     Millis longestSend = 0;          // the longest one message to it held the main loop
+    bool glanced = false;            // read the glance
+
+    /// Who it is, for the log: only an app that signs in says.
+    std::string name() const {
+        if (!session.client().empty()) return session.client();
+        return glanced ? "a glance, no sign-in" : "never signed in";
+    }
 };
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
@@ -253,20 +260,21 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
         int signal = 0, weakest = 0;
         Millis longest = 0;
+        std::string who = "?";
         {
             std::lock_guard<std::mutex> lock(mu);
             for (auto it = clientList.begin(); it != clientList.end(); ++it)
                 if (it->handle == info.getConnHandle()) {
-                    signal = it->signal, weakest = it->weakest, longest = it->longestSend;
+                    signal = it->signal, weakest = it->weakest, longest = it->longestSend, who = it->name();
                     clientList.erase(it);
                     break;
                 }
         }
         const Buffers b = buffers();
         log::info(
-            "ble: client number %u disconnected (reason 0x%x), signal %d dBm, weakest %d; a send took up to %lld "
+            "ble: client number %u (%s) disconnected (reason 0x%x), signal %d dBm, weakest %d; a send took up to %lld "
             "ms, buffers down to %d of %d",
-            info.getConnHandle(), reason, signal, weakest, (long long)longest, b.fewest, b.total);
+            info.getConnHandle(), who.c_str(), reason, signal, weakest, (long long)longest, b.fewest, b.total);
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;
@@ -287,7 +295,11 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
 } rxCallbacks;
 
 class GlanceCallbacks : public NimBLECharacteristicCallbacks {
-    void onRead(NimBLECharacteristic* ch, NimBLEConnInfo&) override {
+    void onRead(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            if (Client* c = find(info.getConnHandle())) c->glanced = true;
+        }
         VanState v;
         {
             std::lock_guard<std::mutex> lock(stateMu);
@@ -496,6 +508,14 @@ bool watching() {
     for (const auto& c : clientList)
         if (c.session.live()) return true;
     return false;
+}
+
+std::string watchers() {
+    std::lock_guard<std::mutex> lock(mu);
+    std::string out;
+    for (const auto& c : clientList)
+        if (c.session.live()) out += (out.empty() ? "" : ", ") + c.name() + " over Bluetooth";
+    return out;
 }
 
 std::string describe() {

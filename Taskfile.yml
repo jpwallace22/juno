@@ -529,6 +529,7 @@ tasks:
     internal: true
     cmds:
       - mkdir -p builds && cp {{.ELF}} builds/$(shasum -a 256 {{.ELF}} | cut -c1-16).elf
+      - find builds -name '*.elf' -mtime +30 -delete   # 45 MB each; the log a crash is in lasts 14 days
 
   design:tokens:
     # The token block in Theme.swift, the hub's theme.h and its LVGL fonts (Nunito, Lucide)

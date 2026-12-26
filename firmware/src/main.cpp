@@ -337,6 +337,7 @@ struct Held {
     // cppcheck-suppress uninitMemberVarNoCtor ; a reference is always set
     NimBLEAddress& seen;  // as last seen by the scanner
     hub::Millis lastRead = 0, lastTry = 0;
+    bool failing = false;  // logged once, until it connects
 
     void poll(hub::Millis now) {
         if (!link.isOpen()) {
@@ -353,7 +354,8 @@ struct Held {
                 resumeScan();
             }
             if (ok) hub::log::info("%s: holding (watching)", label);
-            else hub::console.printf("%s: can't hold: %s\n", label, why.c_str());  // retried every few s
+            else if (!failing) hub::log::warn("%s: can't connect: %s; trying again every few s", label, why.c_str());
+            failing = !ok;
             if (!ok) return setText(mac, "can't hold: " + why);
             lastRead = 0;
         }
@@ -444,6 +446,15 @@ hub::uplink::CommandResult remote(const hub::uplink::Command& c) {
     return r;
 }
 
+/// Who's looking, and so keeps the hub reading every 5 s; empty when nobody is.
+std::string watchers() {
+    std::string who = hub::ble::watchers();
+    auto add = [&](const char* name) { who += (who.empty() ? "" : ", ") + std::string(name); };
+    if (hub::uplink::live()) add("Juno through the server");
+    if (hub::screen::isAwake()) add("the screen");
+    return who;
+}
+
 void printHelp() {
     hub::console.println(
         "commands:\n"
@@ -508,12 +519,9 @@ void handleCommand(const std::string& input) {
     }
     if (line == "mode") {
         const bool w = modes.mode() == hub::Mode::watching;
-        std::string who;
-        if (hub::uplink::live()) who += " server-live";
-        if (hub::ble::watching()) who += " bluetooth-client";
-        if (hub::screen::isAwake()) who += " screen";
-        hub::console.printf("mode: %s%s; watchers:%s; battery %s, heater %s\n", w ? "watching" : "idle",
-                            w && modes.inGrace() ? " (grace)" : "", who.empty() ? " none" : who.c_str(),
+        const std::string who = watchers();
+        hub::console.printf("mode: %s%s; watchers: %s; battery %s, heater %s\n", w ? "watching" : "idle",
+                            w && modes.inGrace() ? " (grace)" : "", who.empty() ? "none" : who.c_str(),
                             batteryLink.isOpen() ? "held" : "free", heaterLink.isOpen() ? "held" : "free");
         return;
     }
@@ -753,8 +761,8 @@ static void pollModes(hub::Millis now) {
     modes.update(now, watcher);
     if (modes.changed()) {
         const bool w = modes.mode() == hub::Mode::watching;
-        hub::log::info("mode: %s", w ? "watching (holding the battery and heater, reading every 5 s)"
-                                     : "idle (visiting every 5 min)");
+        if (w) hub::log::info("mode: watching (%s), reading every 5 s", watchers().c_str());
+        else hub::log::info("mode: idle (visiting every 5 min)");
         if (!w) {
             heldBattery.release();
             heldHeater.release();

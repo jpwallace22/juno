@@ -54,7 +54,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
 
     if (t == "live") {
         live_ = d["on"] | false;
-        r.note = live_ ? "live on" : "live off";
+        r.note = (live_ ? "live on (" : "live off (") + client_ + ")";
         return r;
     }
     if (t == "settings") {

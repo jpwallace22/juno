@@ -302,6 +302,9 @@ void onMessage(const char* text, size_t n) {
     if (!strcmp(t, "welcome")) {
         histUpTo = d["histUpTo"] | 0;
         logsUpTo = d["logsUpTo"] | 0;
+        if (const uint32_t n = log::lost(logsUpTo))
+            log::warn("log: %lu older lines are gone: it filled up while the server was out of reach",
+                      (unsigned long)n);
         log::sent(logsUpTo);
         problemsUpTo = d["problemsUpTo"] | 0;
         kindsSent = false;  // the catalogue again, on every connection
