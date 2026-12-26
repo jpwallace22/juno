@@ -14,7 +14,7 @@ vars:
     sh: ls -d "$HOME/.nvm/versions/node/v$(cat .nvmrc)."*/bin 2>/dev/null | sort -V | tail -1 | sed 's/$/:/'
   NPX: 'PATH="{{.NODE}}$PATH" npx'
   # Hand-written C++: not the fonts, pictures, theme, certificates and LVGL's settings.
-  CPP: "git ls-files -co --exclude-standard '*.cpp' '*.h' | grep -vE 'fonts/|pictures\\.cpp|theme\\.h|server_roots|lv_conf'"
+  CPP: "git ls-files -co --exclude-standard '*.cpp' '*.h' | grep -vE 'fonts/|pictures\\.cpp|theme\\.h|lv_conf'"
   SWIFT: "git ls-files -co --exclude-standard '*.swift'"
   # What a skipped task depends on besides its own files: how it's run, and the compiler.
   XCODE:

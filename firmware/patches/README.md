@@ -1,7 +1,17 @@
-# NimBLE: connection tables
+# Library patches
 
-`nimble-connection-tables.patch` fixes a crash in NimBLE-Arduino 2.6.0 (2.6.1 still has it). `apply.py` applies it before
-each build of the hub and the fan board, whose `platformio.ini` files pin that version.
+`apply.py` applies these before each build of the hub and the fan board, whose `platformio.ini` files pin the versions. If one
+doesn't fit any more, the build stops.
+
+## WebSockets: a limit on agreeing encryption
+
+`websockets-handshake-limit.patch` (WebSockets 2.7.3, the hub only) adds one line. The library makes its secure connection itself, in the
+hub's main loop, and offers no way to limit that step: the framework's 120 s applies, and the watchdog restarts the hub at 60. The limit
+is `JUNO_TLS_HANDSHAKE_S` in `firmware/platformio.ini`. If a newer version has a setting for it, use that and delete the patch.
+
+## NimBLE: connection tables
+
+`nimble-connection-tables.patch` fixes a crash in NimBLE-Arduino 2.6.0 (2.6.1 still has it).
 
 **The bug.** `ble_gap.c` keeps five tables indexed by connection number (`slave_conn`, `g_max_tx_time` and three like it),
 with room for `BLE_MAX_CONNECTIONS + 1`, and never checks the number. The ESP32's radio gives numbers beyond that: the
@@ -14,8 +24,6 @@ and cleared with it. No table, so no number is too big. Raising `BLE_MAX_CONNECT
 **To reproduce** (unpatched, everything connected): connect with `go run . hub -t 9s` in `scripts`, run `ble retry` on the
 hub's console so the broadcast takes a high number, let it disconnect, and connect again.
 
-**Updating the library.** Change the version in both `platformio.ini` files and build. Either it builds, or it stops with:
-
-- *This version has the fix itself*: delete this folder and the `extra_scripts` lines that use it. The next major version
-  has dropped these tables already (its `master`, seen 2026-12-23).
-- *Still has the bug and the patch doesn't fit*: make the same change to the new source.
+**Updating the library.** Change the version in both `platformio.ini` files and build. If the patch doesn't fit, look in the new
+`ble_gap.c`: with `slave_conn[` and `g_max_tx_time[` gone, it has the fix itself, so delete the patch (the next major version has, seen on
+its `master` 2026-12-23). Otherwise make the same change to the new source.

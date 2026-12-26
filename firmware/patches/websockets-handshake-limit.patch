@@ -1,0 +1,12 @@
+--- a/src/WebSocketsClient.cpp
++++ b/src/WebSocketsClient.cpp
+@@ -261,6 +261,9 @@
+             }
+             _client.ssl = new WEBSOCKETS_NETWORK_SSL_CLASS();
+             _client.tcp = _client.ssl;
++#ifdef JUNO_TLS_HANDSHAKE_S
++            _client.ssl->setHandshakeTimeout(JUNO_TLS_HANDSHAKE_S);
++#endif
+             if(_CA_cert) {
+                 DEBUG_WEBSOCKETS("[WS-Client] setting CA certificate\n");
+ #if defined(ESP32)

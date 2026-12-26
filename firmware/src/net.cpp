@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 
+#include <optional>
+
 #include "clock.h"
 #include "console.h"
 #include "ota.h"
@@ -33,10 +35,20 @@ String normalize(String s) {
     return s;
 }
 
-/// Scans (~1–2 s) for the van network, by name or by the router's address.
-bool vanNetworkVisible() {
+bool scanning = false;
+
+/// Starts a search for the van network. It takes 1 to 2 s, in the background: the main loop runs the commands too.
+void startScan() {
     WiFi.mode(WIFI_STA);
-    int n = WiFi.scanNetworks(false, false, false, 120);
+    WiFi.scanNetworks(true, false, false, 120);
+    scanning = true;
+}
+
+/// Once the search is over: whether the van network was seen, by name or by the router's address. Empty until then.
+std::optional<bool> scanResult() {
+    const int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING) return std::nullopt;
+    scanning = false;
     const String want = normalize(HUB_WIFI_SSID);
     bool found = false;
     for (int i = 0; i < n && !found; i++) {
@@ -103,7 +115,8 @@ void begin() {
 void poll() {
     if (testLeft > 0) {
         // One offline check, the same calls as the minute check below: scan (radio on), then radio off.
-        vanNetworkVisible();
+        if (!scanning) return startScan();
+        if (!scanResult()) return;
         radioOff();
         testDone++, testLeft--;
         char what[32];
@@ -114,8 +127,15 @@ void poll() {
     using A = WifiMachine::Action;
     const Millis now = nowMs();
     const bool wasJoining = machine.state() == WifiMachine::State::joining;
-    A a = machine.tick(now, WiFi.status() == WL_CONNECTED);
-    if (a == A::scan) a = machine.scanned(vanNetworkVisible(), now);
+    A a = A::none;
+    if (scanning) {
+        const auto seen = scanResult();
+        if (!seen) return;
+        a = machine.scanned(*seen, now);
+    } else {
+        a = machine.tick(now, WiFi.status() == WL_CONNECTED);
+        if (a == A::scan) return startScan();
+    }
     switch (a) {
         case A::join: WiFi.begin(joinSSID.c_str(), HUB_WIFI_PASSWORD, joinChannel, joinBSSID); break;
         case A::radioOff:

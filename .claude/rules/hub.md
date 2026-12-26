@@ -17,4 +17,4 @@ paths:
   a time limit looks like a bug in our code.
 - **Log with `hub::log`** (`info`, `warn`, `error`): it reaches the server. Lines are cut at 150 characters. `console.printf` is only for replies.
 - Only the Waveshare board exists: environments `waveshare`, `waveshare-ota` and `bench`.
-- NimBLE is pinned and patched (`patches/README.md`). Changing the version means reading that first.
+- NimBLE and WebSockets are pinned and patched (`patches/README.md`). Changing a version means reading that first.

@@ -21,7 +21,7 @@ public:
 
     /// Call often. `linkUp` = the radio reports an association.
     Action tick(Millis now, bool linkUp);
-    /// After Action::scan: whether the van network was seen. Returns join or radioOff.
+    /// After Action::scan, whenever the search ends: whether the van network was seen. Returns join or radioOff.
     Action scanned(bool found, Millis now);
 
     State state() const { return state_; }

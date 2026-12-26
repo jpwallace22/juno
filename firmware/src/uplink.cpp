@@ -20,7 +20,6 @@
 #include <WiFi.h>
 #include "config.h"
 #include "messages.h"
-#include "server_roots.h"
 #include "sample_row.h"
 #include "settings.h"
 #include "state.h"
@@ -37,6 +36,10 @@ namespace {
 constexpr Millis kBeatEvery = 15 * kMinute;
 constexpr Millis kSnapEvery = 5 * kSecond;
 constexpr size_t kRowsPerMessage = 60;
+
+// The certificates built into the framework (CONFIG_MBEDTLS_CERTIFICATE_BUNDLE).
+extern const uint8_t kRootsStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t kRootsEnd[] asm("_binary_x509_crt_bundle_end");
 
 WebSocketsClient ws;
 CommandHandler handleCommand;
@@ -351,14 +354,17 @@ void start() {
     const std::string auth = std::string("Authorization: Bearer ") + HUB_TOKEN;
     ws.setExtraHeaders(auth.c_str());
 #if HUB_SERVER_TLS
-    ws.beginSslWithCA(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub", SERVER_ROOT_CAS);
+    ws.beginSslWithBundle(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub", kRootsStart, size_t(kRootsEnd - kRootsStart));
 #else
     ws.begin(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub");
 #endif
     ws.onEvent(onEvent);
-    ws.setReconnectInterval(5000);
-    // Ping every 60 s; drop after 3 missed pongs (a Starlink handover can kill the socket silently).
-    ws.enableHeartbeat(60'000, 10'000, 3);
+    // Connecting holds up the main loop, and so every command: seldom enough that it's mostly free (platformio.ini
+    // limits each try).
+    ws.setReconnectInterval(15'000);
+    // A Starlink handover can kill the connection silently: noticed in about 25 s. Two misses, as a heater command can
+    // hold the loop past one.
+    ws.enableHeartbeat(15'000, 5'000, 2);
     started = true;
     console.printf("uplink: connecting to %s:%d%s\n", HUB_SERVER_HOST, HUB_SERVER_PORT, HUB_SERVER_TLS ? " (TLS)" : "");
 }

@@ -154,6 +154,18 @@ void test_wifi_starlink_off_for_a_week_then_on() {
     TEST_ASSERT_INT_WITHIN(3, minutesOff, scans);
 }
 
+// The search runs in the background: the machine asks for one, and waits for its answer.
+void test_wifi_search_takes_a_while() {
+    using A = WifiMachine::Action;
+    WifiMachine w;
+    TEST_ASSERT_TRUE(w.tick(0, false) == A::scan);
+    for (Millis t = 20; t < 3 * kSecond; t += 20) TEST_ASSERT_TRUE(w.tick(t, false) == A::none);
+    TEST_ASSERT_TRUE(w.scanned(true, 3 * kSecond) == A::join);
+    // The 20 s to join count from the answer, not from the start of the search.
+    TEST_ASSERT_TRUE(w.tick(22 * kSecond, false) == A::none);
+    TEST_ASSERT_TRUE(w.tick(23 * kSecond, false) == A::radioOff);
+}
+
 void test_wifi_join_failure_retries_next_minute() {
     WifiMachine w;
     int scans = 0;
@@ -270,6 +282,7 @@ int main() {
     RUN_TEST(test_history_keeps_last_seven_days);
     RUN_TEST(test_history_marks_stale_readings_unknown);
     RUN_TEST(test_wifi_starlink_off_for_a_week_then_on);
+    RUN_TEST(test_wifi_search_takes_a_while);
     RUN_TEST(test_wifi_join_failure_retries_next_minute);
     RUN_TEST(test_device_table_ignores_other_devices);
     RUN_TEST(test_two_months_memory_stays_flat);

@@ -139,7 +139,8 @@ back to the old one unless, within ten minutes, it has been on the Wi-Fi and bee
 Offline is normal: Starlink is off unless someone switches it on.
 
 1. Off the network, the Wi-Fi radio is off. Once a minute the hub scans for the van's network and joins it if it's there.
-2. Once the internet has set its clock, it opens one outgoing WebSocket to the server. It retries every 5 s.
+2. Once the internet has set its clock, it opens one outgoing WebSocket to the server. It retries every 15 s, and notices a dead
+   connection in about 25 s.
 3. It sends what the server is missing: history, log lines and problems.
 4. It then sends a snapshot every 15 min, or every 5 s while someone is watching remotely.
 
@@ -241,6 +242,11 @@ The console can also cause things on demand, so nothing has to be waited for: `p
   what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and the longest a send held the loop.
 - NimBLE uses task notifications for its own replies. Never use them on a task that writes to a device.
 - NimBLE is pinned and patched: read `firmware/patches/README.md` before changing its version.
+
+**The internet**
+- Anything that waits for the internet in the main loop holds up every command. Reaching the server is limited to 3 s to connect and 10 s
+  to agree on encryption (`platformio.ini`); the library's own 120 s for that is past the watchdog's 60. Looking up the server's address
+  isn't limited by either.
 
 **Memory and the screen**
 - Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too.

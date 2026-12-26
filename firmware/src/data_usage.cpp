@@ -14,7 +14,6 @@
 
 #include "clock.h"
 #include "log.h"
-#include "server_roots.h"
 #include "starlink_account.h"
 #include "state.h"
 #include "uptime.h"
@@ -105,7 +104,7 @@ public:
 int get(const std::string& url, const char* header, const std::string& value, std::string& body,
         CookieJar* sent = nullptr) {
     NetworkClientSecure tls;
-    tls.setCACert(SERVER_ROOT_CAS);
+    tls.useBuiltinCACertBundle();
     tls.setHandshakeTimeout(kTimeoutMs / 1000);
     HTTPClient http;
     http.setConnectTimeout(kTimeoutMs);
