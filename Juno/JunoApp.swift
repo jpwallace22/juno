@@ -18,22 +18,21 @@ struct JunoApp: App {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active {
                         remote.start()
-                        hubLink.start()
                         van.start()
                         hubLink.foreground()
                         Notifications.shared.opened()  // this phone's badge to zero
                     } else if phase == .background {
                         // Keep the hub's Bluetooth link (the notification backup); everything else stops.
                         van.stop()
+                        hubLink.background()  // first: with Juno on screen, the server would be opened again
                         remote.stop()
-                        hubLink.background()
                     }
                 }
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
                     while !Task.isCancelled {
-                        // Bluetooth to the hub in the van, the server's live view otherwise.
-                        remote.setLive(hubLink.update())
+                        remote.check()
+                        hubLink.update(remote)
                         try? await Task.sleep(for: .seconds(2))
                     }
                 }
@@ -51,7 +50,12 @@ struct JunoApp: App {
                             spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
                         }
                     }
-                    remote.onAck = { [van] ack in van.ack(ack) }
+                    remote.onAck = { [van, hubLink] ack in
+                        hubLink.answered(ack.id)
+                        van.ack(ack)
+                    }
+                    remote.onChange = { [hubLink, remote] in hubLink.update(remote) }
+                    hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }
                     // Heater commands go through the hub: Bluetooth in the van, the server away.
                     if !van.demo {
                         van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 #if canImport(JunoKit)
 import JunoKit
@@ -6,8 +7,8 @@ import JunoKit
 
 /// Juno's connection to the Juno server (docs/MESSAGES.md). Two jobs:
 /// - Hub status: asks `/snapshot` once a minute while Juno is open (a few KB), anywhere.
-/// - Remote view: while no van device has been heard over Bluetooth for ~10 s, keeps a WebSocket
-///   open so the hub streams live snapshots and heater commands can go through it.
+/// - Live view: while HubLink wants it, keeps a WebSocket open so the hub streams snapshots and commands can go
+///   through it.
 @Observable
 final class RemoteVan {
     /// nil until the server has answered once.
@@ -16,8 +17,12 @@ final class RemoteVan {
     private(set) var health: HubHealth?
     /// The hub's last 24 hours (the cards' sparklines, lows and highs), over Bluetooth or the server.
     private(set) var day: HubDay?
-    /// Whether the live WebSocket is open (Juno is in remote mode).
-    private(set) var live = false
+    /// Whether the live WebSocket is open.
+    private(set) var live = false {
+        didSet { if live != oldValue { onChange?() } }
+    }
+    /// Whether the hub is on the other end of it, as the server says (`hubOnline` counts Bluetooth too).
+    @ObservationIgnored private(set) var reachesHub = false
     /// Last time the server answered at all (nil = couldn't reach it).
     private(set) var reachedServer: Date?
 
@@ -30,12 +35,17 @@ final class RemoteVan {
 
     @ObservationIgnored var onSnapshot: ((VanSnapshot, Date) -> Void)?
     @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
+    /// The live view opened or closed (HubLink picks the way).
+    @ObservationIgnored var onChange: (() -> Void)?
 
     @ObservationIgnored private let demo: Bool
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var socket: URLSessionWebSocketTask?
-    @ObservationIgnored private var wantLive = false
-    @ObservationIgnored private var retryDelay: TimeInterval = 2
+    @ObservationIgnored private var quiet = QuietCheck()
+    /// When the live view was first wanted, for the log: how long opening it took.
+    @ObservationIgnored private var wantedSince: Date?
+    @ObservationIgnored private var network: NWPathMonitor?
+    @ObservationIgnored private var networkName: String?
     @ObservationIgnored private var refreshFailure: String?
     private static let refreshEvery: Duration = .seconds(60)
 
@@ -65,24 +75,70 @@ final class RemoteVan {
                 try? await Task.sleep(for: Self.refreshEvery)
             }
         }
+        watchNetwork()
     }
 
     func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        network?.cancel()
+        network = nil
+        networkName = nil
         setLive(false)
     }
 
-    /// Opens or closes the live stream. The hub stops streaming ~30 s after the last Juno leaves.
+    /// Opens or closes the live view; called every couple of seconds, which is also how a failed one is tried again.
+    /// The hub stops streaming ~30 s after the last Juno leaves.
     func setLive(_ on: Bool) {
         guard !demo else { return }
-        wantLive = on
-        if on, socket == nil { connect() }
-        if !on, let s = socket {
-            socket = nil
-            live = false
-            s.cancel(with: .normalClosure, reason: nil)
+        if on, socket == nil, refreshTask != nil { connect() }
+        if !on {
+            wantedSince = nil
+            close()
         }
+    }
+
+    private func close() {
+        guard let s = socket else { return }
+        socket = nil
+        reachesHub = false
+        s.cancel(with: .normalClosure, reason: nil)
+        live = false  // last: onChange may open a new one
+    }
+
+    /// Notices a live view that only looks open, and opens a new one. Called every couple of seconds.
+    func check() {
+        guard let task = socket else { return }
+        switch quiet.check() {
+        case .fine: break
+        case .ask:
+            task.sendPing { [weak self] error in
+                DispatchQueue.main.async {
+                    if error == nil, let self, self.socket === task { self.quiet.heard() }
+                }
+            }
+        case .dead:
+            // One that never opened is what having no internet looks like: not news.
+            if live { Log.info("server: live view went quiet, opening it again") }
+            close()  // HubLink's next update opens a new one
+        }
+    }
+
+    /// From Wi-Fi to mobile data or back, the old connection may be dead: ask it at once.
+    private func watchNetwork() {
+        let monitor = NWPathMonitor()
+        network = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            let name = path.status == .satisfied ? path.availableInterfaces.first?.name : nil
+            DispatchQueue.main.async {
+                guard let self, self.network === monitor, let name else { return }
+                defer { self.networkName = name }
+                guard let before = self.networkName, before != name else { return }
+                self.quiet.networkChanged()
+                self.check()
+            }
+        }
+        monitor.start(queue: .global(qos: .utility))
     }
 
     /// Edits the hub's settings through the server (merged into the hub's copy, then sent to the hub).
@@ -192,6 +248,8 @@ final class RemoteVan {
         r.url = URL(string: Secrets.serverURL.replacingOccurrences(of: "https://", with: "wss://") + "/app")
         let task = session.webSocketTask(with: r)
         socket = task
+        quiet = QuietCheck()
+        wantedSince = wantedSince ?? .now
         task.resume()
         receive(on: task)
     }
@@ -202,29 +260,39 @@ final class RemoteVan {
                 guard let self, self.socket === task else { return }
                 switch result {
                 case .success(let message):
-                    self.live = true
-                    self.retryDelay = 2
+                    self.quiet.heard()
                     self.reachedServer = .now
+                    if !self.live, let since = self.wantedSince {
+                        Log.info(
+                            String(format: "server: live view open after %.1f s", Date.now.timeIntervalSince(since)))
+                        self.wantedSince = nil
+                    }
                     switch message {
-                    case .string(let text): self.receive(ServerMessage.decode(Data(text.utf8)))
-                    case .data(let data): self.receive(ServerMessage.decode(data))
+                    case .string(let text): self.receivedLive(ServerMessage.decode(Data(text.utf8)))
+                    case .data(let data): self.receivedLive(ServerMessage.decode(data))
                     @unknown default: break
                     }
+                    guard self.socket === task else { return }
+                    self.live = true  // after its first message, which says whether the hub is there
                     self.receive(on: task)
                 case .failure(let error):
                     Log.note("server: live view closed (\(error.localizedDescription))")
-                    self.socket = nil
-                    self.live = false
-                    guard self.wantLive else { return }
-                    let delay = self.retryDelay
-                    self.retryDelay = min(self.retryDelay * 2, 30)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                        guard let self, self.wantLive, self.socket == nil else { return }
-                        self.connect()
-                    }
+                    self.close()
                 }
             }
         }
+    }
+
+    /// A message on the live view, which also tells whether the hub is on the other end.
+    private func receivedLive(_ m: ServerMessage) {
+        switch m {
+        case .state(_, _, _, let online, _): reachesHub = online
+        case .hub(let online, _): reachesHub = online
+        case .snap: reachesHub = true
+        case .ack(let a) where a.why == "van-offline": reachesHub = false
+        default: break
+        }
+        receive(m)
     }
 
     /// A message from the hub: through the server's live view, or straight from the hub over
@@ -288,6 +356,7 @@ final class RemoteVan {
         hubOnline = Van.demoScenario == .live
         lastSeen = Van.demoScenario == .live ? .now - 4 : Van.demoScenario == .stale ? .now - 7200 : nil
         reachedServer = .now
+        live = true
         guard Van.demoScenario != .empty else { return }
         // A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
         func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }

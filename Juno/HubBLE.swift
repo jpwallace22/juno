@@ -11,11 +11,15 @@ import JunoKit
 @Observable
 final class HubBLE: NSObject {
     enum State: Equatable { case off, searching, connecting, signedIn }
-    private(set) var state: State = .off
+    private(set) var state: State = .off {
+        didSet { if state != oldValue { onChange?() } }
+    }
     /// When the hub last sent anything (a snapshot every 5 s while signed in).
     private(set) var lastHeard: Date?
 
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
+    /// Connected, lost, or heard again after a silence (HubLink picks the way).
+    @ObservationIgnored var onChange: (() -> Void)?
     /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
     /// phone showed a problem itself.
     @ObservationIgnored var install: String?
@@ -215,5 +219,6 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             if let off = live.welcomed() { write(off) }
         }
         onMessage?(ServerMessage.decode(message))
+        onChange?()
     }
 }
