@@ -43,8 +43,7 @@ would have shown it.
 Give the timeline with times and quoted lines, the cause, and how sure you are. Keep "measured" apart from "likely". Check
 `docs/internal/BUGS.md` if it exists: it may be known.
 
-Before proposing new code, check whether a setting or library default is the cause or the cure (`CLAUDE.md`, "Working here"), and
-say which you checked. The hub's lost Bluetooth messages looked like they needed a send queue; the library's buffer pool was just too small.
+If the fix seems to need new code, do `/before-building` first.
 
 Then stop unless the owner has asked for the fix. The fix starts with a test that fails for this cause, and ends with a log line
 if this one was hard to see.

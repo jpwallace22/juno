@@ -1,0 +1,11 @@
+#!/bin/sh
+# An agent's commit that adds a source file says what it checked first (.claude/skills/before-building).
+grep -qi '^Co-Authored-By: Claude' "$1" || exit 0
+new=$(git diff --cached --name-only --diff-filter=A -- '*.sh' '*.py' '*.go' '*.ts' '*.swift' '*.cpp' '*.h' '.githooks/*' |
+  grep -viE '(^|/)tests?/|_test\.|\.test\.|/[A-Za-z]*Tests/|(^|/)test_')
+[ -z "$new" ] && exit 0
+grep -qE '^Checked: .{20,}' "$1" && exit 0
+echo "Not committed. New source files, and no \"Checked:\" line saying which settings and built-ins were tried first:" >&2
+echo "$new" >&2
+echo "Do /before-building now if you haven't. If a built-in does it, delete the new code." >&2
+exit 1

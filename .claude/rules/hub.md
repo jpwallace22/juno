@@ -12,7 +12,7 @@ paths:
 - **Shared state** is `hub::state`, always under `stateMu`. NimBLE callbacks run on its own task: keep them short and keep no
   pointers to its adverts.
 - **Internal RAM is the scarce resource.** Big buffers go in PSRAM. Check `memory` on the console after adding one.
-- **Settings first** (`CLAUDE.md`, "Working here"). What the build really uses is in `firmware/sdkconfig.waveshare` (generated); change it in
+- **Settings first** (`/before-building`). What the build really uses is in `firmware/sdkconfig.waveshare` (generated); change it in
   `platformio.ini`. Library defaults are in the headers under `firmware/.pio/libdeps/waveshare`. Too small a buffer pool or too long
   a time limit looks like a bug in our code.
 - **Log with `hub::log`** (`info`, `warn`, `error`): it reaches the server. Lines are cut at 150 characters. `console.printf` is only for replies.

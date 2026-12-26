@@ -34,10 +34,9 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 - **A plan isn't a go.** Agreeing with a plan or asking a question isn't permission to change code. Wait for "go", and keep the
   agreed order.
 - **Find the cause first** (`/diagnose`): logs, then a failing test, then the fix. Don't name a cause you haven't measured.
-- **A setting before code.** Before writing a queue, retry, timer, cache or workaround, check whether a setting, a library's own
-  feature or deleting something solves it. Read the limits and defaults of every library involved in its source, not from memory.
-  A proposal for new code names the settings and built-ins you checked and why they aren't enough. After changing a setting,
-  confirm it took effect.
+- **Research before building** (`/before-building`). Before proposing or writing any new mechanism (a script, queue, retry, timer, cache, tracker,
+  wrapper), find out whether a setting, a built-in of a tool already here, or deleting something does it, and **try it**. "It can't do that"
+  counts only once you've seen it fail. Show the owner what you checked with the proposal. After changing a setting, confirm it took effect.
 - **Look it up.** Manufacturer docs, reference decoders and `docs/DEVICES.md` before guessing. Work numbers out from specs;
   don't ask the owner to run experiments. Read `docs/HUB.md`, "Hardware", before asking about it.
 - **Test on demand.** Trigger timed behaviour from a test or a console command; don't wait it out.
@@ -57,7 +56,8 @@ file or folder that goes into an install needs adding to `scripts/deployed.sh`, 
 | Hub hardware code (`firmware/src`) | `task hub:deploy`, then check the live hub (`/hub-hardware`) |
 | How the app or watch looks | Look at it: `task app:sim`, `task app:sim:watch` (demo data) |
 
-- A commit runs the linters and tests for the parts it touches (`.githooks`). Never skip it with `--no-verify`. If it isn't on,
+- A commit runs the linters and tests for the parts it touches (`.githooks`). One that adds a source file needs a `Checked:` line
+  (`/before-building`). Never skip it with `--no-verify`. If it isn't on,
   run `task setup`.
 - **Any lint finding fails.** Fix the code; `task fmt` fixes layout. Turn a rule off only where it's wrong, with the reason beside it.
 - A rule here that a script could check belongs in `scripts/rules`.
