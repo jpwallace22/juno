@@ -87,13 +87,8 @@ extension Van {
         return s
     }
 
-    // Shapes for skeleton screens (shown redacted) when a device has never been heard.
+    // What the watch's fan and heater pages are laid out from until those are heard; they show dashes.
     private static let shapes = try! JSONDecoder().decode(VanSnapshot.self, from: Data(demoJSON.utf8))
-    static let placeholderBattery = shapes.battery!.reading
     static let placeholderHeaterStatus = shapes.heater!.status
-    static let placeholderHeaterSensors = shapes.heater!.sensors
-    static let placeholderPropane = shapes.propane!.reading
-    static let placeholderFridge = shapes.fridge!.reading
     static let placeholderFan = shapes.fan!
-    static let placeholderSolar = shapes.solar!.reading
 }

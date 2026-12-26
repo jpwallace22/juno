@@ -99,7 +99,6 @@ enum Theme {
     /// The watch's own text sizes; the rest are the system's text styles.
     enum WatchText: CGFloat {
         case big = 40  // a page's number or word
-        case ring = 34  // the charge, in its ring
         case control = 30  // the heater's number, between − and +
         case state = 18  // the heater's or fan's state, on the home page
         case reading = 16  // a small reading, on the home page

@@ -4,7 +4,7 @@ import JunoKit
 import SwiftUI
 
 /// The pages, in order. Crown or swipe to move between them.
-enum WatchPage: Int { case home, fan, heater, battery, solar, propane, fridge, air }
+enum WatchPage: Int { case home, fan, heater }
 
 struct WatchRootView: View {
     let van: Van
@@ -21,16 +21,6 @@ struct WatchRootView: View {
                     .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
                 HeaterPage(van: van, pagesFocus: pagesFocus).tag(WatchPage.heater)
                     .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
-                BatteryPage(van: van).tag(WatchPage.battery)
-                    .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
-                SolarPage(van: van).tag(WatchPage.solar)
-                    .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
-                PropanePage(van: van).tag(WatchPage.propane)
-                    .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
-                FridgePage(van: van).tag(WatchPage.fridge)
-                    .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
-                AirPage(van: van).tag(WatchPage.air)
-                    .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
             }
             .tabViewStyle(.verticalPage)
             .prefersDefaultFocus(in: pagesFocus)
@@ -68,169 +58,6 @@ private struct AgeLine: View {
                 .foregroundStyle(Theme.muted)
             }
         }
-    }
-}
-
-private extension View {
-    /// Never-seen skeleton, or dimmed when the reading is old.
-    func readingStyle(skeleton: Bool, updated: Date?, staleAfter: TimeInterval = staleAfterSeconds) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let stale = updated.map { ctx.date.timeIntervalSince($0) > staleAfter } ?? true
-            self.redacted(reason: skeleton ? .placeholder : [])
-                .opacity(skeleton ? 0.5 : (stale ? 0.5 : 1))
-        }
-    }
-}
-
-// MARK: - Battery
-
-private struct BatteryPage: View {
-    let van: Van
-
-    var body: some View {
-        let r = van.battery ?? Van.placeholderBattery
-        let tint = Theme.level(van.batteryLevel, good: Theme.forest)
-        VStack(spacing: 6) {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().stroke(tint.opacity(0.25), lineWidth: 10)
-                    Circle()
-                        .trim(from: 0, to: van.battery == nil ? 0 : CGFloat(min(max(r.socPercent, 0), 100)) / 100)
-                        .stroke(tint, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 0) {
-                        Text("\(r.socPercent)%")
-                            .font(Theme.font(.ring).monospacedDigit())
-                        Text(String(format: "%.2f V", r.volts))
-                            .font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
-                    }
-                }
-                .frame(width: 112, height: 112)
-                Text(abs(r.amps) < 0.05 ? "No current" : String(format: "%@%.1f A", r.amps > 0 ? "+" : "", r.amps))
-                    .font(.headline.monospacedDigit())
-                    .padding(.top, 8)
-                Text(van.batteryEstimate?.label ?? "")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-            .readingStyle(
-                skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
-            AgeLine(updated: van.batteryUpdated, connecting: true, staleAfter: van.staleAfter(.battery))
-        }
-        .pageTitle("Battery", Theme.forest)
-    }
-}
-
-// MARK: - Solar
-
-private struct SolarPage: View {
-    let van: Van
-
-    var body: some View {
-        let r = van.solar ?? Van.placeholderSolar
-        VStack(spacing: 6) {
-            VStack(spacing: 6) {
-                Image(systemName: "sun.max.fill").font(.title2).foregroundStyle(Theme.mustard)
-                Text("\(r.pvWatts ?? 0) W")
-                    .font(Theme.font(.big).monospacedDigit())
-                Text(r.chargeStateName)
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.mustard.opacity(0.3)))
-                if let wh = r.yieldTodayWh {
-                    Text(wh >= 1000 ? String(format: "%.2f kWh today", Double(wh) / 1000) : "\(wh) Wh today")
-                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
-                }
-                if let w = van.solarWarning {
-                    Text(w)
-                        .font(.caption2).foregroundStyle(Theme.rust).multilineTextAlignment(.center)
-                }
-            }
-            .readingStyle(skeleton: van.solar == nil, updated: van.solarUpdated, staleAfter: van.staleAfter(.solar))
-            AgeLine(updated: van.solarUpdated, connecting: true, staleAfter: van.staleAfter(.solar))
-        }
-        .pageTitle("Solar", Theme.mustard)
-    }
-}
-
-// MARK: - Fridge
-
-private struct FridgePage: View {
-    let van: Van
-
-    var body: some View {
-        let r = van.fridge ?? Van.placeholderFridge
-        let f = r.temperatureF ?? 0
-        VStack(spacing: 6) {
-            VStack(spacing: 6) {
-                Image(systemName: "refrigerator.fill").font(.title2).foregroundStyle(Theme.glacier)
-                Text(String(format: "%.0f°F", f))
-                    .font(Theme.font(.big).monospacedDigit())
-                Text(van.fridgeWord ?? "Cold")
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 3)
-                    .background(Capsule().fill(Theme.fridge(state: van.fridgeState ?? "cold").opacity(0.3)))
-                if let h = r.humidityPercent {
-                    Text(String(format: "%.0f%% humidity", h))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
-                }
-            }
-            .readingStyle(skeleton: van.fridge == nil, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge))
-            AgeLine(updated: van.fridgeUpdated, connecting: true, staleAfter: van.staleAfter(.fridge))
-        }
-        .pageTitle("Fridge", Theme.glacier)
-    }
-}
-
-// MARK: - Air
-
-/// The hub's CO2 sensor (approved mockup): the hub's word big, in ink (amber or red only for a
-/// warning), the ppm underneath.
-private struct AirPage: View {
-    let van: Van
-
-    var body: some View {
-        let a = van.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
-        VStack(spacing: 6) {
-            VStack(spacing: 6) {
-                Image(systemName: Theme.Icon.air).font(.title2).foregroundStyle(Theme.muted)
-                Text(a.word ?? "\(a.co2)")
-                    .font(Theme.font(.big))
-                    .foregroundStyle(Theme.level(van.airLevel, good: Theme.ink))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(a.co2) ppm").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            .readingStyle(skeleton: van.air == nil, updated: van.airUpdated, staleAfter: van.staleAfter(.air))
-            AgeLine(updated: van.airUpdated, connecting: false, staleAfter: van.staleAfter(.air))
-        }
-        .pageTitle("Air", Theme.muted)
-    }
-}
-
-// MARK: - Propane
-
-private struct PropanePage: View {
-    let van: Van
-
-    var body: some View {
-        let r = van.propane ?? Van.placeholderPropane
-        let fraction = van.propane == nil ? 0.6 : van.propaneFraction  // the hub's
-        let pounds = van.propane == nil ? 6.3 : van.propanePounds
-        VStack(spacing: 6) {
-            VStack(spacing: 6) {
-                Image(systemName: "cylinder.fill").font(.title2).foregroundStyle(Theme.teak)
-                Text(fraction.map { String(format: "%.0f%%", $0 * 100) } ?? "—")
-                    .font(Theme.font(.big).monospacedDigit())
-                if let pounds {
-                    Text(String(format: "~%.1f lb left", pounds))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
-                }
-                Text(r.quality.stars).font(.footnote).foregroundStyle(Theme.teak)
-            }
-            .readingStyle(
-                skeleton: van.propane == nil, updated: van.propaneUpdated, staleAfter: van.staleAfter(.propane))
-            AgeLine(updated: van.propaneUpdated, connecting: true, staleAfter: van.staleAfter(.propane))
-        }
-        .pageTitle("Propane", Theme.teak)
     }
 }
 
