@@ -91,12 +91,20 @@ enum Theme {
         case label = 12  // labels
     }
 
+    /// The watch's own colours: it's always dark.
+    enum Watch {
+        static let chosen = Color(hex: 0x4A5A42)  // the chosen mode, the power button's edge
+    }
+
     /// The watch's own text sizes; the rest are the system's text styles.
     enum WatchText: CGFloat {
         case big = 40  // a page's number or word
         case ring = 34  // the charge, in its ring
         case control = 30  // the heater's number, between − and +
+        case state = 18  // the heater's or fan's state, on the home page
+        case reading = 16  // a small reading, on the home page
         case tileValue = 14  // a fan tile's value
+        case detail = 12  // names, details and ages on the home page
         case tileLabel = 11  // a fan tile's label
     }
     // END tokens

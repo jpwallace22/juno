@@ -54,6 +54,7 @@ targets:
       - Juno/DemoData.swift
       - Juno/Secrets.swift
       - Juno/Theme.swift
+      - Juno/StatePaint.swift
       - Juno/Formatting.swift
     dependencies:
       - target: JunoWatchWidgets

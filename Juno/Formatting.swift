@@ -34,6 +34,8 @@ extension Redodo.Reading.Estimate {
         case .toEmpty(let h): return time(h)
         }
     }
+    /// The same, saying what the time is until it's empty: "3 days left".
+    var left: String { if case .toEmpty = self { "\(short) left" } else { short } }
 }
 
 /// "+3.9 A", "−3.9 A", "0.0 A".

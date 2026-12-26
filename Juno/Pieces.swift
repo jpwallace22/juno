@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-// What the home screen and the sheets are drawn with (docs/DESIGN.md; mockups: "Phone redesign").
+// What the home screen and the sheets are drawn with (docs/DESIGN.md; mockups: "Phone").
 
 // MARK: - Text
 
@@ -32,18 +32,6 @@ extension View {
 
 // MARK: - Age
 
-/// How old a reading is; the hub says when it counts as old (`freshS`).
-struct Freshness {
-    let updated: Date?
-    let staleAfter: TimeInterval
-    let now: Date
-
-    var known: Bool { updated != nil }
-    var age: TimeInterval { updated.map { now.timeIntervalSince($0) } ?? 0 }
-    var old: Bool { known && age > staleAfter }
-    var fade: Double { !known || old ? 0.6 : 1 }
-}
-
 /// Filled: current. Outlined, with its age: old. Nothing if never heard.
 struct AgeDot: View {
     let fresh: Freshness
@@ -65,24 +53,6 @@ struct AgeDot: View {
 }
 
 // MARK: - Heater and fan state
-
-/// The heater's or the fan's colours for a state. Solid only while it's running, and never for an old reading.
-struct StatePaint {
-    let fill, edge, ink, detail, head, dot: Color
-    let solid: Bool
-
-    init(_ state: DeviceState, old: Bool, own: Color, onOwn: Color) {
-        let look = state.look
-        solid = look == .running && !old
-        let fault = state.fault && !old, waiting = look == .waiting && !old
-        fill = solid ? own : Theme.card
-        edge = fault ? Theme.rust : solid || waiting ? own : Theme.cardEdge
-        ink = solid ? onOwn : !state.fault && (look == .off || look == .unknown) ? Theme.muted : Theme.ink
-        detail = solid ? onOwn : state.fault ? Theme.rust : Theme.muted
-        head = solid ? onOwn : fault ? Theme.rust : waiting ? own : Theme.muted
-        dot = solid ? onOwn : own
-    }
-}
 
 /// The fan's speed or the heater's level: higher is more.
 struct LevelBar: View {

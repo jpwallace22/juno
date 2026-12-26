@@ -9,6 +9,8 @@ code.
 [hub heater page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubHeaterNext),
 [phone home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome) and its
 [heater and fan tiles](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneTileStates),
+the watch's [home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchHome), [fan](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchFan) and
+[heater](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchHeater) pages,
 [token sheet](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Tokens).
 New UI is mocked up there and approved before it's built; a thing already designed on one screen is
 copied exactly to the others.
@@ -26,7 +28,7 @@ in the tokens file, never in a generated file.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
   keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
   15, title 15 (sentence case, not spaced), age 13. Heavy weights; numbers in tabular figures. The phone's own sizes and colours are the `phone…` sections of the tokens file: `Theme.Phone` and
-  `Theme.PhoneText` in the app; the watch's own sizes are `watchType` (`Theme.WatchText`). The hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
+  `Theme.PhoneText` in the app; the watch's own are the `watch…` sections (`Theme.Watch`, `Theme.WatchText`). The hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
 - **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.
 - **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task design` packs them for the hub.
@@ -57,7 +59,11 @@ in the tokens file, never in a generated file.
 | Warning | Value amber (mustard) |
 | Critical | Value rust |
 | Fault | Card outlined in rust, the fault line (above) |
-| Never heard | A dash, greyed, no dot |
+| Never heard | A dash, greyed, no dot. The card or page is still there |
+
+**On the watch,** the first page is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
+pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
+has only its start ("Fault 14"); the device's page has all of it.
 
 ## The heater, the fan and Space Beam
 

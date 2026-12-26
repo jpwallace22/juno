@@ -124,7 +124,7 @@ final class Van {
 
     private(set) var fanControl = FanControl()
     private(set) var fanUpdated: Date?
-    /// The fan as shown; nil while the hub has none, and then neither do the screens.
+    /// The fan as shown; nil until the hub has heard its board, and then the screens show a dash.
     var fan: VanSnapshot.Fan? { fanControl.shown }
     /// Sends a fan command through the hub, with its id; nil until a way is up.
     var remoteFan: ((RemoteFanCommand, String) -> Void)?
@@ -215,16 +215,7 @@ final class Van {
         return s
     }
 
-    /// "Starting…" / "Stopping…" while a power change is unconfirmed, else the heater's own state.
-    var heaterStateLabel: String? {
-        switch heaterPending.power {
-        case true?: "Starting…"
-        case false?: "Stopping…"
-        case nil: heaterStatus?.stateName
-        }
-    }
-
-    /// The heater and the fan as the phone's tiles and sheets show them.
+    /// The heater and the fan as the tiles, the sheets and the watch's pages show them.
     var heaterState: DeviceState {
         .heater(heaterStatus, starting: heaterPending.power, problem: heaterWarning ?? heaterNotice)
     }

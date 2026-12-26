@@ -3,7 +3,9 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// Vertical pages: Battery, Solar, Fan (while the hub has one), Heater, Propane, Fridge, Air. Crown or swipe to move between them.
+/// The pages, in order. Crown or swipe to move between them.
+enum WatchPage: Int { case home, fan, heater, battery, solar, propane, fridge, air }
+
 struct WatchRootView: View {
     let van: Van
     @State private var page = WatchRootView.initialPage
@@ -13,21 +15,21 @@ struct WatchRootView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                BatteryPage(van: van).tag(0)
-                    .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
-                SolarPage(van: van).tag(1)
-                    .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
-                if van.fan != nil {
-                    FanPage(van: van).tag(6)
-                        .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
-                }
-                HeaterPage(van: van, pagesFocus: pagesFocus).tag(2)
+                HomePage(van: van) { p in withAnimation { page = p } }.tag(WatchPage.home)
+                    .containerBackground(Theme.forest.opacity(0.3).gradient, for: .tabView)
+                FanPage(van: van).tag(WatchPage.fan)
+                    .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
+                HeaterPage(van: van, pagesFocus: pagesFocus).tag(WatchPage.heater)
                     .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
-                PropanePage(van: van).tag(3)
+                BatteryPage(van: van).tag(WatchPage.battery)
+                    .containerBackground(Theme.forest.opacity(0.35).gradient, for: .tabView)
+                SolarPage(van: van).tag(WatchPage.solar)
+                    .containerBackground(Theme.mustard.opacity(0.3).gradient, for: .tabView)
+                PropanePage(van: van).tag(WatchPage.propane)
                     .containerBackground(Theme.teak.opacity(0.3).gradient, for: .tabView)
-                FridgePage(van: van).tag(4)
+                FridgePage(van: van).tag(WatchPage.fridge)
                     .containerBackground(Theme.glacier.opacity(0.3).gradient, for: .tabView)
-                AirPage(van: van).tag(5)
+                AirPage(van: van).tag(WatchPage.air)
                     .containerBackground(Theme.muted.opacity(0.3).gradient, for: .tabView)
             }
             .tabViewStyle(.verticalPage)
@@ -36,13 +38,15 @@ struct WatchRootView: View {
         }
     }
 
-    /// DEBUG: `-page 1` / `-page 2` / `-page 6` opens on Solar / Heater / Fan (for simulator screenshots).
-    private static var initialPage: Int {
+    /// DEBUG: `-page N` opens on a page, counted from 0 as `WatchPage` lists them (for simulator screenshots).
+    private static var initialPage: WatchPage {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-page"), i + 1 < args.count { return Int(args[i + 1]) ?? 0 }
+        if let i = args.firstIndex(of: "-page"), i + 1 < args.count {
+            return Int(args[i + 1]).flatMap(WatchPage.init) ?? .home
+        }
         #endif
-        return 0
+        return .home
     }
 }
 
@@ -232,12 +236,14 @@ private struct PropanePage: View {
 
 // MARK: - Fan
 
-/// The roof fan (approved mockup): the modes, the number that matters in this one, and air, lid and timer.
+/// The roof fan (approved mockup): the modes, the number that matters in this one, and air, lid and timer. Until the hub
+/// has heard its board: dashes, and controls that do nothing.
 private struct FanPage: View {
     let van: Van
 
     var body: some View {
         let f = van.fan ?? Van.placeholderFan
+        let known = van.fan != nil
         VStack(spacing: 6) {
             Grid(horizontalSpacing: 5, verticalSpacing: 5) {
                 GridRow {
@@ -249,12 +255,17 @@ private struct FanPage: View {
             }
             hero(f)
             HStack(spacing: 5) {
-                tile("Air", f.airOut ? "Out" : "In", works: f.canAir) { van.fan(.init(airOut: !f.airOut)) }
-                tile("Lid", f.lidOpen ? "Open" : "Closed", works: f.canLid) { van.fan(.init(lidOpen: !f.lidOpen)) }
-                tile("Timer", f.timerText, works: f.canTimer) { van.cycleFanTimer() }
+                tile("Air", !known ? "—" : f.airOut ? "Out" : "In", works: known && f.canAir) {
+                    van.fan(.init(airOut: !f.airOut))
+                }
+                tile("Lid", !known ? "—" : f.lidOpen ? "Open" : "Closed", works: known && f.canLid) {
+                    van.fan(.init(lidOpen: !f.lidOpen))
+                }
+                tile("Timer", known ? f.timerText : "—", works: known && f.canTimer) { van.cycleFanTimer() }
             }
         }
         .disabled(!van.fanControllable)
+        .opacity(known ? 1 : 0.45)
         .padding(.trailing, 8)  // clear the page dots
         .pageTitle("Fan", Theme.teal)
     }
@@ -265,8 +276,8 @@ private struct FanPage: View {
             van.fanMode(m)
         } label: {
             Text(title).font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? Theme.background : Theme.ink)
-                .pill(selected ? Theme.teal : Theme.cardEdge, height: 32)
+                .foregroundStyle(Theme.ink)
+                .pill(selected ? Theme.Watch.chosen : Theme.card, height: 32)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!selected)
@@ -274,10 +285,11 @@ private struct FanPage: View {
     }
 
     private func hero(_ f: VanSnapshot.Fan) -> some View {
-        HStack {
-            step("minus", "Less", f) { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
+        let steps = van.fan != nil && !f.stopped
+        return HStack {
+            step("minus", "Less", f) { van.stepFan(up: false) }.opacity(steps ? 1 : 0)
             VStack(spacing: -4) {
-                Text(f.hero)
+                Text(van.fan == nil ? "—" : f.hero)
                     .font(Theme.font(.big).monospacedDigit())
                     .lineLimit(1).fixedSize()
                     .contentTransition(.numericText())
@@ -285,9 +297,9 @@ private struct FanPage: View {
                 caption(f).font(.caption2.weight(.medium)).lineLimit(1).fixedSize()
             }
             .frame(maxWidth: .infinity)
-            step("plus", "More", f) { van.stepFan(up: true) }.opacity(f.stopped ? 0 : 1)
+            step("plus", "More", f) { van.stepFan(up: true) }.opacity(steps ? 1 : 0)
         }
-        .disabled(f.stopped)
+        .disabled(!steps)
     }
 
     /// Under the number: why the last tap didn't happen, how old this is, or what the number is.
@@ -296,6 +308,8 @@ private struct FanPage: View {
             let age = van.fanUpdated.map { ctx.date.timeIntervalSince($0) }
             if let n = van.fanControl.notice {
                 Text(n).foregroundStyle(Theme.rust)
+            } else if van.fan == nil {
+                Text("Connecting…").foregroundStyle(Theme.muted)
             } else if let age, age > van.staleAfter(.fan) {
                 Text(ageText(max(60, age))).foregroundStyle(Theme.muted)
             } else {
@@ -309,7 +323,7 @@ private struct FanPage: View {
     {
         HoldButton(f.mode == .auto ? .degrees : .few, step: { _ in action() }) {
             Image(systemName: icon).font(.body.weight(.bold))
-                .foregroundStyle(Theme.teal)
+                .foregroundStyle(Theme.ink)
                 .pill(Theme.cardEdge, height: 40)
                 .frame(width: 40)
         }
@@ -352,7 +366,7 @@ private struct HeaterPage: View {
     private var status: Velit.Status? { van.heaterStatus }
 
     var body: some View {
-        // Until the heater answers, its last-known settings are shown greyed out and can't be changed.
+        // Until the heater is heard: dashes, and controls that can't be used.
         controls(status ?? Van.placeholderHeaterStatus)
             .pageTitle("Heater", Theme.apricot)
             .onChange(of: status?.setTemp) { _, _ in clearDraftIfConfirmed() }
@@ -368,8 +382,7 @@ private struct HeaterPage: View {
         return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 if connected {
-                    Text(van.heaterStateLabel ?? "")
-                        .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : Theme.ink)
+                    Text(van.heaterState.word)
                 } else {
                     AgeLine(updated: van.heaterUpdated, connecting: true, staleAfter: van.staleAfter(.heater))
                 }
@@ -385,7 +398,6 @@ private struct HeaterPage: View {
                 adjuster(s)
             }
             .disabled(!connected)
-            .redacted(reason: status == nil ? .placeholder : [])
             .opacity(connected ? 1 : 0.45)
             if connected, let note = van.heaterWarning ?? van.heaterNotice {
                 Text(note).font(.caption2).foregroundStyle(Theme.rust)
@@ -394,40 +406,47 @@ private struct HeaterPage: View {
         .padding(.trailing, 8)  // clear the page dots
     }
 
+    /// Always sends: "Cooling down" only says what the heater is doing, and a tap still turns it on. Never orange, so it
+    /// can't be taken for "on".
     private func powerButton(_ s: Velit.Status) -> some View {
-        let coolingDown = s.machineState == 2 && van.heaterPending.power == nil
+        let cooling = s.machineState == 2 && van.heaterPending.power == nil
+        let plain = s.isOn || cooling
         return Button {
             van.heater(s.isOn ? .turnOff : .turnOn(thermostat: s.thermostatMode))
         } label: {
-            Label(coolingDown ? "Cooling down" : (s.isOn ? "Turn off" : "Turn on"), systemImage: "power")
-                .font(.headline)
-                .foregroundStyle(s.isOn ? Theme.ink : Theme.background)
-                .pill(s.isOn ? Theme.cardEdge : Theme.apricot, height: 42)
+            HStack(spacing: 6) {
+                if !cooling { Image(systemName: Theme.Icon.power) }
+                Text(cooling ? "Cooling down" : s.isOn ? "Turn off" : "Turn on")
+            }
+            .font(.headline)
+            .foregroundStyle(plain ? Theme.ink : Theme.background)
+            .pill(plain ? Theme.card : Theme.ink, height: 42)
+            .overlay(Capsule().strokeBorder(plain ? Theme.Watch.chosen : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(coolingDown)
-        .opacity(coolingDown ? 0.6 : 1)
         .handGestureShortcut(.primaryAction)
     }
 
     private func modeButtons(_ s: Velit.Status) -> some View {
         HStack(spacing: 6) {
-            modeButton("Thermo", selected: s.thermostatMode) { van.heater(.setMode(thermostat: true)) }
-            modeButton("Manual", selected: !s.thermostatMode) { van.heater(.setMode(thermostat: false)) }
+            modeButton("Thermo", selected: status != nil && s.thermostatMode) { van.heater(.setMode(thermostat: true)) }
+            modeButton("Manual", selected: status != nil && !s.thermostatMode) {
+                van.heater(.setMode(thermostat: false))
+            }
         }
     }
 
     private func modeButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? Theme.background : Theme.ink)
-                .pill(selected ? Theme.apricot.opacity(0.85) : Theme.cardEdge, height: 32)
+                .foregroundStyle(Theme.ink)
+                .pill(selected ? Theme.Watch.chosen : Theme.card, height: 32)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!selected)
     }
 
-    // MARK: Target temperature (thermostat) or fan level (manual), via crown or −/+
+    // MARK: Target temperature (thermostat) or level (manual), via crown or −/+
 
     /// What the crown turns through: the heater's five gears, or for the temperature the whole byte
     /// the command carries (no limits: the heater decides what it accepts).
@@ -443,11 +462,11 @@ private struct HeaterPage: View {
         return HStack {
             stepButton("minus", s, enabled: value > r.lowerBound, up: false)
             VStack(spacing: -2) {
-                Text(s.thermostatMode ? "\(value)°" : "\(value)")
+                Text(status == nil ? "—" : s.thermostatMode ? "\(value)°" : "\(value)")
                     .font(Theme.font(.control).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(.snappy, value: value)
-                Text(editing ? "turn crown" : (s.thermostatMode ? "target" : "fan level"))
+                Text(status == nil ? "" : editing ? "turn crown" : s.thermostatMode ? "target" : "level")
                     .font(.caption2).foregroundStyle(editing ? Theme.apricot : Theme.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -486,7 +505,7 @@ private struct HeaterPage: View {
     private func stepButton(_ icon: String, _ s: Velit.Status, enabled: Bool, up: Bool) -> some View {
         HoldButton(s.thermostatMode ? .degrees : .few, goesOn: { goesOn(up: up) }, step: { _ in step(up ? 1 : -1) }) {
             Image(systemName: icon).font(.body.weight(.bold))
-                .foregroundStyle(Theme.apricot)
+                .foregroundStyle(Theme.ink)
                 .pill(Theme.cardEdge, height: 40)
                 .frame(width: 40)
         }
@@ -536,13 +555,13 @@ private struct HeaterPage: View {
     }
 }
 
-private extension Theme {
+extension Theme {
     static func font(_ size: WatchText, _ weight: Font.Weight = .bold) -> Font {
         .system(size: size.rawValue, weight: weight, design: .rounded)
     }
 }
 
-private extension View {
+extension View {
     /// Page heading at the top left, level with the clock.
     func pageTitle(_ title: String, _ tint: Color) -> some View {
         toolbar {
