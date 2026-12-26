@@ -701,6 +701,16 @@ void test_dashboard_pictures() {
     TEST_ASSERT_TRUE(says("Heating") && says("to 70°") && says("Running") && says("Auto 72°") && says("64°"));
     TEST_ASSERT_EQUAL(1, labels("24 h").size());
     shot("dashboard");
+    // The low and high sit beside the temperature, and still fit beside three digits.
+    auto beside = [](const char* temperature, const char* range) {
+        const lv_area_t t = area(labels(temperature).at(0)), a = area(labels(range).at(0));
+        TEST_ASSERT_TRUE(a.x1 > t.x2 && a.x2 <= 298 && a.y1 > t.y1 && a.y2 <= 204);
+    };
+    beside("64°", "high 71°\nlow 58°");
+    Dashboard hot = d;
+    hot.inside.value = "102°", hot.inside.range = "high 104°\nlow 88°";
+    page::apply(hot, s), run(50), beside("102°", "high 104°\nlow 88°"), shot("dashboard-hot");
+    page::apply(d, s), run(50), beside("64°", "high 71°\nlow 58°");
     d.heater.state.fault = true, d.heater.state.look = DeviceState::Look::off, d.heater.state.word = "Off";
     d.heater.state.line = "", d.heater.state.note = "Fault 14: CO exceeded";
     d.fan.stale = true, d.fan.age = "14m", d.air.stale = true, d.air.right = "14m ago";

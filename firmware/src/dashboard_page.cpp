@@ -35,18 +35,18 @@ void opens(ui::StateBox& c, std::function<void()>& tap) {
         LV_EVENT_CLICKED, &tap);
 }
 
-// ---- Inside: the temperature and its day; the air, from another sensor, on the line under them
+// ---- Inside: the temperature with its low and high beside it, and its day; the air, from another sensor, on the line under them
 
 struct Inside {
     ui::Freshness fresh;
     ui::Sparkline spark;
     lv_obj_t *value{}, *day{}, *range{}, *air{}, *word{}, *left{}, *right{};
+    static constexpr int l = 8, r = kLeftW - 14;
 
     void build(lv_obj_t* scr) {
         lv_obj_t* box = ui::plain(scr);
         lv_obj_set_pos(box, kM, kTop);
         lv_obj_set_size(box, kLeftW, kInsideH);
-        constexpr int l = 8, r = kLeftW - 14;
         onBaseline(label(box, font::body(), muted(), "Inside"), l, 29);
         fresh.build(box, 14, 29, muted());
         value = label(box, font::display(), ink(), "–");
@@ -54,9 +54,9 @@ struct Inside {
         day = ui::plain(box);
         lv_obj_set_pos(day, 0, 158);
         lv_obj_set_size(day, kLeftW, 38);
-        spark.build(day, l, 2, 130, 34, muted(), {6, false});
-        range = label(day, font::detail(), muted());
-        ui::endsAt(range, r, 24);
+        spark.build(day, l, 2, r - l, 34, muted(), {6, false});
+        range = label(box, font::detail(), muted());
+        lv_obj_set_style_text_line_space(range, 22 - font::detail()->line_height, 0);
         air = ui::plain(box);  // word, ppm and humidity, evenly apart
         lv_obj_set_pos(air, l, 200);
         lv_obj_set_size(air, r - l, 30);
@@ -68,10 +68,17 @@ struct Inside {
     }
     void apply(const Cell& c, const Cell& a, const Series& s) {
         fresh.apply(c.heard, c.stale, c.age);
-        text(value, c.value);
+        if (strcmp(lv_label_get_text(value), c.value.c_str()) || lv_obj_get_x(range) == 0) {
+            // Three digits at the full size leave no room for the low and high.
+            lv_obj_set_style_text_font(value, c.value.size() > strlen("99°") ? font::hero() : font::display(), 0);
+            text(value, c.value);
+            onBaseline(value, l - 4, 138);
+            lv_obj_update_layout(value);
+            onBaseline(range, lv_obj_get_x(value) + lv_obj_get_width(value) + 8, 114);
+        }
         textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
-        ui::faded(value, c.stale), ui::faded(day, c.stale);
-        text(range, c.left);
+        ui::faded(value, c.stale), ui::faded(range, c.stale), ui::faded(day, c.stale);
+        text(range, c.range);
         spark.set(s);
         std::string w = a.value;
         if (a.heard) w[0] = char(std::tolower(w[0]));

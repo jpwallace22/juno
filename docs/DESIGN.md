@@ -41,7 +41,8 @@ in the tokens file, never in a generated file.
 - **Value:** big, its unit smaller and muted. Some cards lead with a word instead (air: "Good"; the
   heater's state), and the number goes on the detail line.
 - **Detail:** one line (lows and highs with "24 h", a reading's other numbers), a meter, and a 24-hour
-  sparkline where the hub has the series. On the phone, a stat row below a hairline.
+  sparkline where the hub has the series. On the phone, a stat row below a hairline. On the hub's dashboard, Inside has its high and
+  low beside the temperature and the sparkline across the full width; at 100° and over the temperature drops to hero size.
 - **Fault line:** when the device itself reports a fault (battery protection, a charger error, a heater
   fault, the dish's own alert), a warning triangle and the hub's words, in rust, take the detail line's
   place on the hub (cut short with "…"); on the phone it's a line at the bottom of the card. The hub words

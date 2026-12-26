@@ -126,13 +126,14 @@ void test_inside_uses_the_heaters_room_sensor_and_its_day() {
     v.heaterAt = kNow;
     Dashboard d = makeDashboard(v, kNow);
     TEST_ASSERT_EQUAL_STRING("66°", d.inside.value.c_str());
-    TEST_ASSERT_TRUE(d.inside.left.empty() && d.inside.right.empty());  // no history yet
+    TEST_ASSERT_TRUE(d.inside.left.empty() && d.inside.right.empty() && d.inside.range.empty());  // no history yet
 
     Day day;
     day.inside.lo = 61, day.inside.hi = 79;
     d = makeDashboard(v, kNow, {}, false, day);
     TEST_ASSERT_EQUAL_STRING("low 61°, high 79°", d.inside.left.c_str());
     TEST_ASSERT_EQUAL_STRING("24 h", d.inside.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("high 79°\nlow 61°", d.inside.range.c_str());
 }
 
 void test_fridge_card() {

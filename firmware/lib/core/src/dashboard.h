@@ -21,7 +21,7 @@ struct Cell {
     std::string value;        // "99", "Standby"; "–" never heard
     std::string unit;         // "%", "W"; empty if none
     std::string left, right;  // the detail line
-    std::string range;        // the battery's 24 h: "62% to 99%"
+    std::string range;        // 24 h, beside the value. Battery: "62% to 99%"; inside: "high 71°\nlow 58°"
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
