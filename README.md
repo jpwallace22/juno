@@ -91,23 +91,23 @@ and the Apple Developer Program (for push notifications).
 
 ## Tasks
 
-`task` lists them all. The main ones:
+`task` lists them. The main ones:
 
 | Task | Does |
 |---|---|
-| `check` | Everything CI runs: linters, tests, type checks, builds |
+| `check` | Everything CI runs: linters, tests, type checks, builds. Skips what hasn't changed; `task check --force` doesn't |
 | `fmt` | Fix the layout of every language |
 | `test` | Every test, and the docs check |
 | `app:sim`, `app:deploy` | Run Juno in the Simulator; install on the iPhone and watch |
-| `hub:update`, `hub:console` | Update the hub over Wi-Fi; its console |
-| `hub:flash`, `hub:monitor` | The same over USB |
-| `fan:update` | Update the fan's board |
-| `server:deploy` | Deploy the server (`server:dev` to run it locally) |
+| `hub:deploy`, `hub:console` | Install on the hub over Wi-Fi; its console |
+| `hub:deploy:usb`, `hub:console:usb` | The same over USB |
+| `fan:deploy` | Install on the fan's board |
+| `server:deploy` | Install on Cloudflare (`server:dev` to run it locally) |
 | `status`, `live` | What the server holds for the van; the live stream |
 | `logs` | Logs from the hub, server, phone, watch and fan board: `-- -since 2:49pm`, `-- -f`, `-- -health` |
 | `trace` | One command, from the tap to the device and back: `-- 3fa9c1d2` |
 | `crash` | The hub's last crash, as source lines |
-| `tokens`, `tokens:fonts`, `pictures` | Regenerate the theme, fonts and pictures from `design/` |
+| `design` | Rebuild the theme, the hub's fonts and its pictures from `design/` |
 
 ## Docs
 

@@ -3,7 +3,7 @@
 //	go run ./tokens          the token block in Juno/Theme.swift, and firmware/src/theme.h
 //	go run ./tokens -fonts   also the hub's LVGL fonts in firmware/src/fonts (needs npx: lv_font_conv)
 //
-// Run from scripts/ (task tokens). Paths are relative to the repo root, found from there.
+// Run from scripts/ (task design). Paths are relative to the repo root, found from there.
 package main
 
 import (
@@ -59,7 +59,7 @@ type tokens struct {
 }
 
 const (
-	swiftBegin = "    // BEGIN tokens: generated from design/tokens.json by `task tokens`. Edit that file, not this block."
+	swiftBegin = "    // BEGIN tokens: generated from design/tokens.json by `task design`. Edit that file, not this block."
 	swiftEnd   = "    // END tokens"
 	lvFontConv = "lv_font_conv@1.5.2"
 )
@@ -134,7 +134,7 @@ func writeSwift(path string, t tokens) error {
 func hubTheme(t tokens, codepoints map[string]int) string {
 	var s strings.Builder
 	s.WriteString(`#pragma once
-// Generated from design/tokens.json by ` + "`task tokens`" + ` (docs/DESIGN.md). Edit that file, not this one.
+// Generated from design/tokens.json by ` + "`task design`" + ` (docs/DESIGN.md). Edit that file, not this one.
 // The hub screen's theme: Juno's dark colours, sizes, fonts (Nunito) and icons (Lucide).
 #include <lvgl.h>
 
@@ -209,9 +209,10 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 	}
 	for _, j := range jobs {
 		file := filepath.Join(out, "font_"+j.name+".c")
-		cmd := exec.Command("npx", "-y", lvFontConv, "--font", filepath.Join(root, "design/fonts", j.ttf),
+		cmd := exec.Command("npx", "-y", lvFontConv, "--font", filepath.Join("design/fonts", j.ttf),
 			"--size", fmt.Sprint(j.size), "--bpp", "4", "--format", "lvgl", "--lv-include", "lvgl.h",
-			"--no-compress", "-r", j.ranges, "-o", file)
+			"--no-compress", "-r", j.ranges, "-o", filepath.Join("firmware/src/fonts", filepath.Base(file)))
+		cmd.Dir = root // relative paths: it writes them into the file
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("font %s: %w", j.name, err)
@@ -223,7 +224,7 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 		name := "font_" + j.name
 		body = strings.Replace(body, "#if LV_VERSION_CHECK(8, 0, 0)\nconst lv_font_t "+name+" = {\n#else\nlv_font_t "+name+" = {\n#endif\n",
 			"const lv_font_t "+name+" = {\n", 1)
-		head := fmt.Sprintf("// %s. Generated from design/tokens.json by `task tokens:fonts`; don't edit.\n", j.about)
+		head := fmt.Sprintf("// %s. Generated from design/tokens.json by `task design`; don't edit.\n", j.about)
 		check(os.WriteFile(file, []byte(head+body), 0o644))
 		fmt.Println("tokens: font", "font_"+j.name+".c")
 	}

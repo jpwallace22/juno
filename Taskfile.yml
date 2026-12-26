@@ -1,4 +1,4 @@
-# Juno: iPhone/watch app, the ESP32 hub and the Cloudflare server.  `task` lists everything.
+# Juno: iPhone/watch app, the ESP32 hub and the Cloudflare server.  `task` lists what you'd type.
 version: "3"
 
 # JUNO_SERVER (the server address) comes from the gitignored .env; see .env.example.
@@ -16,13 +16,20 @@ vars:
   # Hand-written C++: not the fonts, pictures, theme, certificates and LVGL's settings.
   CPP: "git ls-files -co --exclude-standard '*.cpp' '*.h' | grep -vE 'fonts/|pictures\\.cpp|theme\\.h|server_roots|lv_conf'"
   SWIFT: "git ls-files -co --exclude-standard '*.swift'"
+  # What a skipped task depends on besides its own files: how it's run, and the compiler.
+  XCODE:
+    sh: echo "$(xcode-select -p)/../version.plist"
+
+# A task with `sources` is skipped until one of them changes; --force runs it anyway (task check --force). A failure is
+# never remembered. A new input has to be listed, or a change to it is missed here and only caught by CI, which starts
+# from nothing. Ones without take under a second, or their own tool skips what's done.
+# Tasks without a `desc` work too, but aren't in the list: they're the parts of `lint` and `test`.
 
 tasks:
   default:
-    desc: List tasks
     silent: true
     cmds:
-      - task --list
+      - task --list --sort none
 
   setup:
     desc: Once per clone. The linters and server tools, and the checks on commit
@@ -34,25 +41,23 @@ tasks:
       - git config blame.ignoreRevsFile .git-blame-ignore-revs
 
   check:
-    desc: "Everything: lint, tests, type checks and builds. What CI runs, and what \"done\" means"
+    desc: "Everything: lint, tests, type checks and builds. Skips what hasn't changed; --force doesn't"
     cmds:
       - task: lint
       - task: test
       - task: build
 
+  lint:
+    desc: Every linter and format check (task fmt fixes the layout)
+    deps: [lint:swift, lint:cpp, lint:server, lint:go, lint:scripts, lint:rules]
+
   test:
     desc: Run every test (JunoKit, hub, fan board, server, Go tools, agent guard) and the docs check
-    deps: [kit:test, hub:test, fan:test, server:test, tools:test, guard:test, docs:check]
+    deps: [app:test, hub:test, fan:test, server:test, tools:test, guard:test, docs:check]
 
   build:
     desc: Build everything without installing it (hub, fan board, iPhone and watch apps)
     deps: [hub:build, fan:build, app:build]
-
-  # ---- Lint: any finding fails
-
-  lint:
-    desc: Every linter and format check (task fmt fixes the layout)
-    deps: [lint:swift, lint:cpp, lint:server, lint:go, lint:scripts, lint:rules]
 
   fmt:
     desc: Format every language
@@ -63,13 +68,289 @@ tasks:
       - cd scripts && gofmt -w .
       - .tools/bin/ruff check -q --fix . && .tools/bin/ruff format -q .
 
+  design:
+    desc: Rebuild the theme, the hub's fonts and its pictures from design/, whichever changed
+    cmds:
+      - task: design:tokens
+      - task: design:pictures
+
+  # ---- The van, from anywhere
+
+  status:
+    desc: What the server holds for the van right now (works from anywhere)
+    silent: true
+    cmds:
+      - 'curl -s {{.SERVER}}/snapshot -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
+
+  live:
+    desc: Watch the van live, as Juno does remotely (Ctrl-C to stop)
+    interactive: true
+    cmds:
+      - 'websocat {{.SERVER | replace "https://" "wss://"}}/app --header "Authorization: Bearer {{.APP_TOKEN}}"'
+
+  logs:
+    desc: "Everyone's log lines, 14 days of them. task logs -- -since 2:49pm | -since 3h -f | -src phone | -health -since 1d"
+    dir: scripts
+    cmds:
+      - go run ./logs {{.CLI_ARGS}}
+
+  trace:
+    desc: "One command from the tap to the device and back: task trace -- 3fa9c1d2. Without an id: the last day's commands"
+    dir: scripts
+    cmds:
+      - go run ./logs trace {{.CLI_ARGS}}
+
+  crash:
+    desc: The hub's latest crash report, as source lines (docs/HUB.md, "Seeing what happened")
+    dir: scripts
+    cmds:
+      - go run ./logs -since 14d -src hub | go run ./crash
+
+  # ---- iPhone and watch
+
+  app:sim:
+    desc: Build Juno and run it in the iOS Simulator (demo data)
+    cmds:
+      - ./sim.sh
+
+  app:sim:watch:
+    desc: The same for the watch app, in the watch Simulator (demo data)
+    cmds:
+      - ./sim-watch.sh
+
+  app:sim:real:
+    desc: "REAL VAN: Juno in the Simulator as if away from it. Its buttons work the real fan and heater"
+    cmds:
+      - ./sim.sh -demoEmpty -liveHub
+
+  app:build:
+    desc: Build the iPhone and watch apps, without running them
+    cmds:
+      - test -f Juno/Secrets.swift || cp Juno/Secrets.swift.example Juno/Secrets.swift
+      - xcodegen generate -q
+      - >-
+        xcodebuild -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
+        -derivedDataPath build -quiet build
+
+  app:test:
+    desc: Test the apps' logic (JunoKit)
+    dir: JunoKit
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "Package.swift"
+      - "Sources/**/*"
+      - "Tests/**/*"
+      - "../firmware/test/fixtures/**/*"
+    cmds:
+      - swift test
+
+  app:deploy:
+    desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"
+    interactive: true
+    cmds:
+      - ./deploy.sh {{.CLI_ARGS}}
+
+  # ---- Hub (docs/HUB.md)
+
+  hub:build:
+    desc: Build the hub
+    dir: firmware
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "platformio.ini"
+      - "partitions_16MB.csv"
+      - "patches/**/*"
+      - "lib/**/*"
+      - "src/**/*"
+      - "include/**/*"
+    generates: [".pio/build/waveshare/firmware.bin"]
+    cmds:
+      - test -f include/secrets.h || cp include/secrets.example.h include/secrets.h
+      - pio run -e waveshare
+
+  hub:test:
+    desc: Test the hub on the Mac (decoders, weeks of simulated running, the screen's taps)
+    dir: firmware
+    deps: [hub:test:native, hub:test:screen]
+
+  hub:deploy:
+    desc: Install the firmware on the hub, over the van's Wi-Fi
+    dir: firmware
+    cmds:
+      - pio run -e waveshare-ota -t upload
+      - task: hub:archive
+        vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
+
+  hub:deploy:usb:
+    desc: The same over USB, for a hub that can't be reached
+    dir: firmware
+    cmds:
+      - pio run -e waveshare -t upload
+      - task: hub:archive
+        vars: { ELF: .pio/build/waveshare/firmware.elf }
+
+  hub:bench:
+    desc: "A spare board on the desk, over USB: mock van data, no Wi-Fi"
+    dir: firmware
+    cmds:
+      - pio run -e bench -t upload
+
+  hub:console:
+    desc: The hub's console over Wi-Fi (type help; Ctrl-C to leave)
+    interactive: true
+    cmds:
+      - nc junohub.local 23
+
+  hub:console:usb:
+    desc: The hub's console over USB (press RESET first if it shows nothing)
+    dir: firmware
+    interactive: true
+    cmds:
+      - pio device monitor
+
+  hub:check-bluetooth:
+    desc: Can Juno find the hub over Bluetooth? The app's exact search, from this Mac near the hub (after any Bluetooth change)
+    dir: scripts/findable
+    silent: true
+    cmds:
+      - mkdir -p ../../build && swiftc -o ../../build/findable main.swift
+      - ../../build/findable $(sed -n 's/.*service = "\([0-9a-fA-F-]*\)".*/\1/p' ../../JunoKit/Sources/JunoKit/HubProtocol.swift)
+
+  # ---- The fan's board (docs/HUB.md, "Roof fan")
+
+  fan:build:
+    desc: Build the fan's board
+    dir: fan-board
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "platformio.ini"
+      - "lib/**/*"
+      - "src/**/*"
+      - "../firmware/patches/**/*"
+      - "../firmware/lib/**/*"
+      - "../firmware/include/**/*"
+    generates: [".pio/build/board/firmware.bin"]
+    cmds:
+      - test -f ../firmware/include/secrets.h || cp ../firmware/include/secrets.example.h ../firmware/include/secrets.h
+      - pio run -e board
+
+  fan:test:
+    desc: Test the fan's board on the Mac
+    dir: fan-board
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "platformio.ini"
+      - "lib/**/*"
+      - "src/**/*"
+      - "test/**/*"
+      - "../firmware/platformio.ini"
+      - "../firmware/patches/**/*"
+      - "../firmware/lib/**/*"
+      - "../firmware/test/test_advert/**/*"
+    cmds:
+      - test -d .pio/libdeps/board/NimBLE-Arduino || pio pkg install -e board  # test_broadcast builds its source
+      - pio test -e native
+
+  fan:deploy:
+    desc: Install the firmware on the fan's board, over the van's Wi-Fi (Mac near it)
+    dir: fan-board
+    cmds:
+      - pio run -e board
+      - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
+      - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
+      - cd ../scripts && go run . fan update   # its Wi-Fi is off until asked for over Bluetooth
+      - pio run -e board -t upload
+      - cd ../scripts && go run . fan proven   # or it goes back to the old version in ten minutes
+
+  fan:deploy:serial:
+    desc: The same over the 3.3 V serial adapter (hold CALIBRATE while powering up)
+    dir: fan-board
+    cmds:
+      - FAN_SERIAL=1 pio run -e board -t upload
+
+  # ---- Server (Cloudflare Worker)
+
+  server:test:
+    desc: Test the server in the Workers runtime
+    dir: server
+    preconditions: &node22
+      - sh: "PATH=\"{{.NODE}}$PATH\" node -e 'process.exit(+process.versions.node.split(`.`)[0] >= 22 ? 0 : 1)'"
+        msg: "Wrangler needs Node 22 or newer (run: nvm install)"
+    sources:
+      - "../Taskfile.yml"
+      - "../.nvmrc"
+      - "package.json"
+      - "bun.lock"
+      - "tsconfig.json"
+      - "biome.json"
+      - "vitest.config.ts"
+      - "wrangler.jsonc"
+      - ".dev.vars.example"
+      - "src/**/*"
+      - "test/**/*"
+      - "../firmware/test/fixtures/**/*"
+    cmds:
+      - '{{.NPX}} vitest run'
+
+  server:dev:
+    desc: Run the server locally on this Mac (the hub can use it on the LAN)
+    dir: server
+    interactive: true
+    preconditions: *node22
+    cmds:
+      - '{{.NPX}} wrangler dev --ip 0.0.0.0'
+
+  server:deploy:
+    desc: Install the server on Cloudflare
+    dir: server
+    interactive: true
+    preconditions: *node22
+    cmds:
+      - '{{.NPX}} wrangler deploy'
+
+  server:secrets:
+    desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
+    dir: server
+    preconditions: *node22
+    cmds:
+      - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
+      - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
+
+  # ---- Bluetooth, from this Mac
+
+  probe:
+    desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times, and hub '{…}', work the REAL fan)"
+    dir: scripts
+    cmds:
+      - go run . {{.CLI_ARGS}}
+
+  # ---- Parts of the above
+
+  server:install:
+    # Install the server's tools (Bun)
+    dir: server
+    cmds:
+      - bun install
+
+  server:check:
+    # Type-check the server
+    dir: server
+    preconditions: *node22
+    cmds:
+      - '{{.NPX}} wrangler types --env-file .dev.vars.example >/dev/null'
+      - '{{.NPX}} tsc --noEmit'
+
   lint:swift:
-    desc: Swift layout and style (swift-format, from Xcode)
+    # Swift layout and style (swift-format, from Xcode)
     cmds:
       - "{{.SWIFT}} | xargs xcrun swift-format lint --strict --parallel --configuration .swift-format"
 
   lint:cpp:
-    desc: C++ layout (clang-format) and bugs (cppcheck; clang-tidy on what builds on the Mac)
+    # C++ layout (clang-format) and bugs (cppcheck; clang-tidy on what builds on the Mac)
     deps: [lint:cpp:layout, lint:cpp:cppcheck, lint:cpp:tidy]
 
   lint:cpp:layout:
@@ -88,143 +369,95 @@ tasks:
 
   lint:cpp:tidy:
     internal: true
-    vars:
-      INCLUDES:
-        sh: for d in firmware/lib/*/src fan-board/lib/*/src; do echo "-I$d"; done | tr '\n' ' '
     cmds:
       - test -d firmware/.pio/libdeps/native || (cd firmware && pio pkg install -e native)
-      - >-
-        find firmware/lib fan-board/lib -name '*.cpp' | xargs -P 4 -n 4 sh -c '.tools/bin/clang-tidy --quiet "$@" --
-        -std=c++17 -isysroot "$(xcrun --show-sdk-path)" -isystem firmware/.pio/libdeps/native/ArduinoJson/src {{.INCLUDES}}' _
+      - scripts/lint/tidy.sh {{if .CLI_FORCE}}--all{{end}}
 
   lint:server:
-    desc: TypeScript layout and lint (Biome), and the type check
+    # TypeScript layout and lint (Biome), and the type check
+    sources:
+      - "Taskfile.yml"
+      - ".nvmrc"
+      - "server/package.json"
+      - "server/bun.lock"
+      - "server/tsconfig.json"
+      - "server/biome.json"
+      - "server/vitest.config.ts"
+      - "server/wrangler.jsonc"
+      - "server/.dev.vars.example"
+      - "server/src/**/*"
+      - "server/test/**/*"
+      - "firmware/test/fixtures/**/*"
+    generates: [server/worker-configuration.d.ts]
     cmds:
       - cd server && {{.NPX}} biome check --error-on-warnings .
       - task: server:check
 
   lint:go:
-    desc: Go layout and lint (golangci-lint)
+    # Go layout and lint (golangci-lint)
     dir: scripts
     cmds:
       - golangci-lint run ./...
 
   lint:scripts:
-    desc: Shell (shellcheck), Python (ruff) and CI (actionlint)
+    # Shell (shellcheck), Python (ruff) and CI (actionlint)
     cmds:
-      - .tools/bin/shellcheck *.sh .githooks/*
+      - .tools/bin/shellcheck *.sh scripts/lint/*.sh .githooks/*
       - .tools/bin/ruff check -q . && .tools/bin/ruff format -q --check .
       - PATH="$PWD/.tools/bin:$PATH" .tools/bin/actionlint
 
   lint:rules:
-    desc: The project's own rules that a script can check (hardware in the core, colours, "Space Beam")
+    # The project's own rules that a script can check (hardware in the core, colours, "Space Beam")
     dir: scripts
     cmds:
       - go run ./rules
 
   docs:check:
-    desc: Do the docs match the code? Dead links, names that don't exist, undescribed messages and notifications
+    # Do the docs match the code? Dead links, names that don't exist, undescribed messages and notifications
     dir: scripts
     cmds:
       - go run ./docs
 
   guard:test:
-    desc: Tests of the hook that asks before an agent runs the real fan or heater (.claude/hooks)
+    # Tests of the hook that asks before an agent runs the real fan or heater (.claude/hooks)
     cmds:
       - python3 -B -m unittest discover -s .claude/hooks
 
-  # ---- App (iPhone + watch)
-
-  app:sim:
-    desc: Build Juno and run it in the iOS Simulator (demo data)
-    cmds:
-      - ./sim.sh
-
-  app:sim-watch:
-    desc: Build the watch app and run it in the watch Simulator (demo data)
-    cmds:
-      - ./sim-watch.sh
-
-  app:sim-remote:
-    desc: "REAL VAN: Juno in the Simulator as if away from it. Its buttons work the real fan and heater"
-    cmds:
-      - ./sim.sh
-      - |
-        SIM=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone 18 Pro \(/ {print $2; exit}')
-        xcrun simctl launch --terminate-running-process "$SIM" com.justinwallace.juno -demoEmpty -liveHub >/dev/null
-        echo "Juno running remotely in the Simulator (goes live after ~10 s)."
-
-  app:deploy:
-    desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"
-    interactive: true
-    cmds:
-      - ./deploy.sh {{.CLI_ARGS}}
-
-  app:build:
-    desc: Build the iPhone and watch apps for the simulator, without running them
-    cmds:
-      - test -f Juno/Secrets.swift || cp Juno/Secrets.swift.example Juno/Secrets.swift
-      - xcodegen generate -q
-      - >-
-        xcodebuild -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
-        -derivedDataPath build -quiet build
-
-  kit:test:
-    desc: JunoKit tests (the hub's messages and snapshot)
-    dir: JunoKit
-    cmds:
-      - swift test
-
-  # ---- Hub (ESP32)
-
-  logs:
-    desc: "Everyone's log lines, 14 days of them. task logs -- -since 2:49pm | -since 3h -f | -src phone | -health -since 1d"
+  tools:test:
+    # Tests of the Go tools
     dir: scripts
     cmds:
-      - go run ./logs {{.CLI_ARGS}}
-
-  trace:
-    desc: "One command from the tap to the device and back: task trace -- 3fa9c1d2. Without an id: the last day's commands"
-    dir: scripts
-    cmds:
-      - go run ./logs trace {{.CLI_ARGS}}
-
-  tokens:
-    desc: Regenerate the theme from design/tokens.json (Theme.swift token block, the hub's theme.h)
-    dir: scripts
-    cmds:
-      - go run ./tokens
-
-  tokens:fonts:
-    desc: Regenerate the theme and the hub's LVGL fonts from design/tokens.json (Nunito, Lucide)
-    dir: scripts
-    cmds:
-      - go run ./tokens -fonts
-
-  pictures:
-    desc: Regenerate the Level page's pictures from design/pictures (needs rsvg-convert, from brew install librsvg)
-    dir: scripts
-    cmds:
-      - go run ./pictures
-
-  hub:build:
-    desc: Build the hub firmware
-    dir: firmware
-    cmds:
-      - test -f include/secrets.h || cp include/secrets.example.h include/secrets.h
-      - pio run -e waveshare
-
-  hub:test:
-    desc: Hub tests on the Mac (decoders, weeks of simulated running, the screen's taps)
-    dir: firmware
-    deps: [hub:test:native, hub:test:screen]
+      - go vet ./... && go test ./...
 
   hub:test:native:
     dir: firmware
     internal: true
     deps: [hub:nimble]
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "platformio.ini"
+      - "patches/**/*"
+      - "lib/**/*"
+      - "src/ble_advert.h"
+      - "test/**/*"
+      - exclude: "test/test_screen/**/*"
     cmds:
       - pio test -e native
+
+  hub:test:screen:
+    dir: firmware
+    internal: true
+    sources:
+      - "../Taskfile.yml"
+      - "{{.XCODE}}"
+      - "platformio.ini"
+      - "lib/**/*"
+      - "src/**/*"
+      - "include/**/*"
+      - "test/test_screen/**/*"
+    cmds:
+      - pio test -e screen
 
   hub:nimble:
     desc: The Bluetooth library's source, which test_advert builds
@@ -234,20 +467,6 @@ tasks:
     cmds:
       - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare
 
-  hub:test:screen:
-    dir: firmware
-    internal: true
-    cmds:
-      - pio test -e screen
-
-  hub:update:
-    desc: Update the hub (the Waveshare) over the van Wi-Fi (Mac on the Starlink Wi-Fi)
-    dir: firmware
-    cmds:
-      - pio run -e waveshare-ota -t upload
-      - task: hub:archive
-        vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
-
   hub:archive:
     desc: Keep an installed build for decoding its crash reports (firmware/builds/<fingerprint>.elf; task crash)
     dir: firmware
@@ -255,161 +474,23 @@ tasks:
     cmds:
       - mkdir -p builds && cp {{.ELF}} builds/$(shasum -a 256 {{.ELF}} | cut -c1-16).elf
 
-  crash:
-    desc: The hub's latest crash report, as source lines (docs/HUB.md, "Seeing what happened")
+  design:tokens:
+    # The token block in Theme.swift, the hub's theme.h and its LVGL fonts (Nunito, Lucide)
     dir: scripts
+    sources:
+      - tokens/main.go
+      - ../design/tokens.json
+      - "../design/fonts/**/*"
+    generates: [../firmware/src/theme.h, "../firmware/src/fonts/*.c"]
     cmds:
-      - go run ./logs -since 14d -src hub | go run ./crash
+      - PATH="{{.NODE}}$PATH" go run ./tokens -fonts
 
-  # ---- Roof fan's board (docs/HUB.md, "Roof fan")
-
-  fan:test:
-    desc: Fan board tests on the Mac
-    dir: fan-board
-    cmds:
-      - test -d .pio/libdeps/board/NimBLE-Arduino || pio pkg install -e board  # test_broadcast builds its source
-      - pio test -e native
-
-  fan:build:
-    desc: Build the fan board's firmware
-    dir: fan-board
-    cmds:
-      - test -f ../firmware/include/secrets.h || cp ../firmware/include/secrets.example.h ../firmware/include/secrets.h
-      - pio run -e board
-
-  fan:update:
-    desc: Update the fan's board over the van Wi-Fi (Mac near it, on the Starlink Wi-Fi)
-    dir: fan-board
-    cmds:
-      - pio run -e board
-      - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
-      - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
-      - cd ../scripts && go run . fan update   # its Wi-Fi is off until asked for over Bluetooth
-      - pio run -e board -t upload
-      - cd ../scripts && go run . fan proven   # or it goes back to the old version in ten minutes
-
-  fan:flash:
-    desc: Flash the fan's board over the 3.3 V serial adapter (hold CALIBRATE while powering up)
-    dir: fan-board
-    cmds:
-      - FAN_SERIAL=1 pio run -e board -t upload
-
-  # ---- Hub again
-
-  hub:findable:
-    desc: Can Juno find the hub over Bluetooth? The app's exact search, from this Mac near the hub (after any Bluetooth change)
-    dir: scripts/findable
-    silent: true
-    cmds:
-      - mkdir -p ../../build && swiftc -o ../../build/findable main.swift
-      - ../../build/findable $(sed -n 's/.*service = "\([0-9a-fA-F-]*\)".*/\1/p' ../../JunoKit/Sources/JunoKit/HubProtocol.swift)
-
-  hub:flash:
-    desc: Flash the hub over USB (only if it can't be updated over Wi-Fi)
-    dir: firmware
-    cmds:
-      - pio run -e waveshare -t upload
-      - task: hub:archive
-        vars: { ELF: .pio/build/waveshare/firmware.elf }
-
-  hub:bench:
-    desc: Flash the new hub on the bench over USB (mock van data, no Wi-Fi; console with hub:monitor)
-    dir: firmware
-    cmds:
-      - pio run -e bench -t upload
-
-  hub:console:
-    desc: The hub's console over Wi-Fi (type help; Ctrl-C to leave)
-    interactive: true
-    cmds:
-      - nc junohub.local 23
-
-  hub:monitor:
-    desc: The hub's console over USB (press RESET first if it shows nothing)
-    dir: firmware
-    interactive: true
-    cmds:
-      - pio device monitor
-
-  # ---- Server (Cloudflare Worker)
-
-  server:install:
-    desc: Install the server's tools (Bun)
-    dir: server
-    cmds:
-      - bun install
-
-  server:test:
-    desc: Server tests in the Workers runtime
-    dir: server
-    preconditions: &node22
-      - sh: "PATH=\"{{.NODE}}$PATH\" node -e 'process.exit(+process.versions.node.split(`.`)[0] >= 22 ? 0 : 1)'"
-        msg: "Wrangler needs Node 22 or newer (run: nvm install)"
-    cmds:
-      - '{{.NPX}} vitest run'
-
-  server:check:
-    desc: Type-check the server
-    dir: server
-    preconditions: *node22
-    cmds:
-      - '{{.NPX}} wrangler types --env-file .dev.vars.example >/dev/null'
-      - '{{.NPX}} tsc --noEmit'
-
-  server:dev:
-    desc: Run the server locally on this Mac (the hub can use it on the LAN)
-    dir: server
-    interactive: true
-    preconditions: *node22
-    cmds:
-      - '{{.NPX}} wrangler dev --ip 0.0.0.0'
-
-  server:deploy:
-    desc: Deploy the server to Cloudflare
-    dir: server
-    interactive: true
-    preconditions: *node22
-    cmds:
-      - '{{.NPX}} wrangler deploy'
-
-  server:secrets:
-    desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
-    dir: server
-    preconditions: *node22
-    cmds:
-      - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
-      - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
-
-  status:
-    desc: What the server holds for the van right now (works from anywhere)
-    silent: true
-    cmds:
-      - 'curl -s {{.SERVER}}/snapshot -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
-
-  alerts:
-    desc: The hub's alerts from the last 7 days
-    silent: true
-    cmds:
-      - |
-        since=$(( $(date +%s) - 7 * 86400 ))
-        curl -s "{{.SERVER}}/events?since=$since" -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool
-
-  live:
-    desc: Watch the van live, as Juno does remotely (Ctrl-C to stop)
-    interactive: true
-    cmds:
-      - 'websocat {{.SERVER | replace "https://" "wss://"}}/app --header "Authorization: Bearer {{.APP_TOKEN}}"'
-
-  # ---- The Mac's tools (scripts/)
-
-  tools:test:
-    desc: Tests of the Go tools
+  design:pictures:
+    # The Level page's drawings: the hub can't read SVGs. Needs rsvg-convert (brew install librsvg)
     dir: scripts
+    sources:
+      - pictures/main.go
+      - "../design/pictures/*.svg"
+    generates: [../firmware/src/pictures.cpp, ../firmware/src/pictures.h]
     cmds:
-      - go vet ./... && go test ./...
-
-  probe:
-    desc: "Bluetooth probe: task probe -- scan | victron | battery | heater | hub (these only read; fan press, do and times, and hub '{…}', work the REAL fan)"
-    dir: scripts
-    cmds:
-      - go run . {{.CLI_ARGS}}
+      - go run ./pictures

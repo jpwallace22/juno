@@ -6,7 +6,7 @@ import UIKit
 /// Colours pulled from the van: cream walls, olive/forest cabinets, apricot drawers,
 /// teak counter. Night mode = deep forest. The tokens are shared with the hub screen (docs/DESIGN.md).
 enum Theme {
-    // BEGIN tokens: generated from design/tokens.json by `task tokens`. Edit that file, not this block.
+    // BEGIN tokens: generated from design/tokens.json by `task design`. Edit that file, not this block.
     static let background = Color(light: 0xF4EEE3, dark: 0x1B2418)  // the screen
     static let card = Color(light: 0xFFFBF4, dark: 0x253021)  // cards
     static let cardEdge = Color(light: 0xE3D5BF, dark: 0x34422D)  // card edges, button fills

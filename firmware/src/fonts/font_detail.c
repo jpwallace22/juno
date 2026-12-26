@@ -1,8 +1,8 @@
-// Nunito 700, 15 px, text glyphs: a card's detail line. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
+// Nunito 700, 15 px, text glyphs: a card's detail line. Generated from design/tokens.json by `task design`; don't edit.
 /*******************************************************************************
  * Size: 15 px
  * Bpp: 4
- * Opts: --font /Users/justin/code/juno/design/fonts/Nunito-700.ttf --size 15 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0x20-0x7E,0xB0,0xB7,0x2013,0x2014,0x2026,0x2212 -o /Users/justin/code/juno/firmware/src/fonts/font_detail.c
+ * Opts: --font design/fonts/Nunito-700.ttf --size 15 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0x20-0x7E,0xB0,0xB7,0x2013,0x2014,0x2026,0x2212 -o firmware/src/fonts/font_detail.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

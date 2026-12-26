@@ -130,7 +130,7 @@ Most buttons are toggles, so the hub has to know where things stand:
 dropped connection the hub asks which was done last and doesn't press again. The board obeys only someone with the shared
 secret, times every release itself, and lets go of everything when it starts. Messages: `firmware/lib/fanlink/src/fanlink.h`.
 
-**Updating it:** `task fan:update`. Its Wi-Fi is off until asked over Bluetooth, then on for ten minutes. A new version goes
+**Updating it:** `task fan:deploy`. Its Wi-Fi is off until asked over Bluetooth, then on for ten minutes. A new version goes
 back to the old one unless, within ten minutes, it has been on the Wi-Fi and been asked for an update again.
 
 ## Space Beam and the server
@@ -173,11 +173,11 @@ in [`DESIGN.md`](DESIGN.md).
 
 ## Updates
 
-`task hub:update` over the van's Wi-Fi takes about two minutes; the screen is dark meanwhile. **A new version has to prove itself**
+`task hub:deploy` over the van's Wi-Fi takes about two minutes; the screen is dark meanwhile. **A new version has to prove itself**
 by reaching the server. On Wi-Fi for 10 min without managing it, it goes back to the old one. If Starlink goes off first, it
 keeps running and the next restart goes back.
 
-`task hub:flash` over USB is for a hub that can't be reached.
+`task hub:deploy:usb` over USB is for a hub that can't be reached.
 
 | Build | For |
 |---|---|

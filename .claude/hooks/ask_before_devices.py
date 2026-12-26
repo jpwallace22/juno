@@ -21,7 +21,7 @@ HARMLESS = re.compile(
 )
 # Whatever talks to a console: the hub's over Wi-Fi, or either board's over USB.
 CONSOLE = re.compile(
-    r"(?<![\w./-])(?:nc|ncat|netcat|telnet|socat)(?=\s)|/dev/tcp/|/dev/(?:cu|tty)\.|\btask\s+hub:(?:console|monitor)\b"
+    r"(?<![\w./-])(?:nc|ncat|netcat|telnet|socat)(?=\s)|/dev/tcp/|/dev/(?:cu|tty)\.|\btask\s+hub:console(?::usb)?\b"
     r"|\bpio\s+device\s+monitor\b"
 )
 FEEDS = {"echo", "printf", "sleep", "cd", "true"}
@@ -91,7 +91,7 @@ def reason(command):
         return "This presses the real fan's buttons."
     if re.search(r"\b(go\s+run|probe)\b[^;&|\n]*\shub\b(\s+-\S+(\s+\d\S*)?)*\s+[^\s;&|<>\-\d]", command):
         return "This has the hub run a command on the real fan."
-    if re.search(r"\btask\s+app:sim-remote\b|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command):
+    if re.search(r"\btask\s+app:sim:real\b|\b(simctl|open|sim-watch\.sh|sim\.sh)\b[^;&|\n]*-liveHub\b", command):
         return "This runs Juno in the simulator against the real van: its buttons work the real fan and heater."
     if re.search(
         r"\btask\s+app:deploy\b|(^|[;&|(]|\b(ba|z)?sh)\s*(\S*/)?deploy\.sh\b|\bdevicectl\b.*\binstall\b", command

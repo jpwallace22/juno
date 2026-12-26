@@ -1,5 +1,5 @@
 #pragma once
-// Generated from design/tokens.json by `task tokens` (docs/DESIGN.md). Edit that file, not this one.
+// Generated from design/tokens.json by `task design` (docs/DESIGN.md). Edit that file, not this one.
 // The hub screen's theme: Juno's dark colours, sizes, fonts (Nunito) and icons (Lucide).
 #include <lvgl.h>
 

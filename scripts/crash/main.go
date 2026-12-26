@@ -5,7 +5,7 @@
 //
 // The hub logs each crash report as "crash report: <reason> in <task> at <pc> (...), firmware <fingerprint>"
 // and "crash report calls: <addresses>". The fingerprint is the start of the crashed firmware's ELF SHA-256;
-// `task hub:update` archives each installed build in firmware/builds/ under it.
+// `task hub:deploy` archives each installed build in firmware/builds/ under it.
 package main
 
 import (

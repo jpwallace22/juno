@@ -19,7 +19,7 @@ Run it with `task probe -- <command> [flags]` from the repo root (or `go run .` 
 | `fan` | Prints the fan board's broadcast | No |
 | `fan press`, `fan do`, `fan times` | **Presses the real fan's buttons** | Yes |
 | `fan timing` | Changes how long the board holds a press | Yes |
-| `fan update`, `fan proven` | The board's Wi-Fi for an update, and waiting for the new version to prove itself (`task fan:update`) | Yes |
+| `fan update`, `fan proven` | The board's Wi-Fi for an update, and waiting for the new version to prove itself (`task fan:deploy`) | Yes |
 | `fan stranger` | Checks the board hangs up on a stranger | Yes |
 
 ## Flags

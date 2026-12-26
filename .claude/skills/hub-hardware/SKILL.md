@@ -16,8 +16,8 @@ The Mac tests cover logic, not drivers. A driver that builds can still read zero
 
 ## Install
 
-`task check`, then `task hub:update` (Mac on the van's Wi-Fi). Install once, with a finished change: no trial versions. A new
-version goes back to the old one if it doesn't prove itself. The fan's board (`task fan:update`) moves nothing by itself, but ask first.
+`task check`, then `task hub:deploy` (Mac on the van's Wi-Fi). Install once, with a finished change: no trial versions. A new
+version goes back to the old one if it doesn't prove itself. The fan's board (`task fan:deploy`) moves nothing by itself, but ask first.
 
 ## Check on the live hub
 
@@ -27,7 +27,7 @@ version goes back to the old one if it doesn't prove itself. The fan's board (`t
 |---|---|
 | Anything | `report`: every device has a recent, believable reading. `task logs -- -since 10m`: no new warnings or restarts |
 | A sensor | Its values against the ones from before |
-| Bluetooth | All of this: `task hub:findable`; console `ble retry`; `task hub:findable` again; `clients` shows the phone signed in, with Wi-Fi on and off; all five sensors, and the fan if it's on |
+| Bluetooth | All of this: `task hub:check-bluetooth`; console `ble retry`; `task hub:check-bluetooth` again; `clients` shows the phone signed in, with Wi-Fi on and off; all five sensors, and the fan if it's on |
 | Memory, tasks, buffers | `memory`: lowest free internal RAM hasn't dropped unexpectedly |
 | The screen | `screen reset`, `screen page NAME`, `screen`: draw times. Ask the owner how it looks |
 

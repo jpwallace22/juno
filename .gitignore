@@ -42,3 +42,6 @@ server/apns.local.p8
 # The linters (task setup)
 .tools/
 .ruff_cache/
+
+# What each task last ran on, so it can be skipped
+.task/

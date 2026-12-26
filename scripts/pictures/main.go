@@ -1,6 +1,6 @@
 // Command pictures packs design/pictures/*.svg into firmware/src/pictures.cpp, for the hub's Level page.
 //
-//	go run ./pictures     from scripts/ (task pictures); needs rsvg-convert (brew install librsvg)
+//	go run ./pictures     from scripts/ (task design); needs rsvg-convert (brew install librsvg)
 //
 // Each picture is runs of one colour: flat drawings pack to about a tenth. The hub unpacks them once, at startup.
 package main
@@ -21,7 +21,7 @@ func main() {
 	files, err := filepath.Glob(filepath.Join(root, "design/pictures/*.svg"))
 	check(err)
 	var cpp, h strings.Builder
-	about := "// Generated from design/pictures by `task pictures`. Edit the SVGs, not this file.\n"
+	about := "// Generated from design/pictures by `task design`. Edit the SVGs, not this file.\n"
 	cpp.WriteString(about + "#include \"pictures.h\"\n\nnamespace hub::pictures {\n")
 	h.WriteString("#pragma once\n" + about + `#include <cstddef>
 #include <cstdint>

@@ -8,7 +8,7 @@ touches() { echo "$changed" | grep -qE "$1"; }
 
 set -- lint:rules docs:check
 if touches '\.swift$|^\.swift-format$'; then set -- "$@" lint:swift; fi
-if touches '^JunoKit/|^firmware/test/fixtures/'; then set -- "$@" kit:test; fi
+if touches '^JunoKit/|^firmware/test/fixtures/'; then set -- "$@" app:test; fi
 if touches '^(firmware|fan-board)/.*\.(cpp|h)$|^\.clang-'; then set -- "$@" lint:cpp; fi
 if touches '^firmware/'; then set -- "$@" hub:test; fi
 if touches '^(fan-board|firmware/lib)/'; then set -- "$@" fan:test; fi

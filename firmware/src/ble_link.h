@@ -19,7 +19,7 @@ std::string describe();  // console "clients"
 /// themselves (the Bluetooth backup). False: no phone in reach.
 bool requestTestNotification();
 /// Test (console "ble retry"): the library's recovery from a failed connection, on demand. Juno must still
-/// find the hub after it (`task hub:findable`); on 2026-12-21 it couldn't.
+/// find the hub after it (`task hub:check-bluetooth`); on 2026-12-21 it couldn't.
 void testRetry();
 
 }  // namespace hub::ble

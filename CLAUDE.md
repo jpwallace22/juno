@@ -8,7 +8,7 @@ roof fan's own board. `README.md` has the diagram and layout; `task` lists every
 **Never run, stop or change the fan or heater, by any route, without the owner's yes for that exact action, asked right
 before.** Someone may have their hands in the fan. A yes to a plan, or an earlier yes, doesn't count.
 
-- Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim-remote`, the Mac probe's `fan press` / `do` / `times` and
+- Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim:real`, the Mac probe's `fan press` / `do` / `times` and
   `hub '{…}'`,  the boards' serial consoles, taps on the hub's screen (`touch hold`).
 - A hook asks before the ones it knows (`.claude/hooks`). It can't see inside scripts. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
@@ -43,12 +43,13 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 
 ## Before you say it's done
 
-`task check` runs everything: every linter, test, type check and build, in about a minute and a half. CI runs the same on each push.
+`task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs it all on each
+push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be.
 
 | Changed | Also |
 |---|---|
-| Hub hardware code (`firmware/src`) | `task hub:update`, then check the live hub (`/hub-hardware`) |
-| How the app or watch looks | Look at it: `task app:sim`, `task app:sim-watch` (demo data) |
+| Hub hardware code (`firmware/src`) | `task hub:deploy`, then check the live hub (`/hub-hardware`) |
+| How the app or watch looks | Look at it: `task app:sim`, `task app:sim:watch` (demo data) |
 
 - A commit runs the linters and tests for the parts it touches (`.githooks`). Never skip it with `--no-verify`. If it isn't on,
   run `task setup`.
@@ -68,9 +69,9 @@ Say what you checked and what you didn't.
 
 | File | Source | Command |
 |---|---|---|
-| `firmware/src/theme.h`, the token block in `Juno/Theme.swift` | `design/tokens.json` | `task tokens` |
-| `firmware/src/fonts/` | `design/tokens.json`, `design/fonts` | `task tokens:fonts` |
-| `firmware/src/pictures.cpp` | `design/pictures` | `task pictures` |
+| `firmware/src/theme.h`, the token block in `Juno/Theme.swift` | `design/tokens.json` | `task design` |
+| `firmware/src/fonts/` | `design/tokens.json`, `design/fonts` | the same |
+| `firmware/src/pictures.cpp` | `design/pictures` | the same |
 | `Juno.xcodeproj` (ignored) | `project.yml` | `xcodegen generate` |
 
 ## Docs

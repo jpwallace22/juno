@@ -1,8 +1,8 @@
-// Nunito 900, 128 px, digits glyphs: inside, on the dashboard. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
+// Nunito 900, 128 px, digits glyphs: inside, on the dashboard. Generated from design/tokens.json by `task design`; don't edit.
 /*******************************************************************************
  * Size: 128 px
  * Bpp: 4
- * Opts: --font /Users/justin/code/juno/design/fonts/Nunito-900.ttf --size 128 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0x20,0x25,0x2B-0x39,0xB0,0x2013 -o /Users/justin/code/juno/firmware/src/fonts/font_display.c
+ * Opts: --font design/fonts/Nunito-900.ttf --size 128 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0x20,0x25,0x2B-0x39,0xB0,0x2013 -o firmware/src/fonts/font_display.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

@@ -22,7 +22,7 @@ and never heard. Look for what the owner has already said about that element.
 
 ## 3. Build it
 
-- Values come from `design/tokens.json` (`task tokens`). A new one is part of the mockup's approval.
+- Values come from `design/tokens.json` (`task design`). A new one is part of the mockup's approval.
 - iPhone: `Pieces.swift` has the shared parts. Hub: `firmware/src/ui.cpp`; decisions and wording in `lib/core`, tested.
 - Leave taps, holds, slides, rollbacks and animations as they are unless that's the task. On the hub, `test_screen` covers them.
 
@@ -31,7 +31,7 @@ and never heard. Look for what the owner has already said about that element.
 | Screen | How |
 |---|---|
 | iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …` |
-| Watch | `task app:sim-watch` (49 mm), `-page N` |
+| Watch | `task app:sim:watch` (49 mm), `-page N` |
 | Hub | `task hub:test` (`test_screen`), then the real one with `screen page NAME` |
 
 Take a screenshot of each state and compare it with the mockup before saying it's done. Update `docs/DESIGN.md` if a pattern changed.

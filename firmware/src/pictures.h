@@ -1,5 +1,5 @@
 #pragma once
-// Generated from design/pictures by `task pictures`. Edit the SVGs, not this file.
+// Generated from design/pictures by `task design`. Edit the SVGs, not this file.
 #include <cstddef>
 #include <cstdint>
 

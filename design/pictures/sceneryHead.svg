@@ -1,4 +1,4 @@
-<!-- Level: the hills behind the van. Drawn at the hub's size; `task pictures` packs it. -->
+<!-- Level: the hills behind the van. Drawn at the hub's size; `task design` packs it. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="207" viewBox="0.0000 10.2133 383.0000 264.2700">
 <rect width="383" height="274" fill="#253021"/><g fill="#F2EBDD" opacity="0.5"><circle cx="232" cy="26" r="1.6"></circle><circle cx="268" cy="52" r="1.2"></circle><circle cx="214" cy="66" r="1.2"></circle><circle cx="300" cy="22" r="1.4"></circle><circle cx="356" cy="72" r="1.2"></circle></g><circle cx="338" cy="40" r="13" fill="#E6B24A" opacity="0.85"></circle><circle cx="332" cy="36" r="12" fill="#253021"></circle><g transform="translate(0 -26)"><path d="M0 138 Q60 102 130 146 T270 142 T383 140 L383 310 L0 310 Z" fill="#4A5B42"></path><path d="M0 172 Q90 146 180 168 T383 158 L383 310 L0 310 Z" fill="#586B4D"></path></g>
 </svg>

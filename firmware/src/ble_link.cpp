@@ -419,7 +419,7 @@ void poll() {
 
 void testRetry() {
     const int rc = ble_gap_slave_adv_reattempt();
-    log::info("ble: broadcast rebuilt as after a failed connection (%d); check: task hub:findable", rc);
+    log::info("ble: broadcast rebuilt as after a failed connection (%d); check: task hub:check-bluetooth", rc);
 }
 
 int clients() {

@@ -1,8 +1,8 @@
-// Lucide icons, 36 px: buttons. Generated from design/tokens.json by `task tokens:fonts`; don't edit.
+// Lucide icons, 36 px: buttons. Generated from design/tokens.json by `task design`; don't edit.
 /*******************************************************************************
  * Size: 36 px
  * Bpp: 4
- * Opts: --font /Users/justin/code/juno/design/fonts/lucide.ttf --size 36 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0xE154,0xE11E,0xE0A9,0xE06C,0xE054,0xE178,0xE0D2,0xE186,0xE37B,0xE525,0xE448,0xE1B0,0xE379,0xE66E,0xE08D,0xE06F,0xE06E,0xE140,0xE11C,0xE13D,0xE193,0xE059 -o /Users/justin/code/juno/firmware/src/fonts/font_iconLarge.c
+ * Opts: --font design/fonts/lucide.ttf --size 36 --bpp 4 --format lvgl --lv-include lvgl.h --no-compress -r 0xE154,0xE11E,0xE0A9,0xE06C,0xE054,0xE178,0xE0D2,0xE186,0xE37B,0xE525,0xE448,0xE1B0,0xE379,0xE66E,0xE08D,0xE06F,0xE06E,0xE140,0xE11C,0xE13D,0xE193,0xE059 -o firmware/src/fonts/font_iconLarge.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

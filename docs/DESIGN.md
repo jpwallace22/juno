@@ -16,8 +16,8 @@ copied exactly to the others.
 
 ## Tokens
 
-The source is `design/tokens.json`. `task tokens` writes the token block in `Juno/Theme.swift` (app and
-watch) and `firmware/src/theme.h` (hub); `task tokens:fonts` also builds the hub's fonts. Change a value
+The source is `design/tokens.json`. `task design` writes the token block in `Juno/Theme.swift` (app and
+watch), `firmware/src/theme.h` (hub) and the hub's fonts. Change a value
 in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
@@ -30,7 +30,7 @@ in the tokens file, never in a generated file.
   `Theme.PhoneText` in the app; the hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
 - **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.
-- **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task pictures` packs them for the hub.
+- **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task design` packs them for the hub.
 - **Icons.** SF Symbols in the app; Lucide line icons on the hub, mapped one-to-one in the tokens, each
   in its device's colour.
 

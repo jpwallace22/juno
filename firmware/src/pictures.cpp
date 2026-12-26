@@ -1,4 +1,4 @@
-// Generated from design/pictures by `task pictures`. Edit the SVGs, not this file.
+// Generated from design/pictures by `task design`. Edit the SVGs, not this file.
 #include "pictures.h"
 
 namespace hub::pictures {

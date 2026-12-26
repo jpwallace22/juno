@@ -3,7 +3,7 @@
 
 /// Firmware updates over the van Wi-Fi (ArduinoOTA, password-protected), plus the watchdog and the
 /// "is this new firmware good?" check that lets the bootloader roll back a bad update.
-///   task hub:update      (the Mac on the van Wi-Fi; see ota.ini)
+///   task hub:deploy      (the Mac on the van Wi-Fi; see ota.ini)
 namespace hub::ota {
 
 /// Watchdog: restarts the hub if loop() stops for 60 s. Call once in setup().

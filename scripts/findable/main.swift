@@ -1,7 +1,7 @@
 // Can Juno find the hub? Runs the app's search (Juno/HubBLE.swift scan(): scanForPeripherals filtered to the
 // Juno service) from this Mac, near the hub. Exit 0 if found within 12 s, 1 if not. Only listens.
 //
-//	task hub:findable        the service ID is read from the app's source (JunoKit HubProtocol.swift)
+//	task hub:check-bluetooth        the service ID is read from the app's source (JunoKit HubProtocol.swift)
 //
 // Seeing the hub by name isn't enough: on 2026-12-21 it was on air without the ID, and only the apps' search
 // showed it.

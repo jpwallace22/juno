@@ -15,7 +15,7 @@ paths:
   `FanControl`). Don't change this behaviour as a side effect of a visual change.
 - **Log with `Log`** (`Juno/Log.swift`): `info` and `warn` reach `task logs`; `note` stays on the device, for what's normal, like
   no internet. A new way to send a command logs `CommandLog.line(id, …)`.
-- Logic goes in JunoKit, where `task kit:test` covers it; views stay thin.
+- Logic goes in JunoKit, where `task app:test` covers it; views stay thin.
 - Colours, type and spacing come from `Theme`. No raw `Color.gray` or `.system(size:)`.
 - **The simulators run demo data** (`DemoData.swift`). `-liveHub` connects to the real van: see Safety in `CLAUDE.md`.
 - Check watch screens on the 49 mm simulator only. No layouts for small watches.
