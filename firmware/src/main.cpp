@@ -664,6 +664,8 @@ void setup() {
     hub::ota::beginWatchdog();
 
     NimBLEDevice::init(HUB_HOSTNAME);
+    // The most the chip has (its default is 9), for reach: broadcasts, scans and every connection.
+    if (!NimBLEDevice::setPower(20)) hub::log::error("ble: transmit power not set");
     // Juno's in-van link, same command handler as the server's. Its GATT service has to be
     // registered before scanning starts (NimBLE asserts in ble_svc_gap_init otherwise).
     hub::ble::begin(remote);

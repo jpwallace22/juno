@@ -47,6 +47,11 @@ constexpr const char* kName = "Juno Hub";
 
 constexpr size_t kMaxClients = 2;
 constexpr Millis kSnapEvery = 5 * kSecond;
+constexpr Millis kSignalEvery = 2 * kSecond;
+
+// What the hub asks a phone or watch for, within Apple's limits. The long timeout rides out short fades.
+constexpr uint16_t kIntervalMin = 24, kIntervalMax = 36;  // x 1.25 ms: 30 to 45 ms
+constexpr uint16_t kLinkTimeout = 400;                    // x 10 ms: 4 s
 
 struct Client {
     uint16_t handle{};
@@ -55,7 +60,8 @@ struct Client {
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
-    uint32_t problemsUpTo = 0;  // the newest problem change this client has (the Bluetooth backup)
+    uint32_t problemsUpTo = 0;       // the newest problem change this client has (the Bluetooth backup)
+    int8_t signal = 0, weakest = 0;  // dBm, as the hub hears it (0: not read yet)
 };
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
@@ -224,17 +230,25 @@ class ServerCallbacks : public NimBLEServerCallbacks {
         log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients),
                   info.getConnHandle());
         if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
+        s->updateConnParams(info.getConnHandle(), kIntervalMin, kIntervalMax, 0, kLinkTimeout);
+    }
+    void onConnParamsUpdate(NimBLEConnInfo& info) override {
+        log::info("ble: client number %u: every %u ms, lost after %u ms", info.getConnHandle(),
+                  unsigned(info.getConnInterval() * 5 / 4), unsigned(info.getConnTimeout() * 10));
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
+        int signal = 0, weakest = 0;
         {
             std::lock_guard<std::mutex> lock(mu);
             for (auto it = clientList.begin(); it != clientList.end(); ++it)
                 if (it->handle == info.getConnHandle()) {
+                    signal = it->signal, weakest = it->weakest;
                     clientList.erase(it);
                     break;
                 }
         }
-        log::info("ble: client disconnected (reason 0x%x)", reason);
+        log::info("ble: client number %u disconnected (reason 0x%x), signal %d dBm, weakest %d", info.getConnHandle(),
+                  reason, signal, weakest);
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;
@@ -268,6 +282,25 @@ class GlanceCallbacks : public NimBLECharacteristicCallbacks {
         ch->setValue(b.data(), b.size());
     }
 } glanceCallbacks;
+
+/// Notes how strongly the hub hears each client, for the line logged when it goes. Called from the loop, without
+/// holding `mu` while the radio is asked.
+void readSignals() {
+    static Millis last = 0;
+    if (nowMs() - last < kSignalEvery) return;
+    last = nowMs();
+    std::vector<uint16_t> handles;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (const auto& c : clientList) handles.push_back(c.handle);
+    }
+    for (uint16_t h : handles) {
+        int8_t dBm = 0;
+        if (ble_gap_conn_rssi(h, &dBm) != 0 || dBm >= 0) continue;
+        std::lock_guard<std::mutex> lock(mu);
+        if (Client* c = find(h)) c->signal = dBm, c->weakest = std::min(c->weakest, dBm);
+    }
+}
 }  // namespace
 
 void begin(uplink::CommandHandler onCommand) {
@@ -305,6 +338,7 @@ void begin(uplink::CommandHandler onCommand) {
 }
 
 void poll() {
+    readSignals();
     // Messages that arrived since the last poll.
     std::deque<std::pair<uint16_t, std::string>> todo;
     {
