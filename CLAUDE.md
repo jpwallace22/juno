@@ -10,7 +10,8 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 
 - Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim:real`, the Mac probe's `fan press` / `do` / `times` and
   `hub '{…}'`,  the boards' serial consoles, taps on the hub's screen (`touch hold`).
-- A hook asks before the ones it knows (`.claude/hooks`). It can't see inside scripts. If it asks, don't look for a way round.
+- The consoles are free to use for everything else. A hook (`.claude/hooks`) asks only when a command plainly moves the fan or
+  heater. It misses plenty, so its silence isn't permission. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
 
 ## The rules

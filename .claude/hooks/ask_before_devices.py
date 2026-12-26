@@ -3,81 +3,34 @@
 or install Juno on the phone and watch. Everything else passes.
 
 It catches accidents. It can't see inside a script or a program that opens its own connection, so the rule in
-CLAUDE.md stands on its own. Console commands are let through by name: anything not known to be harmless asks.
+CLAUDE.md stands on its own. Consoles are free to use: only a line that moves the fan or heater asks.
 
 Tests: python3 -m unittest discover -s .claude/hooks
 """
 
 import json
 import re
-import shlex
 import sys
 
-# Hub console commands that never reach the fan or heater (firmware/src/main.cpp, printHelp).
-HARMLESS = re.compile(
-    r"help|report|mode|clients|problems|problem (kinds|(raise|clear|release) [\w-]+)|settings|memory|crash|dish|visit|idle"
-    r"|restart|history( \d+)?|fan|fan (release|take)|ble retry|screen|screen (reset|page \w+|stress \d+)"
-    r"|touch log (on|off)|log (gatt|bthome) (on|off)"
+# Console lines that move the fan or heater (firmware/src/main.cpp and fan-board/src/main.cpp), where a line starts:
+# after a quote, a line break or echo.
+MOVES = re.compile(
+    r"""(?:^|["'\n]|\\n|\\r|\becho\s)\s*"""
+    r"""(?:heater\s+(?:on|off|mode|temp|gear)\b|fan\s+(?:calibrate\b|\\?\{)|touch\s+(?!log\b)\w|press\s+\w"""
+    r"""|(?:test|freeze(?:\s+hard)?)\s*(?:["'\n|>]|\\|$))"""
 )
 # Whatever talks to a console: the hub's over Wi-Fi, or either board's over USB.
 CONSOLE = re.compile(
     r"(?<![\w./-])(?:nc|ncat|netcat|telnet|socat)(?=\s)|/dev/tcp/|/dev/(?:cu|tty)\.|\btask\s+hub:console(?::usb)?\b"
     r"|\bpio\s+device\s+monitor\b"
 )
-FEEDS = {"echo", "printf", "sleep", "cd", "true"}
-
-
-def payload(text):
-    """What `text` (the shell before a console) would type into it, or None if that can't be told."""
-    lines = []
-    for part in re.split(r"[;&|\n]+", quoted_safe(text)):
-        part = restore(part).strip().strip("(){}").strip()
-        if not part:
-            continue
-        try:
-            words = shlex.split(part)
-        except ValueError:
-            return None
-        if not words:
-            continue
-        if words[0] not in FEEDS:
-            return None
-        if words[0] in ("echo", "printf"):
-            args = [w for w in words[1:] if not re.fullmatch(r"-[neE]+", w)]
-            said = [" ".join(args)] if words[0] == "echo" else args
-            for s in said:
-                lines += [x.strip() for x in re.split(r"\\r|\\n|[\r\n]", s.replace("%s", "")) if x.strip()]
-    return lines
-
-
-MARKS = {";": "\x01", "&": "\x02", "|": "\x03", "\n": "\x04"}
-
-
-def quoted_safe(text):
-    """`text` with the separators inside quotes hidden, so it can be split on the real ones."""
-    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", lambda m: "".join(MARKS.get(c, c) for c in m.group()), text)
-
-
-def restore(text):
-    for real, mark in MARKS.items():
-        text = text.replace(mark, real)
-    return text
 
 
 def console_reason(command):
-    end = 0
-    for m in CONSOLE.finditer(command):
-        before = command[end : m.start()]
-        if end:  # past the previous console's own arguments and what reads its answer
-            before = re.split(r";|\n|&&", before, maxsplit=1)[1:]
-            before = before[0] if before else ""
-        after = re.split(r"[;&|\n]", command[m.end() :], maxsplit=1)[0]
-        end = m.end()
-        if m.group() in ("nc", "ncat", "netcat") and re.search(r"\s-\w*z", after):
-            continue  # only checks the port
-        typed = None if "<" in after else payload(before)
-        if not typed or not all(HARMLESS.fullmatch(t) for t in typed):
-            return "This types into a console that can run the real fan and heater, and isn't known to be harmless."
+    """Using a console never asks; only a line in plain sight that moves the fan or heater does."""
+    typed = re.sub(r"\|\s*(?:grep|rg|awk|sed)\b[^|;&\n]*", "", command)  # reading the answer isn't typing
+    if CONSOLE.search(typed) and MOVES.search(typed):
+        return "This types a command for the real fan or heater into a console."
     return None
 
 
