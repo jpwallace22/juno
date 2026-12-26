@@ -110,7 +110,7 @@ func printGlance(b []byte) {
 	fmt.Printf("  fridge %.1f °F  (%s)\n", float64(int16(u16(18)))/10, age(20))
 	fmt.Printf("  propane %d%%  (%s)\n", b[22], age(23))
 	fmt.Printf("  solar %d W  (%s)\n", u16(25), age(27))
-	fmt.Printf("  alerts %d  hub flags %02b\n", b[29], b[30])
+	fmt.Printf("  battery level %d  hub flags %02b\n", b[29], b[30])
 }
 
 // summarize prints one line per message from the hub.

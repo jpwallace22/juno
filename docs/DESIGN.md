@@ -27,7 +27,7 @@ in the tokens file, never in a generated file.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
   keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
   15, title 15 (sentence case, not spaced), age 13. Heavy weights; numbers in tabular figures. The phone's own sizes and colours are the `phone…` sections of the tokens file: `Theme.Phone` and
-  `Theme.PhoneText` in the app; the hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
+  `Theme.PhoneText` in the app; the watch's own sizes are `watchType` (`Theme.WatchText`). The hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
 - **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.
 - **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task design` packs them for the hub.

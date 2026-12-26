@@ -42,8 +42,8 @@ struct BatteryComplicationView: View {
     /// Grey once the reading can't be trusted (out of range, or over an hour old).
     private var tint: Color {
         guard let s = entry.snapshot else { return Theme.forest }
-        if entry.freshness != .fresh { return .gray }
-        return s.percent < 20 ? Theme.rust : Theme.forest
+        if entry.freshness != .fresh { return Theme.muted }
+        return Theme.level(s.level.flatMap(HubLevel.init), good: Theme.forest)
     }
 
     var body: some View {

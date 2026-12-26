@@ -155,7 +155,7 @@ For the watch complication. Little-endian; an age of `0xFFFF` means unknown.
 | 23 | 2 | Propane age | s |
 | 25 | 2 | Solar | W |
 | 27 | 2 | Solar age | s |
-| 29 | 1 | Unused | 0 |
+| 29 | 1 | Battery level | 1 good, 2 low, 3 critical; 0 unknown |
 | 30 | 1 | Hub flags | Bit 0 server connected, bit 1 watching |
 
 ## Snapshot

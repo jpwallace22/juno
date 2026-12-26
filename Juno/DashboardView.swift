@@ -243,7 +243,7 @@ private struct InsideView: View {
     let fresh: Freshness
     let day: HubDay.Series?
     let air: VanSnapshot.Air?
-    let airLevel: Van.HubLevel?
+    let airLevel: HubLevel?
     let airFresh: Freshness
 
     var body: some View {

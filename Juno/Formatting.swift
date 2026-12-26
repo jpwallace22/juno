@@ -90,14 +90,3 @@ func durationText(_ t: TimeInterval) -> String {
     if h < 24 { return m % 60 == 0 ? "\(h) h" : "\(h) h \(m % 60) min" }
     return h % 24 == 0 ? "\(h / 24) d" : "\(h / 24) d \(h % 24) h"
 }
-
-extension Theme {
-    /// Green / amber / red by the hub's level (Van.batteryLevel, propaneLevel); `good` is the card's own.
-    static func level(_ l: Van.HubLevel?, good: Color) -> Color {
-        switch l {
-        case .low: mustard
-        case .critical: rust
-        default: good
-        }
-    }
-}

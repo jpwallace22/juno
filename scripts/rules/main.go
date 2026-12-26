@@ -28,9 +28,9 @@ var rules = []rule{
 		why:   "hardware in the part that's tested on the Mac; it belongs in src/",
 	},
 	{
-		files: re(`^Juno/.*\.swift$`),
+		files: re(`^(Juno|Watch|WatchWidgets|Shared)/.*\.swift$`),
 		but:   re(`^Juno/Theme\.swift$`),
-		line:  re(`\bColor\.(gray|red|green|blue|orange|yellow|white|black|brown|teal|mint|cyan|indigo|purple|pink)\b|\bColor\((red|white|hue|light):|\.system\(size:`),
+		line:  re(`\bColor\.(gray|red|green|blue|orange|yellow|white|black|brown|teal|mint|cyan|indigo|purple|pink)\b|\bColor\((red|white|hue|light):|\.system\(size: \d|[ (]\.(gray|red|green|blue|orange|yellow|white|brown|mint|cyan|indigo|purple|pink)\b|\(\.black\b`),
 		why:   "a colour or size of its own; use Theme (design/tokens.json)",
 	},
 	{

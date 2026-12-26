@@ -100,7 +100,7 @@ final class GlanceBackground: NSObject {
 
     private func record(_ g: HubGlance) {
         guard let b = g.battery else { return }
-        SnapshotStore.record(percent: b.percent, amps: b.amps, at: .now - b.age)
+        SnapshotStore.record(percent: b.percent, amps: b.amps, level: b.level, at: .now - b.age)
         Log.note("glance: battery \(b.percent)%")
     }
 
@@ -129,7 +129,7 @@ final class GlanceBackground: NSObject {
                     let b = s.snapshot?.battery, let at = s.at
                 {
                     let readAt = VanSnapshot.readingDate(at: Date(timeIntervalSince1970: at), age: b.age) ?? .now
-                    SnapshotStore.record(percent: b.soc, amps: b.a, at: readAt)
+                    SnapshotStore.record(percent: b.soc, amps: b.a, level: b.level, at: readAt)
                     Log.note("server: battery \(b.soc)%")
                 } else {
                     SnapshotStore.recordMiss()

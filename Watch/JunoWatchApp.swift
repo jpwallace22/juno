@@ -24,7 +24,9 @@ struct JunoWatchApp: App {
                     }
                 }
                 .onChange(of: van.batteryUpdated) { _, _ in
-                    if let b = van.battery { SnapshotStore.record(percent: b.socPercent, amps: b.amps) }
+                    if let b = van.battery {
+                        SnapshotStore.record(percent: b.socPercent, amps: b.amps, level: van.batteryLevel?.rawValue)
+                    }
                 }
         }
     }

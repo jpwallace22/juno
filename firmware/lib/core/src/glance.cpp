@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "readings.h"
+
 namespace hub {
 
 namespace {
@@ -77,7 +79,7 @@ std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uin
         w.age(27, 0, now);
     }
 
-    w.u8(29, 0);  // reserved (was the old alerts' unread count)
+    w.u8(29, v.battery ? 1 + int(readings::batteryLevel(v.battery->socPercent)) : 0);
     w.u8(30, (f.serverConnected ? 1 : 0) | (f.watching ? 2 : 0));
     return b;
 }

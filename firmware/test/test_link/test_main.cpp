@@ -132,7 +132,11 @@ void test_glance_layout() {
     TEST_ASSERT_EQUAL(383, int16_t(u16(b, 18)));
     TEST_ASSERT_EQUAL(60, b[22]);
     TEST_ASSERT_EQUAL(240, u16(b, 25));
-    TEST_ASSERT_EQUAL(0, b[29]);  // reserved
+    TEST_ASSERT_EQUAL(1, b[29]);  // battery good
+    v.battery->socPercent = 35;
+    TEST_ASSERT_EQUAL(2, encodeGlance(v, now, 0, {})[29]);  // low
+    v.battery->socPercent = 12;
+    TEST_ASSERT_EQUAL(3, encodeGlance(v, now, 0, {})[29]);  // critical
     TEST_ASSERT_EQUAL(0b11, b[30]);
 }
 
@@ -140,6 +144,7 @@ void test_glance_unknowns() {
     const auto b = encodeGlance(VanState{}, 10 * kSecond, 0, {});
     for (size_t at : {10u, 16u, 20u, 23u, 27u}) TEST_ASSERT_EQUAL_HEX16(0xFFFF, u16(b, at));
     TEST_ASSERT_EQUAL(0, b[5]);
+    TEST_ASSERT_EQUAL(0, b[29]);
     TEST_ASSERT_EQUAL(0, b[30]);
 }
 

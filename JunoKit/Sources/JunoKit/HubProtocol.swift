@@ -121,6 +121,7 @@ public struct HubLive {
 public struct HubGlance: Equatable, Sendable {
     public struct Battery: Equatable, Sendable {
         public var percent: Int, volts: Double, amps: Double, age: TimeInterval
+        public var level: String?  // the hub's: "good", "low", "critical"; nil from an older hub
     }
     public struct Heater: Equatable, Sendable {
         public var state: Int, on: Bool, thermostat: Bool, fahrenheit: Bool, setTemp: Int, room: Int
@@ -145,7 +146,9 @@ public struct HubGlance: Equatable, Sendable {
         let t = UInt32(b[1]) | UInt32(b[2]) << 8 | UInt32(b[3]) << 16 | UInt32(b[4]) << 24
         at = t == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(t))
         battery = age(10).map {
-            Battery(percent: Int(b[5]), volts: Double(u16(6)) / 100, amps: Double(i16(8)) / 10, age: $0)
+            Battery(
+                percent: Int(b[5]), volts: Double(u16(6)) / 100, amps: Double(i16(8)) / 10, age: $0,
+                level: [1: "good", 2: "low", 3: "critical"][b[29]])
         }
         heater = age(16).map {
             Heater(
@@ -155,7 +158,6 @@ public struct HubGlance: Equatable, Sendable {
         fridgeAge = age(20); fridgeF = fridgeAge.map { _ in Double(i16(18)) / 10 }
         propaneAge = age(23); propanePercent = propaneAge.map { _ in Int(b[22]) }
         solarAge = age(27); solarW = solarAge.map { _ in u16(25) }
-        // b[29] reserved (was the old alerts' unread count)
         serverConnected = b[30] & 1 != 0
         watching = b[30] & 2 != 0
     }

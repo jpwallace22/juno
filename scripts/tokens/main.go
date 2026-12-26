@@ -48,6 +48,12 @@ type tokens struct {
 		Size int
 		Role string
 	}
+	// The watch's alone.
+	WatchType []struct {
+		Name string
+		Size int
+		Role string
+	}
 	// The hub's alone.
 	HubColours []struct{ Name, Dark, Role string }
 	HubSizes   []struct {
@@ -125,6 +131,10 @@ func writeSwift(path string, t tokens) error {
 	}
 	s.WriteString("    }\n\n    /// Text sizes on the iPhone (SF Rounded), at the standard text setting.\n    enum PhoneText: CGFloat {\n")
 	for _, f := range t.PhoneType {
+		fmt.Fprintf(&s, "        case %s = %d  // %s\n", f.Name, f.Size, f.Role)
+	}
+	s.WriteString("    }\n\n    /// The watch's own text sizes; the rest are the system's text styles.\n    enum WatchText: CGFloat {\n")
+	for _, f := range t.WatchType {
 		fmt.Fprintf(&s, "        case %s = %d  // %s\n", f.Name, f.Size, f.Role)
 	}
 	s.WriteString("    }\n")

@@ -139,7 +139,7 @@ final class HubGlanceTests: XCTestCase {
         u16(18, 383); u16(20, 0)
         b[22] = 60; u16(23, 0)
         u16(25, 240); u16(27, 0)
-        b[30] = 0b11  // b[29] reserved
+        b[29] = 1; b[30] = 0b11
         return Data(b)
     }
 
@@ -147,7 +147,7 @@ final class HubGlanceTests: XCTestCase {
         let g = try XCTUnwrap(HubGlance(bytes()))
         XCTAssertEqual(g.version, 1)
         XCTAssertEqual(g.at, Date(timeIntervalSince1970: 1_765_000_000))
-        XCTAssertEqual(g.battery, .init(percent: 78, volts: 13.29, amps: -2.1, age: 12))
+        XCTAssertEqual(g.battery, .init(percent: 78, volts: 13.29, amps: -2.1, age: 12, level: "good"))
         XCTAssertEqual(g.heater?.on, true)
         XCTAssertEqual(g.heater?.fahrenheit, true)
         XCTAssertEqual(g.heater?.setTemp, 68)
@@ -156,6 +156,13 @@ final class HubGlanceTests: XCTestCase {
         XCTAssertEqual(g.propanePercent, 60)
         XCTAssertEqual(g.solarW, 240)
         XCTAssertTrue(g.serverConnected && g.watching)
+    }
+
+    func testBatteryLevel() throws {
+        for (byte, level) in [0: nil, 1: "good", 2: "low", 3: "critical", 9: nil] as [UInt8: String?] {
+            var b = bytes(); b[29] = byte  // 0: an older hub
+            XCTAssertEqual(HubGlance(b)?.battery?.level, level)
+        }
     }
 
     func testUnknownsAndShortData() throws {

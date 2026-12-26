@@ -11,8 +11,6 @@ import Observation
 @Observable
 final class Van {
     enum Device: String, CaseIterable { case battery, solar, heater, propane, fridge, air, fan }
-    enum HubLevel: String { case good, low, critical }
-
     // MARK: Readings, each with when it was taken
 
     private(set) var battery: Redodo.Reading?

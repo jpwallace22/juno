@@ -89,6 +89,15 @@ enum Theme {
         case age = 13  // ages, notes
         case label = 12  // labels
     }
+
+    /// The watch's own text sizes; the rest are the system's text styles.
+    enum WatchText: CGFloat {
+        case big = 40  // a page's number or word
+        case ring = 34  // the charge, in its ring
+        case control = 30  // the heater's number, between − and +
+        case tileValue = 14  // a fan tile's value
+        case tileLabel = 11  // a fan tile's label
+    }
     // END tokens
 
     /// A device's colour by its id (the hub's notification groups, tap targets): the cards' tints.
@@ -107,6 +116,20 @@ enum Theme {
 
     /// The fridge chip, by the hub's state (Van.fridgeState).
     static func fridge(state: String) -> Color { state == "warm" ? rust : (state == "freezing" ? mustard : glacier) }
+}
+
+/// The hub's judgement of a reading (firmware readings.h): what a colour says is never worked out here.
+enum HubLevel: String { case good, low, critical }
+
+extension Theme {
+    /// Green, amber or red by the hub's level; `good` is the card's own colour, for none too (an older hub).
+    static func level(_ l: HubLevel?, good: Color) -> Color {
+        switch l {
+        case .low: mustard
+        case .critical: rust
+        default: good
+        }
+    }
 }
 
 extension Color {

@@ -61,7 +61,7 @@ private struct AgeLine: View {
                     Text(age.map(ageText) ?? "Connecting…")
                 }
                 .font(.caption2.weight(.medium).monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -85,7 +85,7 @@ private struct BatteryPage: View {
 
     var body: some View {
         let r = van.battery ?? Van.placeholderBattery
-        let tint = r.socPercent < 20 ? Theme.rust : Theme.forest
+        let tint = Theme.level(van.batteryLevel, good: Theme.forest)
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 ZStack {
@@ -96,9 +96,9 @@ private struct BatteryPage: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
                         Text("\(r.socPercent)%")
-                            .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                            .font(Theme.font(.ring).monospacedDigit())
                         Text(String(format: "%.2f V", r.volts))
-                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            .font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
                     }
                 }
                 .frame(width: 112, height: 112)
@@ -106,7 +106,7 @@ private struct BatteryPage: View {
                     .font(.headline.monospacedDigit())
                     .padding(.top, 8)
                 Text(van.batteryEstimate?.label ?? "")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             .readingStyle(
                 skeleton: van.battery == nil, updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery))
@@ -127,14 +127,14 @@ private struct SolarPage: View {
             VStack(spacing: 6) {
                 Image(systemName: "sun.max.fill").font(.title2).foregroundStyle(Theme.mustard)
                 Text("\(r.pvWatts ?? 0) W")
-                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(Theme.font(.big).monospacedDigit())
                 Text(r.chargeStateName)
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 3)
                     .background(Capsule().fill(Theme.mustard.opacity(0.3)))
                 if let wh = r.yieldTodayWh {
                     Text(wh >= 1000 ? String(format: "%.2f kWh today", Double(wh) / 1000) : "\(wh) Wh today")
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
                 if let w = van.solarWarning {
                     Text(w)
@@ -160,14 +160,14 @@ private struct FridgePage: View {
             VStack(spacing: 6) {
                 Image(systemName: "refrigerator.fill").font(.title2).foregroundStyle(Theme.glacier)
                 Text(String(format: "%.0f°F", f))
-                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(Theme.font(.big).monospacedDigit())
                 Text(van.fridgeWord ?? "Cold")
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 3)
                     .background(Capsule().fill(Theme.fridge(state: van.fridgeState ?? "cold").opacity(0.3)))
                 if let h = r.humidityPercent {
                     Text(String(format: "%.0f%% humidity", h))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
             .readingStyle(skeleton: van.fridge == nil, updated: van.fridgeUpdated, staleAfter: van.staleAfter(.fridge))
@@ -186,16 +186,14 @@ private struct AirPage: View {
 
     var body: some View {
         let a = van.air ?? VanSnapshot.Air(co2: 600, word: "Fresh", level: "good")
-        let level = van.airLevel
-        let warning: Color? = level == .low ? Theme.mustard : level == .critical ? Theme.rust : nil
         VStack(spacing: 6) {
             VStack(spacing: 6) {
                 Image(systemName: Theme.Icon.air).font(.title2).foregroundStyle(Theme.muted)
                 Text(a.word ?? "\(a.co2)")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .foregroundStyle(warning ?? Theme.ink)
+                    .font(Theme.font(.big))
+                    .foregroundStyle(Theme.level(van.airLevel, good: Theme.ink))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(a.co2) ppm").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
+                Text("\(a.co2) ppm").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .readingStyle(skeleton: van.air == nil, updated: van.airUpdated, staleAfter: van.staleAfter(.air))
             AgeLine(updated: van.airUpdated, connecting: false, staleAfter: van.staleAfter(.air))
@@ -217,10 +215,10 @@ private struct PropanePage: View {
             VStack(spacing: 6) {
                 Image(systemName: "cylinder.fill").font(.title2).foregroundStyle(Theme.teak)
                 Text(fraction.map { String(format: "%.0f%%", $0 * 100) } ?? "—")
-                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(Theme.font(.big).monospacedDigit())
                 if let pounds {
                     Text(String(format: "~%.1f lb left", pounds))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
                 Text(r.quality.stars).font(.footnote).foregroundStyle(Theme.teak)
             }
@@ -267,8 +265,8 @@ private struct FanPage: View {
             van.fanMode(m)
         } label: {
             Text(title).font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? Color.black : Color.primary)
-                .pill(selected ? Theme.teal : Color.gray.opacity(0.3), height: 32)
+                .foregroundStyle(selected ? Theme.background : Theme.ink)
+                .pill(selected ? Theme.teal : Theme.cardEdge, height: 32)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!selected)
@@ -280,7 +278,7 @@ private struct FanPage: View {
             step("minus", "Less", f) { van.stepFan(up: false) }.opacity(f.stopped ? 0 : 1)
             VStack(spacing: -4) {
                 Text(f.hero)
-                    .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(Theme.font(.big).monospacedDigit())
                     .lineLimit(1).fixedSize()
                     .contentTransition(.numericText())
                     .animation(.snappy, value: f.hero)
@@ -299,10 +297,10 @@ private struct FanPage: View {
             if let n = van.fanControl.notice {
                 Text(n).foregroundStyle(Theme.rust)
             } else if let age, age > van.staleAfter(.fan) {
-                Text(ageText(max(60, age))).foregroundStyle(.secondary)
+                Text(ageText(max(60, age))).foregroundStyle(Theme.muted)
             } else {
                 Text(f.mode == .auto ? "set · speed \(f.speed)" : f.mode == .manual ? "speed" : "fan stopped")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -312,7 +310,7 @@ private struct FanPage: View {
         HoldButton(f.mode == .auto ? .degrees : .few, step: { _ in action() }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.teal)
-                .pill(Color.gray.opacity(0.25), height: 40)
+                .pill(Theme.cardEdge, height: 40)
                 .frame(width: 40)
         }
         .accessibilityLabel(label)
@@ -321,12 +319,12 @@ private struct FanPage: View {
     private func tile(_ title: String, _ value: String, works: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: -1) {
-                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(
+                Text(title).font(Theme.font(.tileLabel, .semibold)).foregroundStyle(Theme.muted)
+                Text(value).font(Theme.font(.tileValue)).lineLimit(1).minimumScaleFactor(
                     0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
-            .background(RoundedRectangle(cornerRadius: 13).fill(Color.gray.opacity(0.25)))
+            .background(RoundedRectangle(cornerRadius: 13).fill(Theme.cardEdge))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -371,13 +369,13 @@ private struct HeaterPage: View {
             HStack(spacing: 4) {
                 if connected {
                     Text(van.heaterStateLabel ?? "")
-                        .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : .primary)
+                        .foregroundStyle(van.heaterPending.power != nil ? Theme.apricot : Theme.ink)
                 } else {
                     AgeLine(updated: van.heaterUpdated, connecting: true, staleAfter: van.staleAfter(.heater))
                 }
                 Spacer()
                 if let t = van.heaterSensors?.roomTemp {
-                    Text("\(t)° inside").foregroundStyle(.secondary)
+                    Text("\(t)° inside").foregroundStyle(Theme.muted)
                 }
             }
             .font(.footnote.weight(.semibold))
@@ -403,8 +401,8 @@ private struct HeaterPage: View {
         } label: {
             Label(coolingDown ? "Cooling down" : (s.isOn ? "Turn off" : "Turn on"), systemImage: "power")
                 .font(.headline)
-                .foregroundStyle(s.isOn ? Color.white : Color.black)
-                .pill(s.isOn ? Color.gray.opacity(0.35) : Theme.apricot, height: 42)
+                .foregroundStyle(s.isOn ? Theme.ink : Theme.background)
+                .pill(s.isOn ? Theme.cardEdge : Theme.apricot, height: 42)
         }
         .buttonStyle(.plain)
         .disabled(coolingDown)
@@ -422,8 +420,8 @@ private struct HeaterPage: View {
     private func modeButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? Color.black : Color.primary)
-                .pill(selected ? Theme.apricot.opacity(0.85) : Color.gray.opacity(0.3), height: 32)
+                .foregroundStyle(selected ? Theme.background : Theme.ink)
+                .pill(selected ? Theme.apricot.opacity(0.85) : Theme.cardEdge, height: 32)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!selected)
@@ -446,11 +444,11 @@ private struct HeaterPage: View {
             stepButton("minus", s, enabled: value > r.lowerBound, up: false)
             VStack(spacing: -2) {
                 Text(s.thermostatMode ? "\(value)°" : "\(value)")
-                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(Theme.font(.control).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(.snappy, value: value)
                 Text(editing ? "turn crown" : (s.thermostatMode ? "target" : "fan level"))
-                    .font(.caption2).foregroundStyle(editing ? Theme.apricot : .secondary).lineLimit(1)
+                    .font(.caption2).foregroundStyle(editing ? Theme.apricot : Theme.muted).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
@@ -489,7 +487,7 @@ private struct HeaterPage: View {
         HoldButton(s.thermostatMode ? .degrees : .few, goesOn: { goesOn(up: up) }, step: { _ in step(up ? 1 : -1) }) {
             Image(systemName: icon).font(.body.weight(.bold))
                 .foregroundStyle(Theme.apricot)
-                .pill(Color.gray.opacity(0.25), height: 40)
+                .pill(Theme.cardEdge, height: 40)
                 .frame(width: 40)
         }
         .disabled(!enabled)
@@ -535,6 +533,12 @@ private struct HeaterPage: View {
     private func clearDraftIfConfirmed() {
         guard let d = draft, let s = status else { return }
         if d == (s.thermostatMode ? s.setTemp : s.gear) { draft = nil }
+    }
+}
+
+private extension Theme {
+    static func font(_ size: WatchText, _ weight: Font.Weight = .bold) -> Font {
+        .system(size: size.rawValue, weight: weight, design: .rounded)
     }
 }
 

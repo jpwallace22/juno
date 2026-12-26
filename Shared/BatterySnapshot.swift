@@ -7,6 +7,8 @@ struct BatterySnapshot: Codable, Equatable {
     var percent: Int
     var amps: Double
     var date: Date
+    /// The hub's: "good", "low", "critical". Nil from an older hub.
+    var level: String?
     /// Set after 2 background checks in a row couldn't reach the battery (you've left the van).
     /// One miss isn't enough: the battery takes one connection at a time, so a check can fail
     /// just because the iPhone or the watch app is connected to it.
@@ -39,8 +41,8 @@ enum SnapshotStore {
 
     /// Saves every reading; asks the complication to redraw only when the percentage changes
     /// or every 10 minutes, to stay well inside WidgetKit's reload budget.
-    static func record(percent: Int, amps: Double, at date: Date = .now) {
-        let snap = BatterySnapshot(percent: percent, amps: amps, date: date)
+    static func record(percent: Int, amps: Double, level: String?, at date: Date = .now) {
+        let snap = BatterySnapshot(percent: percent, amps: amps, date: date, level: level)
         defaults.set(0, forKey: missesKey)
         let wasUnreachable = load()?.unreachableSince != nil
         let lastPercent = defaults.object(forKey: reloadedPercentKey) as? Int
