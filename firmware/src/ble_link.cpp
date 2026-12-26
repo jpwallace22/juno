@@ -49,10 +49,6 @@ constexpr size_t kMaxClients = 2;
 constexpr Millis kSnapEvery = 5 * kSecond;
 constexpr Millis kSignalEvery = 2 * kSecond;
 
-// What the hub asks a phone or watch for, within Apple's limits. The long timeout rides out short fades.
-constexpr uint16_t kIntervalMin = 24, kIntervalMax = 36;  // x 1.25 ms: 30 to 45 ms
-constexpr uint16_t kLinkTimeout = 400;                    // x 10 ms: 4 s
-
 struct Client {
     uint16_t handle{};
     Millis connectedAt;
@@ -62,6 +58,7 @@ struct Client {
     Millis lastSnap = 0;
     uint32_t problemsUpTo = 0;       // the newest problem change this client has (the Bluetooth backup)
     int8_t signal = 0, weakest = 0;  // dBm, as the hub hears it (0: not read yet)
+    Millis longestSend = 0;          // the longest one message to it held the main loop
 };
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
@@ -79,18 +76,36 @@ Client* find(uint16_t handle) {
     return nullptr;
 }
 
+/// NimBLE's `msys_1` pool, which every message and reply comes from: how many buffers, and the fewest ever free. Not
+/// os_msys_num_free(): that adds the second pool, which they never use.
+struct Buffers {
+    int total = 0, fewest = 0;
+};
+Buffers buffers() {
+    os_mempool_info info;
+    for (os_mempool* p = os_mempool_info_get_next(nullptr, &info); p; p = os_mempool_info_get_next(p, &info))
+        if (!strcmp(info.omi_name, "msys_1")) return {info.omi_num_blocks, info.omi_min_free};
+    return {};
+}
+
 /// Sends one message to one client as notifications on `tx`. Called from the loop only, without
 /// holding `mu` (a notification can wait on the NimBLE task, which takes `mu` in its callbacks).
 void send(uint16_t handle, uint8_t number, const std::string& json) {
     const uint16_t mtu = server->getPeerMTU(handle);
     const auto chunks = framing::split(number, json, mtu > 3 ? mtu - 3 : 20);
     if (chunks.empty()) return void(log::error("ble: message too big to send (%u bytes)", unsigned(json.size())));
+    const Millis started = nowMs();
     for (const auto& c : chunks) {
         // The stack queues a handful of notifications; if it's full, give it a moment.
         int tries = 0;
         while (!txChar->notify(c.data(), c.size(), handle) && ++tries < 20) delay(10);
-        if (tries >= 20) return void(log::warn("ble: notify failed, message dropped"));
+        if (tries >= 20) {
+            log::warn("ble: notify failed, message dropped");
+            break;
+        }
     }
+    std::lock_guard<std::mutex> lock(mu);
+    if (Client* c = find(handle)) c->longestSend = std::max(c->longestSend, nowMs() - started);
 }
 
 uint8_t nextNumber(uint16_t handle) {
@@ -220,7 +235,7 @@ std::string welcomeJson() {
 // ---- NimBLE callbacks (NimBLE task)
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-    void onConnect(NimBLEServer* s, NimBLEConnInfo& info) override {
+    void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
         size_t n;
         {
             std::lock_guard<std::mutex> lock(mu);
@@ -230,7 +245,6 @@ class ServerCallbacks : public NimBLEServerCallbacks {
         log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients),
                   info.getConnHandle());
         if (n < kMaxClients) NimBLEDevice::startAdvertising();  // room for one more
-        s->updateConnParams(info.getConnHandle(), kIntervalMin, kIntervalMax, 0, kLinkTimeout);
     }
     void onConnParamsUpdate(NimBLEConnInfo& info) override {
         log::info("ble: client number %u: every %u ms, lost after %u ms", info.getConnHandle(),
@@ -238,17 +252,21 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     }
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
         int signal = 0, weakest = 0;
+        Millis longest = 0;
         {
             std::lock_guard<std::mutex> lock(mu);
             for (auto it = clientList.begin(); it != clientList.end(); ++it)
                 if (it->handle == info.getConnHandle()) {
-                    signal = it->signal, weakest = it->weakest;
+                    signal = it->signal, weakest = it->weakest, longest = it->longestSend;
                     clientList.erase(it);
                     break;
                 }
         }
-        log::info("ble: client number %u disconnected (reason 0x%x), signal %d dBm, weakest %d", info.getConnHandle(),
-                  reason, signal, weakest);
+        const Buffers b = buffers();
+        log::info(
+            "ble: client number %u disconnected (reason 0x%x), signal %d dBm, weakest %d; a send took up to %lld "
+            "ms, buffers down to %d of %d",
+            info.getConnHandle(), reason, signal, weakest, (long long)longest, b.fewest, b.total);
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;

@@ -233,8 +233,12 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - Keep the scan's results (`setMaxResults(0xFF)`). Set to keep none, stopping the scan freed an advert a callback was still reading.
 - Scan passively. Active scanning made the coin-cell sensors answer every scan and drained them.
 - Only the van's devices pass the radio's filter. A new device needs its address in `firmware/include/secrets.h` and in `kKnownMacs`.
-- Reach: the hub transmits at 20 dBm, the chip's most, but that doesn't help it hear the phone. It asks phones for a 4 s timeout, to
-  ride out short fades. Each `ble: client number … disconnected` line gives the signal the hub heard, last and weakest.
+- Reach: the hub transmits at 20 dBm, the chip's most, but that doesn't help it hear the phone. Each `ble: client number …
+  disconnected` line gives the signal the hub heard, last and weakest.
+- The phone decides when a silent link is lost (0.72 s for an iPhone). Asking for longer is refused below 6 s (Apple's Accessory Design
+  Guidelines), and that long, a tap could go into a dead link.
+- Every Bluetooth message and reply takes its buffers from NimBLE's first pool, `msys_1`, never the second. When it's empty, NimBLE refuses
+  what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and the longest a send held the loop.
 - NimBLE uses task notifications for its own replies. Never use them on a task that writes to a device.
 - NimBLE is pinned and patched: read `firmware/patches/README.md` before changing its version.
 
