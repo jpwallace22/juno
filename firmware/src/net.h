@@ -8,6 +8,8 @@ namespace hub::net {
 void begin();
 void poll();  // call from loop()
 bool connected();
+/// False after a start, until the first search or join has ended: not connected, but not known to be gone either.
+bool answered();
 std::string status();
 /// The van Wi-Fi in a word: "good", "fair", "weak"; empty when it isn't joined.
 std::string signal();

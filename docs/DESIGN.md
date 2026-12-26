@@ -79,7 +79,8 @@ Readable at a glance, without reading. The words and looks come from the hub's s
 
 The bar on the right is the fan's speed or, in Manual, the heater's level: higher is more. The inside temperature is
 the heater's sensor, and the section's one dot is its age; the air beside it is another sensor, so it says its own age when
-it alone is old. Space Beam is "Offline" when the hub can't reach the dish, and when the hub's last word on it is old. Controls are neutral:
+it alone is old. Space Beam is "Offline" when the hub can't reach the dish, and when the hub's last word on it is old. After a hub restart it's a
+dash until the hub has looked for the van's Wi-Fi. Controls are neutral:
 a device's colour never marks "Turn on" or a chosen mode. While the heater shuts down its button says "Cooling down", and a tap
 still turns it on. On the hub's heater page the box says "Starting…" until the heater confirms, and a command that didn't
 happen says why in place of the set temperature.

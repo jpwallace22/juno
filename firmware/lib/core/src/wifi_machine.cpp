@@ -14,11 +14,13 @@ WifiMachine::Action WifiMachine::tick(Millis now, bool linkUp) {
         case State::joining:
             if (linkUp) {
                 state_ = State::connected;
+                answered_ = true;
                 losing_ = false;
                 return Action::connected;
             }
             if (now - joinStart_ >= cfg_.joinTimeout) {
                 state_ = State::off;
+                answered_ = true;
                 lastCheck_ = now;
                 return Action::radioOff;
             }
@@ -45,7 +47,10 @@ WifiMachine::Action WifiMachine::tick(Millis now, bool linkUp) {
 
 WifiMachine::Action WifiMachine::scanned(bool found, Millis now) {
     if (state_ != State::off) return Action::none;
-    if (!found) return Action::radioOff;
+    if (!found) {
+        answered_ = true;
+        return Action::radioOff;
+    }
     state_ = State::joining;
     joinStart_ = now;
     return Action::join;

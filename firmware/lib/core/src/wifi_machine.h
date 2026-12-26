@@ -25,6 +25,8 @@ public:
     Action scanned(bool found, Millis now);
 
     State state() const { return state_; }
+    /// Whether the network is there or not is known: false after a start, until the first search or join has ended.
+    bool answered() const { return answered_; }
 
 private:
     Config cfg_;
@@ -32,6 +34,7 @@ private:
     bool checked_ = false;  // first check happens right away
     Millis lastCheck_ = 0, joinStart_ = 0, lostSince_ = 0;
     bool losing_ = false;
+    bool answered_ = false;
 };
 
 }  // namespace hub

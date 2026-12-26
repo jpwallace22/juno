@@ -166,6 +166,29 @@ void test_wifi_search_takes_a_while() {
     TEST_ASSERT_TRUE(w.tick(23 * kSecond, false) == A::radioOff);
 }
 
+// After a restart nothing is known until the first search or join has ended: Space Beam isn't "Offline" meanwhile.
+void test_wifi_has_no_answer_until_the_first_search_ends() {
+    WifiMachine there;
+    TEST_ASSERT_FALSE(there.answered());
+    there.tick(0, false);
+    TEST_ASSERT_FALSE(there.answered());  // searching
+    there.scanned(true, 8 * kSecond);
+    there.tick(9 * kSecond, false);
+    TEST_ASSERT_FALSE(there.answered());  // joining
+    there.tick(10 * kSecond, true);
+    TEST_ASSERT_TRUE(there.answered());
+    there.tick(20 * kSecond, false), there.tick(30 * kSecond, false);
+    TEST_ASSERT_TRUE(there.state() == WifiMachine::State::off && there.answered());  // gone: known, and stays so
+
+    WifiMachine notThere;
+    notThere.tick(0, false), notThere.scanned(false, 2 * kSecond);
+    TEST_ASSERT_TRUE(notThere.answered());
+
+    WifiMachine cantJoin;
+    cantJoin.tick(0, false), cantJoin.scanned(true, 2 * kSecond), cantJoin.tick(22 * kSecond, false);
+    TEST_ASSERT_TRUE(cantJoin.answered());
+}
+
 void test_wifi_join_failure_retries_next_minute() {
     WifiMachine w;
     int scans = 0;
@@ -283,6 +306,7 @@ int main() {
     RUN_TEST(test_history_marks_stale_readings_unknown);
     RUN_TEST(test_wifi_starlink_off_for_a_week_then_on);
     RUN_TEST(test_wifi_search_takes_a_while);
+    RUN_TEST(test_wifi_has_no_answer_until_the_first_search_ends);
     RUN_TEST(test_wifi_join_failure_retries_next_minute);
     RUN_TEST(test_device_table_ignores_other_devices);
     RUN_TEST(test_two_months_memory_stays_flat);

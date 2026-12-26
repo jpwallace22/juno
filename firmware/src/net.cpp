@@ -150,6 +150,8 @@ void poll() {
 
 bool connected() { return machine.state() == WifiMachine::State::connected; }
 
+bool answered() { return machine.answered(); }
+
 std::string signal() {
     if (!connected()) return "";
     const int dBm = WiFi.RSSI();

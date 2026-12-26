@@ -107,7 +107,7 @@ void poll() {
         // Off the van Wi-Fi. Read both as soon as the hub is back.
         lastStatus = 0;
         failed = 0;
-        lose();
+        if (net::answered()) lose();  // just started and still looking: not known yet, so a dash and not "Offline"
         return;
     }
     if (lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
