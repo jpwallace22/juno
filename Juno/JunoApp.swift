@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Log.info("app: started")  // with no "opened" after it, by iOS in the background
         connect()
         if !RemoteVan.useDemo { Notifications.shared.start() }
         hubLink.launched()

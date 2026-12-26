@@ -13,6 +13,8 @@ import JunoKit
 final class WatchHub {
     enum Way: Equatable { case searching, bluetooth, server }
     private(set) var way: Way = .searching
+    /// Why the server's snapshot failed: logged when it changes, not every 5 s.
+    @ObservationIgnored private var serverFailure: String?
 
     let bluetooth = HubBLE(client: "watch")
     @ObservationIgnored private weak var van: Van?
@@ -31,6 +33,7 @@ final class WatchHub {
     }()
 
     func start(_ van: Van) {
+        if task == nil { Log.info("app: opened") }
         self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
         van.remoteHeater = { [weak self] command, id in self?.send(command, id: id) }
@@ -48,6 +51,7 @@ final class WatchHub {
     }
 
     func stop() {
+        if task != nil { Log.info("app: closed") }
         task?.cancel()
         task = nil
         bluetooth.stop()
@@ -56,19 +60,31 @@ final class WatchHub {
 
     @MainActor
     private func tick() async {
+        let before = way
         let fresh = bluetooth.lastHeard.map { Date.now.timeIntervalSince($0) < Self.lostAfter } ?? false
         if bluetooth.state == .signedIn && fresh {
             way = .bluetooth
         } else if way == .bluetooth || Date.now.timeIntervalSince(searchingSince) >= Self.findWithin {
             way = .server
         }
-        guard way == .server, let (data, response) = try? await session.data(for: request("/snapshot")),
-            (response as? HTTPURLResponse)?.statusCode == 200,
-            let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
-            let snapshot = s.snapshot, let at = s.at
-        else { return }
-        van?.apply(snapshot, at: Date(timeIntervalSince1970: at))
-        Log.flush()
+        if way != before { Log.info("way to the hub: \(way == .bluetooth ? "Via Bluetooth" : "Via the server")") }
+        guard way == .server else { return }
+        do {
+            let (data, response) = try await session.data(for: request("/snapshot"))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { return serverFailed("status \(status)") }
+            let s = try JSONDecoder().decode(ServerSnapshot.self, from: data)
+            serverFailure = nil
+            if let snapshot = s.snapshot, let at = s.at { van?.apply(snapshot, at: Date(timeIntervalSince1970: at)) }
+            Log.flush()
+        } catch {
+            if !Task.isCancelled { serverFailed(error.localizedDescription) }  // not when Juno closed
+        }
+    }
+
+    private func serverFailed(_ why: String) {
+        if why != serverFailure { Log.info("server: /snapshot failed: \(why)") }
+        serverFailure = why
     }
 
     private func handle(_ m: ServerMessage) {

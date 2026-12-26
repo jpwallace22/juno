@@ -15,9 +15,10 @@ public struct LogQueue: Codable, Equatable, Sendable {
     public private(set) var name: String
     public private(set) var lines: [Line] = []
     private var nextID = 1
+    private var lost: Int?  // pushed out unsent, not told yet; optional, as older saved queues don't have it
 
     /// The most it keeps; beyond that the oldest go.
-    public static let kept = 300
+    public static let kept = 1000
     /// The most in one request.
     public static let batch = 100
 
@@ -26,7 +27,11 @@ public struct LogQueue: Codable, Equatable, Sendable {
     public mutating func add(_ level: Level, _ text: String, at: Date = .now) {
         lines.append(Line(id: nextID, at: Int(at.timeIntervalSince1970), level: level, text: text))
         nextID += 1
-        if lines.count > Self.kept { lines.removeFirst(lines.count - Self.kept) }
+        let over = lines.count - Self.kept
+        if over > 0 {
+            lines.removeFirst(over)
+            lost = (lost ?? 0) + over
+        }
     }
 
     /// The body of `POST /logs` for the oldest lines; nil when there are none. `source`: "phone" or "watch".
@@ -42,7 +47,12 @@ public struct LogQueue: Codable, Equatable, Sendable {
         guard let a = try? JSONDecoder().decode(Answer.self, from: answer) else { return false }
         let before = lines.count
         lines.removeAll { $0.id <= a.upTo }
-        return lines.count < before
+        guard lines.count < before else { return false }
+        if let n = lost {
+            lost = nil
+            add(.warn, "log: \(n) older lines are gone: it filled up without internet")
+        }
+        return true
     }
 }
 

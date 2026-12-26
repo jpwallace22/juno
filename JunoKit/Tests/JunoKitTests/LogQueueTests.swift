@@ -48,6 +48,22 @@ final class LogQueueTests: XCTestCase {
         XCTAssertEqual((body?["lines"] as? [Any])?.count, LogQueue.batch)
     }
 
+    func testSaysHowManyWerePushedOut() throws {
+        var q = LogQueue()
+        for i in 1...(LogQueue.kept + 5) { q.add(.info, "\(i)") }
+        q = try JSONDecoder().decode(LogQueue.self, from: JSONEncoder().encode(q))  // the app closed in between
+        XCTAssertTrue(q.sent(Data(#"{"upTo":\#(LogQueue.kept + 5)}"#.utf8)))
+        XCTAssertEqual(q.lines.map(\.level), [.warn])
+        XCTAssertEqual(q.lines[0].text, "log: 5 older lines are gone: it filled up without internet")
+        XCTAssertTrue(q.sent(Data(#"{"upTo":\#(q.lines[0].id)}"#.utf8)))
+        XCTAssertTrue(q.lines.isEmpty)  // told once
+    }
+
+    func testReadsAQueueSavedBeforeItCountedThem() throws {
+        let old = #"{"name":"q1","lines":[{"id":4,"at":1,"level":"info","text":"a"}],"nextID":5}"#
+        XCTAssertEqual(try JSONDecoder().decode(LogQueue.self, from: Data(old.utf8)).lines.map(\.id), [4])
+    }
+
     func testHowACommandReads() {
         XCTAssertEqual(Velit.Command.turnOn(thermostat: true).remote.logged, #"heater {"on":true,"thermostat":true}"#)
         XCTAssertEqual(RemoteFanCommand(mode: .manual, speed: 6).logged, #"fan {"mode":"manual","speed":6}"#)

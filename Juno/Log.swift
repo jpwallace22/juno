@@ -8,7 +8,7 @@ import JunoKit
 /// lines (`task logs`), when there's internet; `note` stays on the device. Never a token, or where the van is.
 /// On the device: Console.app, subsystem `com.justinwallace.juno`, category `app`.
 final class Log: @unchecked Sendable {  // everything mutable is only touched on `queue`
-    /// Only on the device: what's normal, like having no internet.
+    /// Only on the device: what's normal and repeats, like each minute without internet.
     static func note(_ text: String) { shared.device.notice("\(text, privacy: .public)") }
     static func info(_ text: String) { shared.add(.info, text) }
     static func warn(_ text: String) { shared.add(.warn, text) }

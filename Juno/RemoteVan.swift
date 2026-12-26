@@ -47,6 +47,8 @@ final class RemoteVan {
     @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private var networkName: String?
     @ObservationIgnored private var refreshFailure: String?
+    /// The live view failed to open: logged once, until it does (it's tried every couple of seconds).
+    @ObservationIgnored private var cantOpen = false
     private static let refreshEvery: Duration = .seconds(60)
 
     private let session: URLSession = {
@@ -262,6 +264,7 @@ final class RemoteVan {
                 case .success(let message):
                     self.quiet.heard()
                     self.reachedServer = .now
+                    self.cantOpen = false
                     if !self.live, let since = self.wantedSince {
                         Log.info(
                             String(format: "server: live view open after %.1f s", Date.now.timeIntervalSince(since)))
@@ -276,7 +279,12 @@ final class RemoteVan {
                     self.live = true  // after its first message, which says whether the hub is there
                     self.receive(on: task)
                 case .failure(let error):
-                    Log.note("server: live view closed (\(error.localizedDescription))")
+                    if self.live {
+                        Log.info("server: live view closed (\(error.localizedDescription))")
+                    } else if !self.cantOpen {
+                        self.cantOpen = true
+                        Log.info("server: live view didn't open (\(error.localizedDescription))")
+                    }
                     self.close()
                 }
             }

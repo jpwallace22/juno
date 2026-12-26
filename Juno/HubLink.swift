@@ -23,7 +23,10 @@ final class HubLink {
 
     /// Juno on screen. Coming back from Notification Center isn't a new start: what's connected stays.
     func foreground() {
-        if !active { choice = LinkChoice() }
+        if !active {
+            Log.info("app: opened")
+            choice = LinkChoice()
+        }
         active = true
         bluetooth.start()
         bluetooth.setLive(true)
@@ -31,6 +34,7 @@ final class HubLink {
 
     /// Juno in the background: the Bluetooth link stays (the notification backup) but stops snapshots.
     func background() {
+        if active { Log.info("app: closed") }
         active = false
         bluetooth.setLive(false)
     }
@@ -40,8 +44,10 @@ final class HubLink {
     func update(_ remote: RemoteVan) {
         guard active else { return }
         let fresh = bluetooth.lastHeard.map { Date.now.timeIntervalSince($0) < Self.lostAfter } ?? false
+        let before = choice.way
         choice.update(
             bluetooth: bluetooth.state == .signedIn && fresh, server: remote.live, hubOnServer: remote.reachesHub)
+        if choice.way != before { Log.info("way to the hub: \(label)") }
         remote.setLive(choice.wantsServer())
     }
 
