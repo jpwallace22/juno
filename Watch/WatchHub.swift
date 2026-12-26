@@ -90,7 +90,7 @@ final class WatchHub {
     }
 
     private func send(_ message: Data?, id: String, what: String) {
-        if way == .bluetooth, bluetooth.send(command: message) {
+        if way == .bluetooth, bluetooth.send(command: message, id: id) {
             Log.info(CommandLog.line(id, "\(what) sent over Bluetooth"))
         } else {
             Log.info(CommandLog.line(id, "\(what) sent to the server"))

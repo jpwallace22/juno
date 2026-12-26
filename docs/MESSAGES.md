@@ -144,6 +144,10 @@ phone while the server is out of reach.
 **Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
 A new message number drops an unfinished one. Written in `firmware/lib/core/src/framing.h`, JunoKit and the Go probe.
 
+**Refused.** Out of buffers, the hub refuses a write and never sees the message. The app (`HubWrites` in JunoKit) then fails a command at
+once and never repeats it. It says `hello`, `live` (as wanted by then) and `told` again after a second, up to 3 times. With no `welcome` 10 s after
+`hello`, it connects afresh.
+
 ### Glance
 
 For the watch complication. Little-endian; an age of `0xFFFF` means unknown.
@@ -279,3 +283,5 @@ Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json
 | `not-authorized` | Over Bluetooth, before `hello` |
 | `van-offline` | From the server: the hub isn't connected |
 | `no-answer` | From `POST /cmd`: nothing from the hub in 20 s |
+| `hub-busy` | The app's own: the hub refused the write, so it never had the command |
+| `link-lost` | The app's own: Bluetooth dropped before the answer. It may have run; the next snapshot shows |

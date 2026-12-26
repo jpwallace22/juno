@@ -112,6 +112,9 @@ public struct HubLive {
         return wanted ? nil : HubMessage.live(false)
     }
 
+    /// What's wanted now, to say again; nil when not signed in.
+    public var current: Data? { signedIn ? HubMessage.live(wanted) : nil }
+
     /// The connection is gone; what's wanted stays.
     public mutating func lost() { signedIn = false }
 }

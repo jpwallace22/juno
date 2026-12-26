@@ -64,7 +64,7 @@ final class HubLink {
     }
 
     private func sendOverBluetooth(_ message: Data?, id: String, what: String) -> Bool {
-        guard bluetooth.send(command: message) else { return false }
+        guard bluetooth.send(command: message, id: id) else { return false }
         Log.info(CommandLog.line(id, "\(what) sent over Bluetooth"))
         return true
     }

@@ -31,6 +31,9 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var live = HubLive()
+    @ObservationIgnored private var writes = HubWrites()
+    /// Goes up with every connection lost, so what was planned for an earlier one isn't done to the next.
+    @ObservationIgnored private var connection = 0
     /// The last failure logged since the hub was signed in to: a retry that fails the same way isn't news.
     @ObservationIgnored private var lastFailure: String?
 
@@ -38,6 +41,9 @@ final class HubBLE: NSObject {
     private let serviceID = CBUUID(string: HubService.service)
     private let rxID = CBUUID(string: HubService.rx)
     private let txID = CBUUID(string: HubService.tx)
+
+    /// From saying hello to being welcomed; then it's connected but useless, so it starts over.
+    private static let signInWithin: TimeInterval = 10
 
     init(client: String = "phone") {
         self.client = client
@@ -61,29 +67,28 @@ final class HubBLE: NSObject {
         wanted = false
         central?.stopScan()
         if let hub { central?.cancelPeripheralConnection(hub) }
-        hub = nil
-        rx = nil
-        live.lost()
-        state = .off
+        _ = writes.lost()  // Juno is leaving: no answers to show
+        forget()
     }
 
-    /// Sends a command's message, the heater's or the fan's; false if not signed in.
-    func send(command message: Data?) -> Bool {
+    /// Sends a command's message, the heater's or the fan's; false if not signed in. If the hub refuses it, or the
+    /// link drops before it's answered, `onMessage` gets a failed answer at once.
+    func send(command message: Data?, id: String) -> Bool {
         guard state == .signedIn, let message else { return false }
-        write(message)
+        write(message, .command(id))
         return true
     }
 
     /// Snapshots every 5 s while Juno is on screen; off in the background (only problems matter there).
     /// Remembered when not signed in, and for later sign-ins.
     func setLive(_ on: Bool) {
-        if let message = live.set(on) { write(message) }
+        if let message = live.set(on) { write(message, .live) }
     }
 
     /// Tells the hub this phone showed a problem episode itself.
     func sendTold(episode: Int) {
         guard state == .signedIn else { return }
-        write(HubMessage.told(episode: episode))
+        write(HubMessage.told(episode: episode), .told(episode))
     }
 
     /// Edits the hub's settings; false if not signed in.
@@ -93,7 +98,7 @@ final class HubBLE: NSObject {
         var msg: [String: Any] = fields
         msg["t"] = "settings"
         guard let data = try? JSONSerialization.data(withJSONObject: msg) else { return false }
-        write(data)
+        write(data, .settings)
         return true
     }
 
@@ -103,13 +108,68 @@ final class HubBLE: NSObject {
         central?.scanForPeripherals(withServices: [serviceID])
     }
 
-    private func write(_ message: Data) {
+    private func sayHello() {
+        write(
+            HubMessage.hello(
+                token: Secrets.serverAppToken, client: client,
+                app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
+                install: install), .hello)
+    }
+
+    private func write(_ message: Data, _ what: HubWrites.Message) {
         guard let hub, let rx else { return }
         let maxChunk = hub.maximumWriteValueLength(for: .withResponse)
-        for chunk in HubFraming.split(number: nextNumber, message: message, maxChunk: maxChunk) {
-            hub.writeValue(chunk, for: rx, type: .withResponse)
-        }
+        let chunks = HubFraming.split(number: nextNumber, message: message, maxChunk: maxChunk)
+        writes.wrote(what, chunks: chunks.count)
+        for chunk in chunks { hub.writeValue(chunk, for: rx, type: .withResponse) }
         nextNumber &+= 1
+    }
+
+    /// The hub had no room for a message, so it never saw it.
+    private func refused(_ next: HubWrites.Next) {
+        switch next {
+        case .nothing: break
+        case .failed(let id): failed(id, "hub-busy")
+        case .givenUp(.hello): startOver("the hub kept refusing the sign-in")
+        case .givenUp(let what): Log.warn("hub over Bluetooth: the hub was too busy for a message (\(what))")
+        case .again(let what):
+            Log.info("hub over Bluetooth: the hub was too busy for a message (\(what)), trying again")
+            onThisConnection(after: 1) { ble in
+                switch what {
+                case .hello: if ble.state == .connecting { ble.sayHello() }
+                case .live: if let message = ble.live.current { ble.write(message, .live) }
+                case .told(let episode): ble.sendTold(episode: episode)
+                case .settings, .command: break
+                }
+            }
+        }
+    }
+
+    /// A command that can't be answered any more, as if the hub had said so.
+    private func failed(_ id: String, _ why: String) {
+        onMessage?(.ack(.init(id: id, ok: false, why: why, heater: nil, lastSeen: nil)))
+    }
+
+    private func onThisConnection(after seconds: TimeInterval, _ then: @escaping (HubBLE) -> Void) {
+        let this = connection
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            if let self, self.connection == this { then(self) }
+        }
+    }
+
+    /// Lets go of a connection that's no use; `lost` then looks for the hub again.
+    private func startOver(_ why: String) {
+        Log.warn("hub over Bluetooth: \(why), connecting again")
+        if let hub { central?.cancelPeripheralConnection(hub) }
+    }
+
+    private func forget() {
+        connection += 1
+        hub = nil
+        rx = nil
+        reassembler = HubFraming.Reassembler()
+        live.lost()
+        state = .off
     }
 
     /// The connection is over or never came about; `why`, as the log says it.
@@ -117,11 +177,9 @@ final class HubBLE: NSObject {
         let text = "hub over Bluetooth: \(why)" + (error.map { " (\($0.localizedDescription))" } ?? "")
         if wanted, text != lastFailure { Log.info(text) }  // not when Juno closed it itself
         lastFailure = text
-        hub = nil
-        rx = nil
-        reassembler = HubFraming.Reassembler()
-        live.lost()
-        state = .off
+        let unanswered = writes.lost()
+        forget()
+        for id in unanswered { failed(id, "link-lost") }
         scan()  // and try again, if still wanted
     }
 }
@@ -149,8 +207,10 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         case .poweredOff: Log.info("Bluetooth: switched off")
         default: break
         }
-        live.lost()
-        state = .off
+        // iOS says nothing more about the connections it had, and they have to be found again.
+        let unanswered = writes.lost()
+        forget()
+        for id in unanswered { failed(id, "link-lost") }
     }
 
     func centralManager(
@@ -198,15 +258,19 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         if let error { Log.warn("hub over Bluetooth: can't listen to it (\(error.localizedDescription))") }
         guard c.uuid == txID, c.isNotifying else { return }
-        write(
-            HubMessage.hello(
-                token: Secrets.serverAppToken, client: client,
-                app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
-                install: install))
+        sayHello()
+        onThisConnection(after: Self.signInWithin) { ble in
+            if ble.state == .connecting { ble.startOver("no answer to the sign-in") }
+        }
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
-        if let error { Log.warn("hub over Bluetooth: a message didn't get there (\(error.localizedDescription))") }
+        guard p === hub else { return }
+        let refused = (error as? CBATTError)?.code == .insufficientResources
+        if let error, !refused {
+            Log.warn("hub over Bluetooth: a message didn't get there (\(error.localizedDescription))")
+        }
+        self.refused(writes.result(refused: refused))
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
@@ -216,9 +280,11 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             state = .signedIn
             lastFailure = nil
             Log.info("hub over Bluetooth: signed in")
-            if let off = live.welcomed() { write(off) }
+            if let off = live.welcomed() { write(off, .live) }
         }
-        onMessage?(ServerMessage.decode(message))
+        let decoded = ServerMessage.decode(message)
+        if case .ack(let a) = decoded { writes.answered(a.id) }
+        onMessage?(decoded)
         onChange?()
     }
 }
