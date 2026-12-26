@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The fan's sheet (approved mockups: "Phone redesign"): every control in view, those that don't work in this
+/// The fan's sheet (approved mockups: "Phone"): every control in view, those that don't work in this
 /// mode dimmed.
 struct FanControlView: View {
     let van: Van
@@ -12,22 +12,22 @@ struct FanControlView: View {
 
     var body: some View {
         ScrollView {
-            if let f = van.fan {
-                VStack(spacing: 14) {
-                    VStack(spacing: 0) {
-                        SheetTitle(
-                            title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, trailing: f.watts,
-                            working: van.fanControl.waiting)
-                        StaleNote(updated: van.fanUpdated, connecting: true, staleAfter: van.staleAfter(.fan))
-                    }
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        StateBox(
-                            state: van.fanState, own: Theme.teal, onOwn: Theme.Phone.onFan,
-                            fresh: Freshness(updated: van.fanUpdated, staleAfter: van.staleAfter(.fan), now: ctx.date),
-                            inside: van.heaterSensors?.roomTemp,
-                            insideFresh: Freshness(
-                                updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date))
-                    }
+            VStack(spacing: 14) {
+                VStack(spacing: 0) {
+                    SheetTitle(
+                        title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, trailing: van.fan?.watts,
+                        working: van.fanControl.waiting)
+                    StaleNote(updated: van.fanUpdated, connecting: true, staleAfter: van.staleAfter(.fan))
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    StateBox(
+                        state: van.fanState, own: Theme.teal, onOwn: Theme.Phone.onFan,
+                        fresh: Freshness(updated: van.fanUpdated, staleAfter: van.staleAfter(.fan), now: ctx.date),
+                        inside: van.heaterSensors?.roomTemp,
+                        insideFresh: Freshness(
+                            updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), now: ctx.date))
+                }
+                if let f = van.fan {
                     VStack(spacing: 14) {
                         modes
                         if !f.stopped { control(f) }
@@ -50,8 +50,6 @@ struct FanControlView: View {
                     }
                     resync(f)
                 }
-            } else {  // a notification can open this before the hub has sent a fan
-                SheetTitle(title: "Fan", icon: Theme.Icon.fan, tint: Theme.teal, subtitle: "not heard yet")
             }
         }
         .scrollBounceBehavior(.basedOnSize)

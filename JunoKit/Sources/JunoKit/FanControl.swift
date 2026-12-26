@@ -49,7 +49,7 @@ public struct FanControl: Equatable, Sendable {
 
     // MARK: From the hub
 
-    /// The fan in a snapshot (none: its setting is off). False if a later snapshot is already in.
+    /// The fan in a snapshot (none: the hub hasn't heard its board yet). False if a later snapshot is already in.
     @discardableResult
     public mutating func apply(_ f: Fan?, at: Date) -> Bool {
         if let shown = self.at, at <= shown { return false }

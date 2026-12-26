@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The home screen (approved mockups: "Phone redesign"): the inside temperature first, then whether the heater and fan
+/// The home screen (approved mockups: "Phone"): the inside temperature first, then whether the heater and fan
 /// are on, then everything else, without scrolling. It shows what the hub sends and works nothing out.
 struct DashboardView: View {
     let van: Van
@@ -100,13 +100,11 @@ struct DashboardView: View {
                         onOwn: Theme.Phone.onHeater,
                         fresh: fresh(van.heaterUpdated, .heater))
                 }
-                if van.fan != nil {
-                    card(.fan) {
-                        StateTile(
-                            name: "Fan", icon: Theme.Icon.fan, state: van.fanState, own: Theme.teal,
-                            onOwn: Theme.Phone.onFan,
-                            fresh: fresh(van.fanUpdated, .fan))
-                    }
+                card(.fan, enabled: van.fan != nil) {
+                    StateTile(
+                        name: "Fan", icon: Theme.Icon.fan, state: van.fanState, own: Theme.teal,
+                        onOwn: Theme.Phone.onFan,
+                        fresh: fresh(van.fanUpdated, .fan))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

@@ -199,7 +199,7 @@ final class FanControlTests: XCTestCase {
         var c = control(fan(.off))
         XCTAssertFalse(c.apply(fan(.vent), at: t0 - 1)); XCTAssertEqual(c.mode, .off)
         XCTAssertFalse(c.apply(fan(.vent), at: t0)); XCTAssertEqual(c.mode, .off)
-        XCTAssertTrue(c.apply(nil, at: t0 + 1))  // its setting was switched off
+        XCTAssertTrue(c.apply(nil, at: t0 + 1))  // the hub restarted and hasn't heard its board yet
         XCTAssertNil(c.shown)
     }
 }

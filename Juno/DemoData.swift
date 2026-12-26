@@ -68,7 +68,7 @@ extension Van {
             s.heater?.state = state; s.heater?.on = state == 1 || state == 3; s.heater?.thermo = args[i + 1] != "manual"
         }
         if !heater { s.heater = nil }
-        // `-demoFan manual|vent|off|waiting|none`: the other states (auto is the usual one).
+        // `-demoFan manual|vent|off|waiting|none`: the other states (auto is the usual one; none: not heard yet).
         if let i = args.firstIndex(of: "-demoFan"), i + 1 < args.count, var f = s.fan {
             f.running = args[i + 1] == "manual"
             f.speed = f.running ? 6 : 0; f.w = f.running ? 23 : 0; f.timerS = f.running ? 2700 : 0

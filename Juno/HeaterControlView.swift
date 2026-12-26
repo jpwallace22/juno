@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The heater's sheet (approved mockups: "Phone redesign"): what it's doing, then its controls.
+/// The heater's sheet (approved mockups: "Phone"): what it's doing, then its controls.
 struct HeaterControlView: View {
     let van: Van
 
@@ -132,7 +132,7 @@ struct HeaterControlView: View {
 
     private func gearControl(_ s: Velit.Status) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Heat level").text(.detail).foregroundStyle(Theme.muted)
+            Text("Level").text(.detail).foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
                 ForEach(1...5, id: \.self) { g in
                     Button {
