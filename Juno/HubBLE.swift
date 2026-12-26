@@ -18,7 +18,7 @@ final class HubBLE: NSObject {
     private(set) var lastHeard: Date?
 
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
-    /// Connected, lost, or heard again after a silence (HubLink picks the way).
+    /// Connected, lost, or heard again after a silence (HubLink and WatchHub pick the way).
     @ObservationIgnored var onChange: (() -> Void)?
     /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
     /// phone showed a problem itself.

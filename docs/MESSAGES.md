@@ -40,7 +40,7 @@ sequenceDiagram
 
 ### Bluetooth or the server
 
-Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet. The phone (`LinkChoice` in JunoKit):
+Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet. The phone and the watch (`LinkChoice` in JunoKit):
 
 - **Opening:** it tries both at once and uses the first one up. Once Bluetooth is signed in it uses that, and closes the server's live view.
 - **Bluetooth drops,** or is silent for 10 s: the server, straight away. It goes back once Bluetooth has held for 10 s, or at once if the
@@ -50,8 +50,9 @@ Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet
 - **A dead live view:** after 8 s with nothing heard, or on a change of network, the phone pings the server. With no answer in 4 s it opens a
   new one (`QuietCheck`).
 
-`task logs -- -src phone` shows how long the live view took to open. The watch can't use WebSockets: it looks for Bluetooth for 5 s, then asks
-`/snapshot` every 5 s until Bluetooth is back.
+`task logs -- -src phone` shows how long the live view took to open. The watch can't use WebSockets: in place of the live
+view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up. It lets go of Bluetooth when it closes, so each opening signs in
+again, about 2 s.
 
 ## Server endpoints
 

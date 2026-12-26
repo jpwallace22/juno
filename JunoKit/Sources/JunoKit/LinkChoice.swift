@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which way the phone reaches the hub (docs/MESSAGES.md, "Bluetooth or the server"): whichever is up first, then Bluetooth,
+/// Which way the phone or the watch reaches the hub (docs/MESSAGES.md, "Bluetooth or the server"): whichever is up first, then Bluetooth,
 /// which is direct. After Bluetooth drops, the server, until Bluetooth has held steady. Tested in LinkChoiceTests.
 public struct LinkChoice: Equatable, Sendable {
     public enum Way: Sendable { case searching, bluetooth, server }
@@ -17,7 +17,7 @@ public struct LinkChoice: Equatable, Sendable {
 
     public init() {}
 
-    /// What's up now. bluetooth: signed in and heard lately. server: its live view is open. hubOnServer: and the hub is
+    /// What's up now. bluetooth: signed in and heard lately. server: its live view is open (the watch: it answered). hubOnServer: and the hub is
     /// connected to it.
     public mutating func update(bluetooth: Bool, server: Bool, hubOnServer: Bool, now: Date = .now) {
         guard bluetooth else {
