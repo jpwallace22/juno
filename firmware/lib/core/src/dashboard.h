@@ -62,7 +62,7 @@ std::string ageText(int64_t s);
 /// How long something has been on: "12m", "6h 12m", "2d 3h".
 std::string onFor(double seconds);
 
-/// "3 days left", "7 h to full", "Full", "Steady".
+/// Time to full or to empty, whichever way the amps go: "22m", "3h", "2d"; or "Full", "Steady".
 std::string etaText(const readings::BatteryEta& e);
 /// Space Beam's state, for its card and its page.
 StateCard spaceBeam(const VanState& v, Millis now, bool watching);

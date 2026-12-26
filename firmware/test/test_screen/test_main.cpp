@@ -711,6 +711,20 @@ void test_dashboard_pictures() {
     hot.inside.value = "102°", hot.inside.range = "high 104°\nlow 88°";
     page::apply(hot, s), run(50), beside("102°", "high 104°\nlow 88°"), shot("dashboard-hot");
     page::apply(d, s), run(50), beside("64°", "high 71°\nlow 58°");
+    // The battery's volts and amps end before its time to full or empty starts.
+    Dashboard charging = d;
+    charging.battery.left = "13.63 V    +113.1 A",
+    charging.battery.right = etaText({readings::BatteryEta::Kind::toFull, 0.37});
+    page::apply(charging, s), run(50), shot("dashboard-charging");
+    auto drawn = [](lv_obj_t* l) {
+        lv_point_t size;
+        lv_text_get_size(&size, lv_label_get_text(l), theme::font::body(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        return size.x;
+    };
+    lv_obj_t *amps = labels(charging.battery.left.c_str()).at(0), *eta = labels(charging.battery.right.c_str()).at(0);
+    const int gap = area(eta).x2 + 1 - drawn(eta) - (area(amps).x1 + drawn(amps));
+    TEST_ASSERT_GREATER_THAN(8, gap);
+    page::apply(d, s), run(50);
     d.heater.state.fault = true, d.heater.state.look = DeviceState::Look::off, d.heater.state.word = "Off";
     d.heater.state.line = "", d.heater.state.note = "Fault 14: CO exceeded";
     d.fan.stale = true, d.fan.age = "14m", d.air.stale = true, d.air.right = "14m ago";

@@ -49,14 +49,15 @@ void test_battery_card() {
     TEST_ASSERT_EQUAL(78, d.battery.meter);
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
     TEST_ASSERT_EQUAL_STRING("13.21 V    −4.0 A", d.battery.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("2 days left", d.battery.right.c_str());  // 218.4 Ah / 4 A
-    TEST_ASSERT_TRUE(d.battery.age.empty());                           // live: no age (the filled dot says so)
+    TEST_ASSERT_EQUAL_STRING("2d", d.battery.right.c_str());  // 218.4 Ah / 4 A
+    TEST_ASSERT_TRUE(d.battery.age.empty());                  // live: no age (the filled dot says so)
     TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(10, 0), kNow).battery.tone == Tone::bad);
     // The shared estimate (readings::batteryEta): 140 Ah to go at 12 A.
-    TEST_ASSERT_EQUAL_STRING("12 h to full", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("12h", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("22m", etaText({readings::BatteryEta::Kind::toFull, 0.37}).c_str());
     TEST_ASSERT_EQUAL_STRING("Steady", makeDashboard(withBattery(50, 0.1), kNow).battery.right.c_str());
 }
 

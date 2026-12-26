@@ -73,10 +73,9 @@ std::string etaText(const readings::BatteryEta& e) {
     using K = readings::BatteryEta::Kind;
     if (e.kind == K::full) return "Full";
     if (e.kind == K::steady) return "Steady";
-    const std::string time = e.hours < 1    ? fmt("%.0f min", std::max(1.0, e.hours * 60))
-                             : e.hours < 48 ? fmt("%.0f h", e.hours)
-                                            : fmt("%.0f days", e.hours / 24);
-    return time + (e.kind == K::toFull ? " to full" : " left");
+    return e.hours < 1    ? fmt("%.0fm", std::max(1.0, e.hours * 60))
+           : e.hours < 48 ? fmt("%.0fh", e.hours)
+                          : fmt("%.0fd", e.hours / 24);
 }
 
 const char* airWord(int ppm) {
