@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build Juno once and install it on the connected iPhone and, if it's reachable, the Apple Watch.
-# Free signing lasts 7 days: the last line says until when.
+# Signed by the paid developer team: profiles last a year. The last line says until when.
 #
 #   ./deploy.sh        progress per step and build target
 #   ./deploy.sh -v     also every compiled file, warning and signing identity
@@ -145,7 +145,7 @@ $line"
   log INFO "Built in $(since $start): $what, $warnings"
 }
 
-# ---- Signing (free account: 7 days per profile)
+# ---- Signing (paid team: a year per profile)
 
 profile_field() {   # $1 = embedded.mobileprovision, $2 = key
   security cms -D -i "$1" 2>/dev/null | plutil -extract "$2" raw - 2>/dev/null
