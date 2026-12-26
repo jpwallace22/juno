@@ -44,7 +44,8 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 ## Before you say it's done
 
 `task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs it all on each
-push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be.
+push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be. A new
+file or folder that goes into an install needs adding to `scripts/deployed.sh`, or `task deploy` skips that change.
 
 | Changed | Also |
 |---|---|

@@ -98,7 +98,7 @@ and the Apple Developer Program (for push notifications).
 | `check` | Everything CI runs: linters, tests, type checks, builds. Skips what hasn't changed; `task check --force` doesn't |
 | `fmt` | Fix the layout of every language |
 | `test` | Every test, and the docs check |
-| `deploy` | Install everything, in order: server, hub, fan's board, iPhone and watch. On the van's Wi-Fi, near the fan |
+| `deploy` | Install what changed since its last install, in order: server, hub, fan's board, iPhone and watch. On the van's Wi-Fi, near the fan. `--force` installs all |
 | `app:sim`, `app:deploy` | Run Juno in the Simulator; install on the iPhone and watch |
 | `hub:deploy`, `hub:console` | Install on the hub over Wi-Fi; its console |
 | `hub:deploy:usb`, `hub:console:usb` | The same over USB |

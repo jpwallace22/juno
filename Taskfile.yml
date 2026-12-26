@@ -75,15 +75,15 @@ tasks:
       - task: design:pictures
 
   deploy:
-    desc: "Install everything, in order: server, hub, fan's board, iPhone and watch. Checks first; stops at the first failure"
+    # Each part by itself (task hub:deploy) always installs. Both remember what went in: scripts/deployed.sh
+    desc: "Install what changed since its last install: server, hub, fan's board, apps. Checks first; --force installs all"
     interactive: true
     cmds:
       - task: check
-      - task: server:deploy
-      - task: hub:deploy
-      - task: hub:wait
-      - task: fan:deploy
-      - task: app:deploy
+      - task: deploy:server
+      - task: deploy:hub
+      - task: deploy:fan
+      - task: deploy:app
 
   # ---- The van, from anywhere
 
@@ -160,7 +160,9 @@ tasks:
     desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"
     interactive: true
     cmds:
+      - ./scripts/deployed.sh start app
       - ./deploy.sh {{.CLI_ARGS}}
+      - ./scripts/deployed.sh done app
 
   # ---- Hub (docs/HUB.md)
 
@@ -190,17 +192,21 @@ tasks:
     desc: Install the firmware on the hub, over the van's Wi-Fi
     dir: firmware
     cmds:
+      - ../scripts/deployed.sh start hub
       - pio run -e waveshare-ota -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
+      - ../scripts/deployed.sh done hub
 
   hub:deploy:usb:
     desc: The same over USB, for a hub that can't be reached
     dir: firmware
     cmds:
+      - ../scripts/deployed.sh start hub
       - pio run -e waveshare -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare/firmware.elf }
+      - ../scripts/deployed.sh done hub
 
   hub:bench:
     desc: "A spare board on the desk, over USB: mock van data, no Wi-Fi"
@@ -270,18 +276,22 @@ tasks:
     desc: Install the firmware on the fan's board, over the van's Wi-Fi (Mac near it)
     dir: fan-board
     cmds:
+      - ../scripts/deployed.sh start fan
       - pio run -e board
       - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
       - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
       - cd ../scripts && go run . fan update   # its Wi-Fi is off until asked for over Bluetooth
       - pio run -e board -t upload
       - cd ../scripts && go run . fan proven   # or it goes back to the old version in ten minutes
+      - ../scripts/deployed.sh done fan
 
   fan:deploy:serial:
     desc: The same over the 3.3 V serial adapter (hold CALIBRATE while powering up)
     dir: fan-board
     cmds:
+      - ../scripts/deployed.sh start fan
       - FAN_SERIAL=1 pio run -e board -t upload
+      - ../scripts/deployed.sh done fan
 
   # ---- Server (Cloudflare Worker)
 
@@ -321,7 +331,9 @@ tasks:
     interactive: true
     preconditions: *node22
     cmds:
+      - ../scripts/deployed.sh start server
       - '{{.NPX}} wrangler deploy'
+      - ../scripts/deployed.sh done server
 
   server:secrets:
     desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
@@ -477,6 +489,36 @@ tasks:
     run: once
     cmds:
       - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare
+
+  # The steps of `deploy`: each skipped if that part is as it was last installed
+  deploy:server:
+    internal: true
+    interactive: true
+    status: [./scripts/deployed.sh same server]
+    cmds:
+      - task: server:deploy
+
+  deploy:hub:
+    internal: true
+    interactive: true
+    status: [./scripts/deployed.sh same hub]
+    cmds:
+      - task: hub:deploy
+      - task: hub:wait
+
+  deploy:fan:
+    internal: true
+    interactive: true
+    status: [./scripts/deployed.sh same fan]
+    cmds:
+      - task: fan:deploy
+
+  deploy:app:
+    internal: true
+    interactive: true
+    status: [./scripts/deployed.sh same app]
+    cmds:
+      - task: app:deploy
 
   hub:wait:
     # Until the hub is back after an update: it lets go of the fan's board for fan:deploy
