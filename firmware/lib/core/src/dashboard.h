@@ -65,7 +65,7 @@ std::string onFor(double seconds);
 /// Time to full or to empty, whichever way the amps go: "22m", "3h", "2d"; or "Full", "Steady".
 std::string etaText(const readings::BatteryEta& e);
 /// Space Beam's state, for its card and its page.
-StateCard spaceBeam(const VanState& v, Millis now, bool watching);
+StateCard spaceBeam(const VanState& v, Millis now);
 /// "/ 300 GB", or "GB" on a plan with no limit.
 std::string limitText(const usage::Month& m);
 
@@ -73,10 +73,8 @@ std::string limitText(const usage::Month& m);
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
 
-/// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs. `watching`: the
-/// hub's mode, which sets the battery's, heater's and dish's schedules (readings::fresh).
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, bool watching = false,
-                        const Day& day = {});
+/// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs.
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, const Day& day = {});
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.
 struct HeaterPage {
@@ -93,6 +91,6 @@ struct HeaterPage {
     /// Holding goes on from `temp` in this direction.
     bool goesOn(int temp, int by) const { return by < 0 ? temp > lowest : temp < highest; }
 };
-HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching = false, const Day& day = {});
+HeaterPage makeHeaterPage(const VanState& v, Millis now, const Day& day = {});
 
 }  // namespace hub

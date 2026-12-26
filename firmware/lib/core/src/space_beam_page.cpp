@@ -36,9 +36,9 @@ std::string sinceText(int64_t start, int64_t now) {
 }
 }  // namespace
 
-SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, bool watching, int64_t epoch) {
+SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, int64_t epoch) {
     SpaceBeamPage p;
-    p.state = spaceBeam(v, now, watching);
+    p.state = spaceBeam(v, now);
     p.on = p.speed = p.up = p.obstructed = p.watts = "–";
     if (v.dish && p.state.state.look != DeviceState::Look::off) {
         const auto& s = *v.dish;
@@ -62,7 +62,7 @@ SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, bool watching, in
         p.used = fmt("%.1f", m.gb), p.limit = limitText(m), p.pct = m.pct;
         p.days = m.days, p.length = m.length, p.high = m.high;
         p.from = m.from, p.highest = fmt("high %.1f GB", m.high), p.resets = "Resets " + m.to;
-        p.usageOld = !readings::fresh(readings::Device::usage, v.usageAt, now, watching);
+        p.usageOld = !readings::fresh(readings::Device::usage, v.usageAt, now);
         if (p.usageOld) p.usageAge = ageText(ageS(v.usageAt, now)) + " ago";
     }
     return p;

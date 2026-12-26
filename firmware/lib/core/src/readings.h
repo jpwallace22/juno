@@ -49,11 +49,12 @@ const char* fridgeName(FridgeState s);  // "cold", "warm", "freezing"
 
 // ---- Fresh: the reading arrived when the hub expected it. Each device is read or heard on its own
 // schedule (the battery and heater every 5 s while watching, every 5 min idle; broadcasts every few
-// seconds to a minute), so "old" is a missed schedule, not a fixed age.
+// seconds to a minute), so "old" is a missed schedule, not a fixed age. The limit is the idle schedule's, watching or
+// not: otherwise waking the screen would make a reading old that was on time a moment before.
 enum class Device { battery, heater, solar, propane, fridge, dish, air, tilt, fan, usage };
 /// How long a reading stays fresh: 5 min for the battery and heater; the rest about two of their intervals, plus slack.
-Millis freshFor(Device d, bool watching);
-bool fresh(Device d, Millis at, Millis now, bool watching);
+Millis freshFor(Device d);
+bool fresh(Device d, Millis at, Millis now);
 
 // ---- Warnings: a fault the device itself reports, as one short line on every screen (the hub's tile,
 // Juno's card, the watch). Empty: none. No warnings for the sensors' own state (agreed 2026-12-18).

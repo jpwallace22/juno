@@ -32,6 +32,6 @@ struct SpaceBeamPage {
     bool signInEnded = false;
 };
 /// `epoch`: Unix time now; 0 if the hub doesn't know it.
-SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, bool watching, int64_t epoch);
+SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, int64_t epoch);
 
 }  // namespace hub

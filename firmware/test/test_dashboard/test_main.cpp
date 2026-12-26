@@ -76,10 +76,9 @@ void test_stale_reading_keeps_its_value_with_its_age() {
     TEST_ASSERT_EQUAL_STRING("1m", makeDashboard(a, kNow + 40 * kSecond).air.age.c_str());
     TEST_ASSERT_EQUAL_STRING("3h", makeDashboard(withBattery(78, -4.0), kNow + 3 * 60 * kMinute).battery.age.c_str());
     TEST_ASSERT_EQUAL_STRING("2d", makeDashboard(withBattery(78, -4.0), kNow + 49 * 60 * kMinute).battery.age.c_str());
-    // 5 min is still on time, watching or not.
+    // 5 min is still on time.
     TEST_ASSERT_FALSE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute).battery.stale);
-    TEST_ASSERT_TRUE(
-        makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute, {}, true).battery.age.empty());  // on schedule
+    TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow + 5 * kMinute).battery.age.empty());  // on schedule
 }
 
 // A dish the hub can't reach is "Offline", with no old numbers; one not asked yet is a dash.
@@ -131,7 +130,7 @@ void test_inside_uses_the_heaters_room_sensor_and_its_day() {
 
     Day day;
     day.inside.lo = 61, day.inside.hi = 79;
-    d = makeDashboard(v, kNow, {}, false, day);
+    d = makeDashboard(v, kNow, {}, day);
     TEST_ASSERT_EQUAL_STRING("low 61°, high 79°", d.inside.left.c_str());
     TEST_ASSERT_EQUAL_STRING("24 h", d.inside.right.c_str());
     TEST_ASSERT_EQUAL_STRING("high 79°\nlow 61°", d.inside.range.c_str());
@@ -145,7 +144,7 @@ void test_fridge_card() {
     v.fridgeAt = kNow;
     Day day;
     day.fridge.lo = 351, day.fridge.hi = 392;  // tenths
-    Dashboard d = makeDashboard(v, kNow, {}, false, day);
+    Dashboard d = makeDashboard(v, kNow, {}, day);
     TEST_ASSERT_EQUAL_STRING("36.9°", d.fridge.value.c_str());
     TEST_ASSERT_TRUE(d.fridge.tone == Tone::normal);
     TEST_ASSERT_EQUAL_STRING("low 35°  high 39°", d.fridge.left.c_str());
@@ -183,8 +182,19 @@ void test_battery_day_low_and_high() {
     TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow).battery.range.empty());
     Day day;
     day.battery.lo = 62, day.battery.hi = 99;
-    const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow, {}, false, day);
+    const Dashboard d = makeDashboard(withBattery(78, -4.0), kNow, {}, day);
     TEST_ASSERT_EQUAL_STRING("62% to 99%", d.battery.range.c_str());
+}
+
+// Waking the screen starts watching before the dish is read again: the last minute's "Online" stays solid meanwhile.
+void test_waking_the_screen_keeps_space_beam_online() {
+    VanState v;
+    juno::starlink::Summary s;
+    s.state = juno::starlink::State::online;
+    v.dish = s, v.dishAt = kNow - kMinute;
+    const auto beam = makeDashboard(v, kNow).spaceBeam;
+    TEST_ASSERT_EQUAL_STRING("Online", beam.state.word.c_str());
+    TEST_ASSERT_FALSE(beam.stale);
 }
 
 // The dish: latency, then how long it has been on; its power on the right.
@@ -319,6 +329,7 @@ int main(int, char**) {
     RUN_TEST(test_nothing_heard_shows_dashes);
     RUN_TEST(test_battery_card);
     RUN_TEST(test_battery_day_low_and_high);
+    RUN_TEST(test_waking_the_screen_keeps_space_beam_online);
     RUN_TEST(test_dish_on_for);
     RUN_TEST(test_stale_reading_keeps_its_value_with_its_age);
     RUN_TEST(test_unreachable_dish_is_offline);

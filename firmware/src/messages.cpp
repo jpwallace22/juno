@@ -42,7 +42,7 @@ static void addWarning(JsonObject o, const std::string& w) {
 /// one while Starlink is off). Every screen dims what's past it.
 static void addFresh(JsonObject o, Device d, Millis at, Millis now) {
     (void)at, (void)now;
-    o["freshS"] = readings::freshFor(d, watching()) / kSecond;
+    o["freshS"] = readings::freshFor(d) / kSecond;
 }
 
 static void addAge(JsonObject o, Millis at, Millis now) {

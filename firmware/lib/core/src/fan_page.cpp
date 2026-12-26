@@ -28,7 +28,7 @@ FanPage makeFanPage(const std::optional<View>& seen, Millis at, Millis now, cons
     if (!seen || !seen->known) return p.set = p.timer = "–", p;
     const View& v = *seen;
     p.known = true;
-    p.stale = !readings::fresh(readings::Device::fan, at, now, false);
+    p.stale = !readings::fresh(readings::Device::fan, at, now);
     if (p.stale) p.age = ageText(ageS(at, now));
     p.mode = v.mode, p.speed = v.speed, p.airOut = v.airOut, p.lidOpen = v.lidOpen;
     p.set = degrees(v.setTemp), p.timer = timerText(v.timerLeftS);

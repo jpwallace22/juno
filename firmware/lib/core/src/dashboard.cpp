@@ -32,12 +32,12 @@ Cell never(std::string value = "–") {
 
 /// A card for a reading taken at `at`: stale once it missed its schedule (readings::fresh), and then
 /// its age. On schedule there's no age: the filled dot says it's live.
-Cell cell(Device dev, Millis at, Millis now, bool watching) {
+Cell cell(Device dev, Millis at, Millis now) {
     const int64_t age = ageS(at, now);
     if (age < 0) return never();
     Cell c;
     c.heard = true;
-    c.stale = !readings::fresh(dev, at, now, watching);
+    c.stale = !readings::fresh(dev, at, now);
     if (c.stale) c.age = ageText(age);
     return c;
 }
@@ -86,9 +86,9 @@ const char* airWord(int ppm) {
     return "Bad";
 }
 
-HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching, const Day& day) {
+HeaterPage makeHeaterPage(const VanState& v, Millis now, const Day& day) {
     HeaterPage p;
-    p.inside = makeDashboard(v, now, {}, watching, day).inside;
+    p.inside = makeDashboard(v, now, {}, day).inside;
     p.insideDay = day.inside;
     if (!v.heater) return p;
     const auto& h = *v.heater;
@@ -108,9 +108,9 @@ HeaterPage makeHeaterPage(const VanState& v, Millis now, bool watching, const Da
 
 std::string limitText(const usage::Month& m) { return m.limitGB > 0 ? fmt("/ %.0f GB", m.limitGB) : "GB"; }
 
-StateCard spaceBeam(const VanState& v, Millis now, bool watching) {
+StateCard spaceBeam(const VanState& v, Millis now) {
     const std::string problem = v.dish ? readings::dishWarning(*v.dish) : "";
-    StateCard c = stateCard(spaceBeamState(v.dish, v.dishLost, problem), cell(Device::dish, v.dishAt, now, watching));
+    StateCard c = stateCard(spaceBeamState(v.dish, v.dishLost, problem), cell(Device::dish, v.dishAt, now));
     if (v.dishLost) c.heard = true, c.stale = false;  // the hub knows it now
     return c;
 }
@@ -119,13 +119,13 @@ double PropaneTank::fraction(double mm) const {
     return fullMM > emptyMM ? std::max(0.0, std::min(1.0, (mm - emptyMM) / (fullMM - emptyMM))) : 0;
 }
 
-Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, bool watching, const Day& day) {
+Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, const Day& day) {
     Dashboard d;
     d.day = day;
 
     if (v.battery) {
         const auto& b = *v.battery;
-        Cell& c = d.battery = cell(Device::battery, v.batteryAt, now, watching);
+        Cell& c = d.battery = cell(Device::battery, v.batteryAt, now);
         c.value = fmt("%d", b.socPercent), c.unit = "%";
         c.tone = levelTone(readings::batteryLevel(b.socPercent));
         c.meter = std::max(0, std::min(100, b.socPercent));
@@ -139,7 +139,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
     }
 
     if (v.heaterSensors && v.heaterSensors->roomTemp) {
-        Cell& c = d.inside = cell(Device::heater, v.heaterAt, now, watching);
+        Cell& c = d.inside = cell(Device::heater, v.heaterAt, now);
         c.value = fmt("%d°", *v.heaterSensors->roomTemp);
         c.left = lowHigh(day.inside);
         if (day.inside.known())
@@ -150,7 +150,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
 
     if (v.solar && v.solar->pvW) {
         const auto& s = *v.solar;
-        Cell& c = d.solar = cell(Device::solar, v.solarAt, now, watching);
+        Cell& c = d.solar = cell(Device::solar, v.solarAt, now);
         c.value = fmt("%d", *s.pvW), c.unit = "W";
         c.left = s.chargeState ? victron::chargeStateName(*s.chargeState) : "";
         const double wh = s.yieldWh.value_or(0);
@@ -162,11 +162,11 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
 
     if (v.heater)
         d.heater = stateCard(heaterState(*v.heater, std::nullopt, readings::heaterWarning(*v.heater)),
-                             cell(Device::heater, v.heaterAt, now, watching));
+                             cell(Device::heater, v.heaterAt, now));
 
     if (v.fridge && v.fridge->temperatureC) {
         const double f = *v.fridge->temperatureC * 9 / 5 + 32;
-        Cell& c = d.fridge = cell(Device::fridge, v.fridgeAt, now, watching);
+        Cell& c = d.fridge = cell(Device::fridge, v.fridgeAt, now);
         c.value = fmt("%.1f°", f);
         const auto st = readings::fridgeState(f);
         c.tone = st == readings::FridgeState::warm       ? Tone::bad
@@ -181,7 +181,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
     if (v.propaneTrustedMM) {
         const double full = tank.fraction(*v.propaneTrustedMM);
         const int pct = int(std::lround(full * 100));
-        Cell& c = d.propane = cell(Device::propane, v.propaneTrustedAt, now, watching);
+        Cell& c = d.propane = cell(Device::propane, v.propaneTrustedAt, now);
         c.value = fmt("%d", pct), c.unit = "%";
         c.tone = levelTone(readings::propaneLevel(pct));
         c.meter = pct;
@@ -191,7 +191,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
     }
 
     SpaceBeamCard& beam = d.spaceBeam;
-    static_cast<StateCard&>(beam) = spaceBeam(v, now, watching);
+    static_cast<StateCard&>(beam) = spaceBeam(v, now);
     const DeviceState& s = beam.state;
     if (v.dish && s.look != DeviceState::Look::off && !s.fault) {
         // Latency, then how long the dish has been on (wide gap: two readings, one line).
@@ -208,7 +208,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
 
     if (v.air) {
         const int ppm = v.air->co2Ppm;
-        Cell& c = d.air = cell(Device::air, v.airAt, now, watching);
+        Cell& c = d.air = cell(Device::air, v.airAt, now);
         c.value = airWord(ppm);
         const readings::Level l = readings::airLevel(ppm);
         c.tone = l == readings::Level::critical ? Tone::bad : l == readings::Level::low ? Tone::warn : Tone::normal;
@@ -219,7 +219,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         d.air = never();
     }
 
-    if (v.fan && v.fan->known) d.fan = stateCard(fanState(*v.fan), cell(Device::fan, v.fanAt, now, watching));
+    if (v.fan && v.fan->known) d.fan = stateCard(fanState(*v.fan), cell(Device::fan, v.fanAt, now));
 
     return d;
 }

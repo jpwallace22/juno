@@ -297,16 +297,15 @@ void refresh() {
     }
     const Day day = history::day();
     sleepMin = settings::screenSleepMin();
-    if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), watching(), day), statusBar(), cmds, nowMs());
+    if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
     else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
     else if (current == kFan)
-        fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, watching(), day).inside, statusBar(),
-                       nowMs());
+        fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, day).inside, statusBar(), nowMs());
     else if (current == kSpaceBeam)
-        beampage::apply(makeSpaceBeamPage(v, nowMs(), watching(), clock::synced() ? time(nullptr) : 0), statusBar());
+        beampage::apply(makeSpaceBeamPage(v, nowMs(), clock::synced() ? time(nullptr) : 0), statusBar());
     else if (current == kSettings) settingspage::apply(settingsNow(), statusBar());
-    else page::apply(makeDashboard(v, nowMs(), settings::tank(), watching(), day), statusBar());
+    else page::apply(makeDashboard(v, nowMs(), settings::tank(), day), statusBar());
 }
 
 // ---- The screen task: the only code that touches LVGL.

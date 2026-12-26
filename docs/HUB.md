@@ -14,7 +14,7 @@ What it says to the apps and the server is in [`MESSAGES.md`](MESSAGES.md), the 
 | Solar | Bluetooth broadcast | About every second | 1 min |
 | Roof fan | Bluetooth broadcast; a connection for presses | About every second | 1 min |
 | Propane, fridge | Bluetooth broadcast | About every minute | 2.5 min |
-| Space Beam (the dish) | HTTP on the van's Wi-Fi | Every 5 s while watching, else every minute; its history every 15 min | 15 s watching, else 2 min 10 s |
+| Space Beam (the dish) | HTTP on the van's Wi-Fi | Every 5 s while watching, else every minute; its history every 15 min | 2 min 10 s |
 | Space Beam's data usage | Starlink's account service, over the internet | Every 15 min while Space Beam is online | 35 min |
 | Air (CO₂), tilt | On its own I2C bus | Every 5 s; every second | 15 s; 5 s |
 

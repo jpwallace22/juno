@@ -179,8 +179,8 @@ void test_day_graph_of_the_speed() {
 }
 
 void test_fresh_for_a_broadcast() {
-    TEST_ASSERT_TRUE(readings::fresh(readings::Device::fan, kMinute, kMinute + 50 * kSecond, false));
-    TEST_ASSERT_FALSE(readings::fresh(readings::Device::fan, kMinute, kMinute + 70 * kSecond, false));
+    TEST_ASSERT_TRUE(readings::fresh(readings::Device::fan, kMinute, kMinute + 50 * kSecond));
+    TEST_ASSERT_FALSE(readings::fresh(readings::Device::fan, kMinute, kMinute + 70 * kSecond));
 }
 
 void test_not_heard_notification() {

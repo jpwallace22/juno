@@ -691,7 +691,7 @@ static Dashboard van() {
     day.solar.lo = 0, day.solar.hi = 180;
     day.inside.lo = 58, day.inside.hi = 71, day.battery.lo = 71, day.battery.hi = 88, day.fridge.lo = 351,
     day.fridge.hi = 392;
-    return makeDashboard(v, t, {}, false, day);
+    return makeDashboard(v, t, {}, day);
 }
 void test_dashboard_pictures() {
     lv_screen_load(dashboardScreen);
@@ -741,9 +741,7 @@ void test_space_beam_page() {
     constexpr int64_t now = 1798208040;  // Dec 25
     VanState v;
     spaceBeam(v, juno::starlink::State::online);
-    auto show = [&](const char* name) {
-        beampage::apply(makeSpaceBeamPage(v, clockMs, true, now), {}), run(50), shot(name);
-    };
+    auto show = [&](const char* name) { beampage::apply(makeSpaceBeamPage(v, clockMs, now), {}), run(50), shot(name); };
     show("beam");
     TEST_ASSERT_TRUE(says("Online") && says("25 ms") && says("37.6") && says("/ 300 GB") && says("Resets Jan 4"));
     TEST_ASSERT_TRUE(says("6h 12m") && says("3 times, 14 s") && !says("Sign-in expired"));

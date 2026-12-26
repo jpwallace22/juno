@@ -98,7 +98,7 @@ void test_page() {
     constexpr Millis now = 10 * kDay;
     constexpr int64_t epoch = kDec4 + 21 * kDay_ + 14 * 3600 + 14 * 60;
     VanState v;
-    SpaceBeamPage p = makeSpaceBeamPage(v, now, true, epoch);
+    SpaceBeamPage p = makeSpaceBeamPage(v, now, epoch);
     TEST_ASSERT_TRUE(p.state.state.word == "–" && p.on == "–" && p.used == "–" && p.limit.empty() && p.days.empty());
 
     juno::starlink::Summary s;
@@ -107,7 +107,7 @@ void test_page() {
     s.obstructedFraction = 0.004, s.powerNowW = 23, s.powerAvgW = 24, s.powerMinW = 19, s.powerMaxW = 31;
     s.dropouts = {{"Obstructed", 3, 14}, {"No schedule", 1, 4}};
     v.dish = s, v.dishAt = now, v.usage = month(epoch), v.usageAt = now;
-    p = makeSpaceBeamPage(v, now, true, epoch);
+    p = makeSpaceBeamPage(v, now, epoch);
     TEST_ASSERT_TRUE(p.state.state.word == "Online" && p.state.state.line == "25 ms");
     TEST_ASSERT_TRUE(p.on == "6h 12m" && p.speed == "1.2 Mbps" && p.up == "99.7%" && p.obstructed == "0.4%");
     TEST_ASSERT_TRUE(p.watts == "23" && p.wattsAvg == "avg 24 W" && p.wattsRange == "low 19, high 31 W");
@@ -118,7 +118,7 @@ void test_page() {
 
     // The dish off: its readings go; the data used stays, with its age.
     v.dish.reset(), v.dishLost = true, v.usageAt = now - 2 * kHour;
-    p = makeSpaceBeamPage(v, now, true, epoch);
+    p = makeSpaceBeamPage(v, now, epoch);
     TEST_ASSERT_TRUE(p.state.state.word == "Offline" && p.state.state.line.empty() && p.on == "–" && p.watts == "–");
     TEST_ASSERT_TRUE(p.drops.empty() && p.since.empty() && p.used == "37.6" && p.usageOld && p.usageAge == "2h ago");
 }
