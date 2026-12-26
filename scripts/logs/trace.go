@@ -38,7 +38,7 @@ func trace(args []string) {
 		fail("nothing about %s since %s", id, from.Format("Mon Jan 2 15:04"))
 	}
 	for _, l := range found {
-		printLine(l)
+		fmt.Println(format(l))
 	}
 }
 
@@ -113,10 +113,10 @@ func summaries(lines []line) []string {
 			if l.Src == "hub" && done.MatchString(l.Text) {
 				failed = ""
 			} else if l.Lvl != "info" {
-				failed = "  FAILED: " + strings.TrimPrefix(l.Text, "cmd "+id+": ")
+				failed = "  " + paint(red, "FAILED: "+strings.TrimPrefix(l.Text, "cmd "+id+": "))
 			}
 		}
-		out = append(out, fmt.Sprintf("%s  %-8s  %s%s", time.Unix(of[0].At, 0).Format("Mon 15:04:05"), id,
+		out = append(out, fmt.Sprintf("%s  %s  %s%s", clockTime(of[0].At), paint(bold, fmt.Sprintf("%-8s", id)),
 			strings.TrimPrefix(asked.Text, "cmd "+id+": "), failed))
 	}
 	return out

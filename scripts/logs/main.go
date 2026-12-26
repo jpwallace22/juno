@@ -72,7 +72,7 @@ func main() {
 				continue
 			}
 			seen[key] = true
-			printLine(l)
+			fmt.Println(format(l))
 			if l.At > last {
 				last = l.At
 			}
@@ -84,14 +84,22 @@ func main() {
 	}
 }
 
-func printLine(l line) {
-	t := time.Unix(l.At, 0).Format("Mon 15:04:05")
-	lvl := map[string]string{"warn": "WARN ", "error": "ERROR"}[l.Lvl]
-	if lvl == "" {
-		lvl = "     "
+func format(l line) string {
+	lvl := "     "
+	switch l.Lvl {
+	case "warn":
+		lvl = paint(yellow, "WARN ")
+	case "error":
+		lvl = paint(red, "ERROR")
 	}
-	fmt.Printf("%s  %-6s %s  %s\n", t, l.Src, lvl, l.Text)
+	text := l.Text
+	if id := idOf(l); id != "" {
+		text = "cmd " + paint(bold, id) + strings.TrimPrefix(text, "cmd "+id)
+	}
+	return fmt.Sprintf("%s  %s %s  %s", clockTime(l.At), paint(srcColour[l.Src], fmt.Sprintf("%-6s", l.Src)), lvl, text)
 }
+
+func clockTime(at int64) string { return paint(dim, time.Unix(at, 0).Format("Mon 15:04:05")) }
 
 // The server gives at most this many lines at a time, oldest first (server/src/van.ts, MAX_LOG_READ).
 const page = 5000
@@ -131,7 +139,7 @@ func printHealth(server, token string, from time.Time) {
 		}
 	}
 	get(server+"/health/history?since="+strconv.FormatInt(from.Unix(), 10), token, &r)
-	fmt.Println("time            up        heap KB  lowest KB  Wi-Fi dBm  reset")
+	fmt.Println(paint(dim, "time            up        heap KB  lowest KB  Wi-Fi dBm  reset"))
 	for _, s := range r.Samples {
 		n := func(k string) string {
 			if v, ok := s.H[k].(float64); ok {
@@ -144,7 +152,11 @@ func printHealth(server, token string, from time.Time) {
 			up = (time.Duration(v) * time.Second).String()
 		}
 		reset, _ := s.H["reset"].(string)
-		fmt.Printf("%s  %-9s %-8s %-10s %-10s %s\n", time.Unix(s.At, 0).Format("Mon 15:04"), up, n("heapKB"), n("heapLowKB"), n("wifi"), reset)
+		if badReset(reset) {
+			reset = paint(red, reset)
+		}
+		fmt.Printf("%s  %-9s %-8s %-10s %-10s %s\n", paint(dim, time.Unix(s.At, 0).Format("Mon 15:04")), up, n("heapKB"),
+			n("heapLowKB"), n("wifi"), reset)
 	}
 }
 
