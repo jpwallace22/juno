@@ -12,9 +12,8 @@ cd "$(dirname "$0")"
 VERBOSE=0
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--verbose" ]; then VERBOSE=1; fi
 
-APP=build/Build/Products/Debug-iphoneos/Juno.app
+APP=build/Build/Products/Release-iphoneos/Juno.app
 BUILD_LOG=build/deploy.log
-PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -98,7 +97,7 @@ RE_IDENTITY="^ +(Signing Identity|Provisioning Profile): +(.*)"
 
 build() {
   local start=$SECONDS files=0 warnings=0 targets="" seen="" compiled="" line status=1 what
-  log INFO "Building Juno (Debug) for ${PHONE_NAME}…"
+  log INFO "Building Juno for ${PHONE_NAME}…"
   while IFS= read -r line; do
     case $line in __EXIT\ *) status=${line#__EXIT }; continue ;; esac
     if [[ $line =~ $RE_TARGET ]]; then
@@ -133,7 +132,7 @@ $line"
       log DEBUG "    ${line#"$PWD/"}"
     fi
   done < <(trap - ERR
-           xcodebuild -project Juno.xcodeproj -scheme Juno -configuration Debug -destination "id=$PHONE" \
+           xcodebuild -project Juno.xcodeproj -scheme Juno -configuration Release -destination "id=$PHONE" \
              -derivedDataPath build -allowProvisioningUpdates build 2>&1 | tee "$BUILD_LOG"
            echo "__EXIT ${PIPESTATUS[0]}")
 
@@ -152,33 +151,6 @@ profile_field() {   # $1 = embedded.mobileprovision, $2 = key
 }
 
 expiry() { date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$(profile_field "$1" ExpirationDate)" +%s; }
-
-part_name() {
-  case $1 in
-    *.appex/*) echo "complication" ;; */Watch/*) echo "watch app" ;; *) echo "iPhone app" ;;
-  esac
-}
-
-# Logs each part's expiry and prints the UUIDs of profiles with under 3 days left. Xcode reuses a
-# profile until it has expired, and the three parts' profiles are made on different days, so one can
-# lapse while the others are fresh (2026-12-07: the watch app stopped opening a day after a deploy).
-check_signing() {
-  local now p exp hours
-  now=$(date +%s)
-  while read -r p; do
-    exp=$(expiry "$p")
-    hours=$(( (exp - now) / 3600 ))
-    if [ $hours -lt 0 ]; then
-      log WARN "  $(part_name "$p"): signing ended $(when "$exp"), renewing"
-      profile_field "$p" UUID
-    elif [ $hours -lt 72 ]; then
-      log WARN "  $(part_name "$p"): signing ends $(when "$exp") (${hours} h left), renewing"
-      profile_field "$p" UUID
-    else
-      log INFO "  $(part_name "$p"): signed until $(when "$exp")"
-    fi
-  done < <(find "$APP" -name embedded.mobileprovision | sort)
-}
 
 # ---- Install
 
@@ -226,16 +198,6 @@ xcodegen generate -q
 mkdir -p build
 
 build   # one build: the iPhone app carries the watch app and its complication inside it
-log INFO "Checking signing…"
-STALE=$(check_signing)
-if [ -n "$STALE" ]; then
-  for uuid in $STALE; do rm -f "$PROFILES/$uuid.mobileprovision"; done
-  build
-  log INFO "Checking signing again…"
-  if [ -n "$(check_signing)" ]; then
-    log WARN "Xcode kept a profile that ends within 3 days. Deploy again once it has ended."
-  fi
-fi
 # The earliest expiry of the three is when Juno (phone, watch or complication) stops opening.
 UNTIL=$(find "$APP" -name embedded.mobileprovision | while read -r p; do expiry "$p"; done | sort -n | head -1)
 
