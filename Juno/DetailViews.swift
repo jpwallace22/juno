@@ -373,27 +373,69 @@ struct PropaneDetailView: View {
 
 struct SpaceBeamDetailView: View {
     let spaceBeam: SpaceBeam
+    let days: HubDay.Usage?
 
     var body: some View {
         let s = spaceBeam.summary
         ReadingSheet(
-            title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk, subtitle: spaceBeam.word(.now),
+            title: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
+            subtitle: s.map { _ in spaceBeam.state(.now).word },
             value: spaceBeam.latencyMs(.now).map { String(format: "%.0f", $0) }, unit: " ms",
             updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, full: true
-        ) { _ in
+        ) { fresh in
             if let w = spaceBeam.warning { Warning(text: w) }
+            data(spaceBeam.usageFresh(fresh.now), sheetFaded: fresh.old)
             if let s {
                 PanelSection(title: "Connection") {
                     StatGrid(items: [
                         ("On for", s.dishUptimeS > 0 ? onForText(s.dishUptimeS) : "—"),
                         ("Up", s.upFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "—"),
-                        ("Obstructed", s.obstructedFraction.map { String(format: "%.1f%%", $0 * 100) } ?? "Learning…"),
+                        (
+                            "Obstructed",
+                            s.obstructedFraction.map { String(format: "%.1f%%", $0 * 100) }
+                                ?? (s.state == .offline ? "—" : "Learning…")
+                        ),
                         ("Using", s.downlinkBps.map(bitRate) ?? "—"),
                     ])
                 }
                 power(s)
                 dropouts(s)
             }
+        }
+    }
+
+    /// The month's data and each day of it. The usage has an age of its own: Starlink counts it, not the dish.
+    private func data(_ fresh: Freshness, sheetFaded: Bool) -> some View {
+        let u = spaceBeam.usage
+        return PanelSection(title: "Data", trailing: fresh.old ? "\(shortAge(fresh.age)) ago" : nil) {
+            if u?.ended == true { Warning(text: "Sign-in expired") }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(u?.gb.map { String(format: "%.1f", $0) } ?? "—").text(.value, .heavy)
+                    if u?.gb != nil {
+                        Text(u?.limitGB.map { String(format: "/ %.0f GB", $0) } ?? "GB")
+                            .text(.sheetTitle).foregroundStyle(Theme.muted)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                Meter(fraction: (u?.pct ?? 0) / 100, color: Theme.dusk)
+                if let days, let from = u?.from, let to = u?.to {
+                    HStack {
+                        Text("Each day")
+                        Spacer()
+                        Text(String(format: "high %.1f GB", days.hi))
+                    }
+                    .text(.label).foregroundStyle(Theme.muted)
+                    DayBars(usage: days, color: Theme.dusk)
+                    HStack {
+                        Text(from)
+                        Spacer()
+                        Text("Resets \(to)")
+                    }
+                    .text(.label).foregroundStyle(Theme.muted)
+                }
+            }
+            .opacity(sheetFaded || !fresh.old ? 1 : 0.6)
         }
     }
 
@@ -424,8 +466,8 @@ struct SpaceBeamDetailView: View {
     }
 
     private func dropouts(_ s: Starlink.Summary) -> some View {
-        PanelSection(title: "Dropouts", trailing: "since \(since(s.dishUptimeS))") {
-            if s.dropouts.isEmpty { Text("None").text(.title) }
+        PanelSection(title: "Dropouts", trailing: s.dishUptimeS > 0 ? "since \(since(s.dishUptimeS))" : nil) {
+            if s.dropouts.isEmpty, s.state != .offline { Text("None").text(.title) }
             ForEach(s.dropouts, id: \.cause) { d in
                 HStack {
                     Text(d.cause).text(.title)

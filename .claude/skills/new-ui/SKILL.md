@@ -30,7 +30,7 @@ and never heard. Look for what the owner has already said about that element.
 
 | Screen | How |
 |---|---|
-| iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …` |
+| iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …`, `-demoBeam …` |
 | Watch | `task app:sim:watch` (49 mm), `-page N` |
 | Hub | `task hub:test` (`test_screen`), then the real one with `screen page NAME` |
 

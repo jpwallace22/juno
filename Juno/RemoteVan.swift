@@ -281,7 +281,8 @@ final class RemoteVan {
             k("silent-solar", "solar", "Solar", "Not heard"),
             k("air-bad", "air", "Air", "Bad"), k("van-cold", "air", "Air", "Cold"),
             k("silent-fan", "fan", "Fan", "Not heard"),
-            k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"), k("hub-crash", "hub", "Hub", "Crashed"),
+            k("starlink-on-long", "starlink", "Space Beam", "On for 24 h"),
+            k("starlink-sign-in", "starlink", "Space Beam", "Sign-in expired"), k("hub-crash", "hub", "Hub", "Crashed"),
         ]
         notifyOff = ["silent-propane"]
         hubOnline = Van.demoScenario == .live
@@ -300,7 +301,7 @@ final class RemoteVan {
             solar: .init(p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200),
             fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39),
             air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340),
-            fan: .init(p: fanSpeeds, lo: 0, hi: 8))
+            fan: .init(p: fanSpeeds, lo: 0, hi: 8), usage: SpaceBeam.demoDays)
         var h = HubHealth()
         h.fw = "0.5.0"; h.up = 3 * 3600 + 12 * 60; h.reset = "power on"; h.confirmed = true
         h.heapKB = 103; h.heapLowKB = 72; h.psramKB = 7661; h.chipC = 52

@@ -13,7 +13,8 @@ final class DeviceStateTests: XCTestCase {
             var timerS: Int, w: Double
         }
         var name: String
-        var heater: Heater?, fan: Fan?
+        struct Dish: Decodable { var state: String, latencyMs: Double? }
+        var heater: Heater?, fan: Fan?, dish: Dish?
         var starting: Bool?, problem: String?
         var look: String, word: String, line: String, note: String, phoneNote: String?
         var bar: Int, barOf: Int, fault: Bool
@@ -36,6 +37,11 @@ final class DeviceStateTests: XCTestCase {
             let d: DeviceState
             if let h = c.heater {
                 d = .heater(try heater(h), starting: c.starting, problem: c.problem)
+            } else if let x = c.dish {
+                let ms = x.latencyMs.map { #""latencyMs":\#($0),"# } ?? ""
+                let j = #"{"state":"\#(x.state)",\#(ms)"dishUptimeS":60,"dropouts":[]}"#
+                d = .spaceBeam(
+                    try JSONDecoder().decode(Starlink.Summary.self, from: Data(j.utf8)), problem: c.problem)
             } else {
                 let f = try XCTUnwrap(c.fan, c.name)
                 d = .fan(
@@ -57,6 +63,14 @@ final class DeviceStateTests: XCTestCase {
     func testNeverHeard() {
         XCTAssertEqual(DeviceState.heater(nil), .unknown)
         XCTAssertEqual(DeviceState.fan(nil), .unknown)
+        XCTAssertEqual(DeviceState.spaceBeam(nil), .unknown)
+    }
+
+    /// Away from the van the hub's word comes through the dish itself: once that's old, "online" is no longer true.
+    func testSpaceBeamIsOfflineOnceTheHubsWordIsOld() throws {
+        let j = #"{"state":"online","latencyMs":25,"dishUptimeS":60,"dropouts":[]}"#
+        let s = try JSONDecoder().decode(Starlink.Summary.self, from: Data(j.utf8))
+        XCTAssertEqual(DeviceState.spaceBeam(s, connected: false), .init(look: .off, word: "Offline"))
     }
 
     /// The hub says it's heating: warmer than the set temperature or not, the phone doesn't argue.

@@ -46,6 +46,7 @@ struct JunoApp: App {
                     if !RemoteVan.useDemo { Notifications.shared.start() }
                     remote.onSnapshot = { [van, spaceBeam] snapshot, at in
                         van.apply(snapshot, at: at)
+                        spaceBeam.apply(snapshot.usage, at: at)
                         if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
                             spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
                         }

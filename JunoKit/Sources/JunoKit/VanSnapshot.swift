@@ -11,10 +11,34 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public var propane: Propane?
     public var fridge: Fridge?
     public var starlink: Dish?
+    /// Space Beam's data this billing month, by Starlink's own count.
+    public var usage: Usage?
     /// The hub's CO2 sensor (the new hub only).
     public var air: Air?
     /// The roof fan, once the hub is told the van has one.
     public var fan: Fan?
+
+    /// All of it the hub's, dates included ("Dec 4": Starlink's days, whatever the phone's timezone).
+    public struct Usage: Codable, Equatable, Sendable {
+        /// Missing until Starlink has answered.
+        public var gb: Double?
+        /// Missing: a plan with no limit.
+        public var limitGB: Double?
+        public var pct: Double?
+        public var from: String?
+        public var to: String?
+        /// Starlink no longer takes the hub's sign-in.
+        public var ended: Bool?
+        public var age: Double?
+        public var freshS: Double?
+        public init(
+            gb: Double? = nil, limitGB: Double? = nil, pct: Double? = nil, from: String? = nil, to: String? = nil,
+            ended: Bool? = nil, age: Double? = nil, freshS: Double? = nil
+        ) {
+            self.gb = gb; self.limitGB = limitGB; self.pct = pct; self.from = from; self.to = to
+            self.ended = ended; self.age = age; self.freshS = freshS
+        }
+    }
 
     public struct Air: Codable, Equatable, Sendable {
         public var co2: Int
@@ -462,13 +486,21 @@ public struct HubDay: Codable, Equatable, Sendable {
     public var fridge: Series?
     public var air: Series?
     public var fan: Series?
+    /// Space Beam's data by day, for the billing month.
+    public struct Usage: Codable, Equatable, Sendable {
+        public var days: [Double]  // GB, so far
+        public var length: Int  // days in the month
+        public var hi: Double
+        public init(days: [Double], length: Int, hi: Double) { self.days = days; self.length = length; self.hi = hi }
+    }
+    public var usage: Usage?
     public init(
         bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
-        air: Series? = nil, fan: Series? = nil
+        air: Series? = nil, fan: Series? = nil, usage: Usage? = nil
     ) {
         self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar;
         self.fridge = fridge
-        self.air = air; self.fan = fan
+        self.air = air; self.fan = fan; self.usage = usage
     }
 }
 

@@ -66,4 +66,20 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(d.summary.latencyMs)
         XCTAssertEqual(d.age, 0)
     }
+
+    /// The data used: a hub without it, one whose sign-in ended before it had a figure, and the days.
+    func testUsage() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(VanSnapshot.self, from: Data(json.utf8)).usage }
+        XCTAssertNil(try decode("{}"))
+        let ended = try XCTUnwrap(decode(#"{"usage":{"ended":true,"age":null,"freshS":2100}}"#))
+        XCTAssertNil(ended.gb)
+        XCTAssertEqual(ended.ended, true)
+        let day = #"{"t":"day","bucketMin":30,"usage":{"days":[0.5,0,2.3],"length":31,"hi":2.3}}"#
+        guard case .day(let d) = ServerMessage.decode(Data(day.utf8)) else { return XCTFail("not a day") }
+        XCTAssertEqual(d.usage, .init(days: [0.5, 0, 2.3], length: 31, hi: 2.3))
+        guard case .day(let old) = ServerMessage.decode(Data(#"{"t":"day","bucketMin":30}"#.utf8)) else {
+            return XCTFail("not a day")
+        }
+        XCTAssertNil(old.usage)
+    }
 }

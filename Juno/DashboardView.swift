@@ -49,7 +49,7 @@ struct DashboardView: View {
             case .solar: SolarDetailView(van: van, day: remote.day?.solar)
             case .fridge: FridgeDetailView(van: van, day: remote.day?.fridge)
             case .propane: PropaneDetailView(van: van)
-            case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam)
+            case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam, days: remote.day?.usage)
             case .hub:
                 // A stack, for the notification pages; the sheet keeps its own header.
                 NavigationStack {
@@ -136,12 +136,18 @@ struct DashboardView: View {
                         detail: van.propanePounds.map { String(format: "%.1f lb", $0) })
                 }
                 card(.spaceBeam, enabled: spaceBeam.summary != nil) {
+                    let state = spaceBeam.state(now)
+                    let fresh = Freshness(updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, now: now)
+                    let used = spaceBeam.usage?.gb.map { gb in
+                        String(format: "%.0f", gb)
+                            + (spaceBeam.usage?.limitGB.map { String(format: " / %.0f GB", $0) } ?? " GB")
+                    }
                     SmallCard(
-                        name: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk,
-                        fresh: Freshness(updated: spaceBeam.updated, staleAfter: spaceBeam.staleAfter, now: now),
-                        value: spaceBeam.word(now),
-                        detail: spaceBeam.latencyMs(now).map { String(format: "%.0f ms", $0) },
-                        warning: spaceBeam.warning)
+                        name: "Space Beam", icon: Theme.Icon.starlink, tint: Theme.dusk, fresh: fresh,
+                        value: spaceBeam.summary.map { _ in state.word },
+                        detail: used ?? state.line,
+                        warning: state.fault ? state.note : nil,
+                        paint: StatePaint(state, old: fresh.old, own: Theme.dusk, onOwn: Theme.Phone.onSpaceBeam))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -358,24 +364,30 @@ private struct SmallCard: View {
     var valueColor = Theme.ink
     let detail: String?
     var warning: String? = nil
+    /// Space Beam looks like the heater and fan: solid while it's online.
+    var paint: StatePaint? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Image(systemName: icon).text(.title, .bold).foregroundStyle(tint).frame(height: 18)
+                Image(systemName: icon).text(.title, .bold).foregroundStyle(paint?.head ?? tint).frame(height: 18)
                 Spacer(minLength: 0)
-                AgeDot(fresh: fresh, color: tint)
+                AgeDot(fresh: fresh, color: paint?.dot ?? tint)
             }
             .padding(.bottom, 6)
-            Text(value ?? "—").text(.smallValue, .black).foregroundStyle(value == nil ? Theme.muted : valueColor)
-                .oneLine().opacity(fresh.fade)
-            Text(name).text(.detail, .heavy).oneLine()
-            Text(warning ?? detail ?? " ").text(.age).foregroundStyle(warning == nil ? Theme.muted : Theme.rust)
+            Text(value ?? "—").text(.smallValue, .black).foregroundStyle(
+                value == nil ? Theme.muted : paint?.ink ?? valueColor
+            )
+            .oneLine().opacity(fresh.fade)
+            Text(name).text(.detail, .heavy).foregroundStyle(paint?.solid == true ? paint!.ink : Theme.ink).oneLine()
+            Text(warning ?? detail ?? " ").text(.age)
+                .foregroundStyle(paint?.detail ?? (warning == nil ? Theme.muted : Theme.rust))
                 .oneLine()
             Spacer(minLength: 0)
         }
         .cardFrame(
-            fill: Theme.card, edge: warning != nil && !fresh.old ? Theme.rust : Theme.cardEdge,
+            fill: paint?.fill ?? Theme.card,
+            edge: paint?.edge ?? (warning != nil && !fresh.old ? Theme.rust : Theme.cardEdge),
             lineWidth: warning != nil && !fresh.old ? 2 : 1, padding: 12)
     }
 }

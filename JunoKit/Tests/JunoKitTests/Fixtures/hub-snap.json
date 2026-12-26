@@ -189,6 +189,15 @@
    "age": 0,
    "freshS": 60
   },
+  "usage": {
+   "gb": 37.6,
+   "limitGB": 300,
+   "pct": 13,
+   "from": "Dec 4",
+   "to": "Jan 4",
+   "age": 412,
+   "freshS": 2100
+  },
   "air": {
    "co2": 1308,
    "word": "Stuffy",

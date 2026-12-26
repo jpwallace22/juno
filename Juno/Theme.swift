@@ -58,6 +58,7 @@ enum Theme {
     enum Phone {
         static let onHeater = Color(light: 0x33261C, dark: 0x1B2418)  // text on a solid heater tile
         static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid fan tile
+        static let onSpaceBeam = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid Space Beam card
         static let margin: CGFloat = 16  // home screen edges
         static let sheetMargin: CGFloat = 20  // sheet edges
         static let sectionRadius: CGFloat = 16  // a sheet's sections

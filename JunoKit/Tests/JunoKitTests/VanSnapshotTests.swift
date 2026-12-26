@@ -53,6 +53,11 @@ final class VanSnapshotTests: XCTestCase {
         XCTAssertEqual(dish.dropouts.first?.cause, "Obstructed")
         XCTAssertNotNil(dish.powerNowW)
 
+        XCTAssertEqual(s.usage?.gb, 37.6)
+        XCTAssertEqual(s.usage?.limitGB, 300)
+        XCTAssertEqual(s.usage?.to, "Jan 4")
+        XCTAssertNil(s.usage?.ended)
+
         XCTAssertEqual(s.fan?.mode, .off)
         XCTAssertEqual(s.fan?.set, 76)
         XCTAssertEqual(s.air?.co2, 1308)

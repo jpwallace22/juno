@@ -1,13 +1,13 @@
 import Foundation
 
-/// The heater or the fan as the phone shows it: the hub's state in words, and how it looks. Only wording: the hub
+/// The heater, the fan or Space Beam as the phone shows it: the hub's state in words, and how it looks. Only wording: the hub
 /// decides the state (docs/HUB.md, "What it reads"). Tested in DeviceStateTests.
 public struct DeviceState: Equatable, Sendable {
     public enum Look: Equatable, Sendable {
         case unknown  // never heard
         case off
         case waiting  // on or on its way, and not running
-        case running  // the only one in solid colour
+        case running  // the only one in solid colour; Space Beam: online
     }
 
     public var look: Look
@@ -59,6 +59,15 @@ public struct DeviceState: Equatable, Sendable {
         case .unknown: d = .init(look: .off, word: f.modeName)
         }
         return d.with(problem)
+    }
+
+    /// Solid only when it's online: on but with no internet looks like waiting. `connected`: the hub's word on it isn't old.
+    public static func spaceBeam(_ s: Starlink.Summary?, connected: Bool = true, problem: String? = nil) -> DeviceState
+    {
+        guard let s else { return .unknown }
+        guard connected, s.state != .offline else { return .init(look: .off, word: "Offline") }
+        let ms = s.latencyMs.map { String(format: "%.0f ms", $0) }
+        return DeviceState(look: s.state == .online ? .running : .waiting, word: s.stateName, line: ms).with(problem)
     }
 
     /// The problem takes the smaller lines' place. What's running still looks it.

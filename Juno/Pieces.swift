@@ -215,6 +215,26 @@ struct Sparkline: View {
     }
 }
 
+/// The data used each day of the billing month: a bar a day, with room for the days still to come.
+struct DayBars: View {
+    let usage: HubDay.Usage
+    let color: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard usage.hi > 0, usage.length > 0 else { return }
+            let slot = size.width / CGFloat(usage.length)
+            for (i, gb) in usage.days.prefix(usage.length).enumerated() where gb > 0 {
+                let h = max(1.5, size.height * CGFloat(gb / usage.hi))
+                let bar = CGRect(x: slot * CGFloat(i) + 1, y: size.height - h, width: slot - 3, height: h)
+                ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(color))
+            }
+        }
+        .frame(maxWidth: .infinity).frame(height: 56)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The times under a 24-hour chart, ending with its latest reading: "Now", or when that was.
 struct DayAxis: View {
     let fresh: Freshness
