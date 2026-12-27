@@ -51,6 +51,11 @@ var rules = []rule{
 		line:  re(`\bserverVanToken\b`),
 		why:   "the van's token goes to the server only, from VanLink: over Bluetooth it could be overheard",
 	},
+	{
+		files: re(`^server/src/.*\.ts$`),
+		line:  re(`\bAwsClient\b`),
+		why:   "its fetch sends again on an error, so one tap could unlock the van twice; sign with AwsV4Signer",
+	},
 }
 
 // broken returns the lines of a file that break a rule, as "file:line: why".

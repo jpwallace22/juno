@@ -67,7 +67,8 @@ The app's also goes over Bluetooth, unencrypted, so it can't work the locks or r
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
 | `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets |
 | `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
-| `POST /van` | The locks and engine. So far a trial of its answer in two lines: takes only `id` and `do` = `try`, answers `vanTaken` at once and `vanAck` 9 s later, and works nothing |
+| `POST /van` | Works the locks or the engine ([The van](#the-van)) |
+| `GET /van` | What the server knows of the van. `?id=`: with how that press went |
 | `GET /logs` | `lines` from `since` to `until`, at most 5,000 |
 | `POST /logs` | An app's own lines: `src` (`phone` or `watch`), `boot` (its queue's name), `lines` as in the hub's `log`. Answers `upTo`, the last id it has; the app then drops those |
 | `GET /health/history` | `samples` of the hub's health from `since`, one every 5 min |
@@ -308,3 +309,37 @@ Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json
 | `no-answer` | From `POST /cmd`: nothing from the hub in 20 s |
 | `hub-busy` | The app's own: the hub refused the write, so it never had the command |
 | `link-lost` | The app's own: Bluetooth dropped before the answer. It may have run; the next snapshot shows |
+
+## The van
+
+The locks and engine. The server works them through Ram's cloud (`server/src/ram.ts`), so the hub has no part in it, and this is the
+same whichever way the app reaches the hub. Ram doesn't say whether this van is locked, so nothing here does.
+
+`POST /van`:
+
+| Field | Meaning |
+|---|---|
+| `id` | Made by the app for each tap. The same one again is never sent to Ram twice: it gets that press's answer |
+| `do` | `lock`, `unlock`, `start`, `stop` |
+| `at` | When it was tapped, Unix **milliseconds**, by the server's clock: the app corrects its own by `now` |
+| `from` | `phone` or `watch`, and the first 8 characters of its install id. For the logs |
+
+The answer is two lines of JSON: `vanTaken` (`id`) at once, then `vanAck` (`id`, `ok`, `van`) when it's settled, within 90 s. A press that's settled
+already gets only the second. If the app leaves, the press goes on: it asks `GET /van?id=` later.
+
+| Field of `van` | Meaning |
+|---|---|
+| `now` | The server's clock, Unix milliseconds |
+| `until` | When a remote start from Juno ends, Unix seconds: 15 min after Ram confirmed it. Missing when there's none. If someone stops the engine at the van, nobody tells the server |
+| `last` | The press asked about: `id`, `do`, `at`, `state` (`pending`, `done`, `failed`, `no-answer`), `why`, `words`. Missing if the server never had it |
+
+**`failed` means it didn't happen.** If that isn't certain it's `no-answer`: Ram may have it, and nobody can take it back.
+
+| `why` | `words` | Meaning |
+|---|---|---|
+| `late` | Too late | Tapped over 5 s before it arrived, or by a clock that far ahead. Not sent |
+| `ram-down` | Ram is down | No sign-in to Ram within 20 s. Not sent |
+| `ram-sign-in` | Ram sign-in | Ram refused the email, password or PIN, or they aren't set. Not sent |
+| `refused` | The van refused | Ram or the van said no |
+
+Presses go to Ram in the order they arrived: each waits until Ram has taken the one before.

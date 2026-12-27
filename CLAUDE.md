@@ -20,6 +20,7 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
 1. **The hub is the source.** It reads the devices, decides what a reading means and owns settings, history and thresholds.
    The apps, the server and the hub's own screens show what it says. If a client needs a derived value, the hub works it
    out and sends it. The fan's board holds no state or decisions: it presses buttons and reports.
+   One exception: **the server is the source for the van's locks and engine.** They're worked through Ram's cloud, and the hub usually has no internet.
 2. **Software never limits a device.** No guards, run limits, preconditions or rate limits. Commands go straight through.
 3. **A press works now or fails now.** Show it at once and carry it out, even while the lid or another change is under way. If it can't
    get there, say so straight away. Never drop one silently, and never keep one to carry out later.

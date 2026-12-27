@@ -21,7 +21,6 @@ struct JunoApp: App {
                         remote.start()
                         van.start()
                         hubLink.foreground()
-                        Task { await VanLink.trial() }
                         Notifications.shared.opened()  // this phone's badge to zero
                     } else if phase == .background {
                         // Keep the hub's Bluetooth link (the notification backup); everything else stops.

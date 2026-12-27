@@ -32,6 +32,8 @@ func TestRules(t *testing.T) {
 		{"Watch/WatchHub.swift", `"Bearer \(Secrets.serverVanToken)"`, true},
 		{"Juno/VanLink.swift", `"Bearer \(Secrets.serverVanToken)"`, false},
 		{"Juno/HubBLE.swift", `hello(token: Secrets.serverAppToken)`, false},
+		{"server/src/ram.ts", `import { AwsClient } from "aws4fetch";`, true},
+		{"server/src/ram.ts", `import { AwsV4Signer } from "aws4fetch";`, false},
 		{"firmware/src/main.cpp", `log::info("Starlink: no answer");`, false},
 	} {
 		if got := len(broken(x.file, x.line)) > 0; got != x.breaks {

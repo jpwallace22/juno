@@ -12,7 +12,7 @@
 //   /health/history GET ?since=<unix s>, app token: hub health, a sample every 5 min
 //   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
 //                 watchOS doesn't allow it WebSockets)
-//   /van          POST, van token: the locks and engine
+//   /van          POST, van token: the locks and engine, through Ram's cloud; GET ?id=: how one went
 export { Van } from "./van";
 
 // `Env` (VAN, HUB_TOKEN, APP_TOKEN, VAN_TOKEN) is generated into worker-configuration.d.ts by `wrangler types`.

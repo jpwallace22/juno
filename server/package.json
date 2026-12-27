@@ -8,6 +8,9 @@
     "test": "vitest run",
     "check": "tsc --noEmit"
   },
+  "dependencies": {
+    "aws4fetch": "1.0.20"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@cloudflare/vitest-plugin": "1.10.3",

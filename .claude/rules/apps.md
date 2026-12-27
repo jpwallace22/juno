@@ -11,6 +11,7 @@ paths:
 
 - **Show, don't work out.** No thresholds, estimates or states of the app's own: use the hub's `level`, `state`, `eta`, `warn` and
   `freshS`. If the snapshot lacks something, add it on the hub (`/hub-message`). Formatting a value is fine.
+  For the van's locks and engine it's the server's `van` (`docs/MESSAGES.md`, "The van").
 - **Don't keep hub data** in `UserDefaults` or anywhere else. The exceptions: the complication's last reading, and what the
   iPhone's widget draws (`WidgetState`), since iOS draws both without the app.
 - **Taps are optimistic:** shown at once, kept until the hub's `ack`, rolled back with the reason if it fails (`Van.swift`, JunoKit

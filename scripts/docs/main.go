@@ -276,18 +276,28 @@ func (c *checker) coverage() {
 	}
 	gone(notifications, "notification", listed, keys)
 
-	// The fields in the snapshot, health, settings and command tables appear in the firmware's strings.
-	var hub strings.Builder
+	// The fields in the snapshot, health, settings and command tables appear in the firmware's strings; the van's, which
+	// the hub has no part in, in the server's code.
+	var hub, server strings.Builder
 	for f, s := range c.files {
 		if strings.HasPrefix(f, "firmware/src/") || strings.HasPrefix(f, "firmware/lib/") {
 			hub.WriteString(s)
 		}
+		if strings.HasPrefix(f, "server/src/") {
+			server.WriteString(s)
+		}
 	}
 	_, tables, _ := strings.Cut(c.files[messages], "\n## Snapshot\n")
+	tables, van, _ := strings.Cut(tables, "\n## The van\n")
 	word := regexp.MustCompile(`^[a-z]\w*$`)
 	for _, m := range span.FindAllStringSubmatch(tables, -1) {
 		if word.MatchString(m[1]) && !strings.Contains(hub.String(), `"`+m[1]+`"`) {
 			c.add(messages, "describes `%s`, which isn't in the hub's code", m[1])
+		}
+	}
+	for _, m := range span.FindAllStringSubmatch(van, -1) {
+		if word.MatchString(m[1]) && !regexp.MustCompile(`"`+m[1]+`"|\b`+m[1]+`\??: `).MatchString(server.String()) {
+			c.add(messages, "describes `%s`, which isn't in the server's code", m[1])
 		}
 	}
 

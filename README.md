@@ -4,7 +4,8 @@ A personal "van OS": an iPhone app, an Apple Watch app, an ESP32-S3 hub with a t
 Cloudflare server. Together they read and control every device in the van, there and from anywhere.
 
 The hub is the source of truth: the only thing that talks to the devices, and the one that decides what
-every reading means. The wall screen, phone and watch all show its answers.
+every reading means. The wall screen, phone and watch all show its answers. The one exception is the van's own locks and engine:
+the server works those, through Ram's cloud.
 
 ## How it fits together
 
@@ -24,6 +25,8 @@ flowchart LR
   SRV["Cloudflare server<br/>Worker + Durable Object"]
   APNS[Apple push]
   AWAY["Juno away<br/>from the van"]
+  RAM["Ram's cloud"]
+  LOCK["The van's locks<br/>and engine"]
 
   BAT <-->|Bluetooth| HUB
   HEAT <-->|Bluetooth| HUB
@@ -36,6 +39,7 @@ flowchart LR
   HUB <==>|"only while Starlink is on"| SRV
   SRV <--> AWAY
   SRV --> APNS --> AWAY
+  SRV <--> RAM <-->|the van's own modem| LOCK
 ```
 
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
@@ -54,6 +58,7 @@ flowchart LR
 | Internet | Starlink Mini | — |
 | Air, tilt | SCD41, MPU-6050 (on the hub) | — |
 | Roof fan | MaxxAir MaxxFan Deluxe 7500K, through a VanTurtle board with our own firmware | Off, Vent, Auto, Manual: speed, lid, air, temperature, timer |
+| Locks, engine | 2023 Ram ProMaster, through Ram's cloud | Lock, unlock, start, stop. The server only: no buttons in the apps yet |
 
 How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 
@@ -92,6 +97,9 @@ and the Apple Developer Program (for push notifications).
 
 `task server:secrets` copies the tokens to Cloudflare. **A lost phone or watch:** put a new `VAN_TOKEN` in `server/.dev.vars` and
 `Juno/Secrets.swift` and run it. The old one stops working the van's locks at once, on every device; then install Juno again on the others.
+
+The server's sign-in to Ram is three secrets, typed in with `wrangler secret put` from `server/`: `RAM_EMAIL`, `RAM_PASSWORD` and `RAM_PIN`.
+They're nowhere else, `.dev.vars` included. Without them the van's commands fail and nothing else changes.
 
 ## Tasks
 

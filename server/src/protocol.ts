@@ -1,6 +1,8 @@
 // Messages between the hub, the server and Juno (docs/MESSAGES.md). JSON over WebSockets.
 // Times are Unix seconds unless named otherwise.
 
+import type { State, Why } from "./lock";
+
 /// One card per device; each has `age` in seconds (null = never heard). Built by the hub.
 export type Snapshot = Record<string, unknown>;
 
@@ -93,3 +95,16 @@ export type ToApp =
   | { t: "day"; [key: string]: unknown }
   /// The hub's notification catalogue (kept, sent on connect): Juno builds its switches from it.
   | { t: "problemKinds"; kinds: ProblemKind[] };
+
+/// GET /van, and in a `vanAck`: what the server knows of the van.
+export interface VanNow {
+  /// The server's clock, Unix ms: the app sends `at` by it.
+  now: number;
+  /// When a remote start from Juno ends, Unix seconds. Missing when there's none.
+  until?: number;
+  /// The press asked about.
+  last?: { id: string; do: string; at: number; state: State; why?: Why; words?: string };
+}
+
+/// The answer to POST /van: two lines, or only the second if it's settled already.
+export type ToPresser = { t: "vanTaken"; id: string } | { t: "vanAck"; id: string; ok: boolean; van: VanNow };

@@ -13,10 +13,11 @@ How each device in the van talks, byte by byte, with what was confirmed on the r
 | Shelly BLU H&T (fridge) | Bluetooth broadcast, BTHome v2 | Open BTHome spec | In use |
 | Starlink Mini | gRPC-Web on the van's Wi-Fi | Unofficial, read from the dish itself | In use |
 | MaxxFan 7500K, through a VanTurtle board | Bluetooth, our own firmware | The manual, and measurements | Yes |
+| 2023 Ram ProMaster: locks and engine | Ram's cloud, then the van's modem | Unofficial, py-uconnect | Lock and unlock. Remote start not yet |
 
 - **The battery and heater take one connection at a time.** While the maker's app is connected nothing else can be, and the other
   way round. Both use service `FFE0` (notify `FFE1`, write `FFE2`), a generic module, so tell them apart by address or name.
-- **Only the hub connects to them.** The Mac probe (`scripts/README.md`) can too, for protocol work.
+- **Only the hub connects to them,** the van's locks and engine apart: those are the server's. The Mac probe (`scripts/README.md`) can too, for protocol work.
 
 ## Victron solar charger
 
@@ -259,8 +260,31 @@ between them are in `firmware/lib/fanlink/src/fanlink.h`.
 
 It beeps at every press, and speed and temperature move one step a press.
 
+## The van's locks and engine
+
+Through Ram's connected services, which have no public interface. `server/src/ram.ts` follows py-uconnect 1.0.6 (brand `RAM_US`).
+
+1. **Sign in,** five requests: three to the login page (Gigya), one that swaps its token for an AWS identity, one for AWS keys. They last 60 min.
+2. **The vehicle,** for its VIN and platform.
+3. **The PIN,** in base64, for a token that commands need. `expiry` is how long it lasts, in milliseconds.
+4. **The command,** a `POST` to `remote/`: `RDL` locks, `RDU` unlocks, `REON` and `REOFF` start and stop the engine. The answer has a `correlationId`.
+5. **How it went,** from `remote/<correlationId>/status/`: `responseStatus` is `pending`, then `success`.
+
+From 2 on, requests are signed with AWS signature version 4. Measured on the van:
+
+| What | Found |
+|---|---|
+| Sign-in | 2.0 to 2.8 s. Works from Cloudflare |
+| The PIN, the command | 0.4 to 0.8 s, 0.5 s |
+| Done, after Ram took it | About 9 s |
+| Whether it's locked, doors, engine | **Not reported for this van:** `remote/status/` is empty. `last-status/` is too |
+| Fuel, tires, battery, mileage | In `status/`, from the last drive. Commands don't refresh it. Not used |
+
+Not seen yet: what Ram answers when the van refuses, how many wrong tries lock the account, and remote start.
+
 ## Sources
 
+- https://pypi.org/project/py-uconnect/
 - https://github.com/keshavdv/victron-ble
 - https://communityarchive.victronenergy.com/questions/187303/victron-bluetooth-advertising-protocol.html
 - https://github.com/patman15/aiobmsble (aiobmsble/bms/redodo_bms.py)

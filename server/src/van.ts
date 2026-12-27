@@ -3,6 +3,18 @@
 // decisions and never changes a command.
 
 import { DurableObject } from "cloudflare:workers";
+import {
+  isLate,
+  type Press,
+  pressIn,
+  type Result,
+  resultOf,
+  type State,
+  startEnds,
+  TIMES,
+  type Why,
+  WORDS,
+} from "./lock";
 import type {
   Command,
   FromApp,
@@ -13,8 +25,11 @@ import type {
   Snapshot,
   ToApp,
   ToHub,
+  ToPresser,
+  VanNow,
 } from "./protocol";
 import { type Notice, type Outcome, outcome, type Env as PushEnv, pushConfig, pushRequest, signToken } from "./push";
+import { Ram, type RamEnv, RamError, type Session } from "./ram";
 
 type Role = "hub" | "app";
 type HubAttachment = { boot?: string };
@@ -29,7 +44,6 @@ const MAX_LOG_LINES = 50_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
 const MAX_LOG_TEXT = 500; // characters
 const MAX_LOG_READ = 5000; // lines per GET /logs
-const VAN_TRIAL_MS = 9_000; // about as long as the van takes
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
 /// The command in a message: `heater` or `fan`, untouched. Null if there's neither.
@@ -53,6 +67,8 @@ const cmd = (id: unknown) =>
       .slice(0, 8) || "no-id"
   }`;
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /// A phone with Juno, registered for push.
 type Phone = { install: string; token: string; env: PushEnv; badge: number };
 
@@ -66,9 +82,19 @@ export class Van extends DurableObject<Env> {
   /// Apple's sign-in token, reused for 50 minutes (Apple limits how often a new one is made).
   private pushToken: { token: string; at: number } | null = null;
 
+  /// Presses on the van's buttons under way, by id (in memory: each keeps the object awake until it's settled).
+  private pressing = new Map<string, Promise<void>>();
+  /// Settles once Ram has taken the last command, or it failed: the next waits for it, so they arrive in order.
+  private ramFree: Promise<unknown> = Promise.resolve();
+  private ram: Ram;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.ram = new Ram(env as RamEnv, {
+      get: () => this.get<Session>("ram"),
+      put: (s) => this.put("ram", s),
+    });
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS history (minute INTEGER PRIMARY KEY, row TEXT NOT NULL);
@@ -88,6 +114,7 @@ export class Van extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS told (collapse TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY (collapse, install));
       CREATE TABLE IF NOT EXISTS toldOverBluetooth (
         boot TEXT NOT NULL, episode INTEGER NOT NULL, install TEXT NOT NULL, PRIMARY KEY (boot, episode, install));
+      CREATE TABLE IF NOT EXISTS van (id TEXT PRIMARY KEY, do TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, why TEXT);
     `);
   }
 
@@ -174,6 +201,141 @@ export class Van extends DurableObject<Env> {
 
   private settingsVersion(): number {
     return this.get<{ v: number }>("settings")?.v ?? 0;
+  }
+
+  // ---- The van's locks and engine, through Ram's cloud (docs/MESSAGES.md, "The van")
+
+  private vanNow(id: string | null): VanNow {
+    const until = this.get<number>("vanUntil");
+    const last = id ? this.pressed(id) : null;
+    return {
+      now: Date.now(),
+      ...(until && until * 1000 > Date.now() ? { until } : {}),
+      ...(last ? { last } : {}),
+    };
+  }
+
+  /// A press the server has had, and how it went.
+  private pressed(id: string): VanNow["last"] | null {
+    const row = this.sql
+      .exec<{ do: string; at: number; state: State; why: Why | null }>(
+        "SELECT do, at, state, why FROM van WHERE id = ?",
+        id,
+      )
+      .toArray()[0];
+    if (!row) return null;
+    if (row.state === "pending" && !this.pressing.has(id)) {
+      this.log("warn", `${cmd(id)}: no answer: the server restarted meanwhile`);
+      this.settle(id, { state: "no-answer" });
+      row.state = "no-answer";
+    }
+    const { why, ...rest } = row;
+    return { id, ...rest, ...(why ? { why, words: WORDS[why] } : {}) };
+  }
+
+  private settle(id: string, r: Result): void {
+    this.sql.exec("UPDATE van SET state = ?, why = ? WHERE id = ?", r.state, r.why ?? null, id);
+  }
+
+  /// Answers `vanTaken` at once and `vanAck` when it's settled. An id it has had gets that press's answer: nothing is
+  /// sent twice. No `await` before it's saved, so a copy can't slip in between.
+  private press(p: Press): Response {
+    if (!this.pressing.has(p.id) && !this.pressed(p.id)) {
+      const now = Date.now();
+      const late = isLate(p.at, now);
+      const ago = `${((now - p.at) / 1000).toFixed(1)} s`;
+      this.sql.exec("DELETE FROM van WHERE at < ?", now - KEEP_LOGS_S * 1000);
+      this.sql.exec("INSERT INTO van (id, do, at, state) VALUES (?, ?, ?, 'pending')", p.id, p.do, now);
+      if (late) {
+        this.log("warn", `${cmd(p.id)}: ${p.do} from ${p.from}: refused: tapped ${ago} ago`);
+        this.settle(p.id, { state: "failed", why: "late" });
+      } else {
+        this.log("info", `${cmd(p.id)}: ${p.do} from ${p.from}, ${ago} after the tap`);
+        const run = this.carryOut(p, now).finally(() => this.pressing.delete(p.id));
+        this.pressing.set(p.id, run);
+      }
+    }
+    const ack = (): ToPresser => {
+      const van = this.vanNow(p.id);
+      return { t: "vanAck", id: p.id, ok: van.last?.state === "done", van };
+    };
+    const running = this.pressing.get(p.id);
+    if (!running) return Response.json(ack());
+
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const writer = writable.getWriter();
+    const line = (m: ToPresser) => writer.write(new TextEncoder().encode(`${JSON.stringify(m)}\n`));
+    const answer = async () => {
+      await line({ t: "vanTaken", id: p.id });
+      await running;
+      await line(ack());
+      await writer.close();
+    };
+    // The phone may be gone by now, which stops nothing: it asks again when it's back.
+    answer().catch(() => this.log("info", `${cmd(p.id)}: the app left before the answer`));
+    return new Response(readable, { headers: { "Content-Type": "application/json" } });
+  }
+
+  /// Sends one press to Ram and waits for the van. Always settles it.
+  private async carryOut(p: Press, taken: number): Promise<void> {
+    let r: Result;
+    try {
+      const sent = this.ramFree.then(async () => {
+        const s = await this.readyBy(taken + TIMES.signIn);
+        const start = Date.now();
+        const ramId = await this.ram.send(s, p.do);
+        this.log("info", `${cmd(p.id)}: Ram took it in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+        return { s, ramId };
+      });
+      this.ramFree = sent.catch(() => {});
+      const { s, ramId } = await sent;
+      r = await this.outcomeOf(p, s, ramId);
+    } catch (e) {
+      r = resultOf(e);
+      this.log("warn", `${cmd(p.id)}: ${r.why ?? r.state}: ${e instanceof RamError ? e.message : "unexpected error"}`);
+    }
+    if (r.state === "done") this.put("vanUntil", startEnds(p.do, Math.floor(Date.now() / 1000), this.get("vanUntil")));
+    this.settle(p.id, r);
+  }
+
+  /// Signed in to Ram by then, or the command isn't sent at all.
+  private async readyBy(by: number): Promise<Session> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, no) => {
+      const stop = () => no(new RamError("down", "not signed in to Ram in time: not sent"));
+      timer = setTimeout(stop, Math.max(0, by - Date.now()));
+    });
+    try {
+      return await Promise.race([this.ram.ready(), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async outcomeOf(p: Press, s: Session, ramId: string): Promise<Result> {
+    const start = Date.now();
+    let failedToAsk = false;
+    for (;;) {
+      await sleep(Date.now() - start < TIMES.fastFor ? TIMES.askFast : TIMES.askSlow);
+      const left = TIMES.giveUp - (Date.now() - start);
+      const took = `${((Date.now() - start) / 1000).toFixed(1)} s`;
+      if (left <= 0) {
+        this.log("warn", `${cmd(p.id)}: no answer from the van in ${took}`);
+        return { state: "no-answer" };
+      }
+      try {
+        const now = await this.ram.result(s, ramId, Math.min(left, 10_000));
+        if (now === "done") {
+          this.log("info", `${cmd(p.id)}: the van did it in ${took}`);
+          return { state: "done" };
+        }
+        if (now === "refused") throw new RamError("refused", `refused after ${took}`);
+      } catch (e) {
+        if (!(e instanceof RamError) || e.kind !== "down") throw e;
+        if (!failedToAsk) this.log("warn", `${cmd(p.id)}: ${e.message}: asking again`);
+        failedToAsk = true;
+      }
+    }
   }
 
   // ---- HTTP and WebSocket upgrades (already authenticated by the Worker)
@@ -282,24 +444,12 @@ export class Van extends DurableObject<Env> {
       return Response.json(ack);
     }
 
+    if (path === "/van" && request.method === "GET") return Response.json(this.vanNow(url.searchParams.get("id")));
+
     if (path === "/van" && request.method === "POST") {
-      // A trial of the answer in two lines: does the first reach the phone and watch at once? It works nothing.
-      const b = (await request.json().catch(() => null)) as { id?: unknown; do?: unknown; waitMs?: unknown } | null;
-      if (typeof b?.id !== "string" || b.do !== "try") return new Response("expected id, and try", { status: 400 });
-      const { id } = b;
-      const wait = Math.min(Number(b.waitMs) || VAN_TRIAL_MS, VAN_TRIAL_MS);
-      this.log("info", `${cmd(id)}: van trial taken`);
-      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-      const writer = writable.getWriter();
-      const line = (m: unknown) => writer.write(new TextEncoder().encode(`${JSON.stringify(m)}\n`));
-      const answer = async () => {
-        await line({ t: "vanTaken", id });
-        await new Promise((r) => setTimeout(r, wait));
-        await line({ t: "vanAck", id, ok: true });
-        await writer.close();
-      };
-      answer().catch(() => this.log("warn", `${cmd(id)}: van trial: gone before the last line`));
-      return new Response(readable, { headers: { "Content-Type": "application/json" } });
+      const press = pressIn(await request.json().catch(() => null));
+      if (!press) return new Response("expected id, do and at", { status: 400 });
+      return this.press(press);
     }
 
     if (path === "/devices" && request.method === "POST") {
