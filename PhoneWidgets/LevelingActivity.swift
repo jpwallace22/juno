@@ -98,8 +98,8 @@ struct LevelingView: View {
                 LevelWord(size: look.big, onForest: look.onForest)
             } else if let r = now.reading {
                 VStack(alignment: .leading, spacing: look.gap) {
-                    axis(r.head, "Head to foot")
                     axis(r.ends, "Front to back")
+                    axis(r.head, "Head to foot")
                 }
             }
             Spacer(minLength: 0)
@@ -143,8 +143,8 @@ struct LevelingNumbers: View {
                 LevelWord(size: .state)
             } else if let r = now.reading {
                 VStack(spacing: 0) {
-                    row(r.head, "Head to foot")
                     row(r.ends, "Front to back")
+                    row(r.head, "Head to foot")
                 }
             }
         }

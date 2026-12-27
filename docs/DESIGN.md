@@ -96,7 +96,7 @@ The iPhone's small widget and leveling's Live Activity ([mockups](https://claude
 - **The fan's button** only turns it off, lid included. Solid teal: running, or its lid open. Outlined in teal: turning off. Outlined in rust: it didn't,
   for a minute. Grey "Fan off" still works, as it can be out of date.
 - **Level** says "Stop" while leveling is on, and "No hub", outlined in rust, for a minute when the hub didn't answer.
-- **Leveling** shows the Level page's words, with the van's front at the top, as you sit in it. Solid green: level both ways. A dash: no current reading.
+- **Leveling** shows the Level page's words in its order, front to back on top, with the van's front at the top, as you sit in it. Solid green: level both ways. A dash: no current reading.
   CarPlay's tile is about 238 x 81 pt and shows a background tint only faintly, so the tile paints its own. A smaller one has only the numbers. At the top of the phone's screen it's always on black.
 
 ## The heater, the fan and Space Beam
