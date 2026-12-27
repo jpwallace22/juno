@@ -139,6 +139,12 @@ public struct HubGlance: Equatable, Sendable {
     public var propanePercent: Int?, propaneAge: TimeInterval?
     public var solarW: Int?, solarAge: TimeInterval?
     public var serverConnected: Bool, watching: Bool
+    public var fan: Fan?  // nil: its board was never heard, or an older hub
+    public struct Fan: Equatable, Sendable {
+        public var on: Bool  // anything but Off, so its lid open too
+        public var busy: Bool  // still getting there
+        public var age: TimeInterval
+    }
 
     public init?(_ data: Data) {
         let b = [UInt8](data)
@@ -164,5 +170,6 @@ public struct HubGlance: Equatable, Sendable {
         solarAge = age(27); solarW = solarAge.map { _ in u16(25) }
         serverConnected = b[30] & 1 != 0
         watching = b[30] & 2 != 0
+        if b.count >= 34 { fan = age(32).map { Fan(on: b[31] & 1 != 0, busy: b[31] & 2 != 0, age: $0) } }
     }
 }

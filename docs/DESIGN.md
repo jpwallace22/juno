@@ -88,8 +88,11 @@ button itself goes back to what it does.
 
 The iPhone's small widget and leveling's Live Activity ([mockups](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#page-carplay)).
 
-- **The widget** has the battery, inside and solar, with one dot and age for the oldest of the three. iOS redraws it rarely, so the age shows from a
-  minute, and the numbers fade only after an hour. A tap on them gets new ones. Its button is 46 high, so they fit.
+- **The widget** has the battery, inside and solar at one small size, with one dot and age for the oldest reading, the fan's included. CarPlay shows it at more
+  than twice its size, so its two buttons are only 24 high. iOS redraws it rarely, so the age shows from a minute, and the numbers fade only after an
+  hour. A tap on them gets new ones. CarPlay leaves the card out: quiet text and buttons are see-through cream there, to work on any wallpaper.
+- **The fan's button** only turns it off, lid included. Solid teal: running, or its lid open. Outlined in teal: turning off. Outlined in rust: it didn't,
+  for a minute. Grey "Fan off" still works, as it can be out of date.
 - **Level** says "Stop" while leveling is on, and "No hub", outlined in rust, for a minute when the hub didn't answer.
 - **Leveling** shows the Level page's words, with the van's front at the top, as you sit in it. Solid green: level both ways. A dash: no current reading.
   CarPlay's smallest size has only the numbers. At the top of the phone's screen it's always on black.

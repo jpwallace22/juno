@@ -158,6 +158,13 @@ final class HubGlanceTests: XCTestCase {
         XCTAssertTrue(g.serverConnected && g.watching)
     }
 
+    func testFan() throws {
+        XCTAssertNil(try XCTUnwrap(HubGlance(bytes())).fan)  // an older hub: 31 bytes
+        XCTAssertEqual(HubGlance(bytes() + [0b11, 3, 0])?.fan, .init(on: true, busy: true, age: 3))
+        XCTAssertEqual(HubGlance(bytes() + [0, 3, 0])?.fan, .init(on: false, busy: false, age: 3))
+        XCTAssertNil(try XCTUnwrap(HubGlance(bytes() + [0, 0xFF, 0xFF])).fan)  // never heard
+    }
+
     func testRoomUnknown() throws {
         var b = bytes(); b[15] = 0x80
         XCTAssertNil(try XCTUnwrap(HubGlance(b)?.heater).room)

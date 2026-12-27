@@ -65,7 +65,7 @@ The app's also goes over Bluetooth, unencrypted, so it can't work the locks or r
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
 | `GET /snapshot` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`. For the watch, the complication and hub status |
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
-| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets |
+| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
 | `GET /van` | What the server knows of the van. `?id=`: with how that press went |
@@ -132,7 +132,7 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | Service | `7b2d0001-0e1d-4586-9787-30944a426a07` | What the apps search for |
 | `rx` | `7b2d0002-0e1d-4586-9787-30944a426a07` | App to hub, written |
 | `tx` | `7b2d0003-0e1d-4586-9787-30944a426a07` | Hub to app, notified |
-| `glance` | `7b2d0004-0e1d-4586-9787-30944a426a07` | A 31-byte summary, readable without signing in |
+| `glance` | `7b2d0004-0e1d-4586-9787-30944a426a07` | A 34-byte summary, readable without signing in |
 
 | App to hub | Carries |
 |---|---|
@@ -197,6 +197,10 @@ For the watch's complication and the iPhone's widget. Little-endian; an age of `
 | 27 | 2 | Solar age | s |
 | 29 | 1 | Battery level | 1 good, 2 low, 3 critical; 0 unknown |
 | 30 | 1 | Hub flags | Bit 0 server connected, bit 1 watching |
+| 31 | 1 | Fan flags | Bit 0 on: anything but Off, so its lid open too. Bit 1 still getting there |
+| 32 | 2 | Fan age | s |
+
+Hubs before the fan was added send only the first 31 bytes.
 
 ## Snapshot
 

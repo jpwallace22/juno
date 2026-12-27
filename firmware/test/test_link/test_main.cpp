@@ -142,6 +142,25 @@ void test_glance_layout() {
     TEST_ASSERT_EQUAL(-128, int8_t(encodeGlance(v, now, 0, {})[15]));
 }
 
+void test_glance_fan() {
+    const Millis now = 100 * kSecond;
+    VanState v;
+    TEST_ASSERT_EQUAL(0xFFFF, u16(encodeGlance(v, now, 0, {}), 32));  // its board never heard
+    fan::View f;
+    f.known = true;
+    const auto flags = [&](fan::Mode m, bool busy) {
+        f.mode = m, f.busy = busy;
+        v.fan = f, v.fanAt = now - 3 * kSecond;
+        return int(encodeGlance(v, now, 0, {})[31]);
+    };
+    TEST_ASSERT_EQUAL(0, flags(fan::Mode::off, false));
+    TEST_ASSERT_EQUAL(0b10, flags(fan::Mode::off, true));  // turning off
+    TEST_ASSERT_EQUAL(1, flags(fan::Mode::vent, false));   // stopped, its lid open
+    TEST_ASSERT_EQUAL(1, flags(fan::Mode::automatic, false));
+    TEST_ASSERT_EQUAL(0b11, flags(fan::Mode::manual, true));
+    TEST_ASSERT_EQUAL(3, u16(encodeGlance(v, now, 0, {}), 32));
+}
+
 void test_glance_unknowns() {
     const auto b = encodeGlance(VanState{}, 10 * kSecond, 0, {});
     for (size_t at : {10u, 16u, 20u, 23u, 27u}) TEST_ASSERT_EQUAL_HEX16(0xFFFF, u16(b, at));
@@ -231,6 +250,7 @@ int main(int, char**) {
     RUN_TEST(test_message_number_wraps);
     RUN_TEST(test_glance_layout);
     RUN_TEST(test_glance_unknowns);
+    RUN_TEST(test_glance_fan);
     RUN_TEST(test_cmd_before_hello_is_refused);
     RUN_TEST(test_wrong_token_is_ignored);
     RUN_TEST(test_hello_then_live_and_commands);

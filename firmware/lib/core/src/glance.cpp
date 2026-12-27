@@ -81,6 +81,13 @@ std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uin
 
     w.u8(29, v.battery ? 1 + int(readings::batteryLevel(v.battery->socPercent)) : 0);
     w.u8(30, (f.serverConnected ? 1 : 0) | (f.watching ? 2 : 0));
+
+    if (v.fan) {
+        w.u8(31, (v.fan->mode != fan::Mode::off ? 1 : 0) | (v.fan->busy ? 2 : 0));
+        w.age(32, v.fanAt, now);
+    } else {
+        w.age(32, 0, now);
+    }
     return b;
 }
 

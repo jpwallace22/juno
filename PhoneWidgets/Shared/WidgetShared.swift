@@ -50,13 +50,34 @@ struct RefreshReadings: AppIntent {
     }
 }
 
+/// The widget's fan button. Only off: nothing on the widget can start the fan.
+struct TurnFanOff: AppIntent {
+    static let title: LocalizedStringResource = "Turn the roof fan off"
+    /// With the phone locked too, as when driving.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    static let isDiscoverable = false
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+
+    @Dependency private var juno: WidgetActions
+
+    func perform() async throws -> some IntentResult {
+        await juno.fanOff()
+        return .result()
+    }
+}
+
 /// What the buttons do. Juno fills it in as it launches.
 final class WidgetActions: Sendable {
     let level: @Sendable (Bool) async -> Void
     let refresh: @Sendable () async -> Void
-    init(level: @escaping @Sendable (Bool) async -> Void, refresh: @escaping @Sendable () async -> Void) {
+    let fanOff: @Sendable () async -> Void
+    init(
+        level: @escaping @Sendable (Bool) async -> Void, refresh: @escaping @Sendable () async -> Void,
+        fanOff: @escaping @Sendable () async -> Void
+    ) {
         self.level = level
         self.refresh = refresh
+        self.fanOff = fanOff
     }
 }
 
@@ -68,17 +89,19 @@ struct WidgetState: Codable, Equatable {
         case failed(at: Date)  // the hub didn't answer
     }
     struct Reading: Codable, Equatable {
-        var value: Int
+        var value: Double
         var at: Date
         var level: String?  // the hub's: "good", "low", "critical"
     }
 
     var leveling: Leveling = .off
+    var fan = FanOffButton()
     var battery: Reading?  // %
+    var amps: Reading?  // + charging
     var inside: Reading?  // °, in the heater's unit
     var solar: Reading?  // W
 
-    var oldest: Date? { [battery, inside, solar].compactMap { $0?.at }.min() }
+    var oldest: Date? { [battery?.at, inside?.at, solar?.at, fan.readAt].compactMap(\.self).min() }
 
     /// The hub ends leveling by then (docs/MESSAGES.md, "Leveling"), even if Juno isn't there to hear it.
     private static let levelingAtMost: TimeInterval = 30 * 60

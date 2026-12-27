@@ -186,6 +186,23 @@ final class RemoteVan {
         return true
     }
 
+    /// A command with no live view open, for the widget: `POST /cmd`, whose reply is the hub's answer. Nil: none came.
+    func command(_ message: Data, id: String) async -> ServerMessage.HeaterAck? {
+        var r = request("/cmd")
+        r.httpMethod = "POST"
+        r.httpBody = message
+        r.timeoutInterval = 10
+        do {
+            let (data, response) = try await session.data(for: r)
+            if case .ack(let a) = ServerMessage.decode(data) { return a }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            Log.warn(CommandLog.line(id, "the server didn't take it: status \(status)"))
+        } catch {
+            Log.warn(CommandLog.line(id, "no answer from the server: \(error.localizedDescription)"))
+        }
+        return nil
+    }
+
     // MARK: Server
 
     private func request(_ path: String) -> URLRequest {

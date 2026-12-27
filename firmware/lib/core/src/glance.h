@@ -6,12 +6,12 @@
 #include "dashboard.h"
 #include "van_state.h"
 
-/// The `glance` characteristic: a 31-byte little-endian summary for the watch complication, readable
+/// The `glance` characteristic: a 34-byte little-endian summary for the watch's complication and the iPhone's widget, readable
 /// with no session (docs/MESSAGES.md, "Glance"). An age of 0xFFFF means unknown (its fields are then 0).
 namespace hub {
 
 constexpr uint8_t kGlanceVersion = 1;
-constexpr size_t kGlanceSize = 31;
+constexpr size_t kGlanceSize = 34;
 
 struct GlanceFlags {
     bool serverConnected = false;

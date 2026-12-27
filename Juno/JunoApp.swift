@@ -68,7 +68,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let level = leveling, widget = widget
         level.launched()
         AppDependencyManager.shared.add(
-            dependency: WidgetActions(level: { await level.set($0) }, refresh: { await widget.refresh() }))
+            dependency: WidgetActions(
+                level: { await level.set($0) }, refresh: { await widget.refresh() },
+                fanOff: { await widget.fanOff() }))
         if !RemoteVan.useDemo { Notifications.shared.start() }
         if RemoteVan.useDemo, ProcessInfo.processInfo.arguments.contains("-demoLeveling") {
             Task { await level.set(true) }
@@ -91,7 +93,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
             }
         }
-        remote.onAck = { [van, hubLink] ack in
+        remote.onAck = { [van, hubLink, widget] ack in
+            widget.answered(ack)
             hubLink.answered(ack.id)
             van.ack(ack)
         }
