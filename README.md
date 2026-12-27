@@ -58,7 +58,7 @@ flowchart LR
 | Internet | Starlink Mini | — |
 | Air, tilt | SCD41, MPU-6050 (on the hub) | — |
 | Roof fan | MaxxAir MaxxFan Deluxe 7500K, through a VanTurtle board with our own firmware | Off, Vent, Auto, Manual: speed, lid, air, temperature, timer |
-| Locks, engine | 2023 Ram ProMaster, through Ram's cloud | Lock, unlock, start, stop: from the iPhone |
+| Locks, engine | 2023 Ram ProMaster, through Ram's cloud | Lock, unlock, start, stop: from the iPhone and watch |
 
 How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 

@@ -61,7 +61,7 @@ in the tokens file, never in a generated file.
 | Fault | Card outlined in rust, the fault line (above) |
 | Never heard | A dash, greyed, no dot. The card or page is still there |
 
-**On the watch** there are three pages: home, the fan and the heater. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
+**On the watch** there are four pages: home, the fan, the heater and the van's buttons. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
 pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
 has only its start ("Fault 14"); the device's page has all of it.
 
@@ -79,6 +79,9 @@ sheet, no confirming. **They never say whether the van is locked,** as nobody kn
 | Solid peony, "Stop" and the minutes left | Juno's remote start is running |
 
 Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.
+
+On the watch they're page 4, one under another, 48 high. The icon stays, with no tick, and a failure is a line under all three: the
+button itself goes back to what it does.
 
 ## The heater, the fan and Space Beam
 

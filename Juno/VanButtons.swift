@@ -11,11 +11,9 @@ struct VanButtons: View {
 
     var body: some View {
         HStack(spacing: Theme.Size.cardGap) {
-            VanButton(link: link, button: .lock, icon: Theme.Icon.lock, spoken: "Lock van", now: now)
-            VanButton(link: link, button: .unlock, icon: Theme.Icon.unlock, spoken: "Unlock van", now: now)
-            VanButton(
-                link: link, button: .engine, icon: Theme.Icon.power,
-                spoken: link.control.meaning(.engine, at: now) == .stop ? "Stop engine" : "Start engine", now: now)
+            VanButton(link: link, button: .lock, icon: Theme.Icon.lock, now: now)
+            VanButton(link: link, button: .unlock, icon: Theme.Icon.unlock, now: now)
+            VanButton(link: link, button: .engine, icon: Theme.Icon.power, now: now)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -25,46 +23,9 @@ private struct VanButton: View {
     let link: VanLink
     let button: VanControl.Button
     let icon: String
-    let spoken: String
     let now: Date
-    /// What it said when the finger went down: Start may have become Stop by the time it lifts.
-    @State private var down: Down?
 
-    private enum Down { case waiting, says(VanControl.Do) }
-
-    var body: some View {
-        // Its own clock, for "Unlocked" to go after 2 s and not at the next whole second.
-        let face = link.control.face(button, at: max(now, .now))
-        Button {
-            switch down {
-            case .waiting: break
-            case .says(let what): link.press(button, what)
-            case nil: link.press(button, link.control.meaning(button, at: .now))
-            }
-        } label: {
-            label(face)
-        }
-        .buttonStyle(
-            VanButtonStyle { pressed in
-                // After a quick tap this comes once the tap is over: clearing it keeps it out of the next one.
-                guard pressed else { return down = nil }
-                down = link.control.waiting(button) ? .waiting : .says(link.control.meaning(button, at: .now))
-            }
-        )
-        .sensoryFeedback(.impact, trigger: face.look) { _, look in look == .waiting }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-        .accessibilityValue(face.look == .idle ? face.note ?? "" : status(face))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction {
-            link.press(button, link.control.meaning(button, at: .now))
-        }
-        .onChange(of: face.look) { _, look in
-            if look == .done || look == .failed { AccessibilityNotification.Announcement(status(face)).post() }
-        }
-    }
-
-    private func status(_ f: VanControl.Face) -> String { [f.word, f.note].compactMap { $0 }.joined(separator: ", ") }
+    var body: some View { VanTap(link: link, button: button, now: now) { label($0) } }
 
     private func label(_ f: VanControl.Face) -> some View {
         let failed = f.look == .failed, own = f.look == .waiting || f.look == .done
@@ -88,17 +49,5 @@ private struct VanButton: View {
                 failed ? Theme.rust : own || f.solid ? Theme.peony : Theme.cardEdge, lineWidth: failed || own ? 2 : 1)
         )
         .contentShape(shape)
-    }
-}
-
-/// The home cards' press feedback, and word of the finger going down and up.
-private struct VanButtonStyle: ButtonStyle {
-    let finger: (_ down: Bool) -> Void
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, pressed in finger(pressed) }
     }
 }

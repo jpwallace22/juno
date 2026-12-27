@@ -6,19 +6,22 @@ struct JunoWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
     @State private var van = Van()  // the readings, from the hub
     @State private var hub = WatchHub()
+    @State private var vanLink = VanLink(from: "watch")
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            WatchRootView(van: van)
+            WatchRootView(van: van, vanLink: vanLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
                     case .active:
                         GlanceBackground.shared.appBecameActive()
                         if Van.useDemo { van.start() } else { hub.start(van) }
+                        vanLink.start()
                     case .background:
                         van.stop()
                         hub.stop()
+                        vanLink.stop()
                         GlanceBackground.shared.appWentToBackground(hubHeard: hub.bluetooth.lastHeard)
                     default: break
                     }

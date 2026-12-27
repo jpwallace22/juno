@@ -82,6 +82,8 @@ targets:
       - Juno/Theme.swift
       - Juno/StatePaint.swift
       - Juno/Formatting.swift
+      - Juno/VanLink.swift
+      - Juno/VanTap.swift
     dependencies:
       - target: JunoWatchWidgets
     info:

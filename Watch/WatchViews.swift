@@ -4,10 +4,11 @@ import JunoKit
 import SwiftUI
 
 /// The pages, in order. Crown or swipe to move between them.
-enum WatchPage: Int { case home, fan, heater }
+enum WatchPage: Int { case home, fan, heater, van }
 
 struct WatchRootView: View {
     let van: Van
+    let vanLink: VanLink
     @State private var page = WatchRootView.initialPage
     /// Focus scope for the pages: the heater hands the crown back here when it's done editing.
     @Namespace private var pagesFocus
@@ -21,6 +22,8 @@ struct WatchRootView: View {
                     .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
                 HeaterPage(van: van, pagesFocus: pagesFocus).tag(WatchPage.heater)
                     .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
+                VanPage(link: vanLink).tag(WatchPage.van)
+                    .containerBackground(Theme.peony.opacity(0.3).gradient, for: .tabView)
             }
             .tabViewStyle(.verticalPage)
             .prefersDefaultFocus(in: pagesFocus)
@@ -407,5 +410,5 @@ extension View {
 }
 
 #Preview {
-    WatchRootView(van: Van(demo: true))
+    WatchRootView(van: Van(demo: true), vanLink: VanLink(from: "watch"))
 }
