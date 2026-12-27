@@ -1,6 +1,7 @@
 ---
 paths:
   - "Juno/**"
+  - "PhoneWidgets/**"
   - "Watch/**"
   - "WatchWidgets/**"
   - "Shared/**"
@@ -10,12 +11,14 @@ paths:
 
 - **Show, don't work out.** No thresholds, estimates or states of the app's own: use the hub's `level`, `state`, `eta`, `warn` and
   `freshS`. If the snapshot lacks something, add it on the hub (`/hub-message`). Formatting a value is fine.
-- **Don't keep hub data** in `UserDefaults` or anywhere else. The complication's last reading is the one exception.
+- **Don't keep hub data** in `UserDefaults` or anywhere else. The exceptions: the complication's last reading, and what the
+  iPhone's widget draws (`WidgetState`), since iOS draws both without the app.
 - **Taps are optimistic:** shown at once, kept until the hub's `ack`, rolled back with the reason if it fails (`Van.swift`, JunoKit
   `FanControl`). Don't change this behaviour as a side effect of a visual change.
 - **Log with `Log`** (`Juno/Log.swift`): `info` and `warn` reach `task logs`; `note` stays on the device, for what's normal and
   repeats. A connection that fails or changes is `info`, once, not on every retry. A new way to send a command logs `CommandLog.line(id, …)`.
 - **Which way to the hub** is `LinkChoice`'s decision alone (`docs/MESSAGES.md`, "Bluetooth or the server"). Never send a command both ways.
+  Leveling is the exception: Bluetooth only.
 - Logic goes in JunoKit, where `task app:test` covers it; views stay thin.
 - Colours, type and spacing come from `Theme`. No raw `Color.gray` or `.system(size:)`.
 - **The simulators run demo data** (`DemoData.swift`). `-liveHub` connects to the real van: see Safety in `CLAUDE.md`.

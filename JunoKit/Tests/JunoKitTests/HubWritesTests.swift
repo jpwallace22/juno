@@ -36,7 +36,7 @@ final class HubWritesTests: XCTestCase {
     }
 
     func testLiveHelloAndToldAreTriedThreeTimesMore() {
-        for m in [HubWrites.Message.live, .hello, .told(4)] {
+        for m in [HubWrites.Message.live, .leveling, .hello, .told(4)] {
             for _ in 1...3 {
                 w.wrote(m, chunks: 1)
                 XCTAssertEqual(w.result(refused: true), .again(m))

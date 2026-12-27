@@ -64,6 +64,7 @@ How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 | [`firmware/`](firmware) | The hub (C++, PlatformIO, NimBLE, LVGL) |
 | [`fan-board/`](fan-board) | The roof fan's board (C++) |
 | [`Juno/`](Juno) | iPhone app (SwiftUI) |
+| [`PhoneWidgets/`](PhoneWidgets) | The iPhone's widget and Live Activity: leveling, in CarPlay and on the Lock Screen |
 | [`Watch/`](Watch), [`WatchWidgets/`](WatchWidgets), [`Shared/`](Shared) | Watch app and complication |
 | [`JunoKit/`](JunoKit) | The hub's messages and readings, shared by the apps (Swift package) |
 | [`server/`](server) | Cloudflare Worker and Durable Object (TypeScript) |

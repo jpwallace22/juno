@@ -216,6 +216,8 @@ keeps running and the next restart goes back.
   Each is at most 149 characters. The apps keep 1,000 each. When one fills up the oldest go, and a line says how many.
 - **An app's visit** reads `app: opened`, `way to the hub: …`, `app: closed`. `app: started` with no `opened` after it: iOS started Juno in the
   background. The hub's `mode: watching (…)` says who keeps it busy, and its disconnect line who left; a glance is the watch's complication.
+- **Leveling on the phone** logs its start and end on both sides, with how many readings there were and the longest gap, and any gap over 3 s as it
+  happens. A gap on the phone alone is Bluetooth or iOS; one on the hub too is its main loop or the sensor.
 - **A command's lines** all start `cmd 3fa9c1d2:`, the first 8 characters of its `id`, on every side. Ones from the hub's own screen and
   console get an id too. A fan request that replaces another says so, since the presses are then the new one's.
 - **The fan's board** has no way to the server. It keeps its last 8 events (why it started, its power sensor lost, a failed update) and

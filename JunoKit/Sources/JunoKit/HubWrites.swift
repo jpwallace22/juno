@@ -4,7 +4,7 @@ import Foundation
 /// buffers; then it never saw the message. A command is never sent again: it fails at once. Tested in HubWritesTests.
 public struct HubWrites: Sendable {
     public enum Message: Hashable, Sendable {
-        case hello, live, settings
+        case hello, live, settings, leveling
         case told(Int)  // the problem episode
         case command(String)  // its id
     }
@@ -12,7 +12,7 @@ public struct HubWrites: Sendable {
     /// What to do about a refused message.
     public enum Next: Equatable, Sendable {
         case nothing
-        case again(Message)  // in a moment; `live` as it's wanted by then
+        case again(Message)  // in a moment; `live` and `leveling` as they're wanted by then
         case failed(String)  // a command, by its id
         case givenUp(Message)
     }
@@ -48,7 +48,7 @@ public struct HubWrites: Sendable {
         switch message {
         case .command(let id): return forget(id) ? .failed(id) : .nothing
         case .settings: return .givenUp(message)
-        case .hello, .live, .told:
+        case .hello, .live, .leveling, .told:
             refusals[message, default: 0] += 1
             if refusals[message, default: 0] <= Self.tries { return .again(message) }
             refusals[message] = nil

@@ -162,6 +162,7 @@ tasks:
     interactive: true
     sources:
       - "Juno/**/*"
+      - "PhoneWidgets/**/*"
       - "Watch/**/*"
       - "WatchWidgets/**/*"
       - "Shared/**/*"

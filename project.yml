@@ -2,7 +2,7 @@ name: Juno
 options:
   bundleIdPrefix: com.justinwallace
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "27.0"  # what the phone has: the widgets need no version checks
     watchOS: "11.0"
 settings:
   base:
@@ -18,15 +18,18 @@ targets:
     sources:
       - path: Juno
         excludes: ["*.example"]
+      - path: PhoneWidgets/Shared
       - path: JunoKit/Sources/JunoKit   # compiled into the app; JunoKit/Package.swift is only for `swift test`
     dependencies:
       - target: JunoWatch                # embedded so the iPhone's Watch app can install it too
+      - target: JunoWidgets
     info:
       path: Juno/Info.plist
       properties:
         CFBundleDisplayName: Juno
         NSBluetoothAlwaysUsageDescription: Juno talks to your van's hub over Bluetooth.
         UILaunchScreen: {}
+        NSSupportsLiveActivities: true           # leveling, in CarPlay and on the Lock Screen
         UIRequiresFullScreen: true
         UIBackgroundModes: [bluetooth-central]   # the hub link stays for the notification backup
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -35,10 +38,33 @@ targets:
       properties:
         aps-environment: development                                # push; Xcode installs use Apple's sandbox
         com.apple.developer.usernotifications.time-sensitive: true  # "Time Sensitive" level (PRD)
+        com.apple.security.application-groups: [group.com.justinwallace.juno]  # shared with its widgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.justinwallace.juno
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+
+  JunoWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PhoneWidgets
+      - JunoKit/Sources/JunoKit/HubLeveling.swift
+      - Juno/Theme.swift
+    info:
+      path: PhoneWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Juno
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: PhoneWidgets/JunoWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.justinwallace.juno]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.justinwallace.juno.widgets
         TARGETED_DEVICE_FAMILY: "1"
 
   JunoWatch:

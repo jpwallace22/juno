@@ -40,7 +40,7 @@ design system, and why, so they approve that knowingly. If nothing is, say so.
 
 | Screen | How |
 |---|---|
-| iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …`, `-demoBeam …` |
+| iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …`, `-demoBeam …`, `-demoLeveling` |
 | Watch | `task app:sim:watch` (49 mm), `-page N` |
 | Hub | `task hub:test` (`test_screen`), then the real one with `screen page NAME` |
 

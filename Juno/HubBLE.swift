@@ -20,6 +20,9 @@ final class HubBLE: NSObject {
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
     /// Connected, lost, or heard again after a silence (HubLink and WatchHub pick the way).
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Leveling (Leveling.swift): the hub's messages about it, and how things stand, said at each sign-in. Only the phone has them.
+    @ObservationIgnored var onLeveling: ((HubLeveling) -> Void)?
+    @ObservationIgnored var levelingNow: (() -> Data)?
     /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
     /// phone showed a problem itself.
     @ObservationIgnored var install: String?
@@ -85,6 +88,12 @@ final class HubBLE: NSObject {
         if let message = live.set(on) { write(message, .live) }
     }
 
+    /// Starts or stops leveling. Not signed in: the next sign-in says how things stand by then.
+    func sendLeveling(_ message: Data) {
+        guard state == .signedIn else { return }
+        write(message, .leveling)
+    }
+
     /// Tells the hub this phone showed a problem episode itself.
     func sendTold(episode: Int) {
         guard state == .signedIn else { return }
@@ -138,6 +147,7 @@ final class HubBLE: NSObject {
                 switch what {
                 case .hello: if ble.state == .connecting { ble.sayHello() }
                 case .live: if let message = ble.live.current { ble.write(message, .live) }
+                case .leveling: if let now = ble.levelingNow { ble.sendLeveling(now()) }
                 case .told(let episode): ble.sendTold(episode: episode)
                 case .settings, .command: break
                 }
@@ -276,11 +286,17 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard c.uuid == txID, let chunk = c.value, let message = reassembler.add(chunk) else { return }
         lastHeard = .now
-        if HubMessage.type(of: message) == "welcome" {
+        let type = HubMessage.type(of: message)
+        if type == "leveling" {
+            if let m = HubLeveling.decode(message) { onLeveling?(m) }
+            return
+        }
+        if type == "welcome" {
             state = .signedIn
             lastFailure = nil
             Log.info("hub over Bluetooth: signed in")
             if let off = live.welcomed() { write(off, .live) }
+            if let levelingNow { sendLeveling(levelingNow()) }
         }
         let decoded = ServerMessage.decode(message)
         if case .ack(let a) = decoded { writes.answered(a.id) }

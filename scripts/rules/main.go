@@ -28,7 +28,7 @@ var rules = []rule{
 		why:   "hardware in the part that's tested on the Mac; it belongs in src/",
 	},
 	{
-		files: re(`^(Juno|Watch|WatchWidgets|Shared)/.*\.swift$`),
+		files: re(`^(Juno|PhoneWidgets|Watch|WatchWidgets|Shared)/.*\.swift$`),
 		but:   re(`^Juno/Theme\.swift$`),
 		line:  re(`\bColor\.(gray|red|green|blue|orange|yellow|white|black|brown|teal|mint|cyan|indigo|purple|pink)\b|\bColor\((red|white|hue|light):|\.system\(size: \d|[ (]\.(gray|red|green|blue|orange|yellow|white|brown|mint|cyan|indigo|purple|pink)\b|\(\.black\b`),
 		why:   "a colour or size of its own; use Theme (design/tokens.json)",
@@ -40,7 +40,7 @@ var rules = []rule{
 		why:   "a colour of its own; use theme.h (design/tokens.json)",
 	},
 	{
-		files: re(`^((Juno|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift|firmware/(src/.*_(page|view)|src/ui|lib/core/src/.*)\.(h|cpp))$`),
+		files: re(`^((Juno|PhoneWidgets|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift|firmware/(src/.*_(page|view)|src/ui|lib/core/src/.*)\.(h|cpp))$`),
 		but:   re(`^firmware/lib/core/src/starlink_account\.cpp$`), // the name of Starlink's cookie; nobody reads it
 		line:  re(`"[^"]*(Starlink|[Dd]iesel)[^"]*"`),
 		why:   `people read "Space Beam", and the heater burns gasoline`,

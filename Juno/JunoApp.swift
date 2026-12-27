@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 #if canImport(JunoKit)
 import JunoKit
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let spaceBeam = SpaceBeam()
     let remote = RemoteVan()
     let hubLink = HubLink()
+    private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth)
 
     func application(
         _ application: UIApplication,
@@ -54,7 +56,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Log.info("app: started")  // with no "opened" after it, by iOS in the background
         connect()
+        let level = leveling
+        level.launched()
+        AppDependencyManager.shared.add(dependency: WidgetActions(level: { await level.set($0) }))
         if !RemoteVan.useDemo { Notifications.shared.start() }
+        if RemoteVan.useDemo, ProcessInfo.processInfo.arguments.contains("-demoLeveling") {
+            Task { await level.set(true) }
+        }
         hubLink.launched()
         return true
     }
