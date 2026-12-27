@@ -242,6 +242,8 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - Keep the scan's results (`setMaxResults(0xFF)`). Set to keep none, stopping the scan freed an advert a callback was still reading.
 - Scan passively. Active scanning made the coin-cell sensors answer every scan and drained them.
 - Only the van's devices pass the radio's filter. A new device needs its address in `firmware/include/secrets.h` and in `kKnownMacs`.
+- iOS keeps the phone's connection while Juno is updated or restarted, and the hub never notices. Juno signs in again on it, but only once
+  iOS says Bluetooth is on: anything sent earlier is dropped, and Juno sat on "connecting" until the link was lost.
 - Reach: the hub transmits at 20 dBm, the chip's most, but that doesn't help it hear the phone. Each `ble: client number …
   disconnected` line gives the signal the hub heard, last and weakest.
 - The phone decides when a silent link is lost (0.72 s for an iPhone). Asking for longer is refused below 6 s (Apple's Accessory Design

@@ -1,5 +1,6 @@
 import AppIntents
 import SwiftUI
+import WidgetKit
 #if canImport(JunoKit)
 import JunoKit
 #endif
@@ -32,6 +33,7 @@ struct JunoApp: App {
                     hubLink.background()  // first: with Juno on screen, the server would be opened again
                     remote.stop()
                     appDelegate.vanLink.stop()
+                    WidgetCenter.shared.reloadAllTimelines()  // the readings Juno just had
                 }
             }
             .task(id: scenePhase) {

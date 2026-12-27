@@ -49,8 +49,8 @@ final class HubBLE: NSObject {
     private let txID = CBUUID(string: HubService.tx)
     private let glanceID = CBUUID(string: HubService.glance)
 
-    /// From saying hello to being welcomed; then it's connected but useless, so it starts over.
-    private static let signInWithin: TimeInterval = 10
+    /// From connecting to being welcomed; then it's connected but useless, so it starts over. A weak signal can take 10 s.
+    private static let signInWithin: TimeInterval = 20
 
     init(client: String = "phone") {
         self.client = client
@@ -213,17 +213,33 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         wanted = true
         hub = p
         p.delegate = self
+        // Nothing can be sent before Bluetooth says it's on, which comes next: iOS drops it.
+    }
+
+    /// The hub as iOS kept it while Juno wasn't running: often still connected, and the hub never noticed.
+    private func pickUp(_ p: CBPeripheral) {
         if p.state == .connected {
-            state = .connecting
-            p.discoverServices([serviceID])
+            Log.info("hub over Bluetooth: iOS kept the connection, signing in again")
+            signIn(p)
         } else {
-            central.connect(p)
+            state = .searching
+            central?.connect(p)
+        }
+    }
+
+    private func signIn(_ p: CBPeripheral) {
+        state = .connecting
+        p.discoverServices([serviceID])
+        onThisConnection(after: Self.signInWithin) { ble in
+            if ble.state == .connecting { ble.startOver("not signed in after \(Int(Self.signInWithin)) s") }
         }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
-        case .poweredOn: return scan()
+        case .poweredOn:
+            if let hub { return pickUp(hub) }
+            return scan()
         case .unauthorized: Log.warn("Bluetooth: Juno isn't allowed to use it")
         case .unsupported: Log.warn("Bluetooth: not supported here")
         case .poweredOff: Log.info("Bluetooth: switched off")
@@ -248,7 +264,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
-        p.discoverServices([serviceID])
+        signIn(p)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -275,16 +291,14 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
                 "hub over Bluetooth: its service is incomplete" + (error.map { " (\($0.localizedDescription))" } ?? ""))
             return central?.cancelPeripheralConnection(p) ?? ()
         }
-        p.setNotifyValue(true, for: tx)
+        // On a connection iOS kept, it still is.
+        if tx.isNotifying { sayHello() } else { p.setNotifyValue(true, for: tx) }
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         if let error { Log.warn("hub over Bluetooth: can't listen to it (\(error.localizedDescription))") }
         guard c.uuid == txID, c.isNotifying else { return }
         sayHello()
-        onThisConnection(after: Self.signInWithin) { ble in
-            if ble.state == .connecting { ble.startOver("no answer to the sign-in") }
-        }
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
