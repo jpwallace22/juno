@@ -41,7 +41,7 @@ would have shown it.
 ## 4. Report before fixing
 
 Give the timeline with times and quoted lines, the cause, and how sure you are. Keep "measured" apart from "likely". Check
-`docs/internal/BUGS.md` if it exists: it may be known.
+`docs/internal/BUGS.md` if it exists: it may be known. If it isn't, and it won't be fixed now, record it (`/bugs`).
 
 If the fix seems to need new code, do `/before-building` first.
 
