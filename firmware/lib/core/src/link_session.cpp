@@ -25,6 +25,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
     if (t == "hello") {
         if (!sameToken(d["token"] | "", token_)) return r.note = "hello with a wrong token", r;
         authed_ = live_ = true;
+        leveling_ = false;  // the app says so again
         client_ = d["client"] | "app";
         install_ = d["install"] | "";
         r.welcome = true;
@@ -55,6 +56,15 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
     if (t == "live") {
         live_ = d["on"] | false;
         r.note = (live_ ? "live on (" : "live off (") + client_ + ")";
+        return r;
+    }
+    if (t == "leveling") {
+        const std::string id = d["id"] | "";
+        const bool on = d["on"] | false;
+        if (on && id.empty()) return r.note = "leveling without an id: ignored", r;
+        leveling_ = on;
+        using L = Leveling;
+        r.leveling = {!on ? L::stop : (d["resume"] | false) ? L::resume : L::start, id};
         return r;
     }
     if (t == "settings") {

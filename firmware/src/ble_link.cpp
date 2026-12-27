@@ -18,12 +18,14 @@
 #include "console.h"
 #include "framing.h"
 #include "glance.h"
+#include "leveling_session.h"
 #include "link_session.h"
 #include "messages.h"
 #include "secrets.h"
 #include "history.h"
 #include "problem_watch.h"
 #include "problems.h"
+#include "readings.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -77,6 +79,7 @@ std::atomic<bool> testWanted{false};  // the hub screen asked for a test notific
 NimBLEServer* server = nullptr;
 NimBLECharacteristic *txChar = nullptr, *glanceChar = nullptr;
 uplink::CommandHandler handleCommand;
+LevelingSession leveling;  // the loop only
 
 Client* find(uint16_t handle) {
     for (auto& c : clientList)
@@ -247,6 +250,58 @@ std::string problemKindsJson() {
     std::string out;
     serializeJson(d, out);
     return out;
+}
+
+/// What the Level page shows now; "–" if the sensor has gone quiet.
+std::string levelingNow() {
+    std::optional<Tilt> tilt;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        if (readings::fresh(readings::Device::tilt, state.tiltAt, nowMs())) tilt = state.tiltSteady;
+    }
+    return levelingMessage(leveling.id(), makeLevelPage(tilt, settings::level()),
+                           int(readings::freshFor(readings::Device::tilt) / kSecond));
+}
+
+/// An app starts, picks up or stops leveling: always answered at once, so it knows whether the press worked.
+void askLeveling(uint16_t handle, const LinkSession::Leveling& l, const std::string& who) {
+    using L = LinkSession::Leveling;
+    if (l.ask == L::start) {
+        leveling.start(l.id, nowMs());
+        log::info("leveling: started (%s over Bluetooth)", who.c_str());
+    } else if (l.ask == L::stop && leveling.stop(l.id)) {
+        log::info("leveling: stopped (%s), %s", who.c_str(), leveling.summary(nowMs()).c_str());
+    }
+    if (l.id.empty()) return;  // only saying that it isn't leveling
+    const bool on = l.ask != L::stop && leveling.resume(l.id);
+    send(handle, nextNumber(handle), on ? levelingNow() : levelingOver(l.id, leveling.why(l.id)));
+}
+
+/// Each new tilt reading (once a second) to the apps that asked, until it ends.
+void sendLeveling() {
+    if (!leveling.on()) return;
+    static Millis sentTilt = 0;
+    const bool over = leveling.update(nowMs());
+    Millis tiltAt;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        tiltAt = state.tiltAt;
+    }
+    if (!over && tiltAt == sentTilt) return;
+    sentTilt = tiltAt;
+    std::vector<uint16_t> to;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (const auto& c : clientList)
+            if (c.session.leveling()) to.push_back(c.handle);
+    }
+    if (over) log::info("leveling: ended (30 min is the most), %s", leveling.summary(nowMs()).c_str());
+    if (to.empty()) return;
+    const std::string json = over ? levelingOver(leveling.id(), leveling.why(leveling.id())) : levelingNow();
+    for (uint16_t h : to) send(h, nextNumber(h), json);
+    if (over) return;
+    if (const Millis gap = leveling.sent(nowMs()); gap > 3 * kSecond)
+        log::info("leveling: %.1f s without a reading", double(gap) / kSecond);
 }
 
 std::string welcomeJson() {
@@ -422,6 +477,14 @@ void poll() {
             }
             settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
         }
+        if (r.leveling.ask != LinkSession::Leveling::none) {
+            std::string who = "an app";
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                if (Client* c = find(handle)) who = "the " + c->session.client();
+            }
+            askLeveling(handle, r.leveling, who);
+        }
         if (r.told > 0) {  // 0: the test notification
             std::string install;
             {
@@ -441,6 +504,8 @@ void poll() {
             });
         }
     }
+
+    sendLeveling();
 
     // Settings changed (here, the console or the server): every signed-in client gets them.
     static uint32_t sentVersion = UINT32_MAX;

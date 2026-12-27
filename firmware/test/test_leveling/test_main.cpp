@@ -1,7 +1,12 @@
 // The Level page's block plan: the stacks that bring the van closest to level, head up if not.
+#include <ArduinoJson.h>
 #include <unity.h>
 
+#include <fstream>
+
 #include "leveling.h"
+#include "leveling_session.h"
+#include "link_session.h"
 
 using namespace hub;
 
@@ -146,8 +151,105 @@ void test_steady_tilt() {
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.4, lean(st).x);
 }
 
+// ---- Leveling on the phone. The examples (fixtures/leveling.json) are the same JunoKit's tests read.
+
+static JsonDocument examples() {
+    JsonDocument d;
+    std::ifstream f(LEVELING_PATH);
+    TEST_ASSERT_FALSE(bool(deserializeJson(d, f)));
+    return d;
+}
+static void same(JsonVariantConst want, const std::string& got) {
+    JsonDocument d;
+    TEST_ASSERT_FALSE(bool(deserializeJson(d, got)));
+    TEST_ASSERT_TRUE_MESSAGE(want == d.as<JsonVariantConst>(), got.c_str());
+}
+
+void test_leveling_messages() {
+    const JsonDocument ex = examples();
+    const Tilt level{0.023, -0.992, 0.152};
+    LevelPage p;
+    p.known = true, p.headWord = "Head up", p.headValue = "0.9°", p.endsWord = "Nose down", p.endsValue = "0.3°";
+    p.plan.layers[driverFront] = 1, p.plan.layers[passengerFront] = 2, p.plan.layers[passengerRear] = 1;
+    same(ex["messages"]["blocks"], levelingMessage("3fa9c1d2", p, 5));
+    same(ex["messages"]["level"], levelingMessage("3fa9c1d2", makeLevelPage(level, level), 5));
+    same(ex["messages"]["notSet"], levelingMessage("3fa9c1d2", makeLevelPage(level, std::nullopt), 5));
+    same(ex["messages"]["over"], levelingOver("3fa9c1d2", "stopped"));
+}
+
+void test_leveling_requests() {
+    const JsonDocument ex = examples();
+    const auto say = [&](LinkSession& s, const char* which) {
+        std::string json;
+        serializeJson(ex["requests"][which], json);
+        return s.onMessage(json).leveling;
+    };
+    LinkSession s("secret");
+    TEST_ASSERT_TRUE(say(s, "start").ask == LinkSession::Leveling::none);  // not before hello
+    TEST_ASSERT_FALSE(s.leveling());
+    s.onMessage(R"({"t":"hello","token":"secret","client":"phone"})");
+    auto r = say(s, "start");
+    TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::start && r.id == "3fa9c1d2" && s.leveling());
+    r = say(s, "stop");
+    TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::stop && r.id == "3fa9c1d2" && !s.leveling());
+    r = say(s, "resume");
+    TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::resume && s.leveling());
+    s.onMessage(R"({"t":"hello","token":"secret","client":"phone"})");  // Juno started again: it will say
+    TEST_ASSERT_FALSE(s.leveling());
+    TEST_ASSERT_TRUE(say(s, "off").id.empty());
+    TEST_ASSERT_TRUE(s.onMessage(R"({"t":"leveling","on":true})").leveling.ask ==
+                     LinkSession::Leveling::none);  // no id
+}
+
+void test_leveling_ends_by_itself() {
+    LevelingSession s;
+    TEST_ASSERT_FALSE(s.on() || s.update(kLevelingAtMost));
+    s.start("a", 10 * kSecond);
+    TEST_ASSERT_FALSE(s.update(10 * kSecond + kLevelingAtMost - 1));
+    TEST_ASSERT_TRUE(s.update(10 * kSecond + kLevelingAtMost));
+    TEST_ASSERT_FALSE(s.on() || s.update(2 * kLevelingAtMost));  // said once
+    TEST_ASSERT_EQUAL_STRING("time", s.why("a"));
+}
+
+// Picking up after a lost connection never starts leveling: not one that's over, nor one from before a restart.
+void test_leveling_resume() {
+    LevelingSession s;
+    TEST_ASSERT_FALSE(s.resume("a"));
+    TEST_ASSERT_EQUAL_STRING("unknown", s.why("a"));
+    s.start("a", 0);
+    TEST_ASSERT_TRUE(s.resume("a"));
+    TEST_ASSERT_TRUE(s.stop("a"));
+    TEST_ASSERT_FALSE(s.resume("a") || s.on());
+    TEST_ASSERT_EQUAL_STRING("stopped", s.why("a"));
+}
+
+// Stop, then Level at once: the old one's stop, said again late, doesn't end the new one.
+void test_leveling_late_stop() {
+    LevelingSession s;
+    s.start("a", 0), s.start("b", kSecond);
+    TEST_ASSERT_FALSE(s.stop("a"));
+    TEST_ASSERT_TRUE(s.on() && s.id() == "b");
+    TEST_ASSERT_TRUE(s.stop(""));  // no id, from a phone that isn't leveling: whichever is on
+    TEST_ASSERT_FALSE(s.on() || s.stop(""));
+}
+
+void test_leveling_summary() {
+    LevelingSession s;
+    s.start("a", 0);
+    s.sent(kSecond);
+    TEST_ASSERT_EQUAL(4 * kSecond, s.sent(5 * kSecond));
+    s.sent(6 * kSecond);
+    TEST_ASSERT_EQUAL_STRING("after 2 min, 3 readings, at most 4.0 s apart", s.summary(2 * kMinute).c_str());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_leveling_messages);
+    RUN_TEST(test_leveling_requests);
+    RUN_TEST(test_leveling_ends_by_itself);
+    RUN_TEST(test_leveling_resume);
+    RUN_TEST(test_leveling_late_stop);
+    RUN_TEST(test_leveling_summary);
     RUN_TEST(test_blocks_in_a_pyramid);
     RUN_TEST(test_level_needs_nothing);
     RUN_TEST(test_head_up_and_rear_up);

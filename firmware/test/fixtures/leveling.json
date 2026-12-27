@@ -1,0 +1,17 @@
+{
+  "requests": {
+    "start": {"t": "leveling", "on": true, "id": "3fa9c1d2"},
+    "resume": {"t": "leveling", "on": true, "id": "3fa9c1d2", "resume": true},
+    "stop": {"t": "leveling", "on": false, "id": "3fa9c1d2"},
+    "off": {"t": "leveling", "on": false}
+  },
+  "messages": {
+    "blocks": {"t": "leveling", "id": "3fa9c1d2", "on": true, "head": {"word": "Head up", "value": "0.9°", "level": false},
+      "ends": {"word": "Nose down", "value": "0.3°", "level": false}, "blocks": [1, 0, 2, 1], "freshS": 5},
+    "level": {"t": "leveling", "id": "3fa9c1d2", "on": true, "head": {"word": "Level", "level": true},
+      "ends": {"word": "Level", "level": true}, "blocks": [0, 0, 0, 0], "freshS": 5},
+    "notSet": {"t": "leveling", "id": "3fa9c1d2", "on": true, "head": {"word": "Not set", "level": false},
+      "ends": {"word": "Not set", "level": false}, "blocks": [0, 0, 0, 0], "freshS": 5},
+    "over": {"t": "leveling", "id": "3fa9c1d2", "on": false, "why": "stopped"}
+  }
+}

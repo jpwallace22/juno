@@ -138,8 +138,9 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `cmd` | As through the server |
 | `settings` | The fields to change |
 | `told` | `episode`: this phone showed that problem itself |
+| `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
 
-The hub sends `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds` and `ack`, and `problems` (with `boot`) to the
+The hub sends `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds`, `ack` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
 
 **Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
@@ -148,6 +149,25 @@ A new message number drops an unfinished one. Written in `firmware/lib/core/src/
 **Refused.** Out of buffers, the hub refuses a write and never sees the message. The app (`HubWrites` in JunoKit) then fails a command at
 once and never repeats it. It says `hello`, `live` (as wanted by then) and `told` again after a second, up to 3 times. With no `welcome` 10 s after
 `hello`, it connects afresh.
+
+### Leveling
+
+For the phone's Live Activity, in CarPlay and on its Lock Screen. Over Bluetooth only. The app asks with `on` and an `id` it makes for each start;
+`resume` picks up after a lost connection. The hub answers at once, then with each tilt reading, about once a second, until it's over:
+
+| Field | Meaning |
+|---|---|
+| `id` | Which session this is about. The app ignores any but its own: an old one's last messages may still be on their way |
+| `on` | False: it's over, and `why`: `stopped`, `time` (30 min is the most) or `unknown` (the hub has restarted since). Nothing else is sent then |
+| `head`, `ends` | `word` and `value` as on the hub's Level page ("Head up", "0.9°"; no value when level). "Not set": the hub was never told what level is. "–": no reading. `level`: level that way |
+| `blocks` | How many high under each tire: driver front, driver rear, passenger front, passenger rear |
+| `freshS` | How long the reading counts as current |
+
+- `resume` never starts leveling, so a connection coming back can't.
+- At each sign-in the phone says how things stand: `resume`, or `on: false` without an `id`. A stop made out of range gets through that way.
+- An older hub doesn't answer. With no answer in 5 s the app gives up and takes the start back.
+
+Every side's tests read the examples from `firmware/test/fixtures/leveling.json`.
 
 ### Glance
 

@@ -11,6 +11,12 @@ class LinkSession {
 public:
     explicit LinkSession(std::string appToken) : token_(std::move(appToken)) {}
 
+    /// Leveling on the phone (leveling_session.h), as an app asks for it.
+    struct Leveling {
+        enum Ask { none, start, resume, stop } ask = none;
+        std::string id;  // empty with stop: whichever is on
+    };
+
     /// What to do after one message.
     struct Reply {
         bool welcome = false;                // send `welcome`, then a first `snap`
@@ -19,19 +25,21 @@ public:
         std::string settings;                // a settings edit to apply (the message as sent), or empty
         std::string immediate;               // a message to send now (e.g. a refused `cmd`'s ack), or empty
         std::string note;                    // for the console: what happened, or empty
+        Leveling leveling;                   // answer it at once, whatever it asks
         long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1
     };
     Reply onMessage(const std::string& json);
 
     bool authed() const { return authed_; }
-    bool live() const { return authed_ && live_; }  // wants snapshots every 5 s
+    bool live() const { return authed_ && live_; }          // wants snapshots every 5 s
+    bool leveling() const { return authed_ && leveling_; }  // wants each leveling reading
     const std::string& client() const { return client_; }
     /// The phone's install of Juno (its push registration), from `hello`; empty for the watch.
     const std::string& install() const { return install_; }
 
 private:
     std::string token_, client_, install_;
-    bool authed_ = false, live_ = false;
+    bool authed_ = false, live_ = false, leveling_ = false;
 };
 
 }  // namespace hub
