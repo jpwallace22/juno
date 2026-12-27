@@ -64,18 +64,24 @@ struct VanWidgetView: View {
     private var quiet: Color { onCard ? Theme.cardEdge : Theme.ink.opacity(0.16) }
     private var chosen: Color { onCard ? Theme.Phone.chosen : Theme.ink.opacity(0.32) }
 
+    /// One grid for the readings and the buttons: two icon columns, each with its words. The Home Screen has less room.
+    private struct Columns {
+        var icon1, word1, icon2, word2: CGFloat
+        static let car = Columns(icon1: 8, word1: 29, icon2: 80, word2: 101)
+        static let home = Columns(icon1: 4, word1: 23, icon2: 68, word2: 87)
+    }
+    private var at: Columns { onCard ? .home : .car }
+
     var body: some View {
         VStack(spacing: 0) {
             Button(intent: RefreshReadings()) { readings }.buttonStyle(.plain)
             Spacer(minLength: 0)
-            VStack(spacing: 6) {
-                fanButton
-                levelButton
-            }
+            fanButton
+            Spacer(minLength: 0)
+            levelButton
         }
-        .overlay(alignment: .topTrailing) {
-            AgeDot(fresh: fresh, color: Theme.forest, ink: muted).offset(y: -13)  // above the readings it's about
-        }
+        // iOS's margin on the Home Screen is 16. CarPlay's is next to nothing, and it cuts off what's outside.
+        .padding(onCard ? -6 : 0)
         .foregroundStyle(Theme.ink)
         .dynamicTypeSize(.large)  // it's a fixed size
         .environment(\.colorScheme, onCard ? scheme : .dark)
@@ -84,27 +90,42 @@ struct VanWidgetView: View {
     // MARK: Readings
 
     private var readings: some View {
-        HStack(alignment: .top, spacing: 2) {
-            VStack(alignment: .leading, spacing: 8) {
-                reading(state.battery, "%", (Theme.Icon.battery, Theme.forest))
-                reading(state.inside, "°", (Theme.Icon.inside, Theme.apricot))
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text("Juno").text(.title, .black)
+                Spacer(minLength: 0)
+                AgeDot(fresh: fresh, color: Theme.forest, ink: muted)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 8) {
-                reading(state.amps, " A", nil, format: { String(format: "%+.1f", $0) })
-                reading(state.solar, " W", (Theme.Icon.solar, Theme.mustard))
-            }
-            .frame(width: 68, alignment: .leading)
+            .padding(.horizontal, at.icon1)
+            .frame(height: 18)
+            Spacer(minLength: 0)
+            row(
+                reading(state.battery, "%", Theme.Icon.battery, Theme.forest),
+                reading(state.amps, "A", "bolt.fill", Theme.forest, format: { String(format: "%+.1f", $0) }))
+            Spacer(minLength: 0)
+            row(
+                reading(state.solar, "W", Theme.Icon.solar, Theme.mustard),
+                reading(state.inside, "°", Theme.Icon.inside, Theme.apricot))
         }
+        .frame(maxHeight: onCard ? 72 : 79)  // so that the gaps in it are the same as the buttons'
         .contentShape(Rectangle())
     }
 
+    private func row(_ first: some View, _ second: some View) -> some View {
+        HStack(spacing: 0) {
+            first.frame(width: at.icon2 - at.icon1, alignment: .leading)
+            second.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, at.icon1)
+        .frame(height: 18)
+    }
+
     private func reading(
-        _ r: WidgetState.Reading?, _ unit: String, _ icon: (name: String, color: Color)?,
+        _ r: WidgetState.Reading?, _ unit: String, _ icon: String, _ color: Color,
         format: (Double) -> String = { String(format: "%.0f", $0) }
     ) -> some View {
-        HStack(spacing: 4) {
-            if let icon { Image(systemName: icon.name).text(.label).foregroundStyle(icon.color).frame(width: 17) }
+        HStack(spacing: at.word1 - at.icon1 - 16) {
+            Image(systemName: icon).text(.label).foregroundStyle(color).frame(width: 16)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(verbatim: r.map { format($0.value) } ?? "—").text(.title, .heavy)
                     .foregroundStyle(Theme.level(r?.level.flatMap(HubLevel.init), good: Theme.ink))
@@ -116,7 +137,6 @@ struct VanWidgetView: View {
             .oneLine()
             .opacity(fade)
         }
-        .frame(height: 18)
     }
 
     // MARK: Buttons
@@ -165,12 +185,12 @@ struct VanWidgetView: View {
     /// 24 high, under the usual 64: CarPlay shows the widget at more than twice its size.
     private func label(_ word: String, fill: Color, edge: Color?, @ViewBuilder icon: () -> some View) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return HStack(spacing: 5) {
+        return HStack(spacing: at.word1 - at.icon1 - 16) {
             icon().frame(width: 16)
             Text(word).text(.age, .heavy).oneLine()
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, at.icon1)
         .frame(height: 24)
         .background(shape.fill(fill))
         .overlay { if let edge { shape.strokeBorder(edge, lineWidth: 2) } }

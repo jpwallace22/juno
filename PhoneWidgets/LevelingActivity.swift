@@ -55,10 +55,12 @@ private struct LevelingCard: View {
     var body: some View {
         if family == .small {
             ViewThatFits {
-                LevelingView(now: now, look: .car).frame(minWidth: 210).padding(.horizontal, 12).padding(.vertical, 7)
+                LevelingView(now: now, look: .car).frame(minWidth: 192).padding(.horizontal, 13)
                 LevelingNumbers(now: now).padding(.horizontal, 13)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(now.level ? Theme.forest : Theme.card)  // CarPlay shows the tint only faintly
+            .environment(\.colorScheme, .dark)
         } else {
             LevelingView(now: now, look: .phone).padding(.horizontal, 19).padding(.vertical, 14)
         }
@@ -74,8 +76,9 @@ struct LevelingView: View {
         var onForest = true  // a level van's card is solid green
 
         static let car = Look(
-            van: 84, width: 108, badge: 28, badgeText: .sheetTitle, word: .age, value: .smallValue, big: .state, gap: 0,
-            tight: -5)
+            van: 69, width: 104, badge: 25, badgeText: .lead, word: .label, value: .sheetTitle, big: .smallValue,
+            gap: 2,
+            tight: -4)
         static let phone = Look(
             van: 122, width: 166, badge: 44, badgeText: .smallValue, word: .title, value: .sheetState, big: .value,
             gap: 6)
