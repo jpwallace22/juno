@@ -23,7 +23,7 @@ before.** Someone may have their hands in the fan. A yes to a plan, or an earlie
 3. **A press works now or fails now.** Show it at once and carry it out, even while the lid or another change is under way. If it can't
    get there, say so straight away. Never drop one silently, and never keep one to carry out later.
 4. **No unapproved UI.** Everything on a screen comes from an approved mockup or copies an existing screen exactly
-   (`/new-ui`). Colours, type and spacing come from `design/tokens.json`.
+   (`/new-ui`, before drawing a mockup too). Colours, type and spacing come from `design/tokens.json`, mockups included.
 5. **Screens show data only.** No advice, hints or filler. The dish is **Space Beam** wherever a person reads it; "Starlink" is
    for code and logs. The heater burns gasoline, never "diesel".
 6. **Offline is normal.** The hub usually has no internet.
