@@ -25,7 +25,7 @@ func trace(args []string) {
 	}
 	from, err := parseWhen(*since, time.Now())
 	check(err)
-	server, token := config()
+	server, token := config("VAN_TOKEN")
 	lines := fetchLogs(server, token, from.Unix(), time.Now().Add(time.Hour).Unix())
 	if id == "" {
 		for _, s := range summaries(lines) {

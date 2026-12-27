@@ -41,6 +41,7 @@ final class WatchHub {
             return update()
         }
         Log.info("app: opened")
+        Task { await VanLink.trial() }
         self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
         bluetooth.onChange = { [weak self] in self?.update() }

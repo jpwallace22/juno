@@ -12,6 +12,7 @@ export default defineConfig({
         bindings: {
           HUB_TOKEN: "test-hub-token",
           APP_TOKEN: "test-app-token",
+          VAN_TOKEN: "test-van-token",
           // Push, against a fake Apple (test/push.test.ts). The key is a throwaway made for the tests.
           APNS_KEY: readFileSync(new URL("./test/fixtures/test-only-apns-key.p8", import.meta.url), "utf8"),
           APNS_KEY_ID: "TESTKEY123",

@@ -28,6 +28,10 @@ func TestRules(t *testing.T) {
 		{"Juno/DashboardView.swift", `Text("Starlink")`, true},
 		{"Juno/DashboardView.swift", `// Starlink's own app calls it "Starlink"`, false},
 		{"firmware/lib/core/src/problem_catalog.cpp", `"The Starlink dish is offline"`, true},
+		{"Juno/HubBLE.swift", `hello(token: Secrets.serverVanToken)`, true},
+		{"Watch/WatchHub.swift", `"Bearer \(Secrets.serverVanToken)"`, true},
+		{"Juno/VanLink.swift", `"Bearer \(Secrets.serverVanToken)"`, false},
+		{"Juno/HubBLE.swift", `hello(token: Secrets.serverAppToken)`, false},
 		{"firmware/src/main.cpp", `log::info("Starlink: no answer");`, false},
 	} {
 		if got := len(broken(x.file, x.line)) > 0; got != x.breaks {

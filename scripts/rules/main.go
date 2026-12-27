@@ -1,5 +1,5 @@
 // Command rules checks the rules in CLAUDE.md that a script can: the hub's core stays free of hardware, colours come from
-// design/tokens.json, and what a person reads says "Space Beam".
+// design/tokens.json, what a person reads says "Space Beam", and the van's token stays off Bluetooth.
 //
 //	task lint:rules
 package main
@@ -44,6 +44,12 @@ var rules = []rule{
 		but:   re(`^firmware/lib/core/src/starlink_account\.cpp$`), // the name of Starlink's cookie; nobody reads it
 		line:  re(`"[^"]*(Starlink|[Dd]iesel)[^"]*"`),
 		why:   `people read "Space Beam", and the heater burns gasoline`,
+	},
+	{
+		files: re(`\.swift$`),
+		but:   re(`^Juno/VanLink\.swift$`),
+		line:  re(`\bserverVanToken\b`),
+		why:   "the van's token goes to the server only, from VanLink: over Bluetooth it could be overheard",
 	},
 }
 

@@ -29,6 +29,7 @@ const MAX_LOG_LINES = 50_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
 const MAX_LOG_TEXT = 500; // characters
 const MAX_LOG_READ = 5000; // lines per GET /logs
+const VAN_TRIAL_MS = 9_000; // about as long as the van takes
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
 
 /// The command in a message: `heater` or `fan`, untouched. Null if there's neither.
@@ -279,6 +280,26 @@ export class Van extends DurableObject<Env> {
         }, CMD_WAIT_MS);
       });
       return Response.json(ack);
+    }
+
+    if (path === "/van" && request.method === "POST") {
+      // A trial of the answer in two lines: does the first reach the phone and watch at once? It works nothing.
+      const b = (await request.json().catch(() => null)) as { id?: unknown; do?: unknown; waitMs?: unknown } | null;
+      if (typeof b?.id !== "string" || b.do !== "try") return new Response("expected id, and try", { status: 400 });
+      const { id } = b;
+      const wait = Math.min(Number(b.waitMs) || VAN_TRIAL_MS, VAN_TRIAL_MS);
+      this.log("info", `${cmd(id)}: van trial taken`);
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const writer = writable.getWriter();
+      const line = (m: unknown) => writer.write(new TextEncoder().encode(`${JSON.stringify(m)}\n`));
+      const answer = async () => {
+        await line({ t: "vanTaken", id });
+        await new Promise((r) => setTimeout(r, wait));
+        await line({ t: "vanAck", id, ok: true });
+        await writer.close();
+      };
+      answer().catch(() => this.log("warn", `${cmd(id)}: van trial: gone before the last line`));
+      return new Response(readable, { headers: { "Content-Type": "application/json" } });
     }
 
     if (path === "/devices" && request.method === "POST") {

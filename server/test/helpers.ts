@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 
 export const HUB = "test-hub-token";
 export const APP = "test-app-token";
+export const VAN = "test-van-token";
 
 type Msg = Record<string, any>;
 
@@ -62,7 +63,10 @@ export async function connect(path: "/hub" | "/app", token: string) {
   };
 }
 
-export function request(path: string, init: RequestInit = {}, token = APP) {
+/// Reading the logs takes the van's token; everything else here the app's.
+const usual = (path: string, init: RequestInit) => (path.startsWith("/logs") && init.method !== "POST" ? VAN : APP);
+
+export function request(path: string, init: RequestInit = {}, token = usual(path, init)) {
   return exports.default.fetch(`http://van${path}`, {
     ...init,
     headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },

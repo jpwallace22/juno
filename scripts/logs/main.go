@@ -10,7 +10,7 @@
 //	go run ./logs trace 3fa9c1d2          one command, from the tap to the device and back
 //	go run ./logs trace                   the last day's commands, with their ids
 //
-// Run from scripts/ (task logs -- …). The server and app token come from the repo's gitignored .env and
+// Run from scripts/ (task logs -- …). The server and its tokens come from the repo's gitignored .env and
 // server/.dev.vars, as for the other tasks.
 package main
 
@@ -49,7 +49,7 @@ func main() {
 	health := flag.Bool("health", false, "hub health samples instead of log lines")
 	flag.Parse()
 
-	server, token := config()
+	server, token := config("VAN_TOKEN")
 	from, err := parseWhen(*since, time.Now())
 	check(err)
 	to := time.Now().Add(time.Hour)
@@ -59,6 +59,7 @@ func main() {
 	}
 
 	if *health {
+		server, token = config("APP_TOKEN")
 		printHealth(server, token, from)
 		return
 	}
@@ -211,8 +212,8 @@ func parseWhen(s string, now time.Time) (time.Time, error) {
 	return t, nil
 }
 
-// config reads the server address (.env JUNO_SERVER) and the app token (server/.dev.vars APP_TOKEN).
-func config() (server, token string) {
+// config reads the server address (.env JUNO_SERVER) and a token (server/.dev.vars): the logs take the van's.
+func config(name string) (server, token string) {
 	read := func(path, key string) string {
 		f, err := os.Open(filepath.Join("..", path))
 		check(err)
@@ -230,7 +231,7 @@ func config() (server, token string) {
 	if _, err := url.Parse(server); err != nil {
 		fail("JUNO_SERVER: %v", err)
 	}
-	return server, read("server/.dev.vars", "APP_TOKEN")
+	return server, read("server/.dev.vars", name)
 }
 
 func check(err error) {

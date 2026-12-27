@@ -56,7 +56,8 @@ again, about 2 s.
 
 ## Server endpoints
 
-Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the app's for the rest.
+Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the van's for `/van` and for reading `/logs`, the app's for the rest.
+The app's also goes over Bluetooth, unencrypted, so it can't work the locks or read when they were worked. The van's goes only to the server.
 
 | Endpoint | Does |
 |---|---|
@@ -66,6 +67,7 @@ Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the app'
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
 | `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets |
 | `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
+| `POST /van` | The locks and engine. So far a trial of its answer in two lines: takes only `id` and `do` = `try`, answers `vanTaken` at once and `vanAck` 9 s later, and works nothing |
 | `GET /logs` | `lines` from `since` to `until`, at most 5,000 |
 | `POST /logs` | An app's own lines: `src` (`phone` or `watch`), `boot` (its queue's name), `lines` as in the hub's `log`. Answers `upTo`, the last id it has; the app then drops those |
 | `GET /health/history` | `samples` of the hub's health from `since`, one every 5 min |

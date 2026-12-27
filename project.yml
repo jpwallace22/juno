@@ -76,6 +76,7 @@ targets:
       - path: JunoKit/Sources/JunoKit
       - Juno/Van.swift
       - Juno/HubBLE.swift
+      - Juno/VanLink.swift
       - Juno/Log.swift
       - Juno/DemoData.swift
       - Juno/Secrets.swift

@@ -365,12 +365,13 @@ tasks:
       - '{{.NPX}} wrangler deploy'
 
   server:secrets:
-    desc: Copy the hub and app tokens from .dev.vars to Cloudflare (never shown on screen)
+    desc: Copy the hub, app and van tokens from .dev.vars to Cloudflare (never shown on screen)
     dir: server
     preconditions: *node22
     cmds:
       - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
       - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
+      - sed -n 's/^VAN_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put VAN_TOKEN
 
   # ---- Bluetooth, from this Mac
 

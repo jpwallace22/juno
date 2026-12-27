@@ -90,6 +90,9 @@ and the Apple Developer Program (for push notifications).
 | `.env` | `.env.example` |
 | `server/.dev.vars` | `server/.dev.vars.example` |
 
+`task server:secrets` copies the tokens to Cloudflare. **A lost phone or watch:** put a new `VAN_TOKEN` in `server/.dev.vars` and
+`Juno/Secrets.swift` and run it. The old one stops working the van's locks at once, on every device; then install Juno again on the others.
+
 ## Tasks
 
 `task` lists them. The main ones:
