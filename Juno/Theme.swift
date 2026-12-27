@@ -64,6 +64,10 @@ enum Theme {
         static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid fan tile
         static let onSpaceBeam = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid Space Beam card
         static let onVan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on the solid engine button
+        static let chosen = Color(light: 0xD5C4A8, dark: 0x4A5A42)  // the widget's button while it's on
+        static let rubber = Color(light: 0x2B2C2F, dark: 0x2B2C2F)  // a tire with no blocks (leveling)
+        static let outline = Color(light: 0x111214, dark: 0x111214)  // the van's outlines (leveling)
+        static let tireEdge = Color(light: 0xA3AD97, dark: 0x5A6852)  // a tire's edge on the card (leveling)
         static let margin: CGFloat = 16  // home screen edges
         static let sheetMargin: CGFloat = 20  // sheet edges
         static let sectionRadius: CGFloat = 16  // a sheet's sections

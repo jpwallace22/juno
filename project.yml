@@ -50,8 +50,11 @@ targets:
     platform: iOS
     sources:
       - path: PhoneWidgets
-      - JunoKit/Sources/JunoKit/HubLeveling.swift
+      - JunoKit/Sources/JunoKit
       - Juno/Theme.swift
+      - Juno/Formatting.swift
+      - Juno/PhoneText.swift
+      - Juno/StatePaint.swift
     info:
       path: PhoneWidgets/Info.plist
       properties:

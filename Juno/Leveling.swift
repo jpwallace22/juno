@@ -13,6 +13,7 @@ final class Leveling {
     private typealias Live = Activity<LevelingAttributes>
 
     private let hub: HubBLE
+    private let widget: WidgetFeed
     private var ask = LevelingAsk()
     private var live: Live?
     private var watching: Task<Void, Never>?
@@ -25,8 +26,9 @@ final class Leveling {
     private static let answerWithin: Duration = .seconds(5)
     private static let gapWorthLogging: TimeInterval = 3
 
-    init(hub: HubBLE) {
+    init(hub: HubBLE, widget: WidgetFeed) {
         self.hub = hub
+        self.widget = widget
         hub.onLeveling = { [weak self] m in MainActor.assumeIsolated { self?.heard(m) } }
         hub.levelingNow = { [weak self] in MainActor.assumeIsolated { self?.ask.now ?? LevelingAsk().now } }
     }
@@ -45,6 +47,8 @@ final class Leveling {
 
     func set(_ on: Bool) async {
         if on { await start() } else { stop("stopped") }
+        // iOS draws the widget again after a tap: with new readings, if the hub is there.
+        if !Van.useDemo, hub.state == .signedIn { _ = await widget.askHub() }
     }
 
     private func start() async {
@@ -52,13 +56,12 @@ final class Leveling {
         let id = String(UUID().uuidString.prefix(8)).lowercased()
         do {
             let new = try Live.request(
-                attributes: LevelingAttributes(id: id, started: .now),
-                content: .init(state: .init(reading: nil, at: .now), staleDate: nil))
+                attributes: LevelingAttributes(id: id), content: .init(state: .init(reading: nil), staleDate: nil))
             ask.start(id: id)
             follow(new)
         } catch {
             Log.warn("leveling: iOS didn't start the Live Activity (\(error.localizedDescription))")
-            return show(.failed)
+            return show(.failed(at: .now))
         }
         if Van.useDemo {
             demo(id)
@@ -77,7 +80,7 @@ final class Leveling {
         } else {
             Log.warn("leveling: no answer from the hub in 5 s (Bluetooth: \(hub.state)), not started")
             end()
-            show(.failed)
+            show(.failed(at: .now))
         }
     }
 
@@ -117,7 +120,7 @@ final class Leveling {
             readings += 1
             lastAt = now
             let content = ActivityContent(
-                state: LevelingAttributes.ContentState(reading: reading, at: now),
+                state: LevelingAttributes.ContentState(reading: reading),
                 staleDate: reading.freshS.map { now + $0 })
             Task { [live] in await live?.update(content) }
         }
@@ -137,10 +140,8 @@ final class Leveling {
     }
 
     private func show(_ leveling: WidgetState.Leveling) {
-        var state = WidgetState.load()
-        guard state.leveling != leveling else { return }
-        state.leveling = leveling
-        state.save()
+        guard WidgetState.load().leveling != leveling else { return }
+        WidgetState.update { $0.leveling = leveling }
         WidgetCenter.shared.reloadAllTimelines()
     }
 

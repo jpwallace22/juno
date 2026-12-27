@@ -31,7 +31,8 @@ in the tokens file, never in a generated file.
   `Theme.PhoneText` in the app; the watch's own are the `watch…` sections (`Theme.Watch`, `Theme.WatchText`). The hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
 - **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
   meters 8 high and capsule-shaped, touch targets at least 64.
-- **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task design` packs them for the hub.
+- **Pictures.** The Level page's van and scenery are the SVGs in `design/pictures`; `task design` packs them for the hub, and copies the van from
+  above for the iPhone's leveling.
 - **Icons.** SF Symbols in the app; Lucide line icons on the hub, mapped one-to-one in the tokens, each
   in its device's colour.
 
@@ -82,6 +83,16 @@ Each is 64 high at the usual text size. The 24-hour graph above shows only where
 
 On the watch they're page 4, one under another, 48 high. The icon stays, with no tick, and a failure is a line under all three: the
 button itself goes back to what it does.
+
+## CarPlay
+
+The iPhone's small widget and leveling's Live Activity ([mockups](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#page-carplay)).
+
+- **The widget** has the battery, inside and solar, with one dot and age for the oldest of the three. iOS redraws it rarely, so the age shows from a
+  minute, and the numbers fade only after an hour. A tap on them gets new ones. Its button is 46 high, so they fit.
+- **Level** says "Stop" while leveling is on, and "No hub", outlined in rust, for a minute when the hub didn't answer.
+- **Leveling** shows the Level page's words, with the van's front at the top, as you sit in it. Solid green: level both ways. A dash: no current reading.
+  CarPlay's smallest size has only the numbers. At the top of the phone's screen it's always on black.
 
 ## The heater, the fan and Space Beam
 

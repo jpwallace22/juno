@@ -23,6 +23,8 @@ final class HubBLE: NSObject {
     /// Leveling (Leveling.swift): the hub's messages about it, and how things stand, said at each sign-in. Only the phone has them.
     @ObservationIgnored var onLeveling: ((HubLeveling) -> Void)?
     @ObservationIgnored var levelingNow: (() -> Data)?
+    /// The hub's short summary (docs/MESSAGES.md, "Glance"), after `readGlance`.
+    @ObservationIgnored var onGlance: ((HubGlance) -> Void)?
     /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
     /// phone showed a problem itself.
     @ObservationIgnored var install: String?
@@ -30,6 +32,7 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var hub: CBPeripheral?
     @ObservationIgnored private var rx: CBCharacteristic?
+    @ObservationIgnored private var glance: CBCharacteristic?
     @ObservationIgnored private var reassembler = HubFraming.Reassembler()
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
@@ -44,6 +47,7 @@ final class HubBLE: NSObject {
     private let serviceID = CBUUID(string: HubService.service)
     private let rxID = CBUUID(string: HubService.rx)
     private let txID = CBUUID(string: HubService.tx)
+    private let glanceID = CBUUID(string: HubService.glance)
 
     /// From saying hello to being welcomed; then it's connected but useless, so it starts over.
     private static let signInWithin: TimeInterval = 10
@@ -92,6 +96,13 @@ final class HubBLE: NSObject {
     func sendLeveling(_ message: Data) {
         guard state == .signedIn else { return }
         write(message, .leveling)
+    }
+
+    /// False if not signed in.
+    func readGlance() -> Bool {
+        guard state == .signedIn, let hub, let glance else { return false }
+        hub.readValue(for: glance)
+        return true
     }
 
     /// Tells the hub this phone showed a problem episode itself.
@@ -177,6 +188,7 @@ final class HubBLE: NSObject {
         connection += 1
         hub = nil
         rx = nil
+        glance = nil
         reassembler = HubFraming.Reassembler()
         live.lost()
         state = .off
@@ -252,11 +264,12 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
                 "hub over Bluetooth: its service isn't there" + (error.map { " (\($0.localizedDescription))" } ?? ""))
             return central?.cancelPeripheralConnection(p) ?? ()
         }
-        p.discoverCharacteristics([rxID, txID], for: s)
+        p.discoverCharacteristics([rxID, txID, glanceID], for: s)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         rx = s.characteristics?.first { $0.uuid == rxID }
+        glance = s.characteristics?.first { $0.uuid == glanceID }
         guard rx != nil, let tx = s.characteristics?.first(where: { $0.uuid == txID }) else {
             Log.warn(
                 "hub over Bluetooth: its service is incomplete" + (error.map { " (\($0.localizedDescription))" } ?? ""))
@@ -284,6 +297,10 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
+        if c.uuid == glanceID {
+            if let g = c.value.flatMap(HubGlance.init) { onGlance?(g) }
+            return
+        }
         guard c.uuid == txID, let chunk = c.value, let message = reassembler.add(chunk) else { return }
         lastHeard = .now
         let type = HubMessage.type(of: message)

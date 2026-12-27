@@ -79,7 +79,7 @@ Say what you checked and what you didn't.
 |---|---|---|
 | `firmware/src/theme.h`, the token block in `Juno/Theme.swift` | `design/tokens.json` | `task design` |
 | `firmware/src/fonts/` | `design/tokens.json`, `design/fonts` | the same |
-| `firmware/src/pictures.cpp` | `design/pictures` | the same |
+| `firmware/src/pictures.cpp`, the pictures in `PhoneWidgets/Assets.xcassets` | `design/pictures` | the same |
 | `Juno.xcodeproj` (ignored) | `project.yml` | `xcodegen generate` |
 
 ## Docs

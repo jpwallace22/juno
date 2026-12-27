@@ -1,18 +1,19 @@
 import ActivityKit
 import AppIntents
 import Foundation
+#if canImport(JunoKit)
+import JunoKit
+#endif
 
-// What Juno and its widgets share about leveling (docs/MESSAGES.md, "Leveling"). iOS runs the button in Juno, which has the
-// Bluetooth link; the widget only draws.
+// What Juno and its widgets share. iOS runs the buttons in Juno, which has the connections to the hub; the widgets only draw.
 
-/// The Live Activity: in CarPlay, on the Lock Screen and at the top of the screen. While one is up, leveling is on.
+/// The Live Activity for leveling (docs/MESSAGES.md, "Leveling"): in CarPlay, on the Lock Screen and at the top of the screen.
+/// While one is up, leveling is on.
 struct LevelingAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var reading: HubLeveling?  // the hub's, as it came; nil before the first
-        var at: Date
     }
     var id: String
-    var started: Date
 }
 
 /// The widget's button. It says which it wants, as the button showed: a Stop that's out of date can't start it.
@@ -34,23 +35,63 @@ struct SetLeveling: LiveActivityIntent {
     }
 }
 
+/// A tap on the widget's readings: new ones. iOS redraws the widget when it's done.
+struct RefreshReadings: AppIntent {
+    static let title: LocalizedStringResource = "Refresh the van's readings"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
+    static let isDiscoverable = false
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+
+    @Dependency private var juno: WidgetActions
+
+    func perform() async throws -> some IntentResult {
+        await juno.refresh()
+        return .result()
+    }
+}
+
 /// What the buttons do. Juno fills it in as it launches.
 final class WidgetActions: Sendable {
     let level: @Sendable (Bool) async -> Void
-    init(level: @escaping @Sendable (Bool) async -> Void) { self.level = level }
+    let refresh: @Sendable () async -> Void
+    init(level: @escaping @Sendable (Bool) async -> Void, refresh: @escaping @Sendable () async -> Void) {
+        self.level = level
+        self.refresh = refresh
+    }
 }
 
-/// What the widget needs to know when iOS draws it, without Juno: kept in the App Group.
+/// What the widget draws when iOS asks for it, without Juno: kept in the App Group.
 struct WidgetState: Codable, Equatable {
     enum Leveling: Codable, Equatable {
         case off
         case on(since: Date)
-        case failed  // the hub didn't answer
+        case failed(at: Date)  // the hub didn't answer
     }
-    var leveling: Leveling = .off
+    struct Reading: Codable, Equatable {
+        var value: Int
+        var at: Date
+        var level: String?  // the hub's: "good", "low", "critical"
+    }
 
-    /// The hub ends it by then (docs/MESSAGES.md, "Leveling"), even if Juno isn't there to hear it.
-    static let levelingAtMost: TimeInterval = 30 * 60
+    var leveling: Leveling = .off
+    var battery: Reading?  // %
+    var inside: Reading?  // °, in the heater's unit
+    var solar: Reading?  // W
+
+    var oldest: Date? { [battery, inside, solar].compactMap { $0?.at }.min() }
+
+    /// The hub ends leveling by then (docs/MESSAGES.md, "Leveling"), even if Juno isn't there to hear it.
+    private static let levelingAtMost: TimeInterval = 30 * 60
+    private static let showsFailureFor: TimeInterval = 60
+
+    /// When leveling's button goes back to "Level" without Juno's help.
+    var settles: Date? {
+        switch leveling {
+        case .off: nil
+        case .on(let since): since + Self.levelingAtMost
+        case .failed(let at): at + Self.showsFailureFor
+        }
+    }
 
     private static let key = "widget"
     private static var store: UserDefaults? { UserDefaults(suiteName: "group.com.justinwallace.juno") }
@@ -58,5 +99,11 @@ struct WidgetState: Codable, Equatable {
     static func load() -> WidgetState {
         store?.data(forKey: key).flatMap { try? JSONDecoder().decode(WidgetState.self, from: $0) } ?? WidgetState()
     }
-    func save() { Self.store?.set(try? JSONEncoder().encode(self), forKey: Self.key) }
+    /// Only Juno writes, on the main actor.
+    @MainActor static func update(_ change: (inout WidgetState) -> Void) {
+        let before = load()
+        var state = before
+        change(&state)
+        if state != before { store?.set(try? JSONEncoder().encode(state), forKey: key) }
+    }
 }

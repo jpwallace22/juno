@@ -29,6 +29,16 @@ final class HubLevelingTests: XCTestCase {
         XCTAssertFalse(try message("over").on)
     }
 
+    func testWhatToShow() throws {
+        let lean = try message("blocks"), level = try message("level"), notSet = try message("notSet")
+        XCTAssertEqual([lean.isLevel, level.isLevel, notSet.isLevel], [false, true, false])
+        XCTAssertEqual([lean.nothing, level.nothing, notSet.nothing], [nil, nil, "Not set"])
+        XCTAssertEqual([lean.biggerLean, level.biggerLean], ["0.9°", nil])
+        var steep = lean
+        steep.ends?.value = "10.2°"
+        XCTAssertEqual(steep.biggerLean, "10.2°")
+    }
+
     func testAsksAsTheHubExpects() throws {
         var ask = LevelingAsk()
         try same(ask.now, example("requests", "off"))

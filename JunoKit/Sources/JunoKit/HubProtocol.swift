@@ -127,7 +127,8 @@ public struct HubGlance: Equatable, Sendable {
         public var level: String?  // the hub's: "good", "low", "critical"; nil from an older hub
     }
     public struct Heater: Equatable, Sendable {
-        public var state: Int, on: Bool, thermostat: Bool, fahrenheit: Bool, setTemp: Int, room: Int
+        public var state: Int, on: Bool, thermostat: Bool, fahrenheit: Bool, setTemp: Int
+        public var room: Int?  // nil: it answered, but not with its sensors
         public var age: TimeInterval
     }
     public var version: Int
@@ -156,7 +157,7 @@ public struct HubGlance: Equatable, Sendable {
         heater = age(16).map {
             Heater(
                 state: Int(b[12]), on: b[13] & 1 != 0, thermostat: b[13] & 2 != 0, fahrenheit: b[13] & 4 != 0,
-                setTemp: Int(b[14]), room: Int(Int8(bitPattern: b[15])), age: $0)
+                setTemp: Int(b[14]), room: b[15] == 0x80 ? nil : Int(Int8(bitPattern: b[15])), age: $0)
         }
         fridgeAge = age(20); fridgeF = fridgeAge.map { _ in Double(i16(18)) / 10 }
         propaneAge = age(23); propanePercent = propaneAge.map { _ in Int(b[22]) }

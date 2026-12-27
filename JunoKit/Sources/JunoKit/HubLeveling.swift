@@ -14,6 +14,17 @@ public struct HubLeveling: Codable, Hashable, Sendable {
     public var blocks: [Int]?  // high: driver front, driver rear, passenger front, passenger rear
     public var freshS: Double?
 
+    public var isLevel: Bool { head?.level == true && ends?.level == true }
+    /// The hub's word for having nothing to show: "Not set", "–".
+    public var nothing: String? {
+        guard let head, !head.level, head.value == nil else { return nil }
+        return head.word
+    }
+    /// The bigger lean, for where only one fits: "0.9°".
+    public var biggerLean: String? {
+        [head?.value, ends?.value].compactMap(\.self).max { $0.compare($1, options: .numeric) == .orderedAscending }
+    }
+
     public static func decode(_ message: Data) -> HubLeveling? {
         try? JSONDecoder().decode(HubLeveling.self, from: message)
     }

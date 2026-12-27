@@ -548,11 +548,11 @@ tasks:
       - PATH="{{.NODE}}$PATH" go run ./tokens -fonts
 
   design:pictures:
-    # The Level page's drawings: the hub can't read SVGs. Needs rsvg-convert (brew install librsvg)
+    # The Level page's drawings, packed for the hub (it can't read SVGs) and copied for the iPhone's leveling. Needs rsvg-convert (brew install librsvg)
     dir: scripts
     sources:
       - pictures/main.go
       - "../design/pictures/*.svg"
-    generates: [../firmware/src/pictures.cpp, ../firmware/src/pictures.h]
+    generates: [../firmware/src/pictures.cpp, ../firmware/src/pictures.h, "../PhoneWidgets/Assets.xcassets/**/*.svg"]
     cmds:
       - go run ./pictures

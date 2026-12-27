@@ -2,6 +2,8 @@
 //
 //	go run ./pictures     from scripts/ (task design); needs rsvg-convert (brew install librsvg)
 //
+// The iPhone reads SVGs: the two its leveling shows are copied into its widgets' assets.
+//
 // Each picture is runs of one colour: flat drawings pack to about a tenth. The hub unpacks them once, at startup.
 package main
 
@@ -74,6 +76,11 @@ struct Packed {
 	h.WriteString("}  // namespace hub::pictures\n")
 	check(os.WriteFile(filepath.Join(root, "firmware/src/pictures.cpp"), []byte(cpp.String()), 0o644))
 	check(os.WriteFile(filepath.Join(root, "firmware/src/pictures.h"), []byte(h.String()), 0o644))
+	for _, name := range []string{"vanTop", "lampTop"} {
+		svg, err := os.ReadFile(filepath.Join(root, "design/pictures", name+".svg"))
+		check(err)
+		check(os.WriteFile(filepath.Join(root, "PhoneWidgets/Assets.xcassets", name+".imageset", name+".svg"), svg, 0o644))
+	}
 }
 
 func check(err error) {

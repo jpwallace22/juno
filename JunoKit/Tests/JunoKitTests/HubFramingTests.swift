@@ -158,6 +158,11 @@ final class HubGlanceTests: XCTestCase {
         XCTAssertTrue(g.serverConnected && g.watching)
     }
 
+    func testRoomUnknown() throws {
+        var b = bytes(); b[15] = 0x80
+        XCTAssertNil(try XCTUnwrap(HubGlance(b)?.heater).room)
+    }
+
     func testBatteryLevel() throws {
         for (byte, level) in [0: nil, 1: "good", 2: "low", 3: "critical", 9: nil] as [UInt8: String?] {
             var b = bytes(); b[29] = byte  // 0: an older hub

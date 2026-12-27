@@ -54,7 +54,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let remote = RemoteVan()
     let hubLink = HubLink()
     let vanLink = VanLink(from: "phone \(Notifications.shared.install.prefix(8))")
-    private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth)
+    private(set) lazy var widget = WidgetFeed(hub: hubLink.bluetooth, remote: remote)
+    private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth, widget: widget)
 
     func application(
         _ application: UIApplication,
@@ -62,9 +63,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Log.info("app: started")  // with no "opened" after it, by iOS in the background
         connect()
-        let level = leveling
+        let level = leveling, widget = widget
         level.launched()
-        AppDependencyManager.shared.add(dependency: WidgetActions(level: { await level.set($0) }))
+        AppDependencyManager.shared.add(
+            dependency: WidgetActions(level: { await level.set($0) }, refresh: { await widget.refresh() }))
         if !RemoteVan.useDemo { Notifications.shared.start() }
         if RemoteVan.useDemo, ProcessInfo.processInfo.arguments.contains("-demoLeveling") {
             Task { await level.set(true) }
@@ -79,8 +81,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Notifications.shared.onShownLocally = { [hubLink] episode in
             hubLink.bluetooth.sendTold(episode: episode)
         }
-        remote.onSnapshot = { [van, spaceBeam] snapshot, at in
+        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at in
             van.apply(snapshot, at: at)
+            widget.heard(snapshot, at: at)
             spaceBeam.apply(snapshot.usage, at: at)
             if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
@@ -98,7 +101,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
         }
         // The hub over Bluetooth speaks the server's messages: same handling.
-        hubLink.bluetooth.onMessage = { [remote] message in remote.receive(message) }
+        hubLink.bluetooth.onMessage = { [remote, bluetooth = hubLink.bluetooth] message in
+            remote.receive(message)
+            if case .day = message { _ = bluetooth.readGlance() }  // each minute, in the background too: for the widget
+        }
         // Settings are the hub's (notification switches): edits go to it.
         remote.sendSettings = { [hubLink, remote] fields in hubLink.sendSettings(fields, viaServer: remote) }
     }
