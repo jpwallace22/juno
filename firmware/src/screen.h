@@ -13,6 +13,8 @@ namespace hub::screen {
 bool begin();  // false if the panel failed
 /// Stops the panel until the next boot (before an update writes flash, and at restart).
 void stop();
+/// The phone started leveling, or it's over: the screen wakes on the Level page, and goes back at the end if nobody has moved on.
+void leveling(bool on);
 std::string describe();  // console "screen": draw time, bytes copied, stack and pool use
 /// Backlight on. It goes off after a while without a touch (a setting, 2 minutes); a touch wakes it. While awake, the
 /// screen counts as someone watching (docs/HUB.md, "Watching and idle").

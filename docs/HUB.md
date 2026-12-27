@@ -187,6 +187,8 @@ in [`DESIGN.md`](DESIGN.md).
 - The panel keeps three pictures: the dashboard always, and the two other pages used last. A kept page shows at once and is
   brought up to date in place. Any other is drawn out of sight first.
 - It goes dark after the time in Settings (2 min unless changed). The touch that wakes it presses nothing else.
+- **Leveling started from the phone** wakes it on the Level page, once. At the end it goes back to the dashboard, unless someone changed page, it went
+  dark, or the page was open already.
 - Only change a label when its text differs: LVGL redraws it even for the same value.
 
 ## Updates

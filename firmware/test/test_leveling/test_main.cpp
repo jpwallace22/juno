@@ -211,6 +211,31 @@ void test_leveling_ends_by_itself() {
     TEST_ASSERT_EQUAL_STRING("time", s.why("a"));
 }
 
+void test_leveling_ends_once_level() {
+    LevelingSession s;
+    s.start("a", 0);
+    TEST_ASSERT_FALSE(s.update(kSecond, true) || s.update(kLevelFor, true));
+    TEST_ASSERT_FALSE(s.update(kLevelFor + kSecond / 2, false));  // off a block again: from the start
+    TEST_ASSERT_FALSE(s.update(kLevelFor + kSecond, true) || s.update(2 * kLevelFor, true));
+    TEST_ASSERT_FALSE(s.update(5 * kLevelFor));  // the sensor has gone quiet: its last word doesn't count
+    TEST_ASSERT_TRUE(s.update(5 * kLevelFor + 1, true));
+    TEST_ASSERT_EQUAL_STRING("level", s.why("a"));
+    s.start("b", 6 * kLevelFor);
+    TEST_ASSERT_FALSE(s.update(6 * kLevelFor + kSecond, true));  // the one before doesn't count
+}
+
+void test_leveling_on_the_hubs_screen() {
+    LevelingScreen s;
+    TEST_ASSERT_FALSE(s.over());
+    s.started(false);
+    TEST_ASSERT_TRUE(s.over());
+    TEST_ASSERT_FALSE(s.over());
+    s.started(false), s.moved();  // someone went to another page, or it went dark
+    TEST_ASSERT_FALSE(s.over());
+    s.started(true);  // it was open already
+    TEST_ASSERT_FALSE(s.over());
+}
+
 // Picking up after a lost connection never starts leveling: not one that's over, nor one from before a restart.
 void test_leveling_resume() {
     LevelingSession s;
@@ -247,6 +272,8 @@ int main(int, char**) {
     RUN_TEST(test_leveling_messages);
     RUN_TEST(test_leveling_requests);
     RUN_TEST(test_leveling_ends_by_itself);
+    RUN_TEST(test_leveling_ends_once_level);
+    RUN_TEST(test_leveling_on_the_hubs_screen);
     RUN_TEST(test_leveling_resume);
     RUN_TEST(test_leveling_late_stop);
     RUN_TEST(test_leveling_summary);

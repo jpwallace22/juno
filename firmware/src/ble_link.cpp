@@ -26,6 +26,8 @@
 #include "problem_watch.h"
 #include "problems.h"
 #include "readings.h"
+#include "screen.h"
+#include "sensors.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -252,15 +254,8 @@ std::string problemKindsJson() {
     return out;
 }
 
-/// What the Level page shows now; "–" if the sensor has gone quiet.
-std::string levelingNow() {
-    std::optional<Tilt> tilt;
-    {
-        std::lock_guard<std::mutex> lock(stateMu);
-        if (readings::fresh(readings::Device::tilt, state.tiltAt, nowMs())) tilt = state.tiltSteady;
-    }
-    return levelingMessage(leveling.id(), makeLevelPage(tilt, settings::level()),
-                           int(readings::freshFor(readings::Device::tilt) / kSecond));
+std::string levelingNow(const LevelPage& p) {
+    return levelingMessage(leveling.id(), p, int(readings::freshFor(readings::Device::tilt) / kSecond));
 }
 
 /// An app starts, picks up or stops leveling: always answered at once, so it knows whether the press worked.
@@ -268,36 +263,45 @@ void askLeveling(uint16_t handle, const LinkSession::Leveling& l, const std::str
     using L = LinkSession::Leveling;
     if (l.ask == L::start) {
         leveling.start(l.id, nowMs());
+        screen::leveling(true);
         log::info("leveling: started (%s over Bluetooth)", who.c_str());
     } else if (l.ask == L::stop && leveling.stop(l.id)) {
+        screen::leveling(false);
         log::info("leveling: stopped (%s), %s", who.c_str(), leveling.summary(nowMs()).c_str());
     }
     if (l.id.empty()) return;  // only saying that it isn't leveling
     const bool on = l.ask != L::stop && leveling.resume(l.id);
-    send(handle, nextNumber(handle), on ? levelingNow() : levelingOver(l.id, leveling.why(l.id)));
+    send(handle, nextNumber(handle), on ? levelingNow(sensors::levelPage()) : levelingOver(l.id, leveling.why(l.id)));
 }
 
 /// Each new tilt reading (once a second) to the apps that asked, until it ends.
 void sendLeveling() {
     if (!leveling.on()) return;
     static Millis sentTilt = 0;
-    const bool over = leveling.update(nowMs());
     Millis tiltAt;
     {
         std::lock_guard<std::mutex> lock(stateMu);
         tiltAt = state.tiltAt;
     }
-    if (!over && tiltAt == sentTilt) return;
+    const bool reading = tiltAt != sentTilt;
     sentTilt = tiltAt;
+    const LevelPage p = reading ? sensors::levelPage() : LevelPage{};
+    const bool over = leveling.update(nowMs(), reading ? std::optional(p.headLevel && p.endsLevel) : std::nullopt);
+    if (!over && !reading) return;
     std::vector<uint16_t> to;
     {
         std::lock_guard<std::mutex> lock(mu);
         for (const auto& c : clientList)
             if (c.session.leveling()) to.push_back(c.handle);
     }
-    if (over) log::info("leveling: ended (30 min is the most), %s", leveling.summary(nowMs()).c_str());
+    if (over) {
+        screen::leveling(false);
+        const bool level = leveling.why(leveling.id()) == std::string("level");
+        log::info("leveling: ended (%s), %s", level ? "level for 2 min" : "30 min is the most",
+                  leveling.summary(nowMs()).c_str());
+    }
     if (to.empty()) return;
-    const std::string json = over ? levelingOver(leveling.id(), leveling.why(leveling.id())) : levelingNow();
+    const std::string json = over ? levelingOver(leveling.id(), leveling.why(leveling.id())) : levelingNow(p);
     for (uint16_t h : to) send(h, nextNumber(h), json);
     if (over) return;
     if (const Millis gap = leveling.sent(nowMs()); gap > 3 * kSecond)

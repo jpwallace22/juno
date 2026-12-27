@@ -161,7 +161,7 @@ For the phone's Live Activity, in CarPlay and on its Lock Screen. Over Bluetooth
 | Field | Meaning |
 |---|---|
 | `id` | Which session this is about. The app ignores any but its own: an old one's last messages may still be on their way |
-| `on` | False: it's over, and `why`: `stopped`, `time` (30 min is the most) or `unknown` (the hub has restarted since). Nothing else is sent then |
+| `on` | False: it's over, and `why`: `level` (for 2 min), `time` (30 min is the most), `stopped` or `unknown` (the hub has restarted since). Nothing else is sent then |
 | `head`, `ends` | `word` and `value` as on the hub's Level page ("Head up", "0.9°"; no value when level). "Not set": the hub was never told what level is. "–": no reading. `level`: level that way |
 | `blocks` | How many high under each tire: driver front, driver rear, passenger front, passenger rear |
 | `freshS` | How long the reading counts as current |
@@ -174,7 +174,7 @@ Every side's tests read the examples from `firmware/test/fixtures/leveling.json`
 
 ### Glance
 
-For the watch complication. Little-endian; an age of `0xFFFF` means unknown.
+For the watch's complication and the iPhone's widget. Little-endian; an age of `0xFFFF` means unknown.
 
 | Offset | Size | Field | Unit |
 |---|---|---|---|
@@ -187,7 +187,7 @@ For the watch complication. Little-endian; an age of `0xFFFF` means unknown.
 | 12 | 1 | Heater state | Velit's number |
 | 13 | 1 | Heater flags | Bit 0 on, bit 1 thermostat, bit 2 °F |
 | 14 | 1 | Heater set temperature | Heater's unit |
-| 15 | 1 | Room temperature, signed | Heater's unit |
+| 15 | 1 | Room temperature, signed | Heater's unit; -128 unknown |
 | 16 | 2 | Heater age | s |
 | 18 | 2 | Fridge, signed | °F × 10 |
 | 20 | 2 | Fridge age | s |

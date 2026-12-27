@@ -19,9 +19,13 @@ bool LevelingSession::stop(const std::string& id) {
     return true;
 }
 
-bool LevelingSession::update(Millis now) {
-    if (!on_ || now - startedAt_ < kLevelingAtMost) return false;
-    on_ = false, why_ = "time";
+bool LevelingSession::update(Millis now, std::optional<bool> level) {
+    if (!on_) return false;
+    if (level) levelSince_ = *level ? std::optional<Millis>(levelSince_.value_or(now)) : std::nullopt;
+    if (level && levelSince_ && now - *levelSince_ >= kLevelFor) why_ = "level";
+    else if (now - startedAt_ >= kLevelingAtMost) why_ = "time";
+    else return false;
+    on_ = false;
     return true;
 }
 

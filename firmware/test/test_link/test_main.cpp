@@ -138,6 +138,8 @@ void test_glance_layout() {
     v.battery->socPercent = 12;
     TEST_ASSERT_EQUAL(3, encodeGlance(v, now, 0, {})[29]);  // critical
     TEST_ASSERT_EQUAL(0b11, b[30]);
+    v.heaterSensors.reset();  // it answered, but not with its sensors
+    TEST_ASSERT_EQUAL(-128, int8_t(encodeGlance(v, now, 0, {})[15]));
 }
 
 void test_glance_unknowns() {

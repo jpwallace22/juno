@@ -52,7 +52,7 @@ std::array<uint8_t, kGlanceSize> encodeGlance(const VanState& v, Millis now, uin
         w.u8(12, h.machineState);
         w.u8(13, (h.isOn() ? 1 : 0) | (h.thermostatMode ? 2 : 0) | (h.fahrenheit ? 4 : 0));
         w.u8(14, h.setTemp);
-        if (v.heaterSensors && v.heaterSensors->roomTemp) w.i8(15, *v.heaterSensors->roomTemp);
+        w.i8(15, v.heaterSensors ? v.heaterSensors->roomTemp.value_or(-128) : -128);
         w.age(16, v.heaterAt, now);
     } else {
         w.age(16, 0, now);

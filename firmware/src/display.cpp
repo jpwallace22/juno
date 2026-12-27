@@ -37,6 +37,7 @@
 #include "settings_page.h"
 #include "space_beam_page.h"
 #include "space_beam_view.h"
+#include "leveling_session.h"
 #include "uplink.h"
 #include "uptime.h"
 
@@ -111,6 +112,10 @@ void showPage(Page p) {
     }
 }
 
+// The phone's leveling (leveling_session.h). wantLeveling, from the main loop: 1 started, 0 over, -1 nothing new.
+volatile int wantLeveling = -1;
+LevelingScreen levelingScreen;
+
 // Taps ask; the screen task switches between LVGL cycles (an event callback runs deep in LVGL's stack).
 volatile int wantPage = -1;
 void showDashboard() { wantPage = kDashboard; }
@@ -141,6 +146,7 @@ void wake() {
 
 void sleep(bool asked) {
     awake = false;
+    levelingScreen.moved();
     showPage(kDashboard);  // wake to the van at a glance
     expander::backlight(false);
     if (asked) console.printf("screen: asleep\n");
@@ -299,7 +305,7 @@ void refresh() {
     sleepMin = settings::screenSleepMin();
     if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), day), statusBar(), cmds, nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
-    else if (current == kLevel) levelpage::apply(makeLevelPage(v.tiltSteady, settings::level()), statusBar());
+    else if (current == kLevel) levelpage::apply(sensors::levelPage(), statusBar());
     else if (current == kFan)
         fanpage::apply(v.fan, v.fanAt, day.fan, makeDashboard(v, nowMs(), {}, day).inside, statusBar(), nowMs());
     else if (current == kSpaceBeam)
@@ -324,10 +330,22 @@ void task(void*) {
             sleep(sleepRequested);
         if (const int p = wantPage; p >= 0) {
             wantPage = -1;
+            levelingScreen.moved();
             showPage(Page(p));
             lastTouch = now;  // leaving the Level page starts the sleep timer afresh
         }
         sleepRequested = false;
+        if (const int on = wantLeveling; on >= 0 && pendingFlip < 0) {  // not while another page is being drawn
+            wantLeveling = -1;
+            if (on) {
+                levelingScreen.started(awake && current == kLevel);
+                wake();
+                showPage(kLevel);
+            } else if (levelingScreen.over()) {
+                showPage(kDashboard);
+            }
+            lastTouch = now;
+        }
         if (!last || now - last >= kRefreshEvery) {
             last = now;
             const int64_t t0 = esp_timer_get_time();
@@ -441,6 +459,7 @@ void stop() {
 }
 
 bool isAwake() { return awake; }
+void leveling(bool on) { wantLeveling = on; }
 void sleepNow() { sleepRequested = true; }
 void setTouchLog(bool on) { logTouches = on; }
 void finger(int x, int y, uint32_t ms) { fingerX = x, fingerY = y, fingerUntil = nowMs() + ms; }

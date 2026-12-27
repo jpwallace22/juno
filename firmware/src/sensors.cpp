@@ -10,6 +10,7 @@
 #include "console.h"
 #include "i2c.h"
 #include "leveling.h"
+#include "readings.h"
 #include "settings.h"
 #include "state.h"
 #include "uptime.h"
@@ -197,6 +198,13 @@ std::string describe() {
         }
     }
     return buf;
+}
+
+LevelPage levelPage() {
+    const std::optional<Tilt> level = settings::level();  // before stateMu: settings has its own lock
+    std::lock_guard<std::mutex> lock(stateMu);
+    const bool now = readings::fresh(readings::Device::tilt, state.tiltAt, nowMs());
+    return makeLevelPage(now ? state.tiltSteady : std::nullopt, level);
 }
 
 bool setLevel(const char* by) {
