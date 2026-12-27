@@ -4,6 +4,9 @@ version: "3"
 # JUNO_SERVER (the server address) comes from the gitignored .env; see .env.example.
 dotenv: [".env"]
 
+includes:
+  bugs: .claude/skills/bugs # `task bugs`, beside the format it reads
+
 vars:
   SERVER: "{{.JUNO_SERVER}}"
   # App token for status/live checks, read from the gitignored server/.dev.vars.

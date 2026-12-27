@@ -1,0 +1,23 @@
+version: "3"
+
+tasks:
+  default:
+    # Reads the headings and Status lines of the /bugs format. An entry without a proper one is listed first, as "?"
+    desc: The open bugs, highest priority first (docs/internal/BUGS.md)
+    silent: true
+    cmds:
+      - |
+        awk '
+          function show() {
+            if (title == "") return
+            rank = index("high normal low", priority)
+            if (priority !~ /^(high|normal|low)$/ || status == "") { rank = 0; priority = "?" }
+            printf "%d\t%-7s %s%s\n", rank, priority, title, (status == "open") ? "" : "  (" (status == "" ? "no status" : status) ")"
+          }
+          /^## / { show(); title = substr($0, 4); status = priority = "" }
+          /^\*\*Status:\*\* / {
+            status = $0; sub(/^\*\*Status:\*\* /, "", status); sub(/\. .*|\.$/, "", status)
+            if (match($0, /\*\*Priority:\*\* [a-z]+/)) priority = substr($0, RSTART + 14, RLENGTH - 14)
+          }
+          END { show() }
+        ' docs/internal/BUGS.md | sort -s -n -k1,1 | cut -f2-

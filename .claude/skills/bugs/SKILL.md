@@ -37,6 +37,7 @@ Recording a bug isn't permission to fix it.
 ```
 
 - **All of them, in this order.** Only **Evidence** can be left out, when there is none.
+- **The heading and the Status line are read by `task bugs`:** keep them exactly in this shape. It lists an entry it can't read as `?`.
 - **Status:** `open`, `fixing`, `fixed, to check` (with what's left to check), or `parked` (the owner said not now).
 - **Priority:** `high` breaks a rule in `CLAUDE.md` or moves the fan or heater when it shouldn't; `normal` is wrong in daily use; `low` is
   rare or cosmetic. The owner's word wins.
@@ -64,4 +65,4 @@ hasn't been seen lately, unless that's its `Done when`.
 
 ## List them
 
-Number, title, status and priority, the highest priority first. Nothing else unless asked.
+`task bugs`: priority, number, title, and the status when it isn't `open`. Show the owner its output; nothing else unless asked.

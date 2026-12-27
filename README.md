@@ -110,6 +110,7 @@ and the Apple Developer Program (for push notifications).
 | `logs` | Logs from the hub, server, phone, watch and fan board: `-- -since 2:49pm`, `-- -f`, `-- -health` |
 | `trace` | One command, from the tap to the device and back: `-- 3fa9c1d2` |
 | `crash` | The hub's last crash, as source lines |
+| `bugs` | The open bugs, highest priority first, from the owner's own list (not in Git) |
 | `design` | Rebuild the theme, the hub's fonts and its pictures from `design/` |
 
 ## Docs
