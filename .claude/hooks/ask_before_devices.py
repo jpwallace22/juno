@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Claude Code hook (PreToolUse): asks the owner before a command that can move the van's real fan or heater,
-or install Juno on the phone and watch. Everything else passes.
+work its locks or engine, or install Juno on the phone and watch. Everything else passes.
 
 It catches accidents. It can't see inside a script or a program that opens its own connection, so the rule in
 CLAUDE.md stands on its own. Consoles are free to use: only a line that moves the fan or heater asks.
@@ -23,6 +23,15 @@ MOVES = re.compile(
 CONSOLE = re.compile(
     r"(?<![\w./-])(?:nc|ncat|netcat|telnet|socat)(?=\s)|/dev/tcp/|/dev/(?:cu|tty)\.|\btask\s+hub:console(?::usb)?\b"
     r"|\bpio\s+device\s+monitor\b"
+)
+
+# A request that sends something: a plain `curl …/van` only reads.
+WRITES = re.compile(r"\b(?:curl|wget|xh|https?)\b[^|;&]*(?:\s(?:-d|--data\S*|--json|--post-\S+|-T|-F)\b|\bPOST\b)")
+# Running something that signs in to Ram's cloud (docs/internal/ram, py-uconnect). Reading its files doesn't ask.
+RAM = re.compile(
+    r"\bram/venv/bin/\w|\bpython[\d.]*\s+(?:-\S+\s+)*\S*\bram/\S+\.py\b|\bcd\s+\S*\bram/?(?=[\s;&]).*\bpython"
+    r"|\b(?:import|from)\s+py_uconnect\b",
+    re.S,
 )
 
 
@@ -53,6 +62,12 @@ def reason(command):
         command,
     ):
         return "This installs Juno on the owner's phone or watch. The owner does that."
+    if WRITES.search(command) and re.search(r"[\w}\"'.]/van\b(?![/.])", command):
+        return "This posts a command to the server, which can lock, unlock, start or stop the real van."
+    if RAM.search(command):
+        return "This signs in to Ram's cloud, which can lock, unlock, start or stop the real van."
+    if re.search(r"\btask\b[^;&|\n]*\sserver:dev(?![\w:-])|\bwrangler\s+dev\b", command):
+        return "This runs the server here: with Ram's sign-in it can lock, unlock, start or stop the real van."
     return console_reason(command)
 
 
@@ -60,7 +75,7 @@ def main():
     try:
         why = reason(json.load(sys.stdin)["tool_input"].get("command", ""))
     except Exception as e:  # a broken guard asks; it never waves things through
-        why = f"The fan and heater guard failed ({e})."
+        why = f"The guard for the fan, heater and van failed ({e})."
     if why:
         print(
             json.dumps(

@@ -45,6 +45,15 @@ ASKS = [
     "task check deploy",
     "task --yes deploy",
     "task lint app:sim:real",
+    'curl -X POST "$JUNO_SERVER/van" -d \'{"id":"1","do":"unlock"}\'',
+    "curl https://example.dev/van --json '{}'",
+    "docs/internal/ram/venv/bin/python docs/internal/ram/probe.py",
+    "python3 docs/internal/ram/check.py",
+    "cd docs/internal/ram && venv/bin/python lock.py",
+    "cd docs/internal/ram; python3 -u lock.py",
+    "python3 - <<'EOF'\nfrom py_uconnect import Client\nEOF",
+    "task server:dev",
+    "cd server && npx wrangler dev --ip 0.0.0.0",
 ]
 PASSES = [
     f'echo "$CMD" | {HUB}',
@@ -87,6 +96,13 @@ PASSES = [
     'curl -s "$JUNO_SERVER/snapshot"',
     "go run ./cmd/tool",
     "rsync -a a b",
+    'curl -s "$JUNO_SERVER/van" -H "Authorization: Bearer $T"',
+    'curl -X PUT "$JUNO_SERVER/settings" -d "{}"',
+    "cat server/src/van.ts",
+    "curl -d @a.json https://example.dev/van.ts",
+    "grep -n REON docs/internal/ram/venv/lib/python3.12/site-packages/py_uconnect/command.py",
+    "cat docs/internal/ram/probe.py",
+    "task server:test",
 ]
 
 

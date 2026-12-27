@@ -3,15 +3,16 @@
 A van's control system in daily use: an ESP32 hub with a touchscreen, iPhone and watch apps, a Cloudflare server and the
 roof fan's own board. `README.md` has the diagram and layout; `task` lists every command.
 
-## Safety: the fan and heater are real
+## Safety: the fan, the heater, the van's locks and its engine are real
 
-**Never run, stop or change the fan or heater, by any route, without the owner's yes for that exact action, asked right
-before.** Someone may have their hands in the fan. A yes to a plan, or an earlier yes, doesn't count.
+**Never run, stop or change the fan or heater, lock or unlock the van, or start or stop its engine, by any route, without the owner's
+yes for that exact action, asked right before.** Someone may have their hands in the fan, and the van may be parked indoors or left
+unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
 
 - Routes: the hub's console, `POST /cmd`, Juno with `-liveHub`, `task app:sim:real`, the Mac probe's `fan press` / `do` / `times` and
-  `hub '{…}'`,  the boards' serial consoles, taps on the hub's screen (`touch hold`).
+  `hub '{…}'`,  the boards' serial consoles, taps on the hub's screen (`touch hold`). The locks and engine: anything that signs in to Ram's cloud.
 - The consoles are free to use for everything else. A hook (`.claude/hooks`) asks only when a command plainly moves the fan or
-  heater. It misses plenty, so its silence isn't permission. If it asks, don't look for a way round.
+  heater, or could work the locks or engine. It misses plenty, so its silence isn't permission. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
 
 ## The rules
