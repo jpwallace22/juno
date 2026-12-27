@@ -74,8 +74,8 @@ sheet, no confirming. **They never say whether the van is locked,** as nobody kn
 |---|---|
 | Outlined in peony, "Unlocking…" | Under way |
 | A tick, "Unlocked", for 2 s | The van did it. Then "Unlock" again |
-| Outlined in rust, "Didn't unlock" and why | It didn't happen. Stays 5 min, or until its next tap |
-| Outlined in rust, "No answer", "Unlock was sent" | It may have happened |
+| Outlined in rust, "Didn't unlock" and why | It didn't happen. For 2 s, then "Unlock" again |
+| Outlined in rust, "No answer", "Unlock was sent" | It may have happened. Also for 2 s |
 | Solid peony, "Stop" and the minutes left | Juno's remote start is running |
 
 Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.

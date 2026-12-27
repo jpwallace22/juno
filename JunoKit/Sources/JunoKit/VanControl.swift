@@ -37,9 +37,8 @@ public struct VanControl: Equatable, Sendable {
     /// The server's clock less this one's.
     private var ahead: TimeInterval = 0
 
-    /// How long "Unlocked" shows, and how long a failure does.
-    public static let doneFor: TimeInterval = 2
-    public static let failedFor: TimeInterval = 5 * 60
+    /// How long what happened shows, "Unlocked" or "Didn’t unlock". Then the button is itself again.
+    public static let shownFor: TimeInterval = 2
     /// No word from the server that it has the press by then: "No answer". It refuses one 5 s old, and the rest is for its answer.
     public static let takenWithin: TimeInterval = 10
     /// Tapped this long ago and unknown to the server: it can't run any more.
@@ -60,12 +59,12 @@ public struct VanControl: Equatable, Sendable {
             return Face(word: p.what.doing, look: .waiting)
         case .done:
             // A start that worked shows as running.
-            return age < Self.doneFor && p.what != .start ? Face(word: p.what.did, look: .done) : idle
+            return age < Self.shownFor && p.what != .start ? Face(word: p.what.did, look: .done) : idle
         case .failed(let why):
-            guard age < Self.failedFor else { return idle }
+            guard age < Self.shownFor else { return idle }
             return Face(word: "Didn’t \(p.what.rawValue)", note: why, look: .failed, solid: left != nil)
         case .unsure:
-            guard age < Self.failedFor else { return idle }
+            guard age < Self.shownFor else { return idle }
             return Face(word: "No answer", note: "\(p.what.name) was sent", look: .failed, solid: left != nil)
         }
     }

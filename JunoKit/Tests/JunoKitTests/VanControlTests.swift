@@ -104,13 +104,13 @@ final class VanControlTests: XCTestCase {
 
     // MARK: Failures
 
-    func testAFailureStaysForFiveMinutesOrUntilTheNextTap() {
+    func testAFailureClearsAfterTwoSecondsToo() {
         var c = pressed(.unlock, .unlock)
         c.apply(van(3, "a", "failed", words: "Ram is down"), about: "a", took: 3, at: t(3))
-        XCTAssertEqual(c.face(.unlock, at: t(302)), Face(word: "Didn’t unlock", note: "Ram is down", look: .failed))
-        XCTAssertEqual(c.face(.unlock, at: t(303)).word, "Unlock")
-        XCTAssertNotNil(c.press(.unlock, .unlock, id: "b", at: t(20)))
-        XCTAssertEqual(c.face(.unlock, at: t(20)).word, "Unlocking…")
+        XCTAssertEqual(c.face(.unlock, at: t(4.9)), Face(word: "Didn’t unlock", note: "Ram is down", look: .failed))
+        XCTAssertEqual(c.face(.unlock, at: t(5)).word, "Unlock")
+        XCTAssertNotNil(c.press(.unlock, .unlock, id: "b", at: t(6)))
+        XCTAssertEqual(c.face(.unlock, at: t(6)).word, "Unlocking…")
     }
 
     func testNoWordFromTheServerIsNoAnswerNotAFailure() {

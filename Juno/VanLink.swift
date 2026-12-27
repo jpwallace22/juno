@@ -197,8 +197,9 @@ extension VanLink {
     private var demoUntil: TimeInterval? { control.meaning(.engine, at: .now) == .stop ? 700 : nil }
 
     @MainActor
-    private func demo(_ id: String, _ state: String, words: String? = nil, until: TimeInterval? = nil) {
-        let now = Date.now
+    private func demo(
+        _ id: String, _ state: String, words: String? = nil, until: TimeInterval? = nil, at now: Date = .now
+    ) {
         control.apply(
             VanNow(
                 now: now.timeIntervalSince1970 * 1000, until: until.map { now.timeIntervalSince1970 + $0 },
@@ -210,7 +211,7 @@ extension VanLink {
     private func demo() {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-demoVan"), i + 1 < args.count, control == VanControl() else { return }
-        let id = "demo", now = Date.now
+        let id = "demo", now = Date.now, held = now + 3600  // so what happened stays
         let running = VanNow(now: now.timeIntervalSince1970 * 1000, until: now.timeIntervalSince1970 + 700, last: nil)
         switch args[i + 1] {
         case "unlocking": _ = control.press(.unlock, .unlock, id: id, at: now)
@@ -219,22 +220,22 @@ extension VanLink {
             control.apply(
                 VanNow(
                     now: now.timeIntervalSince1970 * 1000, until: nil, last: .init(id: id, state: "done", words: nil)),
-                about: id, took: 0, at: now + 3600)  // so it stays
+                about: id, took: 0, at: held)
         case "starting": _ = control.press(.engine, .start, id: id, at: now)
         case "running": control.apply(running, took: 0, at: now)
         case "failed":
             _ = control.press(.unlock, .unlock, id: id, at: now)
-            control.failed(id, "No internet", at: now)
+            control.failed(id, "No internet", at: held)
         case "nostart":
             _ = control.press(.engine, .start, id: id, at: now)
-            demo(id, "failed", words: "The van refused")
+            demo(id, "failed", words: "The van refused", at: held)
         case "nostop":
             control.apply(running, took: 0, at: now)
             _ = control.press(.engine, .stop, id: id, at: now)
-            control.failed(id, "No internet", at: now)
+            control.failed(id, "No internet", at: held)
         case "noanswer":
             _ = control.press(.unlock, .unlock, id: id, at: now)
-            demo(id, "no-answer")
+            demo(id, "no-answer", at: held)
         default: break
         }
     }

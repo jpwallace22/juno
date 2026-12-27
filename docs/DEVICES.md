@@ -276,11 +276,12 @@ From 2 on, requests are signed with AWS signature version 4. Measured on the van
 |---|---|
 | Sign-in | 2.0 to 2.8 s. Works from Cloudflare |
 | The PIN, the command | 0.4 to 0.8 s, 0.5 s |
-| Done, after Ram took it | About 9 s |
+| Done, after Ram took it | 7 to 10 s |
+| Remote start, not on the account | 403 to the command, at once |
 | Whether it's locked, doors, engine | **Not reported for this van:** `remote/status/` is empty. `last-status/` is too |
 | Fuel, tires, battery, mileage | In `status/`, from the last drive. Commands don't refresh it. Not used |
 
-Not seen yet: what Ram answers when the van refuses, how many wrong tries lock the account, and remote start.
+Not seen yet: what Ram answers when the van refuses, how many wrong tries lock the account, and a remote start that works.
 
 ## Sources
 
