@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// The van's locks and engine (approved mockup: "Watch", page 4). The phone's buttons, with why one failed under all three.
+/// The van's locks and engine (approved mockup: "Watch"). The phone's buttons, with why one failed under all three.
 /// They go to the server, so they work whatever way the hub is reached.
 struct VanPage: View {
     let link: VanLink

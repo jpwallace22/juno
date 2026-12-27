@@ -4,7 +4,7 @@ import JunoKit
 import SwiftUI
 
 /// The pages, in order. Crown or swipe to move between them.
-enum WatchPage: Int { case home, fan, heater, van }
+enum WatchPage: Int { case home, van, fan, heater }
 
 struct WatchRootView: View {
     let van: Van
@@ -18,12 +18,12 @@ struct WatchRootView: View {
             TabView(selection: $page) {
                 HomePage(van: van) { p in withAnimation { page = p } }.tag(WatchPage.home)
                     .containerBackground(Theme.forest.opacity(0.3).gradient, for: .tabView)
+                VanPage(link: vanLink).tag(WatchPage.van)
+                    .containerBackground(Theme.peony.opacity(0.3).gradient, for: .tabView)
                 FanPage(van: van).tag(WatchPage.fan)
                     .containerBackground(Theme.teal.opacity(0.3).gradient, for: .tabView)
                 HeaterPage(van: van, pagesFocus: pagesFocus).tag(WatchPage.heater)
                     .containerBackground(Theme.apricot.opacity(0.3).gradient, for: .tabView)
-                VanPage(link: vanLink).tag(WatchPage.van)
-                    .containerBackground(Theme.peony.opacity(0.3).gradient, for: .tabView)
             }
             .tabViewStyle(.verticalPage)
             .prefersDefaultFocus(in: pagesFocus)
