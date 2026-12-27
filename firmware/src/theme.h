@@ -18,6 +18,7 @@ inline lv_color_t glacier() { return lv_color_hex(0x8DBBCB); }  // fridge
 inline lv_color_t dusk() { return lv_color_hex(0xA99BD1); }  // Starlink
 inline lv_color_t teal() { return lv_color_hex(0x62B8A5); }  // roof fan
 inline lv_color_t teak() { return lv_color_hex(0xC99555); }  // propane
+inline lv_color_t peony() { return lv_color_hex(0xE592BE); }  // the van's locks and engine
 inline lv_color_t rust() { return lv_color_hex(0xE0735A); }  // faults, warnings
 inline lv_color_t chosen() { return lv_color_hex(0x4A5A42); }  // the chosen mode or level, the big button's edge
 inline lv_color_t apricotPressed() { return lv_color_hex(0xD1855A); }  // a solid heater card under the finger
@@ -96,6 +97,9 @@ constexpr const char offline[] = "\xEE\x82\x8D";  // Lucide cloud-off
 constexpr const char forward[] = "\xEE\x81\xAF";  // Lucide chevron-right
 constexpr const char back[] = "\xEE\x81\xAE";  // Lucide chevron-left
 constexpr const char power[] = "\xEE\x85\x80";  // Lucide power
+constexpr const char lock[] = "\xEE\x84\x8B";  // Lucide lock
+constexpr const char unlock[] = "\xEE\x84\x8C";  // Lucide lock-open
+constexpr const char done[] = "\xEE\x81\xAC";  // Lucide check
 constexpr const char minus[] = "\xEE\x84\x9C";  // Lucide minus
 constexpr const char plus[] = "\xEE\x84\xBD";  // Lucide plus
 constexpr const char warning[] = "\xEE\x86\x93";  // Lucide triangle-alert

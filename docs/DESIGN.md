@@ -23,7 +23,7 @@ in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
   colours: forest (battery), mustard (solar; warnings), apricot (heater, inside), glacier (fridge), teak
-  (propane), dusk (Starlink), teal (roof fan), muted (air), rust (critical, faults). Light and dark values; the watch and
+  (propane), dusk (Starlink), teal (roof fan), peony (the van's locks and engine), muted (air), rust (critical, faults). Light and dark values; the watch and
   the hub use dark.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
   keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
@@ -64,6 +64,21 @@ in the tokens file, never in a generated file.
 **On the watch** there are three pages: home, the fan and the heater. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
 pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
 has only its start ("Fault 14"); the device's page has all of it.
+
+## The van's buttons
+
+Lock, Unlock and Start, a row on the phone's home screen ([mockup](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome)). One tap does it: no
+sheet, no confirming. **They never say whether the van is locked,** as nobody knows: Ram doesn't report it for this van.
+
+| The button that was tapped | Means |
+|---|---|
+| Outlined in peony, "Unlocking…" | Under way |
+| A tick, "Unlocked", for 2 s | The van did it. Then "Unlock" again |
+| Outlined in rust, "Didn't unlock" and why | It didn't happen. Stays 5 min, or until its next tap |
+| Outlined in rust, "No answer", "Unlock was sent" | It may have happened |
+| Solid peony, "Stop" and the minutes left | Juno's remote start is running |
+
+Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.
 
 ## The heater, the fan and Space Beam
 

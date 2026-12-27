@@ -10,6 +10,7 @@ struct DashboardView: View {
     let spaceBeam: SpaceBeam
     let remote: RemoteVan
     let hubLink: HubLink
+    let vanLink: VanLink
     @State private var panel: Panel?
 
     enum Panel: String, Identifiable {
@@ -18,12 +19,11 @@ struct DashboardView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            GeometryReader { screen in
-                // Scrolls only when it has to: a small phone, or large text.
-                ScrollView {
-                    home(context.date).frame(minHeight: screen.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+            // The 24-hour graph where there's room for it. It scrolls only when it has to: a small phone, or large text.
+            ViewThatFits(in: .vertical) {
+                home(context.date, graph: true)
+                home(context.date, graph: false)
+                ScrollView { home(context.date, graph: false) }.scrollBounceBehavior(.basedOnSize)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -70,7 +70,7 @@ struct DashboardView: View {
         #endif
     }
 
-    private func home(_ now: Date) -> some View {
+    private func home(_ now: Date, graph: Bool) -> some View {
         let fresh = { (d: Date?, device: Van.Device) in
             Freshness(updated: d, staleAfter: van.staleAfter(device), now: now)
         }
@@ -90,8 +90,10 @@ struct DashboardView: View {
                 InsideView(
                     temp: van.heaterSensors?.roomTemp, fresh: fresh(van.heaterUpdated, .heater),
                     day: remote.day?.inside,
-                    air: van.air, airLevel: van.airLevel, airFresh: fresh(van.airUpdated, .air))
+                    air: van.air, airLevel: van.airLevel, airFresh: fresh(van.airUpdated, .air), graph: graph)
             }
+
+            VanButtons(link: vanLink, now: now)
 
             HStack(spacing: Theme.Size.cardGap) {
                 card(.heater, enabled: van.heaterStatus != nil) {
@@ -249,6 +251,7 @@ private struct InsideView: View {
     let air: VanSnapshot.Air?
     let airLevel: HubLevel?
     let airFresh: Freshness
+    let graph: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -282,7 +285,11 @@ private struct InsideView: View {
             }
             // Whatever height the screen has left.
             VStack(spacing: 6) {
-                Sparkline(series: day, color: Theme.muted, minSpan: 6, height: nil).frame(minHeight: 52)
+                if graph {
+                    Sparkline(series: day, color: Theme.muted, minSpan: 6, height: nil).frame(minHeight: 52)
+                } else {
+                    Spacer(minLength: 0)
+                }
                 HStack {
                     Text("Last 24 hours")
                     Spacer()
@@ -452,12 +459,14 @@ private struct PressableCard: ButtonStyle {
 
 #Preview("Day") {
     DashboardView(
-        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink())
+        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink(),
+        vanLink: VanLink(from: "phone"))
 }
 
 #Preview("Night") {
     DashboardView(
-        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink()
+        van: Van(demo: true), spaceBeam: SpaceBeam(demo: true), remote: RemoteVan(demo: true), hubLink: HubLink(),
+        vanLink: VanLink(from: "phone")
     )
     .preferredColorScheme(.dark)
 }

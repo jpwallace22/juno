@@ -20,6 +20,7 @@ enum Theme {
     static let dusk = Color(light: 0x6A5D8F, dark: 0xA99BD1)  // Starlink
     static let teal = Color(light: 0x2E8272, dark: 0x62B8A5)  // roof fan
     static let teak = Color(light: 0xB37A3C, dark: 0xC99555)  // propane
+    static let peony = Color(light: 0xA8437C, dark: 0xE592BE)  // the van's locks and engine
     static let rust = Color(light: 0xB5442C, dark: 0xE0735A)  // faults, warnings
 
     enum Size {
@@ -48,6 +49,9 @@ enum Theme {
         static let forward = "chevron.right"
         static let back = "chevron.left"
         static let power = "power"
+        static let lock = "lock.fill"
+        static let unlock = "lock.open.fill"
+        static let done = "checkmark"
         static let minus = "minus"
         static let plus = "plus"
         static let warning = "exclamationmark.triangle.fill"
@@ -59,6 +63,7 @@ enum Theme {
         static let onHeater = Color(light: 0x33261C, dark: 0x1B2418)  // text on a solid heater tile
         static let onFan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid fan tile
         static let onSpaceBeam = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on a solid Space Beam card
+        static let onVan = Color(light: 0xFFFBF4, dark: 0x1B2418)  // text on the solid engine button
         static let margin: CGFloat = 16  // home screen edges
         static let sheetMargin: CGFloat = 20  // sheet edges
         static let sectionRadius: CGFloat = 16  // a sheet's sections

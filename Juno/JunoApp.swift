@@ -15,28 +15,33 @@ struct JunoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DashboardView(van: van, spaceBeam: appDelegate.spaceBeam, remote: remote, hubLink: hubLink)
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active {
-                        remote.start()
-                        van.start()
-                        hubLink.foreground()
-                        Notifications.shared.opened()  // this phone's badge to zero
-                    } else if phase == .background {
-                        // Keep the hub's Bluetooth link (the notification backup); everything else stops.
-                        van.stop()
-                        hubLink.background()  // first: with Juno on screen, the server would be opened again
-                        remote.stop()
-                    }
+            DashboardView(
+                van: van, spaceBeam: appDelegate.spaceBeam, remote: remote, hubLink: hubLink,
+                vanLink: appDelegate.vanLink
+            )
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active {
+                    remote.start()
+                    van.start()
+                    hubLink.foreground()
+                    appDelegate.vanLink.start()
+                    Notifications.shared.opened()  // this phone's badge to zero
+                } else if phase == .background {
+                    // Keep the hub's Bluetooth link (the notification backup); everything else stops.
+                    van.stop()
+                    hubLink.background()  // first: with Juno on screen, the server would be opened again
+                    remote.stop()
+                    appDelegate.vanLink.stop()
                 }
-                .task(id: scenePhase) {
-                    guard scenePhase == .active else { return }
-                    while !Task.isCancelled {
-                        remote.check()
-                        hubLink.update(remote)
-                        try? await Task.sleep(for: .seconds(2))
-                    }
+            }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                while !Task.isCancelled {
+                    remote.check()
+                    hubLink.update(remote)
+                    try? await Task.sleep(for: .seconds(2))
                 }
+            }
         }
     }
 }
@@ -48,6 +53,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let spaceBeam = SpaceBeam()
     let remote = RemoteVan()
     let hubLink = HubLink()
+    let vanLink = VanLink(from: "phone \(Notifications.shared.install.prefix(8))")
     private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth)
 
     func application(
