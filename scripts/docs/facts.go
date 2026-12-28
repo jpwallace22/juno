@@ -67,12 +67,12 @@ var facts = []fact{
 
 	{"apps at a time", "firmware/src/ble_link.cpp", `kMaxClients = (\d+)`, plain, messages, `takes (two) apps at a time`},
 	{"framing's header", core + "framing.h", `kHeader = (\d+)`, plain, messages, `each with <N> bytes in front`},
-	{"history on the server", "server/src/van.ts", `KEEP_HISTORY_MIN = ([^;]+);`, mins, messages, `<N> of history`},
-	{"history a request", "server/src/van.ts", `MAX_HISTORY_ROWS = ([^;]+);`, mins, messages, `at most <N>' worth`},
-	{"logs on the server", "server/src/van.ts", `KEEP_LOGS_S = ([^;]+);`, secs, messages, `<N> of logs`},
-	{"log lines on the server", "server/src/van.ts", `MAX_LOG_LINES = ([\d_]+)`, plain, messages, `at most <N> lines\)`},
-	{"log lines a request", "server/src/van.ts", `MAX_LOG_READ = ([\d_]+)`, plain, messages, "`until`, at most <N> \\|"},
-	{"health samples", "server/src/van.ts", `HEALTH_EVERY_S = ([^;]+);`, secs, messages, "from `since`, one every <N>"},
+	{"history on the server", "server/src/copies.ts", `KEEP_HISTORY_MIN = ([^;]+);`, mins, messages, `<N> of history`},
+	{"history a request", "server/src/copies.ts", `MAX_HISTORY_ROWS = ([^;]+);`, mins, messages, `at most <N>' worth`},
+	{"logs on the server", "server/src/copies.ts", `KEEP_LOGS_S = ([^;]+);`, secs, messages, `<N> of logs`},
+	{"log lines on the server", "server/src/copies.ts", `MAX_LOG_LINES = ([\d_]+)`, plain, messages, `at most <N> lines\)`},
+	{"log lines a request", "server/src/copies.ts", `MAX_LOG_READ = ([\d_]+)`, plain, messages, "`until`, at most <N> \\|"},
+	{"health samples", "server/src/copies.ts", `HEALTH_EVERY_S = ([^;]+);`, secs, messages, "from `since`, one every <N>"},
 	{"live after the last app", "server/src/van.ts", `LIVE_OFF_DELAY_MS = ([\d_]+)`, ms, messages, "turns `live` on; <N> after"},
 	{"wait for an ack", "server/src/van.ts", `CMD_WAIT_MS = ([\d_]+)`, ms, messages, "`ack` within <N>\\."},
 	{"wait for an ack", "server/src/van.ts", `CMD_WAIT_MS = ([\d_]+)`, ms, messages, `nothing from the hub in <N> \|`},
@@ -87,8 +87,8 @@ var facts = []fact{
 	{"problem checks", "firmware/src/problem_watch.cpp", `kCheckEvery = ([^;]+);`, secs, notifications, `The hub checks them every <N>,`},
 	{"silent devices", core + "problem_catalog.cpp", `in\.v\.\*at; \}, ([^,]+),`, secs, notifications, `\| Not heard for <N> \|`},
 	{"history on the hub", core + "sample.h", `kHistoryCapacity = ([^;]+);`, mins, architecture, `\| History, <N> \|`},
-	{"history on the server", "server/src/van.ts", `KEEP_HISTORY_MIN = ([^;]+);`, mins, architecture, `\| History, 8 to <N> \|`},
-	{"logs on the server", "server/src/van.ts", `KEEP_LOGS_S = ([^;]+);`, secs, architecture, "`logs`, for <N> \\|"},
+	{"history on the server", "server/src/copies.ts", `KEEP_HISTORY_MIN = ([^;]+);`, mins, architecture, `\| History, 8 to <N> \|`},
+	{"logs on the server", "server/src/copies.ts", `KEEP_LOGS_S = ([^;]+);`, secs, architecture, "`logs`, for <N> \\|"},
 }
 
 // The notifications with a threshold: `add("KEY" … threshold(value, below, FROM, CLEAR, HOLD, …`.

@@ -52,7 +52,10 @@ func TestRules(t *testing.T) {
 		{"firmware/src/settings.cpp", `Preferences prefs;`, false},
 		{"server/src/lock.ts", `this.ctx.storage.sql.exec("SELECT 1")`, true},
 		{"server/src/van.ts", `this.ctx.storage.sql.exec("SELECT 1")`, false},
+		{"server/src/copies.ts", `this.p.sql.exec("SELECT 1")`, false},
 		{"server/src/push.ts", `await fetch(url)`, true},
+		{"server/src/settings.ts", `await fetch(url)`, true},
+		{"server/src/delivery.ts", `await fetch(url)`, false},
 		{"server/src/ram.ts", `await fetch(url)`, false},
 	} {
 		if got := len(broken(x.file, x.line)) > 0; got != x.breaks {

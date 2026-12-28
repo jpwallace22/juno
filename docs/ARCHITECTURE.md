@@ -37,10 +37,19 @@ Each keeps its decisions apart from its hardware and network, so they can be tes
 |---|---|---|
 | Hub | `firmware/lib/core`; decoders in `firmware/lib/juno`; messages shared with the fan's board in `firmware/lib/fanlink` | `firmware/src` |
 | Fan's board | `fan-board/lib` | `fan-board/src` |
-| Server | `server/src/lock.ts` | `server/src/van.ts` (the object, storage, sockets), `server/src/ram.ts`, `server/src/push.ts` |
+| Server | `server/src/lock.ts` | `server/src/van.ts` (the object, its tables, sockets), `server/src/ram.ts`, `server/src/push.ts`, and the modules below |
 | Apps | `JunoKit` | `Juno/HubBLE.swift`, `Juno/RemoteVan.swift`, `Watch/WatchHub.swift`, `Juno/VanLink.swift` |
 
-- `server/src/index.ts` only checks the token and hands on to the one Durable Object.
+- `server/src/index.ts` only checks the token and hands on to the one Durable Object. What the object does is in a module for each of the
+  server's roles. Each gets the storage, the clock and the ways to send (`server/src/parts.ts`):
+
+  | Module | Has |
+  |---|---|
+  | `server/src/copies.ts` | Copies of the hub's data: snapshot, history, health, everyone's logs |
+  | `server/src/settings.ts` | The copy of the settings, and edits made through the server |
+  | `server/src/delivery.ts` | Notifications: phones, badges, who's been told |
+  | `server/src/presses.ts` | The locks and engine |
+
 - `Juno/Van.swift` and `Juno/HubBLE.swift` are the same code on the phone and the watch.
 - The hub's own screen is a client too: it draws from the hub's state, and its taps are commands.
 
@@ -65,7 +74,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
 | Ram's sign-in | Server | Cloudflare's secrets | None |
 
-`kv` holds single values by name. The names in the server's column are its tables (`server/src/van.ts`).
+`kv` holds single values by name. The names in the server's column are its tables, made in `server/src/van.ts`.
 
 ## How things move
 

@@ -96,13 +96,13 @@ var rules = []rule{
 	},
 	{
 		files: re(`^server/src/.*\.ts$`),
-		but:   re(`^server/src/van\.ts$`),
+		but:   re(`^server/src/(van|copies|settings|delivery|presses)\.ts$`),
 		line:  re(`\.storage\b|\bsql\.exec\(`),
-		why:   `the server's storage is van.ts's alone (docs/ARCHITECTURE.md, "Inside each part")`,
+		why:   `the server's storage is the van object's and its modules' (docs/ARCHITECTURE.md, "Inside each part")`,
 	},
 	{
 		files: re(`^server/src/.*\.ts$`),
-		but:   re(`^server/src/(index|van|ram)\.ts$`),
+		but:   re(`^server/src/(index|van|delivery|ram)\.ts$`),
 		line:  re(`\bfetch\(`),
 		why:   `a new service for the server to reach (docs/ARCHITECTURE.md, "Connections")`,
 	},
