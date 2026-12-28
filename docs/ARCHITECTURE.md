@@ -127,7 +127,8 @@ More in [`MESSAGES.md`](MESSAGES.md#the-van).
 ### Settings
 
 Changed on the hub's screen or console, or by an app over Bluetooth, the hub saves them, raises their version and sends them to everyone. Changed through the server, the server
-raises the version of its copy and sends that on, or keeps it until the hub is back. Of two versions the higher is kept, whole.
+raises the version of its copy and sends that on, or keeps it until the hub is back. Then the two copies are combined: for each setting the later change stands
+([`MESSAGES.md`](MESSAGES.md#two-copies-of-the-settings)).
 
 ### A notification
 
@@ -212,7 +213,6 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 Known exceptions to what's above. Don't copy them.
 
-- **The server also makes versions of the settings.** Two changes made apart, one on each side, lose one of them.
 - **The hub's main loop still reaches the server and the dish itself,** so it can wait for them.
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.

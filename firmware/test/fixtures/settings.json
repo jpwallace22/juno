@@ -151,6 +151,13 @@
       "result": { "v": 6, "tz": "B", "at": { "tz": 951 }, "atV": 6 }
     },
     {
+      "name": "null puts a setting back to its default",
+      "now": 900,
+      "from": { "v": 5, "tz": "A", "at": { "tz": 100 }, "atV": 5 },
+      "change": { "tz": null },
+      "result": { "v": 6, "at": { "tz": 900 }, "atV": 6 }
+    },
+    {
       "name": "the first ever",
       "now": 900,
       "from": { "v": 0 },

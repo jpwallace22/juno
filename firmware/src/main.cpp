@@ -963,6 +963,7 @@ void loop() {
     part("history");
     hub::history::poll();
     part("problems");
+    hub::settings::poll();
     hub::problems::poll();
     part("server");
     hub::uplink::poll();

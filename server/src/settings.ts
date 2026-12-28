@@ -29,7 +29,7 @@ function names(c: Kept): string[] {
 
 /// A setting's value; undefined: the default. For a switch, that's on.
 function value(c: Kept, name: string): unknown {
-  if (!name.startsWith(SWITCH)) return c[name];
+  if (!name.startsWith(SWITCH)) return c[name] ?? undefined;
   return c.notify?.[name.slice(SWITCH.length)] === false ? false : undefined;
 }
 
@@ -96,7 +96,7 @@ export function combine(hub: Kept, server: Kept, now: number): Kept {
 export function edited(from: Kept, change: Record<string, unknown>, now: number): Kept {
   const values = new Map(names(from).map((n) => [n, value(from, n)]));
   const changed = new Map<string, unknown>();
-  for (const [k, x] of Object.entries(change)) if (!OWN.includes(k)) changed.set(k, x);
+  for (const [k, x] of Object.entries(change)) if (!OWN.includes(k)) changed.set(k, x ?? undefined);
   if ("notify" in change) {
     const map = (change.notify ?? {}) as Record<string, boolean>;
     const off = (k: string) => (map[k] === false ? false : undefined);

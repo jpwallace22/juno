@@ -52,6 +52,7 @@ Millis lastBeat = 0, lastSnap = 0;
 uint32_t histUpTo = 0;             // newest minute the server has
 uint32_t logsUpTo = 0;             // newest log line id (this boot) the server has
 uint32_t problemsUpTo = 0;         // newest problem change id (this boot) the server has
+bool settingsTimed = false;        // the server keeps when each setting was changed (`can`)
 bool kindsSent = false;            // the catalogue, once per connection
 volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kProblemsPerMessage = 10;
@@ -92,6 +93,7 @@ void sendHello() {
     d["reset"] = reset;
     d["up"] = nowMs() / kSecond;
     d["cfg"] = settings::version();
+    d["can"].add("settingsAt");
     messages::buildHealth(d["h"].to<JsonObject>());
     sendJson(d);
 }
@@ -304,7 +306,7 @@ void sendAnswer(const std::string& id, const CommandResult& r) {
 void applySettings(JsonObject s) {
     std::string json;
     serializeJson(s, json);
-    settings::fromServer(json);  // kept if newer than the hub's (settings.cpp)
+    settings::fromServer(json, settingsTimed);
 }
 
 void onMessage(const char* text, size_t n) {
@@ -320,6 +322,8 @@ void onMessage(const char* text, size_t n) {
                       (unsigned long)n);
         log::sent(logsUpTo);
         problemsUpTo = d["problemsUpTo"] | 0;
+        settingsTimed = false;
+        for (JsonVariantConst c : d["can"].as<JsonArrayConst>()) settingsTimed |= c == "settingsAt";
         kindsSent = false;  // the catalogue again, on every connection
         welcomed = true;
         backfillingHistory = true;
@@ -421,7 +425,8 @@ void poll() {
     backfillHistory();
     sendLogs();
     sendProblemKinds();
-    sendTold();  // before the problems: a phone already told over Bluetooth isn't pushed them
+    sendSettings();  // before the problems: a switch turned off while offline counts for them
+    sendTold();      // before the problems: a phone already told over Bluetooth isn't pushed them
     sendProblems();
     if (testWanted) {
         testWanted = false;
@@ -430,7 +435,6 @@ void poll() {
         sendJson(d);
         log::info("notifications: test asked for from the hub screen");
     }
-    sendSettings();
     sendDay();
 
     const Millis now = nowMs();

@@ -7,13 +7,15 @@
 #include "dashboard.h"
 
 /// The hub's settings (lib/core/hub_settings): kept in flash, applied on the hub, versioned. Edited by
-/// Juno over Bluetooth or the console; the server's copy is taken when newer (docs/MESSAGES.md, "Settings").
+/// Juno over Bluetooth or the console, and combined with the server's copy (docs/MESSAGES.md, "Two copies of the settings").
 /// Thread-safe.
 namespace hub::settings {
 
 void begin();  // loads from flash and applies
-/// The server's copy (a `settings` message). True if it was newer and replaced ours.
-bool fromServer(const std::string& json);
+void poll();   // call from loop(): dates the edits made before the hub knew the time
+/// The server's copy (a `settings` message). `timed`: it keeps the times, so the two are combined (hub_settings.h); if not,
+/// a newer one replaces ours. True if ours changed.
+bool fromServer(const std::string& json, bool timed);
 /// An edit: the fields given replace ours, the version goes up. `by` is for the console log.
 bool edit(const std::string& json, const char* by);
 
@@ -26,7 +28,7 @@ int screenSleepMin();         // minutes without a touch before the screen goes 
 std::optional<Tilt> level();  // the tilt sensor's level ("tilt zero"), if set
 /// Notifications switched off, by key (the `notify` map; absent or true: on).
 std::set<std::string> notifyOff();
-/// Switches one notification on or off (the whole map is saved, as Juno does). `by`: for the log.
+/// Switches one notification on or off. `by`: for the log.
 void setNotify(const std::string& key, bool on, const char* by);
 
 }  // namespace hub::settings

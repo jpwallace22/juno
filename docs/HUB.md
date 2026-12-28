@@ -175,8 +175,10 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 
 ## Settings
 
-The hub owns them: one JSON object in flash, listed in [`MESSAGES.md`](MESSAGES.md#settings). Each edit raises its version `v`.
-The server keeps a copy, and an edit made there while the hub is offline reaches it when it's back.
+The hub owns them: one JSON object in flash, listed in [`MESSAGES.md`](MESSAGES.md#settings). Each edit raises its version `v`
+and notes when each setting was changed. An edit made before the hub knows the time is dated once it does, if that's in the same run.
+The server keeps a copy that can be edited while the hub is offline. When it's back the two are
+[combined](MESSAGES.md#two-copies-of-the-settings).
 
 After a propane refill, console `propane full` makes the present level 100 %.
 
