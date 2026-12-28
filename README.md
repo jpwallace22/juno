@@ -128,12 +128,14 @@ They're nowhere else, `.dev.vars` included. Without them the van's commands fail
 
 | | |
 |---|---|
+| [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | The parts, who owns which data, how it moves, and where something new belongs. Start here |
 | [`HUB.md`](docs/HUB.md) | The hub: what it reads and decides, its hardware, the fan, updates, logs, and what has bitten us |
 | [`MESSAGES.md`](docs/MESSAGES.md) | What the hub, server and apps say to each other |
 | [`NOTIFICATIONS.md`](docs/NOTIFICATIONS.md) | Every notification, and how it reaches a phone |
 | [`DESIGN.md`](docs/DESIGN.md) | The design system |
 | [`DEVICES.md`](docs/DEVICES.md) | Each device's protocol, byte by byte |
 | [`scripts/README.md`](scripts/README.md) | The Mac's Bluetooth probe |
+| [`firmware/patches/README.md`](firmware/patches/README.md), [`design/fonts/README.md`](design/fonts/README.md) | The patched libraries; the hub's fonts |
 
 ## Principles
 

@@ -22,7 +22,7 @@ One contract, written in C++, TypeScript and Swift. `docs/MESSAGES.md` is the re
 4. Server: types in `server/src/protocol.ts`; `van.ts` only if it stores or routes it. Commands and snapshots pass through as sent.
 5. JunoKit: `VanSnapshot.swift` or `HubProtocol.swift`, optional, with a test that a message without it still decodes.
 6. `Juno/Van.swift` takes it in `apply`; `Juno/DemoData.swift` gets a realistic value.
-7. The watch: the same `Van`. The complication reads the 31-byte `glance`, a separate layout (`docs/MESSAGES.md`, "Glance").
+7. The watch: the same `Van`. The complication reads the 34-byte `glance`, a separate layout (`docs/MESSAGES.md`, "Glance").
 
 ## Prove it
 

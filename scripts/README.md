@@ -60,7 +60,7 @@ sequenceDiagram
   participant P as Probe
   participant H as Hub
   P->>H: scan for the Juno service, connect
-  P->>H: read glance (31 bytes, no session)
+  P->>H: read glance (34 bytes, no session)
   P->>H: subscribe to tx
   P->>H: hello (token, client "probe"), framed into chunks on rx
   H-->>P: welcome, then snap

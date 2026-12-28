@@ -10,7 +10,7 @@ import JunoKit
 /// the hub's.
 ///
 /// - Background App Refresh (about 4 an hour while the complication is on the active face): read the
-///   hub's `glance` (31 bytes, no sign-in) over Bluetooth; if the hub isn't in range, ask the server's
+///   hub's `glance` (34 bytes, no sign-in) over Bluetooth; if the hub isn't in range, ask the server's
 ///   `/snapshot`.
 /// - Arrival: after a refresh can't reach the hub, a background scan for its Juno service is left
 ///   running. When the hub is seen again, read it straight away.

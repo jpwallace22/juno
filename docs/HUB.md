@@ -3,7 +3,7 @@
 An ESP32 with a 7-inch touchscreen on the van's wall. It is the only thing that talks to the devices, and it decides what
 every reading means. The phone, the watch and its own screen show its answers.
 
-What it says to the apps and the server is in [`MESSAGES.md`](MESSAGES.md), the devices' own protocols in
+How it fits with the rest is in [`ARCHITECTURE.md`](ARCHITECTURE.md), what it says to the apps and the server in [`MESSAGES.md`](MESSAGES.md), the devices' own protocols in
 [`DEVICES.md`](DEVICES.md), and what it notifies about in [`NOTIFICATIONS.md`](NOTIFICATIONS.md).
 
 ## What it reads
@@ -66,10 +66,11 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: Wi-Fi, server link, app link, every command as it comes, history, problems, console |
+| Main loop | Almost everything: Wi-Fi, server link, the dish, app link, every command as it comes, history, problems, console |
 | `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL |
 | `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time: if the fan's has dropped, making it again waits for one being made to the battery or heater (5 s if that fails), then goes first |
+| `usage` | Asks Starlink for the data usage, behind everything else. Its stack is in PSRAM too ([Data usage](#data-usage)) |
 | NimBLE host | Scan and connection callbacks. Keep them short, and keep no pointer to an advert |
 
 Shared state is `hub::state`, always read and written under `stateMu`.
@@ -88,8 +89,8 @@ The rule is `lib/core/src/modes.h`. Console `mode` says who is watching; `idle` 
 
 ## Commands
 
-A command asks for a state ("Manual, speed 6"). It comes from the hub's screen, from an app over Bluetooth or through the
-server, and all three run the same handler. Nothing is limited or checked: the devices have their own safeties.
+A command asks for a state ("Manual, speed 6"). It comes from the hub's screen or console, or from an app over Bluetooth or through the
+server, and they share one handler (`remote` in `main.cpp`). The fan page and the console's `fan {…}` go straight to `roof_fan.cpp`. Nothing is limited or checked: the devices have their own safeties.
 
 - **Heater:** handed to the `devices` task, in the order they came, and answered when it's done. One can wait for a connection being made or the command before it. An update or a console `restart` waits for them. The hub sends the frame, then reads the status once a second for up to 8 s until it changes, because the heater
   reports its old state for about 3 s. The answer carries the state read back.

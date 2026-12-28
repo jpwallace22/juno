@@ -119,7 +119,7 @@ public struct HubLive {
     public mutating func lost() { signedIn = false }
 }
 
-/// The hub's `glance` characteristic (docs/MESSAGES.md, "Glance"): 31 bytes, little-endian, readable
+/// The hub's `glance` characteristic (docs/MESSAGES.md, "Glance"): 34 bytes, little-endian, readable
 /// without signing in. For the watch complication. A reading whose age is 0xFFFF is unknown (nil).
 public struct HubGlance: Equatable, Sendable {
     public struct Battery: Equatable, Sendable {

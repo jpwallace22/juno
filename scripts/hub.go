@@ -94,7 +94,7 @@ func (j *joiner) add(c []byte) ([]byte, bool) {
 
 func printGlance(b []byte) {
 	if len(b) < 31 {
-		fmt.Printf("glance: %d bytes (expected 31): %s\n", len(b), hexs(b))
+		fmt.Printf("glance: %d bytes (expected 34): %s\n", len(b), hexs(b))
 		return
 	}
 	u16 := func(at int) uint16 { return binary.LittleEndian.Uint16(b[at:]) }
