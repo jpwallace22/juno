@@ -60,6 +60,7 @@ var facts = []fact{
 	{"log lines in an app", "JunoKit/Sources/JunoKit/LogQueue.swift", `kept = (\d+)`, plain, hubDoc, `The apps keep <N> each`},
 	{"fan board's events", "fan-board/lib/board/src/notes.h", `kKept = (\d+)`, plain, hubDoc, `keeps its last <N> events`},
 	{"memory samples", "firmware/src/memory_watch.cpp", `kEvery = ([^;]+);`, secs, hubDoc, `is noted every <N>`},
+	{"waits worth a line", core + "longest_waits.h", `kWorthALine = (\d+)`, plain, hubDoc, `if any passed <N> ms`},
 	{"watchdog", "firmware/src/ota.cpp", `kWatchdogMs = ([\d']+)`, ms, hubDoc, `hangs for <N>`},
 	{"time to prove itself", "firmware/src/ota.cpp", `HUB_PROVE_WITHIN_MIN (\d+)`, mins, hubDoc, `On Wi-Fi for <N> without`},
 	{"crash builds kept", "Taskfile.yml", `builds -name '\*\.elf' -mtime \+(\d+)`, 86400, hubDoc, `by its fingerprint for <N>`},

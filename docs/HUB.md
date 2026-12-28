@@ -213,6 +213,7 @@ keeps running and the next restart goes back.
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min |
 | Why it crashed | `task crash`: the crash report as source lines |
+| What held up a press | `waits:` lines, once an hour; console `waits` for the hour so far |
 | What it's doing now | Its console: `task hub:console`, then `help` |
 
 - **Log lines** (`hub::log`) are kept while offline, up to 2,000 (about a week offline as it's usually used), and sent later with their own times.
@@ -228,6 +229,8 @@ keeps running and the next restart goes back.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
   `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
+- **The longest waits** of the hour go to the log if any passed 250 ms: one pass of the main loop, with its slowest part; getting the radio, for a
+  press and for a reading; one turn with it; and a command, from arriving to its first write to the device.
 - **A watchdog** restarts the hub if the main loop, the `devices` task or the screen hangs for 60 s.
 
 The console can also cause things on demand, so nothing has to be waited for: `problem raise KEY`, `test watchdog`, `ble retry`,

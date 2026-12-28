@@ -75,7 +75,12 @@ struct Client {
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
 std::vector<Client> clientList;
-std::deque<std::pair<uint16_t, std::string>> inbox;  // whole messages, waiting for the loop
+struct Arrived {
+    uint16_t handle = 0;
+    std::string json;
+    Millis at = 0;
+};
+std::deque<Arrived> inbox;            // whole messages, waiting for the loop
 std::atomic<bool> testWanted{false};  // the hub screen asked for a test notification (sent from the loop)
 
 NimBLEServer* server = nullptr;
@@ -367,7 +372,7 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
         if (!c) return;
         std::string msg;
         switch (c->rx.add(v.data(), v.size(), msg)) {
-            case framing::Reassembler::Result::done: inbox.emplace_back(c->handle, std::move(msg)); break;
+            case framing::Reassembler::Result::done: inbox.push_back({c->handle, std::move(msg), nowMs()}); break;
             case framing::Reassembler::Result::dropped: log::warn("ble: bad chunk, message dropped"); break;
             default: break;
         }
@@ -450,12 +455,12 @@ void begin(uplink::CommandHandler onCommand) {
 void poll() {
     readSignals();
     // Messages that arrived since the last poll.
-    std::deque<std::pair<uint16_t, std::string>> todo;
+    std::deque<Arrived> todo;
     {
         std::lock_guard<std::mutex> lock(mu);
         todo.swap(inbox);
     }
-    for (auto& [handle, json] : todo) {
+    for (auto& [handle, json, at] : todo) {
         LinkSession::Reply r;
         {
             std::lock_guard<std::mutex> lock(mu);
@@ -498,7 +503,7 @@ void poll() {
             problems::told(uint32_t(r.told), install);
         }
         if (r.runCommand) {
-            uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan};
+            uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan, at};
             {
                 std::lock_guard<std::mutex> lock(mu);
                 if (Client* c = find(handle)) command.from = "the " + c->session.client() + " over Bluetooth";

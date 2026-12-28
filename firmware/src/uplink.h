@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "core_time.h"
+
 /// The hub's connection to the Juno server (docs/HUB.md, "Space Beam and the server"): one WebSocket, dialled out while
 /// the hub is on the van Wi-Fi. Sends hello, then only the history and events the server lacks;
 /// a heartbeat every 15 min; live snapshots every 5 s while Juno is watching. Commands from Juno
@@ -24,6 +26,7 @@ struct Command {
     std::string id;    // as sent; empty: from here, and it's given one
     std::string from;  // for the log: "the server", "the phone"
     std::string heater, fan;
+    Millis at = 0;  // when it came in; 0: just now
 };
 /// Runs a command without waiting for it: the fan's is answered at once, the heater's seconds later. `answered` is
 /// called once for every command, from the main loop.

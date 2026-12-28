@@ -72,6 +72,7 @@ int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning row
 // Commands wait here until poll() is out of the WebSocket's callback.
 struct Pending {
     std::string id, heater, fan;
+    Millis at = 0;
 };
 std::vector<Pending> commands;
 
@@ -331,7 +332,7 @@ void onMessage(const char* text, size_t n) {
         if (liveMode) lastSnap = 0;
     } else if (!strcmp(t, "cmd")) {
         Pending c;
-        c.id = d["id"] | "";
+        c.id = d["id"] | "", c.at = nowMs();
         if (!d["fan"].isNull()) serializeJson(d["fan"], c.fan);
         else serializeJson(d["heater"], c.heater);
         commands.push_back(c);
@@ -446,7 +447,7 @@ void poll() {
     while (!commands.empty()) {
         Pending c = commands.front();
         commands.erase(commands.begin());
-        const Command command{c.id, "the server", c.heater, c.fan};
+        const Command command{c.id, "the server", c.heater, c.fan, c.at};
         handleCommand(command, [id = c.id](const CommandResult& r) { sendAnswer(id, r); });
     }
 }

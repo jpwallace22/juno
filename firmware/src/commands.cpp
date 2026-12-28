@@ -4,6 +4,7 @@
 #include <mutex>
 
 #include "console.h"
+#include "uptime.h"
 
 namespace hub::commands {
 
@@ -11,6 +12,7 @@ namespace {
 std::mutex mu;
 struct Queued {
     std::string control, json;
+    Millis at = 0;
 };
 std::deque<Queued> queue;
 Status current;
@@ -21,22 +23,23 @@ void submit(const std::string& heaterJson, const char* control) {
     std::lock_guard<std::mutex> lock(mu);
     current.pending = true;
     for (auto& q : queue)
-        if (q.control == control) return void(q.json = heaterJson);  // replaces a waiting one: same count
-    queue.push_back({control, heaterJson});
+        if (q.control == control)
+            return void((q.json = heaterJson, q.at = nowMs()));  // replaces a waiting one: same count
+    queue.push_back({control, heaterJson, nowMs()});
     current.submitted++;
 }
 
 void poll(const uplink::CommandHandler& run) {
     while (true) {
-        std::string next;
+        Queued next;
         {
             std::lock_guard<std::mutex> lock(mu);
             if (running || queue.empty()) return;
-            next = queue.front().json;
+            next = std::move(queue.front());
             queue.pop_front();
             running = true;
         }
-        run({"", "the hub's screen", next, ""}, [](const uplink::CommandResult& r) {
+        run({"", "the hub's screen", next.json, "", next.at}, [](const uplink::CommandResult& r) {
             std::lock_guard<std::mutex> lock(mu);
             running = false;
             current.failed = !r.ok;
