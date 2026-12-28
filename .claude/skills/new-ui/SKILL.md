@@ -23,6 +23,13 @@ and never heard. Look for what the owner has already said about that element.
 sizes, corners and spacing are tokens. Give the owner the mockup with a short list of everything in it that's new or breaks the
 design system, and why, so they approve that knowingly. If nothing is, say so.
 
+**Once it's approved, tidy the canvas in the same piece of work,** before you say it's done. The canvas shows the design as it is, not how
+it got there:
+
+- New colours, icons and other tokens go on the Tokens artboard with the rest, and into `design/tokens.json`. Never leave them on their own artboard.
+- Delete the proposal's own artboards: "new" sheets, options that weren't picked, and versions this one replaces. Keep the approved screens and
+  their states. Check first that `docs/DESIGN.md` doesn't link to one you delete.
+
 ## 3. Check the content
 
 - Data only: no advice, explanation or filler. A word instead of a number the owner can't read ("Good", not only ppm).
