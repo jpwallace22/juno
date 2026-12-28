@@ -90,8 +90,8 @@ export function pushRequest(cfg: PushConfig, env: Env, deviceToken: string, n: N
   };
 }
 
-/// Apple's answer: delivered, the phone is gone (drop it), or failed (logged).
-export type Outcome = { kind: "ok" } | { kind: "gone"; reason: string } | { kind: "failed"; reason: string };
+/// Apple's answer: taken, the phone is gone (drop it), or refused. `unsure`: there was none, so Apple may have it.
+export type Outcome = { kind: "ok" } | { kind: "gone" | "failed" | "unsure"; reason: string };
 
 export function outcome(status: number, body: string): Outcome {
   if (status === 200) return { kind: "ok" };

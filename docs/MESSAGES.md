@@ -78,7 +78,7 @@ The app's also goes over Bluetooth, unencrypted, so it can't work the locks or r
 | `POST /notify/test` | A test notification to every phone |
 
 **What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
-the hub's settings, and which phones were told about which problem. It has to stay on Cloudflare's free plan, so live snapshots
+the hub's settings, and which phones were told about which problem, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 
 ## Hub to server

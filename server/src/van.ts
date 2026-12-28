@@ -6,7 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { Copies } from "./copies";
 import { Delivery } from "./delivery";
 import { pressIn } from "./lock";
-import { cmd, type Parts } from "./parts";
+import { cmd, type Job, type Parts } from "./parts";
 import { Presses } from "./presses";
 import type { Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
 import type { RamEnv } from "./ram";
@@ -55,13 +55,18 @@ export class Van extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS devices (
         install TEXT PRIMARY KEY, token TEXT NOT NULL, env TEXT NOT NULL,
         badge INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL, lastOk INTEGER);
-      CREATE TABLE IF NOT EXISTS episodes (
-        boot TEXT NOT NULL, episode INTEGER NOT NULL, key TEXT NOT NULL, collapse TEXT NOT NULL,
-        open INTEGER NOT NULL, notified INTEGER NOT NULL, startedAt INTEGER NOT NULL,
-        PRIMARY KEY (boot, episode));
-      CREATE TABLE IF NOT EXISTS told (collapse TEXT NOT NULL, install TEXT NOT NULL, PRIMARY KEY (collapse, install));
-      CREATE TABLE IF NOT EXISTS toldOverBluetooth (
-        boot TEXT NOT NULL, episode INTEGER NOT NULL, install TEXT NOT NULL, PRIMARY KEY (boot, episode, install));
+      CREATE TABLE IF NOT EXISTS problems (
+        id TEXT PRIMARY KEY, -- "<hub start>.<episode>"
+        key TEXT NOT NULL, collapse TEXT NOT NULL, notice TEXT NOT NULL, since INTEGER NOT NULL,
+        reminded INTEGER NOT NULL DEFAULT 0, over INTEGER); -- over: when it ended, NULL while it's on
+      CREATE TABLE IF NOT EXISTS deliveries (
+        problem TEXT NOT NULL, install TEXT NOT NULL,
+        want TEXT, -- what to show, or NULL: nothing waiting
+        n INTEGER NOT NULL, -- goes up with each new want
+        shown INTEGER NOT NULL, -- 1: this phone has, or may have, been shown it
+        tries INTEGER NOT NULL, due INTEGER, why TEXT, -- why: the last failure, logged once
+        PRIMARY KEY (problem, install));
+      CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS van (id TEXT PRIMARY KEY, do TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, why TEXT);
     `);
     this.parts = {
@@ -72,7 +77,9 @@ export class Van extends DurableObject<Env> {
       log: (lvl, text) => this.copies.log(lvl, text),
       toApps: (msg) => this.toApps(msg),
       toHub: (msg) => this.toHub(msg),
+      job: (name, at) => this.job(name, at),
     };
+    this.moveEpisodes();
     this.copies = new Copies(this.parts);
     this.settings = new Settings(this.parts);
     this.delivery = new Delivery(this.parts, env as unknown as Record<string, unknown>);
@@ -88,6 +95,42 @@ export class Van extends DurableObject<Env> {
 
   private put(key: string, value: unknown): void {
     this.sql.exec("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", key, JSON.stringify(value));
+  }
+
+  /// Once: what was on before `problems` and `deliveries` replaced these tables, and who had been told.
+  private moveEpisodes(): void {
+    if (!this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'episodes'").toArray().length) return;
+    this.sql.exec(`
+      INSERT OR IGNORE INTO problems (id, key, collapse, notice, since)
+        SELECT boot || '.' || episode, key, collapse,
+          json_object('title', key, 'body', '', 'level', 'silent', 'tap', 'hub'), startedAt FROM episodes WHERE open = 1;
+      INSERT OR IGNORE INTO deliveries (problem, install, n, shown, tries)
+        SELECT boot || '.' || episode, install, 0, 1, 0 FROM episodes JOIN told USING (collapse) WHERE open = 1;
+      DROP TABLE episodes;
+      DROP TABLE told;
+      DROP TABLE toldOverBluetooth;
+    `);
+  }
+
+  // ---- Jobs: the object has one alarm, set for whichever comes first
+
+  private job(name: Job, at: number | null): void {
+    const now = this.sql.exec<{ at: number }>("SELECT at FROM jobs WHERE name = ?", name).toArray()[0]?.at ?? null;
+    if (now === at) return;
+    if (at === null) this.sql.exec("DELETE FROM jobs WHERE name = ?", name);
+    else this.sql.exec("INSERT OR REPLACE INTO jobs (name, at) VALUES (?, ?)", name, at);
+    const first = this.sql.exec<{ at: number | null }>("SELECT MIN(at) AS at FROM jobs").one().at;
+    if (first === null) void this.ctx.storage.deleteAlarm();
+    else void this.ctx.storage.setAlarm(first);
+  }
+
+  async alarm(): Promise<void> {
+    const due = this.sql.exec<{ name: Job }>("SELECT name FROM jobs WHERE at <= ?", Date.now()).toArray();
+    for (const { name } of due) {
+      this.job(name, null);
+      if (name === "deliver") await this.delivery.deliver();
+      else if (this.sockets("app").length === 0) this.toHub({ t: "live", on: false }); // the last app left
+    }
   }
 
   private sockets(role: Role): WebSocket[] {
@@ -286,7 +329,7 @@ export class Van extends DurableObject<Env> {
     const kinds = this.get<ProblemKind[]>("problemKinds");
     if (kinds) this.send(ws, { t: "problemKinds", kinds });
     if (hubOnline) this.toHub({ t: "live", on: true });
-    void this.ctx.storage.deleteAlarm();
+    this.job("liveOff", null);
   }
 
   // ---- Messages
@@ -311,6 +354,7 @@ export class Van extends DurableObject<Env> {
         this.put("hub", { boot: msg.boot, fw: msg.fw, reset: msg.reset, up: msg.up });
         if (msg.h !== undefined) this.put("health", msg.h);
         const cfg = this.settings.version();
+        this.delivery.tidy();
         this.copies.log(
           "info",
           `hub: hello (boot ${msg.boot}, firmware ${msg.fw}, reset ${msg.reset}, up ${msg.up} s)`,
@@ -360,7 +404,8 @@ export class Van extends DurableObject<Env> {
         await this.delivery.test();
         break;
       case "problems":
-        for (const c of msg.changes ?? []) await this.delivery.problemChange(this.bootOf(ws), c);
+        for (const c of msg.changes ?? []) this.delivery.change(this.bootOf(ws), c);
+        await this.delivery.deliver();
         break;
       case "day": {
         // The hub's series for the sparklines: keep the latest, pass it on. Nothing worked out here.
@@ -426,17 +471,11 @@ export class Van extends DurableObject<Env> {
       }
     } else {
       this.copies.log("info", `Juno disconnected (${this.sockets("app").filter((s) => s !== ws).length} open)`);
-      if (this.sockets("app").filter((s) => s !== ws).length === 0)
-        await this.ctx.storage.setAlarm(Date.now() + LIVE_OFF_DELAY_MS);
+      if (this.sockets("app").filter((s) => s !== ws).length === 0) this.job("liveOff", Date.now() + LIVE_OFF_DELAY_MS);
     }
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws, 1011);
-  }
-
-  /// Fires 30 s after the last app left: tell the hub to stop the live stream.
-  async alarm(): Promise<void> {
-    if (this.sockets("app").length === 0) this.toHub({ t: "live", on: false });
   }
 }

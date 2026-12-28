@@ -64,8 +64,8 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | History, 7 days | Hub | Memory that survives a restart, not a power cut | `history` on the server |
 | History, 8 to 30 days | Server | `history` | None |
 | 24-hour graphs, the notification catalogue | Hub | Worked out | `kv` |
-| What's wrong now | Hub | Memory | `episodes` |
-| Who's been told | Server | `told`, `toldOverBluetooth` | None |
+| What's wrong now | Hub | Memory | `problems` |
+| Who's been told, and what's still to be sent | Server | `deliveries`, until 30 days after the problem | None |
 | Phones and badges | Server | `devices` | None |
 | Lock and engine presses | Server | `van`, for 14 days | The app that pressed |
 | Log lines | Whoever wrote them | Hub: memory that survives a restart. Apps: a file | `logs`, for 14 days |
@@ -162,7 +162,8 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 - **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. It
   has one Bluetooth radio, which makes one connection at a time.
-- **The server** is one Durable Object, one event at a time. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
+- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
+  notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
   memory doesn't survive that.
 - **The apps** keep their state on the main thread.
 

@@ -5,6 +5,9 @@ import type { ToApp, ToHub } from "./protocol";
 
 export type Level = "info" | "warn" | "error";
 
+/// What the object wakes up for (van.ts, "Jobs").
+export type Job = "liveOff" | "deliver";
+
 export interface Parts {
   sql: SqlStorage;
   now(): number; // Unix ms
@@ -13,6 +16,7 @@ export interface Parts {
   log(lvl: Level, text: string): void; // the server's own line, beside the hub's
   toApps(msg: ToApp): void;
   toHub(msg: ToHub): boolean; // false: the hub isn't connected
+  job(name: Job, at: number | null): void; // when the object is to wake up for it, Unix ms; null: not at all
 }
 
 /// How every log line about a command starts, on every side, so `task trace` can follow it (docs/HUB.md,
