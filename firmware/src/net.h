@@ -7,6 +7,7 @@ namespace hub::net {
 
 void begin();
 void poll();  // call from loop()
+/// These three: any task. False as soon as the network is given up, a little before the radio is off (internet.h).
 bool connected();
 /// False after a start, until the first search or join has ended: not connected, but not known to be gone either.
 bool answered();

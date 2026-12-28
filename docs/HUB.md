@@ -66,7 +66,8 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: Wi-Fi, server link, the dish, app link, every command as it comes, history, problems, console |
+| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
+| `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
 | `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL |
 | `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time: if the fan's has dropped, making it again waits for one being made to the battery or heater (5 s if that fails), then goes first |
@@ -233,7 +234,7 @@ keeps running and the next restart goes back.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
 - **The longest waits** of the hour go to the log if any passed 250 ms: one pass of the main loop, with its slowest part; getting the radio, for a
   press and for a reading; one turn with it; and a command, from arriving to its first write to the device.
-- **A watchdog** restarts the hub if the main loop, the `devices` task or the screen hangs for 60 s.
+- **A watchdog** restarts the hub if the main loop, the `devices` or `internet` task or the screen hangs for 60 s.
 
 The console can also cause things on demand, so nothing has to be waited for: `problem raise KEY`, `test watchdog`, `ble retry`,
 `wifi cycles N`, `scan cycles N`, `fan stress N`, `screen page NAME`, `screen stress N`. **Its `heater …`, `fan {…}` and
@@ -260,7 +261,7 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - NimBLE is pinned and patched: read `firmware/patches/README.md` before changing its version.
 
 **The internet**
-- Anything that waits for the internet in the main loop holds up every command. Reaching the server is limited to 3 s to connect and 10 s
+- Anything that waits for the internet in the main loop holds up every command, so it belongs in the `internet` task. Reaching the server is limited to 3 s to connect and 10 s
   to agree on encryption (`platformio.ini`); the library's own 120 s for that is past the watchdog's 60. Looking up the server's address
   isn't limited by either.
 

@@ -31,6 +31,7 @@
 #include "uplink.h"
 #include "dish.h"
 #include "history.h"
+#include "internet.h"
 #include "log.h"
 #include "longest_waits.h"
 #include "messages.h"
@@ -248,6 +249,7 @@ void printReport() {
         hub::console.printf("dish     %s  (%s, history %u min)\n", hub::dish::describe().c_str(), clk,
                             unsigned(hub::history::count()));
         hub::console.printf("usage    %s\n", hub::usage::describe().c_str());
+        hub::console.printf("internet task stack free %u B\n", hub::internet::stackFree());
     }
     hub::console.printf("sensors  %s\n", hub::sensors::describe().c_str());
 #ifdef HUB_BENCH
@@ -759,7 +761,7 @@ void handleCommand(const std::string& input) {
         return;
     }
     if (line == "dish") {
-        hub::console.printf("dish: %s\n", hub::dish::readNow().c_str());
+        hub::dish::askNow();
         hub::usage::askNow();
         return;
     }
@@ -876,8 +878,12 @@ void setup() {
         for (const auto& d : devices.lines())
             if (d.count && !d.kind.empty()) rssi[d.kind] = d.rssi;
     });
+#ifndef HUB_BENCH  // no Wi-Fi, so neither the server nor the dish
+    hub::internet::begin();
+#endif
     hub::ota::setHooks(
-        [] {  // an update is starting: stop scanning so Wi-Fi gets the radio
+        [] {  // an update is starting: close the server's socket, and stop scanning so Wi-Fi gets the radio
+            hub::internet::stop();
 #ifndef HUB_BENCH
             stopDevices();
 #endif
@@ -954,9 +960,7 @@ void loop() {
     part("wifi");
     hub::net::poll();
 #endif
-#ifndef HUB_BENCH  // the bench has mock Starlink data and no dish
-    part("dish");
-    hub::dish::poll();
+#ifndef HUB_BENCH  // the bench has mock Starlink data
     part("sign-in");
     hub::usage::poll();
 #endif

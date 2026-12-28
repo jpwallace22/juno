@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 
+#include <atomic>
 #include <vector>
 
 #include "console.h"
@@ -22,6 +23,9 @@ constexpr Millis kStatusEveryLive = 5 * kSecond;  // while someone is watching
 constexpr Millis kHistoryEvery = 15 * kMinute;
 constexpr uint16_t kTimeoutMs = 3000;
 
+std::atomic<bool> asked{false};  // console "dish"
+
+// The internet task's own.
 Millis lastStatus = 0, lastHistory = 0;
 bool haveHistory = false;
 starlink::History history;
@@ -101,17 +105,19 @@ void lose() {
 }
 }  // namespace
 
-void poll() {
+void run() {
     static int failed = 0;
+    const bool now = asked.exchange(false);
     if (!net::connected()) {
+        if (now) console.printf("dish: off Wi-Fi\n");
         // Off the van Wi-Fi. Read both as soon as the hub is back.
         lastStatus = 0;
         failed = 0;
         if (net::answered()) lose();  // just started and still looking: not known yet, so a dash and not "Offline"
         return;
     }
-    if (lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
-    std::string err = read(false);
+    if (!now && lastStatus && nowMs() - lastStatus < (watching() ? kStatusEveryLive : kStatusEvery)) return;
+    std::string err = read(now);
     static std::string lastErr;  // logged when it starts or changes, and when it clears: not every minute
     if (!err.empty()) {
         lastStatus = nowMs();       // try again next minute
@@ -123,6 +129,7 @@ void poll() {
         if (!lastErr.empty()) log::info("dish: reachable again");
     }
     lastErr = err;
+    if (now && err.empty()) console.printf("dish: %s\n", describe().c_str());
 }
 
 std::string describe() {
@@ -143,10 +150,6 @@ std::string describe() {
     return out;
 }
 
-std::string readNow() {
-    if (!net::connected()) return "off Wi-Fi";
-    std::string err = read(true);
-    return err.empty() ? describe() : err;
-}
+void askNow() { asked = true; }
 
 }  // namespace hub::dish

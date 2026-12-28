@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <deque>
 #include <mutex>
 
 #include "clock.h"
@@ -40,11 +41,31 @@ constexpr size_t kRowsPerMessage = 60;
 extern const uint8_t kRootsStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t kRootsEnd[] asm("_binary_x509_crt_bundle_end");
 
-WebSocketsClient ws;
+// Between the tasks: what came in waits for the main loop, which runs commands and writes flash, and the answers wait
+// for the internet task, whose socket it is.
+struct Arrival {
+    std::string id, heater, fan;  // a command
+    std::string settings;         // or the server's settings
+    bool timed = false;           // which it keeps the times of
+    Millis at = 0;
+};
+struct Answer {
+    std::string id;
+    CommandResult result;
+};
+std::mutex mu;  // the next two
+std::deque<Arrival> arrivals;
+std::deque<Answer> answers;
+std::atomic<bool> started{false}, open{false}, welcomed{false}, liveMode{false};  // written by the internet task
+std::atomic<bool> testWanted{false};                                              // the hub screen's test button
+
+// Set once, in begin().
 CommandHandler handleCommand;
 const char* reset = "?";
 char boot[17];  // random per boot, so the server knows problem episodes and log ids restarted
-bool started = false, open = false, welcomed = false, liveMode = false;
+
+// Everything below is the internet task's own.
+WebSocketsClient ws;
 Millis lastBeat = 0, lastSnap = 0;
 
 // Backfill progress (set by "welcome").
@@ -54,7 +75,6 @@ uint32_t problemsSent = UINT32_MAX;  // the version of the list of problems the 
 bool serverLists = false;            // it takes that list (`can`)
 bool settingsTimed = false;          // the server keeps when each setting was changed (`can`)
 bool kindsSent = false;              // the catalogue, once per connection
-volatile bool testWanted = false;    // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kLogsPerMessage = 20;
 Millis downSince = 0;  // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
@@ -68,13 +88,6 @@ Sample* restoring = nullptr;         // rows so far (PSRAM), oldest first; null 
 size_t restoringCount = 0;
 uint32_t restoreBefore = 0;  // epoch minute: rows before this
 int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning rows back into samples
-
-// Commands wait here until poll() is out of the WebSocket's callback.
-struct Pending {
-    std::string id, heater, fan;
-    Millis at = 0;
-};
-std::vector<Pending> commands;
 
 bool sendJson(JsonDocument& doc) {
     std::string out;
@@ -269,7 +282,9 @@ void sendLogs() {
     log::sent(logsUpTo);
 }
 
-void sendAnswer(const std::string& id, const CommandResult& r) {
+void sendAnswer(const Answer& a) {
+    const std::string& id = a.id;
+    const CommandResult& r = a.result;
     JsonDocument d;
     d["t"] = "ack";
     d["id"] = id;
@@ -281,12 +296,28 @@ void sendAnswer(const std::string& id, const CommandResult& r) {
         log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(id).c_str());
 }
 
+void sendAnswers() {
+    std::deque<Answer> now;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        now.swap(answers);
+    }
+    for (const Answer& a : now) sendAnswer(a);
+}
+
 // ---- Messages from the server
 
+void arrived(Arrival a) {
+    a.at = nowMs();
+    std::lock_guard<std::mutex> lock(mu);
+    arrivals.push_back(std::move(a));
+}
+
 void applySettings(JsonObject s) {
-    std::string json;
-    serializeJson(s, json);
-    settings::fromServer(json, settingsTimed);
+    Arrival a;
+    serializeJson(s, a.settings);
+    a.timed = settingsTimed;
+    arrived(std::move(a));
 }
 
 void onMessage(const char* text, size_t n) {
@@ -317,11 +348,11 @@ void onMessage(const char* text, size_t n) {
         log::info("uplink: live %s", liveMode ? "on (Juno is watching)" : "off");
         if (liveMode) lastSnap = 0;
     } else if (!strcmp(t, "cmd")) {
-        Pending c;
-        c.id = d["id"] | "", c.at = nowMs();
+        Arrival c;
+        c.id = d["id"] | "";
         if (!d["fan"].isNull()) serializeJson(d["fan"], c.fan);
         else serializeJson(d["heater"], c.heater);
-        commands.push_back(c);
+        arrived(std::move(c));
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
     } else if (!strcmp(t, "problemsHad")) {
@@ -363,11 +394,11 @@ void start() {
     ws.begin(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub");
 #endif
     ws.onEvent(onEvent);
-    // Connecting holds up the main loop, and so every command: seldom enough that it's mostly free (platformio.ini
-    // limits each try).
+    // Connecting holds up this task, and so the dish: seldom enough that it's mostly free (platformio.ini limits each
+    // try).
     ws.setReconnectInterval(15'000);
     // A Starlink handover can kill the connection silently: noticed in about 25 s. Two misses, as reaching
-    // the dish can hold the loop past one.
+    // the dish can hold this task past one.
     ws.enableHeartbeat(15'000, 5'000, 2);
     started = true;
     console.printf("uplink: connecting to %s:%d%s\n", HUB_SERVER_HOST, HUB_SERVER_PORT, HUB_SERVER_TLS ? " (TLS)" : "");
@@ -375,7 +406,9 @@ void start() {
 
 void stop() {
     if (!started) return;
-    if (open) log::warn("server: disconnected (no Wi-Fi)"), downSince = nowMs();
+    if (open)
+        log::warn("server: disconnected (%s)", net::connected() ? "an update is starting" : "no Wi-Fi"),
+            downSince = nowMs();
     started = open = welcomed = liveMode = false;  // before disconnect(): its callback mustn't log again
     ws.disconnect();
 }
@@ -388,15 +421,17 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
     bootId();
 }
 
-void poll() {
+void run(bool wifi) {
     // Needs the van Wi-Fi and the internet's time this boot (history carries real times; a clock restored
     // after a restart is only trusted once the internet has confirmed it).
-    if (!net::connected() || !clock::verified()) {
+    if (!wifi || !clock::verified()) {
         stop();
+        sendAnswers();  // to nobody: each says so in the log
         return;
     }
     if (!started) start();
     ws.loop();
+    sendAnswers();
     if (!open || !welcomed) return;
 
     // History: sent on welcome (what the server lacks), then each new minute as it's recorded, so the
@@ -412,8 +447,7 @@ void poll() {
     sendSettings();  // before the problems: a switch turned off while offline counts for them
     sendTold();      // before the problems: a phone already told over Bluetooth isn't pushed them
     sendProblems();
-    if (testWanted) {
-        testWanted = false;
+    if (testWanted.exchange(false)) {
         JsonDocument d;
         d["t"] = "notifyTest";
         sendJson(d);
@@ -430,13 +464,24 @@ void poll() {
         lastBeat = now;
         sendSnapshot("beat");
     }
+}
 
-    // Commands run here, outside the WebSocket callback. The heater's answer comes seconds later (main.cpp).
-    while (!commands.empty()) {
-        Pending c = commands.front();
-        commands.erase(commands.begin());
-        const Command command{c.id, "the server", c.heater, c.fan, c.at};
-        handleCommand(command, [id = c.id](const CommandResult& r) { sendAnswer(id, r); });
+void poll() {
+    std::deque<Arrival> now;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        now.swap(arrivals);
+    }
+    for (const Arrival& a : now) {
+        if (!a.settings.empty()) {
+            settings::fromServer(a.settings, a.timed);
+            continue;
+        }
+        // The heater's answer comes seconds later (main.cpp).
+        handleCommand({a.id, "the server", a.heater, a.fan, a.at}, [id = a.id](const CommandResult& r) {
+            std::lock_guard<std::mutex> lock(mu);
+            answers.push_back({id, r});
+        });
     }
 }
 

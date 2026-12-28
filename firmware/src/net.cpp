@@ -5,10 +5,12 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 
+#include <atomic>
 #include <optional>
 
 #include "clock.h"
 #include "console.h"
+#include "internet.h"
 #include "ota.h"
 #include "config.h"
 #include "uptime.h"
@@ -18,6 +20,12 @@ namespace hub::net {
 
 namespace {
 WifiMachine machine;  // when to scan, join and give up (lib/core, tested with a simulated clock)
+
+std::atomic<bool> up{false}, known{false};  // for the other tasks: `machine` is the main loop's
+
+/// The radio goes off once the internet task has let go of its socket, or this long after it was told.
+constexpr Millis kLetGo = 2 * kSecond;
+Millis offAskedAt = 0;  // 0: the radio isn't waiting to go off
 
 void radioOff() {
     WiFi.disconnect(true);
@@ -68,6 +76,12 @@ std::optional<bool> scanResult() {
     return found;
 }
 
+/// Gives up the network: the radio goes off in poll(), never waiting here for what is still using it.
+void letGo() {
+    up = false;
+    offAskedAt = nowMs();
+}
+
 void onConnected() {
     log::info("wifi: joined, %s, %d dBm, router %s", WiFi.localIP().toString().c_str(), WiFi.RSSI(),
               WiFi.BSSIDstr().c_str());
@@ -86,7 +100,7 @@ void onLost() {
     console.stopNetwork();
     ota::stopNetwork();
     MDNS.end();
-    radioOff();
+    letGo();
 }
 
 int testLeft = 0, testDone = 0;
@@ -103,6 +117,7 @@ void testCycles(int n) {
     // The first check drops the connection; afterwards the machine finds it gone (onLost, once) and
     // rejoins on its usual schedule.
     testLeft = n, testDone = 0;
+    letGo();
     logMemory("start");
 }
 
@@ -113,6 +128,13 @@ void begin() {
 }
 
 void poll() {
+    if (offAskedAt) {
+        const bool idle = internet::idle();
+        if (!idle && nowMs() - offAskedAt < kLetGo) return;
+        if (!idle) log::warn("wifi: the server or the dish was still being reached as the radio went off");
+        offAskedAt = 0;
+        return radioOff();
+    }
     if (testLeft > 0) {
         // One offline check, the same calls as the minute check below: scan (radio on), then radio off.
         if (!scanning) return startScan();
@@ -146,11 +168,13 @@ void poll() {
         case A::lost: onLost(); break;
         default: break;
     }
+    if (a == A::connected) up = true;  // last: the internet task starts at once
+    known = machine.answered();
 }
 
-bool connected() { return machine.state() == WifiMachine::State::connected; }
+bool connected() { return up; }
 
-bool answered() { return machine.answered(); }
+bool answered() { return known; }
 
 std::string signal() {
     if (!connected()) return "";

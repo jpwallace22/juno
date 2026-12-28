@@ -6,7 +6,7 @@ doesn't fit any more, the build stops.
 ## WebSockets: a limit on agreeing encryption
 
 `websockets-handshake-limit.patch` (WebSockets 2.7.3, the hub only) adds one line. The library makes its secure connection itself, in the
-hub's main loop, and offers no way to limit that step: the framework's 120 s applies, and the watchdog restarts the hub at 60. The limit
+hub's `internet` task, and offers no way to limit that step: the framework's 120 s applies, and the watchdog restarts the hub at 60. The limit
 is `JUNO_TLS_HANDSHAKE_S` in `firmware/platformio.ini`. If a newer version has a setting for it, use that and delete the patch.
 
 ## NimBLE: connection tables

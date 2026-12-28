@@ -161,7 +161,8 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 ## What runs at the same time
 
-- **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. It
+- **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. Reaching the server
+  and the dish has its own, so a press never waits for the internet. It
   has one Bluetooth radio, which makes one connection at a time.
 - **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
   notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
@@ -213,7 +214,6 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 Known exceptions to what's above. Don't copy them.
 
-- **The hub's main loop still reaches the server and the dish itself,** so it can wait for them.
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.
 - **Sending to the hub is written more than once:** for the phone, the watch and the widget.

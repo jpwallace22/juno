@@ -11,7 +11,7 @@
 /// The hub's connection to the Juno server (docs/HUB.md, "Space Beam and the server"): one WebSocket, dialled out while
 /// the hub is on the van Wi-Fi. Sends hello, then only the history and events the server lacks;
 /// a heartbeat every 15 min; live snapshots every 5 s while Juno is watching. Commands from Juno
-/// are handed to `onCommand` exactly as sent.
+/// are handed to `onCommand` exactly as sent. The socket is the internet task's (internet.h); the rest is for any task.
 namespace hub::uplink {
 
 /// What a command did, or why it failed: the heater's state read back afterwards, or the fan's card at once.
@@ -36,7 +36,8 @@ using CommandHandler = std::function<void(const Command&, const Answered& answer
 using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 
 void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extras);
-void poll();  // call from loop()
+void run(bool wifi);  // the internet task only: the socket, and everything sent. Without Wi-Fi it closes it
+void poll();          // call from loop(): the commands and settings that came in
 bool connected();
 /// The hub screen's "Send test notification": asks the server to send one to every phone. False if
 /// the server isn't connected.
