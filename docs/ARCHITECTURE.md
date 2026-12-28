@@ -143,6 +143,8 @@ last 7 days.
 | Watch, widget and server | HTTPS. The watch can't use WebSockets | App |
 | Server and Apple, server and Ram | HTTPS | Server |
 
+**Design for two iPhones and a watch.** That's one more than the hub takes over Bluetooth at once, so any of them may have to go through the server.
+
 Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bluetooth-or-the-server).
 
 **Versions.** The parts are installed at different times, so messages are only ever added to, and each side copes with the other being older.
