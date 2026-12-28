@@ -50,6 +50,8 @@ std::optional<double> insideF(const ProblemInputs& in) {
     return in.v.heater && !in.v.heater->fahrenheit ? t * 9 / 5 + 32 : t;
 }
 
+bool heaterHeard(const ProblemInputs& in) { return in.v.heater.has_value(); }
+
 constexpr const char* kUnplannedResets[] = {"crash", "task watchdog", "interrupt watchdog", "watchdog", "brownout"};
 }  // namespace
 
@@ -89,10 +91,12 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
         threshold(batterySoc, true, 25, 30, 5 * kMinute, low, batteryBack), {low(24), batteryBack(31)});
     Text notFull = [](double v) { return fmt("Battery hasn't been full in 3 days (best %.0f %%)", v); };
     add("battery-not-full", "Battery", "battery", "battery", "Battery", "Not full in 3 days", N::normal,
-        [notFull](const ProblemInputs& in) -> Check {
+        [notFull](const ProblemInputs& in, bool) -> Check {
+            if (batterySoc(in).value_or(0) >= 100) return {false, "", "Battery full again"};
             // Over the last 3 days of history (which survives restarts); only once there are 3 days.
             const auto best = bestOver(in.history, &Sample::batterySoc, 3 * 24 * 60);
-            if (!best || *best >= 100) return {false, "", "Battery full again"};
+            if (!best) return {false, "", "", false};
+            if (*best >= 100) return {false, "", "Battery full again"};
             return {true, notFull(*best), ""};
         },
         {notFull(92), "Battery full again"});
@@ -102,6 +106,7 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
     // Heater. Fault 14 (CO) on its own, so it can be switched separately.
     add("heater-co", "Heater", "heater", "heater", "Heater", "CO fault", N::timeSensitive,
         whenever(
+            heaterHeard,
             [](const ProblemInputs& in) -> std::optional<std::string> {
                 if (in.v.heater && in.v.heater->fault == 14) return std::string("Heater: fault 14, CO exceeded");
                 return std::nullopt;
@@ -110,6 +115,7 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
         {"Heater: fault 14, CO exceeded", "Heater: fault cleared"});
     add("heater-fault", "Heater", "heater", "heater", "Heater", "Fault", N::timeSensitive,
         whenever(
+            heaterHeard,
             [](const ProblemInputs& in) -> std::optional<std::string> {
                 if (in.v.heater && in.v.heater->fault && in.v.heater->fault != 14)
                     return fmt("Heater: fault %d", in.v.heater->fault);
@@ -157,21 +163,21 @@ void addProblemCatalog(ProblemTracker& t, const char* resetReason, const char* c
 
     // Space Beam (Starlink) left on: known in the history every few minutes for a whole day.
     add("starlink-on-long", "Space Beam", "starlink", "starlink", "Space Beam", "On for 24 h", N::normal,
-        [](const ProblemInputs& in) -> Check {
-            if (knownThroughout(in.history, &Sample::dishState, 24 * 60, 5))
-                return {true, "Space Beam on for 24 h", ""};
-            return {false, "", "Space Beam off"};
+        [](const ProblemInputs& in, bool) -> Check {
+            const auto on = knownThroughout(in.history, &Sample::dishState, 24 * 60, 5);
+            if (!on) return {false, "", "", false};
+            return {*on, "Space Beam on for 24 h", "Space Beam off"};
         },
         {"Space Beam on for 24 h", "Space Beam off"});
 
     // Starlink no longer takes the sign-in its data usage is read with (docs/HUB.md, "Data usage").
     add("starlink-sign-in", "Space Beam", "starlink", "starlink", "Space Beam", "Sign-in expired", N::normal,
-        whenever(
-            [](const ProblemInputs& in) -> std::optional<std::string> {
-                if (in.v.signInEnded) return std::string("Sign-in expired");
-                return std::nullopt;
-            },
-            "Signed in again"),
+        whenever([](const ProblemInputs& in) { return in.v.usageAt || in.v.signInEnded; },  // Starlink has answered
+                 [](const ProblemInputs& in) -> std::optional<std::string> {
+                     if (in.v.signInEnded) return std::string("Sign-in expired");
+                     return std::nullopt;
+                 },
+                 "Signed in again"),
         {"Sign-in expired", "Signed in again"});
 
     // The hub itself: a restart it didn't choose.

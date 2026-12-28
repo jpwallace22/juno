@@ -92,7 +92,7 @@ are saved at most once a minute.
 | `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
 | `day` | [The 24-hour graphs](#day) | When they change, about once a minute |
 | `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
-| `problems` | `changes`: `id`, `episode`, `type`, `key`, `title`, `tap`, `level`, `text`, `at`, `late` | As they happen, or when back online |
+| `problems` | `changes`: `id`, `episode`, `type`, `key`, `title`, `tap`, `level`, `text`, `at`, `late` | From a hub without `problemsNow`: as they happen, or when back online |
 | `problemsNow` | In place of `problems`, from a hub that `can`. `on`, every problem that's on: `id`, `key`, `title`, `tap`, `level`, `text`, `since`, `reminded` (how often), `late`. `over`, those that ended since the server last had the list: `id`, `text`. `happened`, what was over at once, such as a crash: as `on`, with `at` | After `welcome`, and when one starts, ends or reminds |
 | `problemKinds` | `kinds`: the notification catalogue | Once per connection |
 | `told` | `items`: `install`, and the problem's `id`, or its `episode` in this start of the hub | Phones that already showed a problem over Bluetooth |
@@ -176,7 +176,7 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `live` | `on`: snapshots or not. Off in the background |
 | `cmd` | As through the server |
 | `settings` | The fields to change |
-| `told` | `episode`: this phone showed that problem itself |
+| `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
 
 The hub sends `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds`, `ack` and `leveling`, and `problems` (with `boot`) to the

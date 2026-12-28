@@ -50,6 +50,7 @@ func TestRules(t *testing.T) {
 		{"firmware/src/gatt.cpp", `client_ = NimBLEDevice::createClient();`, false},
 		{"firmware/src/history.cpp", `Preferences prefs;`, true},
 		{"firmware/src/settings.cpp", `Preferences prefs;`, false},
+		{"firmware/src/problem_watch.cpp", `Preferences prefs;`, false},
 		{"server/src/lock.ts", `this.ctx.storage.sql.exec("SELECT 1")`, true},
 		{"server/src/van.ts", `this.ctx.storage.sql.exec("SELECT 1")`, false},
 		{"server/src/copies.ts", `this.p.sql.exec("SELECT 1")`, false},

@@ -1,6 +1,5 @@
 #include "log.h"
 #include "problem_watch.h"
-#include "problems.h"
 #include "uplink.h"
 
 #include <ArduinoJson.h>
@@ -49,13 +48,13 @@ bool started = false, open = false, welcomed = false, liveMode = false;
 Millis lastBeat = 0, lastSnap = 0;
 
 // Backfill progress (set by "welcome").
-uint32_t histUpTo = 0;             // newest minute the server has
-uint32_t logsUpTo = 0;             // newest log line id (this boot) the server has
-uint32_t problemsUpTo = 0;         // newest problem change id (this boot) the server has
-bool settingsTimed = false;        // the server keeps when each setting was changed (`can`)
-bool kindsSent = false;            // the catalogue, once per connection
-volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
-constexpr size_t kProblemsPerMessage = 10;
+uint32_t histUpTo = 0;               // newest minute the server has
+uint32_t logsUpTo = 0;               // newest log line id (this boot) the server has
+uint32_t problemsSent = UINT32_MAX;  // the version of the list of problems the server has (none yet)
+bool serverLists = false;            // it takes that list (`can`)
+bool settingsTimed = false;          // the server keeps when each setting was changed (`can`)
+bool kindsSent = false;              // the catalogue, once per connection
+volatile bool testWanted = false;    // the hub screen's test button (screen task); sent from poll()
 constexpr size_t kLogsPerMessage = 20;
 Millis downSince = 0;  // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
@@ -94,6 +93,7 @@ void sendHello() {
     d["up"] = nowMs() / kSecond;
     d["cfg"] = settings::version();
     d["can"].add("settingsAt");
+    d["can"].add("problemsNow");
     messages::buildHealth(d["h"].to<JsonObject>());
     sendJson(d);
 }
@@ -219,7 +219,7 @@ void sendProblemKinds() {
     kindsSent = true;
 }
 
-/// Episodes the phone showed itself over Bluetooth while the server was out of reach.
+/// Problems the phone showed itself over Bluetooth while the server was out of reach.
 void sendTold() {
     const auto told = problems::takeTold();
     if (told.empty()) return;
@@ -228,42 +228,22 @@ void sendTold() {
     JsonArray items = d["items"].to<JsonArray>();
     for (const auto& t : told) {
         JsonObject o = items.add<JsonObject>();
-        o["episode"] = t.episode;
+        o["id"] = t.id;
         o["install"] = t.install;
     }
     sendJson(d);
 }
 
-/// Sends problem changes the server doesn't have yet (this boot), oldest first. Catch-up rule
-/// (docs/NOTIFICATIONS.md): an episode that started and cleared while unsent (Starlink was off) is
-/// logs only; one still active is sent, saying when it started if that was a while ago.
+/// What's wrong, the whole list: after `welcome` and whenever it has something new to say (docs/NOTIFICATIONS.md).
 void sendProblems() {
-    std::vector<problems::Queued> unsent;  // oldest first
-    for (size_t back = problems::count(); back-- > 0;) {
-        problems::Queued q;
-        if (problems::at(back, q) && q.id > problemsUpTo) unsent.push_back(q);
-    }
-    if (unsent.empty()) return;
-    std::vector<Unsent> pending;
-    for (const auto& q : unsent) pending.push_back({q.episode, ProblemChange::Type(q.type)});
-    const std::vector<bool> send = catchUp(pending);
+    const uint32_t v = problems::version();
+    if (!serverLists || v == problemsSent) return;
     JsonDocument d;
-    d["t"] = "problems";
-    JsonArray changes = d["changes"].to<JsonArray>();
-    uint32_t newest = problemsUpTo;
-    for (size_t i = 0; i < unsent.size(); i++) {
-        const problems::Queued& q = unsent[i];
-        if (changes.size() >= kProblemsPerMessage) break;
-        newest = q.id;
-        if (!send[i]) {
-            if (q.type == uint8_t(ProblemChange::Type::cleared))
-                log::info("problem %s came and went while offline: logs only", q.key);
-            continue;
-        }
-        problems::toJson(q, changes.add<JsonObject>());
-    }
-    if (changes.size()) sendJson(d);
-    problemsUpTo = newest;
+    d["t"] = "problemsNow";
+    problems::list(d.as<JsonObject>());
+    if (!sendJson(d)) return;
+    problems::sent();
+    problemsSent = v;
 }
 
 /// Sends log lines the server doesn't have yet (this boot), oldest first, a batch per call.
@@ -321,9 +301,11 @@ void onMessage(const char* text, size_t n) {
             log::warn("log: %lu older lines are gone: it filled up while the server was out of reach",
                       (unsigned long)n);
         log::sent(logsUpTo);
-        problemsUpTo = d["problemsUpTo"] | 0;
-        settingsTimed = false;
-        for (JsonVariantConst c : d["can"].as<JsonArrayConst>()) settingsTimed |= c == "settingsAt";
+        problemsSent = UINT32_MAX;
+        settingsTimed = serverLists = false;
+        for (JsonVariantConst c : d["can"].as<JsonArrayConst>())
+            settingsTimed |= c == "settingsAt", serverLists |= c == "problemsNow";
+        if (!serverLists) log::warn("server: an older version, which can't be told of problems: no notifications");
         kindsSent = false;  // the catalogue again, on every connection
         welcomed = true;
         backfillingHistory = true;
@@ -342,6 +324,8 @@ void onMessage(const char* text, size_t n) {
         commands.push_back(c);
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
+    } else if (!strcmp(t, "problemsHad")) {
+        problems::had(d["ids"]);
     } else if (!strcmp(t, "history")) {
         onHistory(d.as<JsonObjectConst>());
     }
@@ -401,7 +385,7 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
     reset = resetReason;
     handleCommand = std::move(onCommand);
     messages::setHealthContext(resetReason, std::move(extras));
-    snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    bootId();
 }
 
 void poll() {
@@ -458,17 +442,18 @@ void poll() {
 
 bool connected() { return open && welcomed; }
 
-uint32_t problemsSentUpTo() { return problemsUpTo; }
-
 bool requestTestNotification() {
     if (!connected()) return false;
     testWanted = true;
     return true;
 }
-const char* bootId() { return boot; }
+const char* bootId() {
+    if (!boot[0]) snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    return boot;
+}
 std::string newCommandId() {
     static std::atomic<uint32_t> made{0};
-    return madeId(boot, ++made);
+    return madeId(bootId(), ++made);
 }
 uint32_t settingsVersion() { return settings::version(); }
 bool live() { return connected() && liveMode; }

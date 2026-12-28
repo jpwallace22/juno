@@ -85,7 +85,7 @@ var facts = []fact{
 	{"Bluetooth silent", "Juno/HubLink.swift", `lostAfter: TimeInterval = (\d+)`, secs, messages, `is silent for <N>:`},
 	{"live view's ping", "JunoKit/Sources/JunoKit/LinkChoice.swift", `askAfter: TimeInterval = (\d+)`, secs, messages, `after <N> with nothing heard`},
 	{"ping's answer", "JunoKit/Sources/JunoKit/LinkChoice.swift", `static let answerWithin: TimeInterval = (4)\b`, secs, messages, `With no answer in <N> it opens`},
-	{"told late", "firmware/src/problem_watch.cpp", `kLateAfterS = ([^;]+);`, secs, notifications, `if that was over <N> ago`},
+	{"told late", "firmware/lib/core/src/problems.h", `kLateAfterS = ([^;]+);`, secs, notifications, `if that was over <N> ago`},
 	{"problem checks", "firmware/src/problem_watch.cpp", `kCheckEvery = ([^;]+);`, secs, notifications, `The hub checks them every <N>,`},
 	{"silent devices", core + "problem_catalog.cpp", `in\.v\.\*at; \}, ([^,]+),`, secs, notifications, `\| Not heard for <N> \|`},
 	{"history on the hub", core + "sample.h", `kHistoryCapacity = ([^;]+);`, mins, architecture, `\| History, <N> \|`},

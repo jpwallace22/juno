@@ -41,8 +41,6 @@ bool connected();
 /// The hub screen's "Send test notification": asks the server to send one to every phone. False if
 /// the server isn't connected.
 bool requestTestNotification();
-/// The newest problem change the server has (this boot): what Bluetooth may still need to cover.
-uint32_t problemsSentUpTo();
 const char* bootId();        // random per boot (16 hex characters)
 std::string newCommandId();  // for a command from the hub's own screen or console
 uint32_t settingsVersion();  // the settings version the hub holds

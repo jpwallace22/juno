@@ -859,7 +859,7 @@ void setup() {
     hub::sensors::begin();
     if (!hub::screen::begin()) hub::log::error("screen: off");
     hub::history::begin(lastBootS);
-    if (!hub::problems::begin(resetReason(), crash.c_str())) hub::log::error("problems: no PSRAM");
+    hub::problems::begin(resetReason(), crash.c_str());
     hub::rooffan::begin();
 #ifndef HUB_BENCH
     if (xTaskCreatePinnedToCoreWithCaps(devicesTask, "devices", kDevicesStack, nullptr, 1, &devicesHandle, 1,

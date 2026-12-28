@@ -27,6 +27,7 @@ public:
         std::string note;                    // for the console: what happened, or empty
         Leveling leveling;                   // answer it at once, whatever it asks
         long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1
+        std::string toldId;                  // the same by its id, or empty from an older app
     };
     Reply onMessage(const std::string& json);
 

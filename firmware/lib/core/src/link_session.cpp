@@ -74,6 +74,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& json) {
     if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS.md)
         if (!d["episode"].is<long>()) return r.note = "told without an episode", r;
         r.told = d["episode"].as<long>();
+        r.toldId = d["id"] | "";
         return r;
     }
     r.note = "'" + t + "' not handled yet";

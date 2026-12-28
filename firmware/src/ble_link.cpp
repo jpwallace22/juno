@@ -24,7 +24,6 @@
 #include "secrets.h"
 #include "history.h"
 #include "problem_watch.h"
-#include "problems.h"
 #include "readings.h"
 #include "screen.h"
 #include "sensors.h"
@@ -61,7 +60,7 @@ struct Client {
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
-    uint32_t problemsUpTo = 0;       // the newest problem change this client has (the Bluetooth backup)
+    ShownById shown;                 // the problems it was sent (the Bluetooth backup)
     int8_t signal = 0, weakest = 0;  // dBm, as the hub hears it (0: not read yet)
     Millis longestSend = 0;          // the longest one message to it held the main loop
     bool glanced = false;            // read the glance
@@ -181,44 +180,40 @@ std::string dayJson() {
     return out;
 }
 
-/// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off),
-/// problem changes it doesn't have go to the signed-in phone, which shows them itself and says so
-/// (`told`). Only the phone (the watch mirrors its notifications); with the offline catch-up rule; with
-/// the hub's boot id, so the phone names the notification as the push would.
+/// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off), problems it hasn't heard of
+/// go to the signed-in phone, which shows them itself and says so (`told`). Only the phone (the watch mirrors its
+/// notifications).
 void sendProblemBackup() {
-    if (uplink::connected()) return;                    // push handles it
-    std::vector<std::pair<uint16_t, uint32_t>> phones;  // handle, problems it has
+    const bool serverUp = uplink::connected();
+    struct Phone {
+        uint16_t handle = 0;
+        std::string install;
+        ShownById shown;
+    };
+    std::vector<Phone> phones;
     {
         std::lock_guard<std::mutex> lock(mu);
         for (auto& c : clientList)
-            if (c.session.authed() && c.session.client() == "phone") phones.push_back({c.handle, c.problemsUpTo});
+            if (c.session.authed() && c.session.client() == "phone")
+                phones.push_back({c.handle, c.session.install(), c.shown});
     }
-    for (auto [handle, upTo] : phones) {
-        const uint32_t from = std::max(upTo, uplink::problemsSentUpTo());
-        std::vector<problems::Queued> unsent;  // oldest first
-        for (size_t back = problems::count(); back-- > 0;) {
-            problems::Queued q;
-            if (problems::at(back, q) && q.id > from) unsent.push_back(q);
-        }
-        if (unsent.empty()) continue;
-        std::vector<Unsent> pending;
-        for (const auto& q : unsent) pending.push_back({q.episode, ProblemChange::Type(q.type)});
-        const std::vector<bool> keep = catchUp(pending);
-        JsonDocument d;
-        d["t"] = "problems";
-        d["boot"] = uplink::bootId();
-        JsonArray changes = d["changes"].to<JsonArray>();
-        for (size_t i = 0; i < unsent.size(); i++)
-            if (keep[i]) problems::toJson(unsent[i], changes.add<JsonObject>());
-        if (changes.size()) {
-            std::string out;
-            serializeJson(d, out);
-            send(handle, nextNumber(handle), out);
-            log::info("ble: %u problem change(s) to the phone (Starlink off)", unsigned(changes.size()));
-        }
+    for (auto& p : phones) {
+        const std::vector<std::string> messages = problems::forPhone(p.install, p.shown, serverUp);
+        for (const auto& m : messages) send(p.handle, nextNumber(p.handle), m);
+        if (!messages.empty()) log::info("ble: problems to the phone (%s)", serverUp ? "over by now" : "Starlink off");
         std::lock_guard<std::mutex> lock(mu);
-        if (Client* c = find(handle)) c->problemsUpTo = unsent.back().id;
+        if (Client* c = find(p.handle)) c->shown = std::move(p.shown);
     }
+}
+
+/// The problem a phone says it showed. An older app gives only the episode: it's one of those it was sent.
+std::string shownId(const LinkSession::Reply& r, const ShownById& shown) {
+    if (!r.toldId.empty()) return r.toldId;
+    const std::string end = "." + std::to_string(r.told);
+    if (const std::string here = uplink::bootId() + end; shown.count(here)) return here;
+    for (const auto& [id, what] : shown)
+        if (id.size() > end.size() && id.compare(id.size() - end.size(), end.size(), end) == 0) return id;
+    return "";
 }
 
 /// The test notification over Bluetooth: worded as the server words it, episode 0 (real ones start at
@@ -495,12 +490,16 @@ void poll() {
             askLeveling(handle, r.leveling, who);
         }
         if (r.told > 0) {  // 0: the test notification
-            std::string install;
+            std::string install, id;
+            Shown what;
             {
                 std::lock_guard<std::mutex> lock(mu);
-                if (Client* c = find(handle)) install = c->session.install();
+                if (Client* c = find(handle)) {
+                    install = c->session.install(), id = shownId(r, c->shown);
+                    if (const auto s = c->shown.find(id); s != c->shown.end()) what = s->second;
+                }
             }
-            problems::told(uint32_t(r.told), install);
+            if (!id.empty()) problems::told(id, install, what);
         }
         if (r.runCommand) {
             uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan, at};

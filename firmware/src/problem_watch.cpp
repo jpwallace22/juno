@@ -1,8 +1,12 @@
 #include "problem_watch.h"
 
 #include <Arduino.h>
+#include <Preferences.h>
 
+#include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <map>
 #include <mutex>
 
 #include "clock.h"
@@ -10,55 +14,67 @@
 #include "history.h"
 #include "log.h"
 #include "problem_catalog.h"
-#include "ring.h"
 #include "settings.h"
 #include "state.h"
+#include "uplink.h"
 #include "uptime.h"
 
 namespace hub::problems {
 
 namespace {
 constexpr Millis kCheckEvery = 5 * kSecond;
-constexpr size_t kCapacity = 500;
 
 ProblemTracker tracker;
-Ring<Queued> queue;
-std::mutex mu;  // the tracker and the queue
-uint32_t nextId = 1;
+std::mutex mu;  // the tracker, and what phones were told
 Millis lastCheck = 0;
+Preferences prefs;
+constexpr const char* kSaved = "now";
 
-void copy(char* to, size_t n, const std::string& from) {
-    std::strncpy(to, from.c_str(), n - 1);
-    to[n - 1] = 0;
+std::vector<Told> toldQueue;                // for the server
+std::map<std::string, ShownById> onPhones;  // by install: what each has shown itself
+constexpr size_t kMaxTold = 200;
+
+uint32_t epoch() { return clock::synced() ? uint32_t(time(nullptr)) : 0; }
+
+/// The van's time of day, "3:05 PM".
+std::string timeOfDay(uint32_t at) {
+    char t[16];
+    const time_t tt = at;
+    struct tm lt;
+    localtime_r(&tt, &lt);
+    strftime(t, sizeof t, "%l:%M %p", &lt);
+    return t[0] == ' ' ? t + 1 : t;
 }
 
-void record(const ProblemChange& c) {
-    Queued q{};
-    q.id = nextId++;
-    q.upS = uint32_t(c.at / kSecond);
-    q.episode = c.episode;
-    q.type = uint8_t(c.type);
-    q.level = uint8_t(c.kind->level);
-    copy(q.key, sizeof q.key, c.kind->key);
-    copy(q.title, sizeof q.title, c.kind->title);
-    copy(q.tap, sizeof q.tap, c.kind->tap);
-    copy(q.text, sizeof q.text, c.text);
-    queue.push(q);
+/// What's wrong is in flash, so a power cut doesn't end it or start it again. Written only when it changes.
+void save() {
+    if (!tracker.toSave()) return;
+    const std::string now = tracker.saved();
+    static bool failed = false;  // logged once
+    const bool ok = prefs.putBytes(kSaved, now.data(), now.size()) == now.size();
+    if (!ok && !failed) log::error("problems: couldn't be saved (%u bytes)", unsigned(now.size()));
+    failed = !ok;
 }
 }  // namespace
 
-bool begin(const char* resetReason, const char* crash) {
-    auto* storage = static_cast<Queued*>(ps_malloc(kCapacity * sizeof(Queued)));
-    if (!storage) return false;
+void begin(const char* resetReason, const char* crash) {
     std::lock_guard<std::mutex> lock(mu);
-    queue.attach(storage, kCapacity);
     addProblemCatalog(tracker, resetReason, crash);
-    return true;
+    prefs.begin("problems", false);
+    std::string saved(prefs.getBytesLength(kSaved), 0);
+    if (!saved.empty()) prefs.getBytes(kSaved, saved.data(), saved.size());
+    tracker.begin(uplink::bootId(), saved);
+    for (const auto& p : tracker.active())
+        log::info("problem %s: still on from before the restart (%s)", p.kind->key.c_str(), p.id.c_str());
 }
 
 void poll() {
     const Millis now = nowMs();
-    if (lastCheck && now - lastCheck < kCheckEvery) return;
+    if (lastCheck && now - lastCheck < kCheckEvery) {
+        std::lock_guard<std::mutex> lock(mu);
+        save();  // the server has heard something
+        return;
+    }
     lastCheck = now;
     VanState v;
     {
@@ -70,13 +86,34 @@ void poll() {
     std::vector<ProblemChange> changes;
     {
         std::lock_guard<std::mutex> lock(mu);
-        if (!queue.ready()) return;
-        changes = tracker.update({v, now, settings::tank(), h});
-        for (const auto& c : changes) record(c);
+        changes = tracker.update({v, now, settings::tank(), h, epoch()});
+        save();
     }
     for (const auto& c : changes)
-        log::info("problem %s: %s (%s, episode %lu)", changeTypeName(c.type), c.text.c_str(), c.kind->key.c_str(),
-                  (unsigned long)c.episode);
+        log::info("problem %s: %s (%s, %s)%s", changeTypeName(c.type), c.text.c_str(), c.kind->key.c_str(),
+                  c.id.c_str(), c.toServer ? "" : ": came and went while offline, logs only");
+}
+
+uint32_t version() {
+    std::lock_guard<std::mutex> lock(mu);
+    return tracker.version();
+}
+
+void list(JsonObject out) {
+    std::lock_guard<std::mutex> lock(mu);
+    tracker.list(out, epoch(), timeOfDay);
+}
+
+void sent() {
+    std::lock_guard<std::mutex> lock(mu);
+    tracker.sent();
+}
+
+void had(JsonArrayConst ids) {
+    std::vector<std::string> all;
+    for (JsonVariantConst id : ids) all.push_back(id | "");
+    std::lock_guard<std::mutex> lock(mu);
+    tracker.had(all);
 }
 
 std::vector<Entry> entries() {
@@ -100,37 +137,45 @@ void catalogue(JsonArray out) {
     }
 }
 
-namespace {
-std::vector<Told> toldQueue;  // under mu
-constexpr size_t kMaxTold = 200;
-}
-
-void toJson(const Queued& q, JsonObject c) {
-    c["id"] = q.id;
-    c["episode"] = q.episode;
-    c["type"] = changeTypeName(ProblemChange::Type(q.type));
-    c["key"] = q.key;
-    c["title"] = q.title;
-    c["tap"] = q.tap;
-    c["level"] = notifyLevelName(NotifyLevel(q.level));
-    c["text"] = q.text;
-    const uint32_t at = clock::epochForUptime(q.upS);
-    c["at"] = at;
-    constexpr uint32_t kLateAfterS = 10 * 60;
-    if (at && uint32_t(nowMs() / kSecond) - q.upS > kLateAfterS) {
-        char t[16];
-        const time_t tt = at;
-        struct tm lt;
-        localtime_r(&tt, &lt);
-        strftime(t, sizeof t, "%l:%M %p", &lt);
-        c["late"] = t[0] == ' ' ? t + 1 : t;
+std::vector<std::string> forPhone(const std::string& install, ShownById& shown, bool serverUp) {
+    std::lock_guard<std::mutex> lock(mu);
+    ShownById& before = onPhones[install];
+    if (!install.empty())
+        for (const auto& [id, what] : before) shown.emplace(id, what);  // from an earlier connection
+    const std::vector<ProblemChange> changes = tracker.forPhone(shown, serverUp);
+    std::map<std::string, JsonDocument> byStart;  // a message is about one start of the hub (`boot`)
+    for (const auto& c : changes) {
+        const size_t dot = c.id.rfind('.');
+        JsonDocument& d = byStart[c.id.substr(0, dot)];
+        JsonObject o = d["changes"].add<JsonObject>();
+        o["episode"] = std::strtoul(c.id.c_str() + dot + 1, nullptr, 10);
+        o["type"] = changeTypeName(c.type);
+        o["key"] = c.kind->key;
+        o["title"] = c.kind->title;
+        o["tap"] = c.kind->tap;
+        o["level"] = notifyLevelName(c.kind->level);
+        o["text"] = c.text;
+        o["at"] = c.at;
+        if (const uint32_t now = epoch(); c.at && now > c.at + kLateAfterS) o["late"] = timeOfDay(c.at);
+        if (c.type == ProblemChange::Type::cleared) before[c.id] = shown[c.id];  // it says `told` only of what's new
     }
+    for (auto it = before.begin(); it != before.end();)
+        it = tracker.knows(it->first) ? std::next(it) : before.erase(it);
+    if (before.empty() || install.empty()) onPhones.erase(install);
+    std::vector<std::string> out;
+    for (auto& [boot, d] : byStart) {
+        d["t"] = "problems";
+        d["boot"] = boot;
+        serializeJson(d, out.emplace_back());
+    }
+    return out;
 }
 
-void told(uint32_t episode, const std::string& install) {
+void told(const std::string& id, const std::string& install, const Shown& what) {
     if (install.empty()) return;
     std::lock_guard<std::mutex> lock(mu);
-    if (toldQueue.size() < kMaxTold) toldQueue.push_back({episode, install});
+    if (tracker.knows(id)) onPhones[install][id] = what;
+    if (toldQueue.size() < kMaxTold) toldQueue.push_back({id, install});
 }
 
 std::vector<Told> takeTold() {
@@ -140,24 +185,14 @@ std::vector<Told> takeTold() {
     return out;
 }
 
-size_t count() {
-    std::lock_guard<std::mutex> lock(mu);
-    return queue.count();
-}
-
-bool at(size_t back, Queued& out) {
-    std::lock_guard<std::mutex> lock(mu);
-    return queue.at(back, out);
-}
-
 bool handleCommand(const std::string& line) {
     std::lock_guard<std::mutex> lock(mu);
     if (line == "problems") {
         const auto a = tracker.active();
         console.printf("problems: %u active\n", unsigned(a.size()));
         for (const auto& p : a)
-            console.printf("  %-18s episode %lu, %lu min: %s\n", p.kind->key.c_str(), (unsigned long)p.episode,
-                           (unsigned long)((nowMs() - p.since) / kMinute), p.text.c_str());
+            console.printf("  %-18s %s, %s: %s\n", p.kind->key.c_str(), p.id.c_str(),
+                           p.since ? timeOfDay(p.since).c_str() : "no time yet", p.text.c_str());
         return true;
     }
     if (line == "problem kinds") {

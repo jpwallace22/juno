@@ -90,7 +90,7 @@ var rules = []rule{
 	},
 	{
 		files: re(`^firmware/src/.*\.(h|cpp)$`),
-		but:   re(`^firmware/src/(settings|roof_fan|data_usage)\.cpp$`),
+		but:   re(`^firmware/src/(settings|roof_fan|data_usage|problem_watch)\.cpp$`),
 		line:  re(`\bPreferences\b|\bnvs_set_|\besp_partition_write\(`),
 		why:   `a new place in flash; a setting goes in settings.cpp (docs/ARCHITECTURE.md, "Who owns which data")`,
 	},

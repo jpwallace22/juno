@@ -143,7 +143,7 @@ Offline is normal: Starlink is off unless someone switches it on.
 1. Off the network, the Wi-Fi radio is off. Once a minute the hub scans for the van's network and joins it if it's there.
 2. Once the internet has set its clock, it opens one outgoing WebSocket to the server. It retries every 15 s, and notices a dead
    connection in about 25 s.
-3. It sends what the server is missing: history, log lines and problems.
+3. It sends what the server is missing: history and log lines. Settings and what's wrong now go whole.
 4. It then sends a snapshot every 15 min, or every 5 s while someone is watching remotely.
 
 Nothing can connect in from the internet. On the van's own Wi-Fi the hub answers as `junohub.local`, for its console and updates.
