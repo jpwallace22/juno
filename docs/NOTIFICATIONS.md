@@ -47,7 +47,7 @@ flowchart LR
 - **Never twice.** The server remembers which phones were told about each episode, over Bluetooth too. A problem still open when the
   hub restarts carries on as the same one. If Apple doesn't answer, the phone may have it: it's sent again under the same collapse id, and its
   end is sent too.
-- **The end of a problem** is given up on after a day.
+- **The end of a problem,** or word of a crash, is given up on after a day.
 - **After being offline,** only what's still wrong is sent, with when it started if that was over 10 min ago. What came and went is
   only in the logs.
 - **Over Bluetooth** is best effort. It works while Juno is running or in the background, and iOS launches Juno again

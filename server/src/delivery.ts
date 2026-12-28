@@ -3,7 +3,7 @@
 // taken it or it no longer matters.
 
 import type { Parts } from "./parts";
-import type { ProblemChange } from "./protocol";
+import type { Happened, ProblemChange, ProblemKind, ProblemOn } from "./protocol";
 import {
   type Notice,
   type Outcome,
@@ -20,9 +20,24 @@ type Phone = { install: string; token: string; env: PushEnv; badge: number };
 
 /// What a phone is to be shown. `quiet`: the update at the end of a problem.
 type Words = Pick<Notice, "title" | "body" | "level" | "tap" | "quiet">;
-type Problem = { id: string; key: string; collapse: string; notice: string; since: number; over: number | null };
+type Problem = {
+  id: string;
+  key: string;
+  collapse: string;
+  notice: string;
+  since: number;
+  reminded: number;
+  over: number | null;
+};
 type Waiting = Phone &
   Pick<Problem, "key" | "collapse"> & { problem: string; want: string; n: number; shown: number; tries: number };
+
+const wordsOf = (c: Pick<ProblemChange, "title" | "text" | "late" | "level" | "tap">): Words => ({
+  title: c.title,
+  body: c.late ? `${c.text} (at ${c.late})` : c.text,
+  level: c.level,
+  tap: c.tap,
+});
 
 const RETRY_S = [30, 60, 120, 300, 900]; // after each failed try; the last from then on
 const GIVE_UP_S = 24 * 3600; // about a problem that's over: old news
@@ -91,10 +106,11 @@ export class Delivery {
 
   /// Phones that showed a problem themselves over Bluetooth while Starlink was off. Sent before the problems, so it may not be
   /// known here yet.
-  told(boot: string, items: { episode: number; install: string }[]): void {
+  told(boot: string, items: { id?: string; episode?: number; install: string }[]): void {
     for (const t of items) {
-      if (typeof t?.episode !== "number" || typeof t.install !== "string") continue;
-      const id = `${boot}.${t.episode}`;
+      if (typeof t?.install !== "string") continue;
+      const id = t.id ?? (typeof t.episode === "number" ? `${boot}.${t.episode}` : null);
+      if (typeof id !== "string") continue;
       this.p.sql.exec(
         `INSERT INTO deliveries (problem, install, n, shown, tries) VALUES (?, ?, 0, 1, 0)
          ON CONFLICT (problem, install) DO UPDATE SET shown = 1, want = NULL, due = NULL, n = n + 1`,
@@ -110,10 +126,45 @@ export class Delivery {
     if (typeof c?.episode !== "number" || typeof c.key !== "string") return;
     if (c.id > this.problemsUpTo(boot)) this.p.put(`problemsUpTo:${boot}`, c.id);
     const id = `${boot}.${c.episode}`;
-    const words = { title: c.title, body: c.late ? `${c.text} (at ${c.late})` : c.text, level: c.level, tap: c.tap };
+    const words = wordsOf(c);
     if (c.type === "started") this.started(id, c.key, words, c.at);
     else if (c.type === "reminder") this.reminder(id, words);
     else this.ended(id, words);
+  }
+
+  /// Everything that's on, from a hub that sends that. Anything on here that it doesn't have is over. A resend does nothing.
+  /// Returns the ids of what the hub needn't send again.
+  listed(now: { on?: ProblemOn[]; over?: { id: string; text: string }[]; happened?: Happened[] }): string[] {
+    const { on = [], over = [], happened = [] } = now;
+    for (const o of over) this.endedWith(o.id, o.text); // first: the same kind of problem may be on again
+    for (const c of on) {
+      this.started(c.id, c.key, wordsOf(c), c.since, c.reminded);
+      const reminded = this.problem(c.id)?.reminded ?? 0;
+      if (c.reminded <= reminded) continue;
+      this.p.sql.exec("UPDATE problems SET reminded = ? WHERE id = ?", c.reminded, c.id);
+      this.reminder(c.id, wordsOf(c));
+    }
+    const listed = new Set(on.map((c) => c.id));
+    for (const p of this.p.sql.exec<Problem>("SELECT * FROM problems WHERE over IS NULL").toArray())
+      if (!listed.has(p.id)) this.endedWith(p.id, `${this.title(p)}: back to normal`);
+    for (const h of happened) {
+      if (this.problem(h.id)) continue;
+      this.add(h.id, h.key, wordsOf(h), h.at, 0);
+      this.p.sql.exec("UPDATE problems SET over = ? WHERE id = ?", Math.floor(this.p.now() / 1000), h.id);
+    }
+    return [...over, ...happened].map((x) => x.id);
+  }
+
+  private endedWith(id: string, text: string): void {
+    const p = this.problem(id);
+    if (p) this.ended(id, { ...(JSON.parse(p.notice) as Words), title: this.title(p), body: text });
+  }
+
+  /// What was on before these tables came has only its key here.
+  private title(p: Problem): string {
+    const { title } = JSON.parse(p.notice) as Words;
+    if (title !== p.key) return title;
+    return this.p.get<ProblemKind[]>("problemKinds")?.find((k) => k.key === p.key)?.title ?? title;
   }
 
   private problem(id: string): Problem | undefined {
@@ -124,20 +175,26 @@ export class Delivery {
     return this.p.get<{ notify?: Record<string, boolean> }>("settings")?.notify?.[key] !== false;
   }
 
-  private started(id: string, key: string, words: Words, since: number): void {
+  private started(id: string, key: string, words: Words, since: number, reminded = 0): void {
     if (this.problem(id)) return;
     const prior = this.p.sql.exec<Problem>("SELECT * FROM problems WHERE key = ? AND over IS NULL", key).toArray()[0];
     if (prior) {
       this.continues(prior.id, id, key);
+      this.p.sql.exec("UPDATE problems SET notice = ?, reminded = ? WHERE id = ?", JSON.stringify(words), reminded, id);
       return;
     }
+    this.add(id, key, words, since, reminded);
+  }
+
+  private add(id: string, key: string, words: Words, since: number, reminded: number): void {
     this.p.sql.exec(
-      "INSERT INTO problems (id, key, collapse, notice, since) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO problems (id, key, collapse, notice, since, reminded) VALUES (?, ?, ?, ?, ?, ?)",
       id,
       key,
       `${key}.${id}`,
       JSON.stringify(words),
       since,
+      reminded,
     );
     if (!this.isOn(key)) this.p.log("info", `problem ${key}: started (notifications off for it)`);
     else this.want(id, words, "install NOT IN (SELECT install FROM deliveries WHERE problem = ? AND shown = 1)", id);

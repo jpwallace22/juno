@@ -66,7 +66,7 @@ The app's also goes over Bluetooth, unencrypted, so it can't work the locks or r
 | `GET /snapshot` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`. For the watch, the complication and hub status |
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
 | `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets, and the iPhone's widget |
-| `PUT /settings` | Merges the fields given into the hub's settings and sends them on. Answers with the new `v` |
+| `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
 | `GET /van` | What the server knows of the van. `?id=`: with how that press went |
 | `GET /logs` | `lines` from `since` to `until`, at most 5,000 |
@@ -85,7 +85,7 @@ are saved at most once a minute.
 
 | `t` | Carries | When |
 |---|---|---|
-| `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `h` ([health](#health)) | On connecting |
+| `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `can` ([below](#what-each-side-understands)), `h` ([health](#health)) | On connecting |
 | `beat` | `at`, `s` ([snapshot](#snapshot)), `h` | Every 15 min |
 | `snap` | The same | Every 5 s while `live` |
 | `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
@@ -93,22 +93,58 @@ are saved at most once a minute.
 | `day` | [The 24-hour graphs](#day) | When they change, about once a minute |
 | `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
 | `problems` | `changes`: `id`, `episode`, `type`, `key`, `title`, `tap`, `level`, `text`, `at`, `late` | As they happen, or when back online |
+| `problemsNow` | In place of `problems`, from a hub that `can`. `on`, every problem that's on: `id`, `key`, `title`, `tap`, `level`, `text`, `since`, `reminded` (how often), `late`. `over`, those that ended since the server last had the list: `id`, `text`. `happened`, what was over at once, such as a crash: as `on`, with `at` | After `welcome`, and when one starts, ends or reminds |
 | `problemKinds` | `kinds`: the notification catalogue | Once per connection |
-| `told` | `items`: `episode`, `install` | Phones that already showed a problem over Bluetooth |
+| `told` | `items`: `install`, and the problem's `id`, or its `episode` in this start of the hub | Phones that already showed a problem over Bluetooth |
 | `notifyTest` | Nothing | The test button on the hub's screen |
 | `settings` | `v` and every [setting](#settings) | After `welcome`, and on any change |
 | `ack` | `id`, `ok`, `why`, and `heater` or `fan` as it is now | After each `cmd` |
 
-`boot` matters because log ids, problem ids and episodes start again at each start of the hub.
+`boot` matters because log ids, problem ids and episodes start again at each start of the hub. The `id` in `problemsNow` is
+`<boot>.<episode>`, from the start the problem began in, and stays the same through restarts.
+
+A problem the server has as on that's in neither `on` nor `over` is over too, as "<title>: back to normal".
+
+### What each side understands
+
+`can`, in `hello` and `welcome`, lists what a side understands beyond the first version of these messages. Missing means none of it.
+
+| `can` | It understands |
+|---|---|
+| `settingsAt` | [Settings with times](#two-copies-of-the-settings) |
+| `problemsNow` | `problemsNow` and `problemsHad` |
+
+### Two copies of the settings
+
+| Field | Meaning |
+|---|---|
+| `at` | When each setting was last changed, Unix seconds. A switch is `notify/<key>`. 0: changed on the hub when it didn't know the time |
+| `atV` | The `v` that `at` belongs to. If it differs, a version that keeps no times has changed something since, and `at` can't be trusted |
+
+The hub owns the settings, but they can be changed through the server while the hub is offline. When a hub that keeps the times (`settingsAt`)
+connects, it sends its copy and the server combines the two:
+
+- **For each setting, the later change stands.** On a tie, or a time of 0, the hub's.
+- **If `atV` isn't `v` in either,** the higher `v` wins whole, once. It then has times.
+- **An edit is always dated later than what it replaces,** even if the clocks differ.
+- If the result isn't what the hub sent, the hub gets it.
+
+With a hub that doesn't, the higher `v` always wins whole, and it isn't sent `at` or `atV`.
+
+A `notify` map in an edit replaces the whole map, but only the switches that differ count as changed. `notifySet` (`{"heater-co": false}`) changes
+only the switches it names.
+
+Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 
 ## Server to hub
 
 | `t` | Carries | When |
 |---|---|---|
-| `welcome` | `histUpTo`, `logsUpTo`, `problemsUpTo` (what it already has), `cfg` | Answers `hello` |
+| `welcome` | `histUpTo`, `logsUpTo`, `problemsUpTo` (what it already has), `cfg`, `can` | Answers `hello` |
+| `problemsHad` | `ids`: the `over` and `happened` it has, so the hub can forget them | Answers `problemsNow` |
 | `live` | `on` | Someone started or stopped watching |
 | `cmd` | `id`, and `heater` or `fan`, exactly as the app sent it | A command |
-| `settings` | `v` and the settings | An edit made through the server |
+| `settings` | `v` and the settings | An edit made through the server, or a [combined copy](#two-copies-of-the-settings) the hub doesn't have |
 | `history` | `rows`, `more` | Answers `histReq` |
 
 ## Server to phone
@@ -278,7 +314,7 @@ One array a minute, in this order. Null is unknown. New values go on the end, so
 | `tz` | POSIX time zone |
 | `notify` | Notification key to false, for those switched off |
 
-Unknown fields are kept.
+Unknown fields are kept. The times of the changes, and what happens when both sides made some: [above](#two-copies-of-the-settings).
 
 ## Commands
 

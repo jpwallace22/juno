@@ -37,8 +37,24 @@ export interface ProblemChange {
   late?: string;
 }
 
+/// A problem that's on now, as a hub with `problemsNow` lists it. `id` is its own for its whole life, through restarts.
+export interface ProblemOn extends Pick<ProblemChange, "key" | "title" | "tap" | "level" | "text" | "late"> {
+  id: string;
+  since: number;
+  reminded: number; // how often it has reminded
+}
+
+/// Something that happened and was over at once, such as a crash.
+export interface Happened extends Pick<ProblemChange, "key" | "title" | "tap" | "level" | "text" | "late"> {
+  id: string;
+  at: number;
+}
+
+/// What a side understands beyond the first version of these messages, in `hello` and `welcome`. Missing: none of it.
+export type Can = "settingsAt" | "problemsNow";
+
 export type FromHub =
-  | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; h?: unknown }
+  | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; can?: Can[]; h?: unknown }
   | { t: "beat"; at: number; s: Snapshot; h?: unknown }
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hist"; rows: HistoryRow[] }
@@ -50,9 +66,11 @@ export type FromHub =
   /// The hub screen's "Send test notification".
   | { t: "notifyTest" }
   /// Phones that showed these problem episodes themselves over Bluetooth (Starlink was off).
-  | { t: "told"; items: { episode: number; install: string }[] }
+  | { t: "told"; items: { id?: string; episode?: number; install: string }[] }
   /// Problem changes (docs/NOTIFICATIONS.md): started, cleared, reminder. The hub's words and level.
   | { t: "problems"; changes: ProblemChange[] }
+  /// In place of `problems`, from a hub that can: everything that's on, and what's over since the server last had the list.
+  | { t: "problemsNow"; on: ProblemOn[]; over: { id: string; text: string }[]; happened: Happened[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown }
@@ -71,7 +89,9 @@ export interface Command {
 export type FromApp = { t: "cmd"; id: string } & Command;
 
 export type ToHub =
-  | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number }
+  | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number; can: Can[] }
+  /// The `over` and `happened` it has from `problemsNow`, by id: the hub can forget them.
+  | { t: "problemsHad"; ids: string[] }
   | { t: "live"; on: boolean }
   | ({ t: "cmd"; id: string } & Command)
   | { t: "settings"; v: number; [key: string]: unknown }

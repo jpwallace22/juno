@@ -1,7 +1,7 @@
 // What the van's modules share. The Durable Object (van.ts) makes it and gives it to each: the storage, the clock and the
 // ways to send. So each can be tested without the object.
 
-import type { ToApp, ToHub } from "./protocol";
+import type { Can, ToApp, ToHub } from "./protocol";
 
 export type Level = "info" | "warn" | "error";
 
@@ -16,6 +16,7 @@ export interface Parts {
   log(lvl: Level, text: string): void; // the server's own line, beside the hub's
   toApps(msg: ToApp): void;
   toHub(msg: ToHub): boolean; // false: the hub isn't connected
+  hubCan(what: Can): boolean; // whether the connected hub understands it
   job(name: Job, at: number | null): void; // when the object is to wake up for it, Unix ms; null: not at all
 }
 

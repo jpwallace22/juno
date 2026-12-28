@@ -8,12 +8,12 @@ import { Delivery } from "./delivery";
 import { pressIn } from "./lock";
 import { cmd, type Job, type Parts } from "./parts";
 import { Presses } from "./presses";
-import type { Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
+import type { Can, Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
 import type { RamEnv } from "./ram";
 import { type Kept, Settings } from "./settings";
 
 type Role = "hub" | "app";
-type HubAttachment = { boot?: string };
+type HubAttachment = { boot?: string; can?: Can[] };
 
 const LIVE_OFF_DELAY_MS = 30_000; // after the last app leaves
 const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
@@ -77,6 +77,7 @@ export class Van extends DurableObject<Env> {
       log: (lvl, text) => this.copies.log(lvl, text),
       toApps: (msg) => this.toApps(msg),
       toHub: (msg) => this.toHub(msg),
+      hubCan: (what) => this.hubCan(what),
       job: (name, at) => this.job(name, at),
     };
     this.moveEpisodes();
@@ -293,6 +294,7 @@ export class Van extends DurableObject<Env> {
       } catch {
         return new Response("expected JSON", { status: 400 });
       }
+      if (typeof body !== "object" || !body) return new Response("expected an object", { status: 400 });
       return Response.json({ v: this.settings.edit(body) });
     }
 
@@ -301,6 +303,11 @@ export class Van extends DurableObject<Env> {
 
   private bootOf(hub: WebSocket): string {
     return (hub.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+  }
+
+  private hubCan(what: Can): boolean {
+    const hub = this.sockets("hub")[0];
+    return ((hub?.deserializeAttachment() as HubAttachment | null)?.can ?? []).includes(what);
   }
 
   private openHub(ws: WebSocket): void {
@@ -350,7 +357,7 @@ export class Van extends DurableObject<Env> {
     this.copies.seen(msg.t === "hello");
     switch (msg.t) {
       case "hello": {
-        ws.serializeAttachment({ boot: msg.boot } satisfies HubAttachment);
+        ws.serializeAttachment({ boot: msg.boot, can: msg.can ?? [] } satisfies HubAttachment);
         this.put("hub", { boot: msg.boot, fw: msg.fw, reset: msg.reset, up: msg.up });
         if (msg.h !== undefined) this.put("health", msg.h);
         const cfg = this.settings.version();
@@ -365,9 +372,11 @@ export class Van extends DurableObject<Env> {
           cfg,
           logsUpTo: this.copies.logsUpTo(msg.boot),
           problemsUpTo: this.delivery.problemsUpTo(msg.boot),
+          can: ["settingsAt", "problemsNow"],
         });
         const settings = this.settings.now();
-        if (settings && cfg > (msg.cfg ?? 0)) this.send(ws, { t: "settings", ...settings });
+        // One that keeps their times sends its own copy first, and they're combined.
+        if (settings && cfg > (msg.cfg ?? 0) && !this.hubCan("settingsAt")) this.settings.send(settings);
         if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
         this.toApps({ t: "hub", online: true, lastSeen: this.copies.lastSeen() });
         break;
@@ -405,6 +414,10 @@ export class Van extends DurableObject<Env> {
         break;
       case "problems":
         for (const c of msg.changes ?? []) this.delivery.change(this.bootOf(ws), c);
+        await this.delivery.deliver();
+        break;
+      case "problemsNow":
+        this.send(ws, { t: "problemsHad", ids: this.delivery.listed(msg) });
         await this.delivery.deliver();
         break;
       case "day": {

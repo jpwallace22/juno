@@ -208,6 +208,126 @@ describe("reminders and switches", () => {
   });
 });
 
+describe("a hub that lists what's on", () => {
+  const on = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    key: `kind-${n}`,
+    title: "Fridge",
+    tap: "fridge",
+    level: "normal",
+    text: "Fridge warm",
+    since: 1_800_000_000,
+    reminded: 0,
+    ...extra,
+  });
+  const list = (extra: Record<string, unknown> = {}) => ({
+    t: "problemsNow",
+    on: [],
+    over: [],
+    happened: [],
+    ...extra,
+  });
+
+  it("shows what's new once, reminds, and updates it at its end, through a restart of the hub", async () => {
+    const id = `${boot}.1`;
+    const hub = await hubUp();
+    hub.send(list({ on: [on(id)] }));
+    hub.send(list({ on: [on(id)] }));
+    await settle();
+    expect(words()).toEqual(["Fridge warm"]);
+    hub.close();
+    const again = await hubUp(`${boot}-later`); // the problem keeps its id
+    again.send(list({ on: [on(id, { reminded: 1, text: "Still warm" })] }));
+    again.send(list({ on: [on(id, { reminded: 1, text: "Still warm" })] }));
+    await settle();
+    again.send(list({ over: [{ id, text: "Fridge cold again" }] }));
+    again.send(list({ over: [{ id, text: "Fridge cold again" }] }));
+    expect(await again.nextOfType("problemsHad")).toEqual({ t: "problemsHad", ids: [] });
+    await again.nextOfType("problemsHad");
+    expect(await again.nextOfType("problemsHad")).toEqual({ t: "problemsHad", ids: [id] });
+    await settle();
+    expect(words()).toEqual(["Fridge warm", "Still warm", "Fridge cold again"]);
+    expect(new Set(apple.sent.map((s) => s.collapse)).size).toBe(1);
+    expect(apple.sent[2].body.aps).toMatchObject({ alert: { title: "Fridge" } });
+    expect(apple.sent[2].body.aps.sound).toBeUndefined();
+    again.close();
+  });
+
+  it("what it no longer has is over", async () => {
+    const hub = await hubUp();
+    hub.send(list({ on: [on(`${boot}.1`)] }));
+    await settle();
+    hub.send(list());
+    await settle();
+    expect(words()).toEqual(["Fridge warm", "Fridge: back to normal"]);
+    hub.close();
+  });
+
+  it("one that ended and began again is a new one", async () => {
+    const hub = await hubUp();
+    hub.send(list({ on: [on(`${boot}.1`)] }));
+    await settle();
+    hub.send(list({ on: [on(`${boot}.2`, { text: "Warm again" })], over: [{ id: `${boot}.1`, text: "Cold" }] }));
+    await settle();
+    expect(words().sort()).toEqual(["Cold", "Fridge warm", "Warm again"]);
+    expect(await query("SELECT id FROM problems WHERE over IS NULL")).toEqual([{ id: `${boot}.2` }]);
+    hub.close();
+  });
+
+  it("carries on with what an older version of the hub had on", async () => {
+    const hub = await hubUp();
+    hub.send({ t: "problems", changes: [change(1, 1, "started")] });
+    await settle();
+    hub.close();
+    const updated = await hubUp(`${boot}-new`);
+    updated.send(list({ on: [on(`${boot}-new.1`)] }));
+    await settle();
+    updated.send(list({ over: [{ id: `${boot}-new.1`, text: "Cold" }] }));
+    await settle();
+    expect(words()).toEqual(["Fridge warm", "Cold"]);
+    expect(apple.sent[1].collapse).toBe(apple.sent[0].collapse);
+    updated.close();
+  });
+
+  it("each crash is told once, and isn't on afterwards", async () => {
+    const hub = await hubUp();
+    const crash = (i: number) => ({ ...on(`${boot}.${i}`, { text: `Crash ${i}` }), at: 1_800_000_000 });
+    hub.send(list({ happened: [crash(1)] }));
+    hub.send(list({ happened: [crash(1)] })); // it hadn't heard the server has it
+    await settle();
+    hub.send(list({ happened: [crash(2)] }));
+    await settle();
+    expect(words()).toEqual(["Crash 1", "Crash 2"]);
+    expect(await query("SELECT id FROM problems WHERE over IS NULL")).toEqual([]);
+    expect(await badge()).toBe(2);
+    hub.close();
+  });
+
+  it("a crash Apple turned away is tried again", async () => {
+    apple.answer[TOKEN] = 503;
+    const hub = await hubUp();
+    hub.send(list({ happened: [{ ...on(`${boot}.1`, { text: "Crash" }), at: 1_800_000_000 }] }));
+    await settle();
+    apple.answer[TOKEN] = 200;
+    await ring("deliver");
+    expect(words()).toEqual(["Crash", "Crash"]);
+    hub.close();
+  });
+
+  it("a phone that showed it over Bluetooth, before the hub restarted, isn't told again", async () => {
+    const id = `${boot}.1`;
+    const hub = await hubUp(`${boot}-later`);
+    hub.send({ t: "told", items: [{ id, install: phone }] });
+    hub.send(list({ on: [on(id)] }));
+    await settle();
+    expect(words()).toEqual([]);
+    hub.send(list({ over: [{ id, text: "Cold" }] }));
+    await settle();
+    expect(words()).toEqual(["Cold"]);
+    hub.close();
+  });
+});
+
 it("carries on with what was on before these tables: the phone that was told gets its end", async () => {
   await query(`CREATE TABLE episodes (boot TEXT, episode INTEGER, key TEXT, collapse TEXT, open INTEGER, notified INTEGER,
     startedAt INTEGER, PRIMARY KEY (boot, episode))`);
