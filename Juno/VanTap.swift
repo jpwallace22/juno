@@ -54,6 +54,20 @@ struct VanTap<Label: View>: View {
     private func status(_ f: VanControl.Face) -> String { [f.word, f.note].compactMap { $0 }.joined(separator: ", ") }
 }
 
+extension View {
+    /// The haptic when a press is over: one for done, another for failed or no answer. On each app's root view, so it comes
+    /// whatever page or sheet is open by then.
+    func vanHaptics(_ link: VanLink) -> some View {
+        sensoryFeedback(trigger: link.control) { old, new in
+            switch new.outcome(since: old) {
+            case .done: .success
+            case .failed: .error
+            case nil: nil
+            }
+        }
+    }
+}
+
 /// The home cards' press feedback, and word of the finger going down and up.
 private struct VanButtonStyle: ButtonStyle {
     let finger: (_ down: Bool) -> Void

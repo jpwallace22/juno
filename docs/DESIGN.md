@@ -79,6 +79,9 @@ sheet, no confirming. **They never say whether the van is locked,** as nobody kn
 | Outlined in rust, "No answer", "Unlock was sent" | It may have happened. Also for 2 s |
 | Solid peony, "Stop" and the minutes left | Juno's remote start is running |
 
+When it's over, the phone or watch that was tapped gives a haptic: the system's "success" when the van did it, its "error" for "Didn't unlock"
+and "No answer". It comes whatever page is open, but only while Juno is on screen.
+
 Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.
 
 On the watch they're page 2, one under another, 48 high. The icon stays, with no tick, and a failure is a line under all three: the

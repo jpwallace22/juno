@@ -171,6 +171,46 @@ final class VanControlTests: XCTestCase {
         XCTAssertEqual(c.face(.lock, at: t(2)).word, "Locking…")
     }
 
+    // MARK: The haptic when it's over
+
+    func testEachPressEndsOnce() {
+        for (b, what) in [(VanControl.Button.lock, VanControl.Do.lock), (.unlock, .unlock), (.engine, .start)] {
+            let tapped = pressed(b, what)
+            XCTAssertNil(tapped.outcome(since: VanControl()))
+            var taken = tapped
+            taken.taken("a")
+            XCTAssertNil(taken.outcome(since: tapped))
+            var done = taken
+            done.apply(van(9, "a", "done", until: 909), about: "a", took: 9, at: t(9))
+            XCTAssertEqual(done.outcome(since: taken), .done)
+            var later = done
+            later.apply(van(60, until: 909), took: 0, at: t(60))  // the minute's look at the van
+            XCTAssertNil(later.outcome(since: done))
+        }
+    }
+
+    func testNoAnswerThenHowItWent() {
+        let tapped = pressed(.engine, .start)
+        var lost = tapped
+        lost.lost("a", at: t(10))
+        XCTAssertEqual(lost.outcome(since: tapped), .failed)
+        var failed = lost
+        failed.apply(van(13, "a", "failed"), about: "a", took: 0, at: t(13))
+        XCTAssertNil(failed.outcome(since: lost))
+        var done = lost
+        done.apply(van(13, "a", "done", until: 913), about: "a", took: 0, at: t(13))
+        XCTAssertEqual(done.outcome(since: lost), .done)
+    }
+
+    func testTheSameFailureTwiceIsToldTwice() {
+        var first = pressed(.lock, .lock)
+        first.failed("a", "No internet", at: t0)
+        var second = first
+        _ = second.press(.lock, .lock, id: "b", at: t(1))
+        second.failed("b", "No internet", at: t(1))
+        XCTAssertEqual(second.outcome(since: first), .failed)
+    }
+
     // MARK: Clocks
 
     func testATapIsSentByTheServersClock() {

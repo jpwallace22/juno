@@ -29,6 +29,7 @@ struct WatchRootView: View {
             .prefersDefaultFocus(in: pagesFocus)
             .focusScope(pagesFocus)
         }
+        .vanHaptics(vanLink)
     }
 
     /// DEBUG: `-page N` opens on a page, counted from 0 as `WatchPage` lists them (for simulator screenshots).

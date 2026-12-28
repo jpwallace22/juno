@@ -30,6 +30,7 @@ struct DashboardView: View {
         .background(Theme.background.ignoresSafeArea())
         .foregroundStyle(Theme.ink)
         .tint(Theme.forest)
+        .vanHaptics(vanLink)
         // A tapped notification opens its device (the hub's tap target; unknown ones just open Juno).
         .onChange(of: Notifications.shared.opening, initial: true) { _, tap in
             guard let tap else { return }

@@ -29,6 +29,14 @@ public struct VanControl: Equatable, Sendable {
         var taken = false
         /// Nothing more to learn: the server has said how it went, or it never got it.
         var settled = false
+
+        var outcome: Outcome? {
+            switch state {
+            case .waiting: nil
+            case .done: .done
+            case .failed, .unsure: .failed
+            }
+        }
     }
 
     private var presses: [Button: Press] = [:]
@@ -80,6 +88,18 @@ public struct VanControl: Equatable, Sendable {
 
     /// Waiting for its answer: a tap on it does nothing.
     public func waiting(_ b: Button) -> Bool { presses[b]?.state == .waiting }
+
+    /// How a press ended, for the haptic.
+    public enum Outcome: Sendable { case done, failed }
+
+    /// What has ended since `old`. A failure if two end together. "No answer" counts as one, and isn't told again if the
+    /// press turns out to have failed.
+    public func outcome(since old: VanControl) -> Outcome? {
+        let new = presses.compactMap { b, p in
+            old.presses[b]?.id == p.id && old.presses[b]?.outcome == p.outcome ? nil : p.outcome
+        }
+        return new.contains(.failed) ? .failed : new.first
+    }
 
     private func minutesLeft(at now: Date) -> Int? {
         guard let left = until?.timeIntervalSince(now + ahead), left > 0 else { return nil }
