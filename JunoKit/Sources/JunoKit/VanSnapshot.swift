@@ -509,6 +509,15 @@ public struct HubSettings: Codable, Equatable, Sendable {
     public var v: Int
     /// Notifications switched off, by key (absent or true: on). The hub keeps them; every phone agrees.
     public var notify: [String: Bool]?
+    /// The version its times belong to. The same as `v`: the hub keeps when each setting was changed.
+    public var timesV: Int?
+
+    /// The edit that turns one notification on or off: that switch alone, so another phone's change to another one stands.
+    /// An older hub takes only the whole map. `off`: every one switched off, this one included if it is.
+    public static func switching(_ key: String, on: Bool, off: Set<String>, last: HubSettings?) -> [String: Any] {
+        if let last, last.timesV == last.v { return ["notifySet": [key: on]] }
+        return ["notify": Dictionary(uniqueKeysWithValues: off.map { ($0, false) })]
+    }
 }
 
 /// One problem change, as the hub words it (docs/NOTIFICATIONS.md): Juno shows it as is.
@@ -522,7 +531,9 @@ public struct ProblemNotice: Codable, Equatable, Sendable {
     public var text: String
     public var late: String?
     /// The notification's name: the same as the push's, so either replaces the other.
-    public func identifier(boot: String) -> String { "\(key).\(boot).\(episode)" }
+    public func identifier(boot: String) -> String { "\(key).\(id(boot: boot))" }
+    /// The problem's own id, for as long as it lasts. `boot`: the start of the hub it began in.
+    public func id(boot: String) -> String { "\(boot).\(episode)" }
 }
 
 /// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS.md):

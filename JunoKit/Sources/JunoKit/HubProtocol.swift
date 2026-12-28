@@ -75,9 +75,9 @@ public enum HubMessage {
         return (try? JSONSerialization.data(withJSONObject: m)) ?? Data()
     }
 
-    /// The phone showed this problem episode itself (the Bluetooth backup).
-    public static func told(episode: Int) -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["t": "told", "episode": episode])) ?? Data()
+    /// The phone showed this problem itself (the Bluetooth backup). `episode` is for an older hub.
+    public static func told(id: String, episode: Int) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["t": "told", "id": id, "episode": episode])) ?? Data()
     }
 
     /// Snapshots every 5 s (foreground) or not (background, where only problems matter).

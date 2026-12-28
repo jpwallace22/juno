@@ -105,10 +105,10 @@ final class HubBLE: NSObject {
         return true
     }
 
-    /// Tells the hub this phone showed a problem episode itself.
-    func sendTold(episode: Int) {
+    /// Tells the hub this phone showed a problem itself.
+    func sendTold(id: String, episode: Int) {
         guard state == .signedIn else { return }
-        write(HubMessage.told(episode: episode), .told(episode))
+        write(HubMessage.told(id: id, episode: episode), .told(id: id, episode: episode))
     }
 
     /// Edits the hub's settings; false if not signed in.
@@ -159,7 +159,7 @@ final class HubBLE: NSObject {
                 case .hello: if ble.state == .connecting { ble.sayHello() }
                 case .live: if let message = ble.live.current { ble.write(message, .live) }
                 case .leveling: if let now = ble.levelingNow { ble.sendLeveling(now()) }
-                case .told(let episode): ble.sendTold(episode: episode)
+                case .told(let id, let episode): ble.sendTold(id: id, episode: episode)
                 case .settings, .command: break
                 }
             }

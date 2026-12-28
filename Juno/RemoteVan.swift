@@ -29,6 +29,7 @@ final class RemoteVan {
     /// The hub's notification catalogue and which are switched off (its settings), for the Hub sheet.
     private(set) var problemKinds: [ProblemKind] = []
     private(set) var notifyOff: Set<String> = []
+    @ObservationIgnored private var hubSettings: HubSettings?  // as last sent
 
     /// Sends a settings edit to the hub, by whichever way is up (set by JunoApp).
     @ObservationIgnored var sendSettings: (([String: Any]) -> Void)?
@@ -252,11 +253,10 @@ final class RemoteVan {
         problemKinds = p.kinds
     }
 
-    /// A notification switched on or off: shown at once, saved in the hub's settings (the whole map, which
-    /// replaces the hub's), and confirmed when the hub's settings come back.
+    /// A notification switched on or off: shown at once, saved in the hub's settings, and confirmed when they come back.
     func setNotify(_ key: String, on: Bool) {
         if on { notifyOff.remove(key) } else { notifyOff.insert(key) }
-        sendSettings?(["notify": Dictionary(uniqueKeysWithValues: notifyOff.map { ($0, false) })])
+        sendSettings?(HubSettings.switching(key, on: on, off: notifyOff, last: hubSettings))
     }
 
     /// Sends a test notification to every phone (the server's).
@@ -342,6 +342,7 @@ final class RemoteVan {
             if a.why == "van-offline" { hubOnline = false }
             onAck?(a)
         case .settings(let s):
+            hubSettings = s
             notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)
         case .problemKinds(let k):
             problemKinds = k

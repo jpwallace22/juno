@@ -82,8 +82,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func connect() {
         Notifications.shared.server = remote
         hubLink.bluetooth.install = Notifications.shared.install
-        Notifications.shared.onShownLocally = { [hubLink] episode in
-            hubLink.bluetooth.sendTold(episode: episode)
+        Notifications.shared.onShownLocally = { [hubLink] id, episode in
+            hubLink.bluetooth.sendTold(id: id, episode: episode)
         }
         remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at in
             van.apply(snapshot, at: at)

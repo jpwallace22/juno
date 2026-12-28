@@ -27,7 +27,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }()
     @ObservationIgnored weak var server: RemoteVan?
     /// Called once this phone has shown a problem itself (the Bluetooth backup): Juno tells the hub.
-    @ObservationIgnored var onShownLocally: ((Int) -> Void)?
+    @ObservationIgnored var onShownLocally: ((_ id: String, _ episode: Int) -> Void)?
     @ObservationIgnored private var started = false
 
     /// Once per launch: be the notification delegate, ask permission, register with Apple.
@@ -79,7 +79,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(request) { [weak self] error in
             if let error { Log.warn("notifications: \(c.key) couldn't be shown (\(error.localizedDescription))") }
             guard error == nil, isNew else { return }
-            Task { @MainActor in self?.onShownLocally?(c.episode) }
+            Task { @MainActor in self?.onShownLocally?(c.id(boot: boot), c.episode) }
         }
     }
 

@@ -5,7 +5,7 @@ import Foundation
 public struct HubWrites: Sendable {
     public enum Message: Hashable, Sendable {
         case hello, live, settings, leveling
-        case told(Int)  // the problem episode
+        case told(id: String, episode: Int)  // the problem
         case command(String)  // its id
     }
 
