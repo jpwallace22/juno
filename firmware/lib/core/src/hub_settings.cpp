@@ -15,7 +15,7 @@ bool isSwitch(const std::string& name) { return name.rfind(kSwitch, 0) == 0; }
 
 /// Fields that aren't settings themselves.
 bool own(const std::string& k) {
-    for (const char* o : {"t", "v", "at", "atV", "notify", "notifySet"})
+    for (const char* o : {"t", "v", "times", "timesV", "notify", "notifySet"})
         if (k == o) return true;
     return false;
 }
@@ -33,8 +33,8 @@ std::string written(const JsonDocument& d) {
 
 uint32_t versionOf(const JsonDocument& c) { return c["v"] | 0u; }
 
-/// Whether its times can be trusted. An older version changes `v` and leaves `atV`.
-bool dated(const JsonDocument& c) { return (c["atV"] | 0u) == versionOf(c); }
+/// Whether its times can be trusted. An older version changes `v` and leaves `timesV`.
+bool dated(const JsonDocument& c) { return (c["timesV"] | 0u) == versionOf(c); }
 
 bool isOff(JsonVariantConst on) { return on.is<bool>() && !on.as<bool>(); }
 
@@ -48,7 +48,7 @@ void addNames(const JsonDocument& c, Names& to) {
         if (!own(p.key().c_str())) add(p.key().c_str());
     for (JsonPairConst p : c["notify"].as<JsonObjectConst>())
         if (isOff(p.value())) add(std::string(kSwitch) + p.key().c_str());
-    for (JsonPairConst p : c["at"].as<JsonObjectConst>()) add(p.key().c_str());
+    for (JsonPairConst p : c["times"].as<JsonObjectConst>()) add(p.key().c_str());
 }
 
 /// A setting's value; null: the default. For a switch, that's on.
@@ -59,7 +59,7 @@ JsonVariantConst value(const JsonDocument& c, const std::string& name) {
 }
 
 std::optional<uint32_t> timeOf(const JsonDocument& c, const std::string& name) {
-    const JsonVariantConst t = c["at"][name];
+    const JsonVariantConst t = c["times"][name];
     if (!t.is<uint32_t>()) return std::nullopt;
     return t.as<uint32_t>();
 }
@@ -94,8 +94,8 @@ std::string combineSettings(const std::string& hub, const std::string& server, u
         const JsonDocument& won = hv >= sv ? h : s;
         if (dated(won)) return written(won);
         for (const auto& n : all) put(out, n, value(won, n));
-        for (const auto& n : all) out["at"][n] = now;
-        out["v"] = out["atV"] = newer + 1;
+        for (const auto& n : all) out["times"][n] = now;
+        out["v"] = out["timesV"] = newer + 1;
         return written(out);
     }
 
@@ -108,12 +108,12 @@ std::string combineSettings(const std::string& hub, const std::string& server, u
         if (ht && *ht == 0) t = st && *st && value(h, n) == value(s, n) ? *st : now;  // someone was at the van
         if (t) times[n] = *t;
     }
-    out["at"] = times;
-    if (times.isNull()) out["at"].to<JsonObject>();
-    out["atV"] = newer;
+    out["times"] = times;
+    if (times.isNull()) out["times"].to<JsonObject>();
+    out["timesV"] = newer;
     // A new version, unless this is what the one that's ahead has already.
     const bool isHubs = sameSettings(out, h), isServers = sameSettings(out, s);
-    if (!((isHubs && isServers) || (isHubs && hv > sv) || (isServers && sv > hv))) out["v"] = out["atV"] = newer + 1;
+    if (!((isHubs && isServers) || (isHubs && hv > sv) || (isServers && sv > hv))) out["v"] = out["timesV"] = newer + 1;
     return written(out);
 }
 
@@ -147,12 +147,12 @@ std::string editSettings(const std::string& from, const std::string& change, uin
         if (changed[n].isUnbound()) put(out, n, value(was, n));
     for (JsonPairConst p : changed) put(out, p.key().c_str(), p.value());
     if (dated(was)) {
-        JsonObject at = out["at"].to<JsonObject>();
-        for (JsonPairConst p : was["at"].as<JsonObjectConst>()) at[p.key()] = p.value();
+        JsonObject at = out["times"].to<JsonObject>();
+        for (JsonPairConst p : was["times"].as<JsonObjectConst>()) at[p.key()] = p.value();
         // Later than what it replaces, whatever the other side's clock said: whoever made it saw that.
         for (JsonPairConst p : changed)
             at[p.key()] = now ? std::max(now, timeOf(was, p.key().c_str()).value_or(0) + 1) : 0;
-        out["atV"] = v;
+        out["timesV"] = v;
     }
     return written(out);
 }
@@ -191,7 +191,7 @@ bool SettingsStore::edit(const std::string& json, uint32_t now, Millis up) {
     if (!now) {
         JsonDocument was, would;
         read(was, json_), read(would, editSettings(json_, json, UINT32_MAX / 2));
-        for (JsonPairConst p : would["at"].as<JsonObjectConst>())
+        for (JsonPairConst p : would["times"].as<JsonObjectConst>())
             if (timeOf(was, p.key().c_str()) != p.value().as<uint32_t>()) undated_[p.key().c_str()] = up;
     }
     set(editSettings(json_, json, now));
@@ -203,7 +203,7 @@ bool SettingsStore::dateEdits(const std::function<uint32_t(Millis up)>& epochAt)
     JsonDocument d;
     read(d, json_);
     for (const auto& [name, up] : undated_)
-        if (timeOf(d, name) == 0u) d["at"][name] = epochAt(up);
+        if (timeOf(d, name) == 0u) d["times"][name] = epochAt(up);
     undated_.clear();
     json_ = written(d);
     return true;

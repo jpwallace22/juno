@@ -7,23 +7,23 @@ import type { Parts } from "./parts";
 export type Kept = {
   v: number;
   notify?: Record<string, boolean>;
-  at?: Record<string, number>; // when each setting was last changed, Unix seconds; 0: on the hub, without the time
-  atV?: number; // the version `at` belongs to
+  times?: Record<string, number>; // when each setting was last changed, Unix seconds; 0: on the hub, without the time
+  timesV?: number; // the version `times` belongs to
   [key: string]: unknown;
 };
 
 const SWITCH = "notify/"; // each notification switch is a setting of its own: "notify/<key>"
-const OWN = ["t", "v", "at", "atV", "notify", "notifySet"]; // not settings themselves
+const OWN = ["t", "v", "times", "timesV", "notify", "notifySet"]; // not settings themselves
 
-/// Whether its times can be trusted. An older version changes `v` and leaves `atV`.
-const dated = (c: Kept) => (c.atV ?? 0) === c.v;
+/// Whether its times can be trusted. An older version changes `v` and leaves `timesV`.
+const dated = (c: Kept) => (c.timesV ?? 0) === c.v;
 
 function names(c: Kept): string[] {
   const off = Object.entries(c.notify ?? {}).filter(([, on]) => on === false);
   return [
     ...Object.keys(c).filter((k) => !OWN.includes(k)),
     ...off.map(([k]) => SWITCH + k),
-    ...Object.keys(c.at ?? {}),
+    ...Object.keys(c.times ?? {}),
   ];
 }
 
@@ -33,7 +33,7 @@ function value(c: Kept, name: string): unknown {
   return c.notify?.[name.slice(SWITCH.length)] === false ? false : undefined;
 }
 
-function build(values: Map<string, unknown>, v: number, at?: Record<string, number>): Kept {
+function build(values: Map<string, unknown>, v: number, times?: Record<string, number>): Kept {
   const out: Kept = { v };
   const notify: Record<string, boolean> = {};
   for (const [name, x] of values) {
@@ -42,7 +42,7 @@ function build(values: Map<string, unknown>, v: number, at?: Record<string, numb
     else out[name] = x;
   }
   if (Object.keys(notify).length) out.notify = notify;
-  return at ? { ...out, at, atV: v } : out;
+  return times ? { ...out, times, timesV: v } : out;
 }
 
 /// The same whatever order the fields are in.
@@ -55,7 +55,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 const sameSettings = (a: Kept, b: Kept) =>
-  [...names(a), ...names(b)].every((n) => a.at?.[n] === b.at?.[n] && same(value(a, n), value(b, n)));
+  [...names(a), ...names(b)].every((n) => a.times?.[n] === b.times?.[n] && same(value(a, n), value(b, n)));
 
 /// One copy from the hub's and the server's: for each setting the later change, and on a tie the hub's. Doing it again with
 /// either changes nothing.
@@ -78,7 +78,7 @@ export function combine(hub: Kept, server: Kept, now: number): Kept {
   }
 
   for (const n of all) {
-    const [h, s] = [hub.at?.[n], server.at?.[n]];
+    const [h, s] = [hub.times?.[n], server.times?.[n]];
     const hubs = s === undefined || h === 0 || (h !== undefined && h >= s);
     values.set(n, value(hubs ? hub : server, n));
     let time = hubs ? h : s;
@@ -106,7 +106,7 @@ export function edited(from: Kept, change: Record<string, unknown>, now: number)
   for (const [k, on] of Object.entries((change.notifySet ?? {}) as Record<string, boolean>))
     changed.set(SWITCH + k, on === false ? false : undefined);
 
-  const at = { ...from.at };
+  const at = { ...from.times };
   for (const [n, x] of changed) {
     values.set(n, x);
     // Later than what it replaces, whatever the other side's clock said: whoever made it saw that.
@@ -136,7 +136,7 @@ export class Settings {
       this.p.toHub({ t: "settings", ...settings });
       return;
     }
-    const { at: _at, atV: _atV, ...rest } = settings;
+    const { times: _times, timesV: _timesV, ...rest } = settings;
     this.p.toHub({ t: "settings", ...rest });
   }
 

@@ -109,6 +109,9 @@ A problem the server has as on that's in neither `on` nor `over` is over too, as
 
 `can`, in `hello` and `welcome`, lists what a side understands beyond the first version of these messages. Missing means none of it.
 
+**A field named like one the apps read at the top of any message must be the same type.** They read `at` as a number, so a message with another kind
+of `at` is dropped whole.
+
 | `can` | It understands |
 |---|---|
 | `settingsAt` | [Settings with times](#two-copies-of-the-settings) |
@@ -118,18 +121,18 @@ A problem the server has as on that's in neither `on` nor `over` is over too, as
 
 | Field | Meaning |
 |---|---|
-| `at` | When each setting was last changed, Unix seconds. A switch is `notify/<key>`. 0: changed on the hub when it didn't know the time |
-| `atV` | The `v` that `at` belongs to. If it differs, a version that keeps no times has changed something since, and `at` can't be trusted |
+| `times` | When each setting was last changed, Unix seconds. A switch is `notify/<key>`. 0: changed on the hub when it didn't know the time |
+| `timesV` | The `v` that `times` belongs to. If it differs, a version that keeps no times has changed something since, and `times` can't be trusted |
 
 The hub owns the settings, but they can be changed through the server while the hub is offline. When a hub that keeps the times (`settingsAt`)
 connects, it sends its copy and the server combines the two:
 
 - **For each setting, the later change stands.** On a tie, or a time of 0, the hub's.
-- **If `atV` isn't `v` in either,** the higher `v` wins whole, once. It then has times.
+- **If `timesV` isn't `v` in either,** the higher `v` wins whole, once. It then has times.
 - **An edit is always dated later than what it replaces,** even if the clocks differ.
 - If the result isn't what the hub sent, the hub gets it.
 
-With a hub that doesn't, the higher `v` always wins whole, and it isn't sent `at` or `atV`.
+With a hub that doesn't, the higher `v` always wins whole, and it isn't sent `times` or `timesV`.
 
 A `notify` map in an edit replaces the whole map, but only the switches that differ count as changed. `notifySet` (`{"heater-co": false}`) changes
 only the switches it names.

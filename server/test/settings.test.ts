@@ -38,9 +38,9 @@ describe("a hub that keeps the times", () => {
     const hub = await hubUp(["settingsAt"]);
     expect(await hub.quiet()).toBe(true); // it says what it has first
     const app = await connect("/app", APP);
-    hub.send({ t: "settings", v: 3, keep: false, at: { keep: now() - 60 }, atV: 3 });
+    hub.send({ t: "settings", v: 3, keep: false, times: { keep: now() - 60 }, timesV: 3 });
     const got = await hub.nextOfType("settings");
-    expect(got).toMatchObject({ v: 4, atV: 4, keep: false, tz: "B" });
+    expect(got).toMatchObject({ v: 4, timesV: 4, keep: false, tz: "B" });
     await app.nextOfType("settings"); // on connecting
     expect(await app.nextOfType("settings")).toMatchObject({ v: 4, keep: false, tz: "B" });
     hub.send(got); // the hub's answer
@@ -52,13 +52,13 @@ describe("a hub that keeps the times", () => {
 
   it("an edit reaches it with its time, and one switch leaves the others alone", async () => {
     const hub = await hubUp(["settingsAt"]);
-    hub.send({ t: "settings", v: 2, notify: { a: false }, at: { "notify/a": 100 }, atV: 2 });
+    hub.send({ t: "settings", v: 2, notify: { a: false }, times: { "notify/a": 100 }, timesV: 2 });
     await settle();
     expect(await (await put({ notifySet: { b: false } })).json()).toEqual({ v: 3 });
     const got = await hub.nextOfType("settings");
-    expect(got).toMatchObject({ v: 3, atV: 3, notify: { a: false, b: false } });
-    expect(got.at["notify/a"]).toBe(100);
-    expect(got.at["notify/b"]).toBeGreaterThan(now() - 10);
+    expect(got).toMatchObject({ v: 3, timesV: 3, notify: { a: false, b: false } });
+    expect(got.times["notify/a"]).toBe(100);
+    expect(got.times["notify/b"]).toBeGreaterThan(now() - 10);
     hub.close();
     await settle();
   });

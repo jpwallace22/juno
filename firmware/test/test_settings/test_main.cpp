@@ -31,7 +31,7 @@ void test_edit_merges_and_bumps_the_version() {
     TEST_ASSERT_EQUAL_DOUBLE(231.5, s.propaneFullMM(250));  // kept
     TEST_ASSERT_EQUAL_STRING("A1B2C3", s.propaneSensor().c_str());
     TEST_ASSERT_EQUAL_STRING(
-        R"({"v":2,"propaneFullMM":231.5,"propaneSensor":"A1B2C3","at":{"propaneFullMM":1000,"propaneSensor":1000},"atV":2})",
+        R"({"v":2,"propaneFullMM":231.5,"propaneSensor":"A1B2C3","times":{"propaneFullMM":1000,"propaneSensor":1000},"timesV":2})",
         s.json().c_str());
     TEST_ASSERT_FALSE(s.edit("[1,2]", 1000, 0));
     TEST_ASSERT_EQUAL(2, s.version());
@@ -130,19 +130,20 @@ void test_edits_without_the_time() {
     s.edit(R"({"tz":"A"})", 1000, 0);
     s.edit(R"({"keep":false})", 0, 5 * kMinute);
     JsonDocument want;
-    deserializeJson(want, R"({"v":2,"tz":"A","keep":false,"at":{"tz":1000,"keep":0},"atV":2})");
+    deserializeJson(want, R"({"v":2,"tz":"A","keep":false,"times":{"tz":1000,"keep":0},"timesV":2})");
     same(want, s.json(), "without the time");
     const auto epochAt = [](Millis up) { return uint32_t(2000 + up / kSecond); };
     TEST_ASSERT_TRUE(s.dateEdits(epochAt));
-    want["at"]["keep"] = 2300;
+    want["times"]["keep"] = 2300;
     same(want, s.json(), "once it's known");
     TEST_ASSERT_FALSE(s.dateEdits(epochAt));
 
     // From an earlier run: nobody can say when. It wins at the next meeting, and is dated then.
     SettingsStore later;
-    later.load(R"({"v":2,"keep":false,"at":{"keep":0},"atV":2})");
+    later.load(R"({"v":2,"keep":false,"times":{"keep":0},"timesV":2})");
     TEST_ASSERT_FALSE(later.dateEdits(epochAt));
-    TEST_ASSERT_TRUE(later.fromServer(R"({"t":"settings","v":3,"keep":true,"at":{"keep":2500},"atV":3})", true, 3000));
+    TEST_ASSERT_TRUE(
+        later.fromServer(R"({"t":"settings","v":3,"keep":true,"times":{"keep":2500},"timesV":3})", true, 3000));
     TEST_ASSERT_FALSE(later.keep());
 }
 
@@ -150,7 +151,7 @@ void test_edits_without_the_time() {
 void test_older_server() {
     SettingsStore s;
     s.edit(R"({"tz":"A"})", 1000, 0);
-    TEST_ASSERT_TRUE(s.fromServer(R"({"v":2,"tz":"B","at":{"tz":1000},"atV":1})", false, 3000));
+    TEST_ASSERT_TRUE(s.fromServer(R"({"v":2,"tz":"B","times":{"tz":1000},"timesV":1})", false, 3000));
     TEST_ASSERT_EQUAL_STRING("B", s.tz().c_str());
     s.edit(R"({"tz":"C"})", 4000, 0);
     TEST_ASSERT_EQUAL_STRING(R"({"v":3,"tz":"C"})", s.json().c_str());

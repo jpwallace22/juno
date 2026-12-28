@@ -17,8 +17,8 @@
 ///   screenSleepMin number   minutes without a touch before the hub's screen goes dark (default 2; 0: never)
 ///   tz             string   POSIX timezone
 ///   notify         object   notification switches: a problem's key → false when switched off
-///   at             object   when each was last changed, Unix seconds; a switch is "notify/<key>"; 0: without the time
-///   atV            number   the `v` that `at` belongs to: if it differs, an older version changed something since
+///   times          object   when each was last changed, Unix seconds; a switch is "notify/<key>"; 0: without the time
+///   timesV         number   the `v` that `times` belongs to: if it differs, an older version changed something since
 namespace hub {
 
 // Written twice, here and in server/src/settings.ts, and tested from the same test/fixtures/settings.json.
