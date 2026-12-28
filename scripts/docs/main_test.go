@@ -8,9 +8,13 @@ import (
 // A small repo whose docs are right.
 func repo() map[string]string {
 	return map[string]string{
-		"README.md":                                 "[hub](docs/HUB.md#roof-fan) [m](docs/MESSAGES.md) [n](docs/NOTIFICATIONS.md) `task test` `secrets.h`",
+		"README.md":                                 "[hub](docs/HUB.md#roof-fan) [m](docs/MESSAGES.md) [n](docs/NOTIFICATIONS.md) [a](docs/ARCHITECTURE.md) `task test` `secrets.h`",
 		"Taskfile.yml":                              "tasks:\n  test:\n    desc: x\n",
-		"docs/HUB.md":                               "# The hub\n\n## Roof fan\n\nSee `lib/core/src/fan.h` and `fan.h`.\n",
+		"docs/HUB.md":                               "# The hub\n\n## Roof fan\n\nSee `lib/core/src/fan.h` and `fan.h`.\n\n| `screen` | x |\n",
+		"docs/ARCHITECTURE.md":                      "`history`\n\n| `HUB_TOKEN` | x |\n| `FAN_SECRET` | x |\n",
+		"firmware/src/display.cpp":                  `xTaskCreatePinnedToCore(task, "screen", 1)`,
+		"firmware/include/secrets.example.h":        "#define FAN_SECRET \"x\"\n#define WIFI_SSID \"x\"\n",
+		"server/src/van.ts":                         `CREATE TABLE IF NOT EXISTS history (minute INTEGER)`,
 		"docs/MESSAGES.md":                          "| `GET /logs` | x |\n| `snap` | x |\n\n## Snapshot\n\n`soc` `speed` `tz`\n",
 		"docs/NOTIFICATIONS.md":                     "| `battery-low` | x |\n",
 		"firmware/lib/core/src/fan.h":               "/// The fan (docs/HUB.md,\n/// \"Roof fan\").\n",
@@ -19,7 +23,7 @@ func repo() map[string]string {
 		"firmware/lib/core/src/hub_settings.cpp":    `return d["tz"] | "";`,
 		"firmware/lib/core/src/problem_catalog.cpp": `add("battery-low", "Battery")`,
 		"server/src/protocol.ts":                    `{ t: "snap" }`,
-		"server/src/index.ts":                       `["/logs"]`,
+		"server/src/index.ts":                       `["/logs"] env.HUB_TOKEN`,
 	}
 }
 
@@ -46,6 +50,10 @@ func TestDocs(t *testing.T) {
 		{"new message", "server/src/protocol.ts", "}", `} { t: "beat" }`, "message `beat`"},
 		{"new notification", "firmware/lib/core/src/problem_catalog.cpp", ")", `) add("fridge-warm", "Fridge")`, "notification `fridge-warm`"},
 		{"notification gone", "docs/NOTIFICATIONS.md", "battery-low`", "battery-low`, `air-bad`", "`air-bad`, which isn't"},
+		{"new table", "server/src/van.ts", ")", ") CREATE TABLE IF NOT EXISTS trips (id TEXT)", "server table `trips`"},
+		{"new task", "firmware/src/display.cpp", ")", `) xTaskCreate(work, "sums", 1)`, "hub task `sums`"},
+		{"new key", "server/src/index.ts", "env.HUB_TOKEN", "env.HUB_TOKEN env.DOG_TOKEN", "key `DOG_TOKEN`"},
+		{"key gone", "firmware/include/secrets.example.h", "FAN_SECRET", "FAN_NAME", "`FAN_SECRET`, which isn't"},
 		{"doc not listed", "README.md", "[n](docs/NOTIFICATIONS.md)", "", "doesn't list docs/NOTIFICATIONS.md"},
 	} {
 		files := repo()

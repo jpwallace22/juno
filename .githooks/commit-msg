@@ -1,11 +1,48 @@
 #!/bin/sh
-# An agent's commit that adds a source file says what it checked first (.claude/skills/before-building).
+# What an agent's commit has to say: what it checked before adding a source file (.claude/skills/before-building), and why a doc
+# about the files it changes is still true, if it leaves that doc alone (.claude/skills/docs).
 grep -qi '^Co-Authored-By: Claude' "$1" || exit 0
+tests='(^|/)tests?/|_test\.|\.test\.|/[A-Za-z]*Tests/|(^|/)test_'
+bad=0
+
 new=$(git diff --cached --name-only --diff-filter=A -- '*.sh' '*.py' '*.go' '*.ts' '*.swift' '*.cpp' '*.h' '.githooks/*' |
-  grep -viE '(^|/)tests?/|_test\.|\.test\.|/[A-Za-z]*Tests/|(^|/)test_')
-[ -z "$new" ] && exit 0
-grep -qE '^Checked: .{20,}' "$1" && exit 0
-echo "Not committed. New source files, and no \"Checked:\" line saying which settings and built-ins were tried first:" >&2
-echo "$new" >&2
-echo "Do /before-building now if you haven't. If a built-in does it, delete the new code." >&2
-exit 1
+  grep -viE "$tests")
+if [ -n "$new" ] && ! grep -qE '^Checked: .{20,}' "$1"; then
+  echo "Not committed. New source files, and no \"Checked:\" line saying which settings and built-ins were tried first:" >&2
+  echo "$new" >&2
+  echo "Do /before-building now if you haven't. If a built-in does it, delete the new code." >&2
+  bad=1
+fi
+
+staged=$(git diff --cached --name-only --no-renames)
+code=$(echo "$staged" | grep -vE "$tests|\.md$")
+moved=$(git diff --cached --name-only --no-renames --diff-filter=AD | grep -vE "$tests|\.md$")
+said=$(awk '/^Docs: /{on=1} /^$/{on=0} on' "$1")
+missing=
+# about DOC FILES PATTERN: DOC describes the files that match.
+about() {
+  echo "$2" | grep -qE "$3" || return 0
+  echo "$staged" | grep -qxF "$1" && return 0
+  case "$said" in *"${1#docs/}"*) [ ${#said} -ge 40 ] && return 0 ;; esac
+  missing="$missing $1"
+}
+source='^(firmware/(src|lib)|fan-board/(src|lib)|server/src|Juno|JunoKit/Sources|PhoneWidgets|Watch|WatchWidgets|Shared)/.*\.(cpp|h|ts|swift)$'
+about docs/ARCHITECTURE.md "$moved" "$source"
+about docs/ARCHITECTURE.md "$code" '^server/src/|^firmware/src/(main|uplink|ble_link|state|settings)\.|^firmware/include/secrets\.example|^Juno/(HubBLE|HubLink|RemoteVan|VanLink|Van|Secrets)\.swift|^Watch/WatchHub\.swift|LinkChoice\.swift$'
+about docs/HUB.md "$code" '^(firmware|fan-board)/(src|lib|include)/|^(firmware|fan-board)/platformio\.ini$'
+about docs/MESSAGES.md "$code" '^server/src/(protocol|index|van|lock)\.ts$|^firmware/src/(messages|uplink|ble_link)\.|/(fan_messages|hub_settings|sample_row|glance|link_session)\.|/(HubProtocol|VanSnapshot|LinkChoice|VanControl)\.swift$'
+about docs/NOTIFICATIONS.md "$code" '/problem|^server/src/push\.ts$|^Juno/Notifications\.swift$'
+about docs/DESIGN.md "$code" '^design/|^firmware/src/(ui\.|.*_(page|view)\.)|^(Juno|Watch|PhoneWidgets|WatchWidgets)/.*(View|Views|Page|Pieces|Paint|Buttons|Widget|Widgets|Activity|Complication|SpaceBeam|Leveling)\.swift$'
+about docs/DEVICES.md "$code" '^firmware/lib/(juno|fanlink)/|^firmware/src/(dish|data_usage)\.|^server/src/ram\.ts$'
+about README.md "$code" '^(Taskfile|project)\.yml$|\.example|^deploy\.sh$'
+about scripts/README.md "$code" '^scripts/[a-z]+\.go$'
+about firmware/patches/README.md "$code" '^firmware/patches/'
+about design/fonts/README.md "$code" '^design/fonts/'
+about CLAUDE.md "$code" '^\.githooks/|^\.claude/|^scripts/(rules|docs)/'
+if [ -n "$missing" ]; then
+  echo "Not committed. This changes what these docs describe, and leaves them alone:$(echo "$missing" | tr ' ' '\n' | sort -u | tr '\n' ' ')" >&2
+  echo "Do /docs: read what they say about it and fix what's no longer true. For any that's still true, add a line to the message:" >&2
+  echo "Docs: HUB.md still true: why" >&2
+  bad=1
+fi
+exit $bad

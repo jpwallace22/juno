@@ -1,5 +1,6 @@
 // Command docs checks that the docs still match the code: links, headings, file names and tasks they mention exist, and
-// every message field, endpoint, setting and notification is described. It can't tell whether a sentence is true.
+// every message field, endpoint, setting, notification, server table, hub task and key is described, and the numbers in
+// facts.go are the code's. It can't tell whether a sentence is true.
 //
 //	task docs:check
 package main
@@ -27,6 +28,7 @@ func main() {
 		}
 	}
 	problems := check(files, func(p string) bool { return exec.Command("git", "check-ignore", "-q", p).Run() == nil })
+	problems = append(problems, checkFacts(files)...)
 	for _, p := range problems {
 		fmt.Println(p)
 	}
@@ -45,6 +47,7 @@ func fail(err error) {
 }
 
 const messages, notifications = "docs/MESSAGES.md", "docs/NOTIFICATIONS.md"
+const architecture, hubDoc = "docs/ARCHITECTURE.md", "docs/HUB.md"
 
 // check returns what's wrong. ignored: whether git ignores a path (secrets and builds, which docs may name).
 func check(files map[string]string, ignored func(string) bool) []string {
@@ -246,7 +249,6 @@ func (c *checker) described(doc, what string, names []string) {
 
 // coverage: what the code sends is described, and what's described is still in the code.
 func (c *checker) coverage() {
-	const core = "firmware/lib/core/src/"
 	c.described(messages, "message", c.all(`\bt: "(\w+)"`, "server/src/protocol.ts"))
 	c.described(messages, "field", c.all(`\w\["(\w+)"\]`, "firmware/src/messages.cpp", core+"fan_messages.cpp"))
 	c.described(messages, "command field", c.all(`read\(o, "(\w+)"`, core+"fan_messages.cpp"))
@@ -255,6 +257,18 @@ func (c *checker) coverage() {
 	c.described(messages, "endpoint", endpoints)
 	keys := c.all(`\badd\("([\w-]+)"`, core+"problem_catalog.cpp")
 	c.described(notifications, "notification", keys)
+	c.described(architecture, "server table", c.all(`CREATE TABLE IF NOT EXISTS (\w+)`, "server/src/van.ts"))
+	var src []string
+	for f := range c.files {
+		if strings.HasPrefix(f, "firmware/src/") && strings.HasSuffix(f, ".cpp") {
+			src = append(src, f)
+		}
+	}
+	c.described(hubDoc, "hub task", c.all(`xTaskCreate\w*\(\s*\w+,\s*"(\w+)"`, src...))
+	const key = `[A-Z]+_(?:TOKEN|SECRET|PASSWORD)`
+	secrets := c.all(`(?m)^#define (`+key+`)\b`, "firmware/include/secrets.example.h")
+	secrets = append(secrets, c.all(`\benv\.(`+key+`)\b`, "server/src/index.ts")...)
+	c.described(architecture, "key", secrets)
 
 	gone := func(doc, what string, documented, real []string) {
 		for _, d := range documented {
@@ -267,6 +281,7 @@ func (c *checker) coverage() {
 			}
 		}
 	}
+	gone(architecture, "key", c.all("(?m)^\\| `("+key+")` \\|", architecture), secrets)
 	gone(messages, "endpoint", c.all("(?m)^\\| `(?:GET|POST|PUT) (/[a-z/]+)`", messages), endpoints)
 	var listed []string
 	for _, row := range c.all("(?m)^\\| (`[^|]+`) \\|", notifications) {
@@ -302,7 +317,8 @@ func (c *checker) coverage() {
 	}
 
 	for f := range c.files {
-		if path.Dir(f) == "docs" && path.Ext(f) == ".md" && !strings.Contains(c.files["README.md"], "("+f) {
+		mine := f == "README.md" || f == "CLAUDE.md" || strings.HasPrefix(f, ".claude/") // the last two: rules, not docs
+		if path.Ext(f) == ".md" && !mine && !strings.Contains(c.files["README.md"], "("+f) {
 			c.add("README.md", "doesn't list %s", f)
 		}
 	}

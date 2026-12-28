@@ -1,7 +1,7 @@
 # Juno
 
 A van's control system in daily use: an ESP32 hub with a touchscreen, iPhone and watch apps, a Cloudflare server and the
-roof fan's own board. `README.md` has the diagram and layout; `task` lists every command.
+roof fan's own board. `README.md` has the diagram and layout, `docs/ARCHITECTURE.md` the system design; `task` lists every command.
 
 ## Safety: the fan, the heater, the van's locks and its engine are real
 
@@ -39,6 +39,8 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
 - **Research before building** (`/before-building`). Before proposing or writing any new mechanism (a script, queue, retry, timer, cache, tracker,
   wrapper), find out whether a setting, a built-in of a tool already here, or deleting something does it, and **try it**. "It can't do that"
   counts only once you've seen it fail. Show the owner what you checked with the proposal. After changing a setting, confirm it took effect.
+- **Fit the architecture** (`/architecture`). Before proposing or writing anything that adds or moves a part, kind of data, storage, command path,
+  connection, task, key or service, read `docs/ARCHITECTURE.md` and say how it fits. If it doesn't, the owner decides, before any code.
 - **Look it up.** Manufacturer docs, reference decoders and `docs/DEVICES.md` before guessing. Work numbers out from specs;
   don't ask the owner to run experiments. Read `docs/HUB.md`, "Hardware", before asking about it.
 - **Test on demand.** Trigger timed behaviour from a test or a console command; don't wait it out.
@@ -59,7 +61,7 @@ same goes for a file or folder that goes into an install, and its deploy task.
 | How the app or watch looks | Look at it: `task app:sim`, `task app:sim:watch` (demo data) |
 
 - A commit runs the linters and tests for the parts it touches (`.githooks`). One that adds a source file needs a `Checked:` line
-  (`/before-building`). Never skip it with `--no-verify`. If it isn't on,
+  (`/before-building`), and one that leaves a doc about its files alone needs a `Docs:` line (`/docs`). Never skip it with `--no-verify`. If it isn't on,
   run `task setup`.
 - **Any lint finding fails.** Fix the code; `task fmt` fixes layout. Turn a rule off only where it's wrong, with the reason beside it.
 - A rule here that a script could check belongs in `scripts/rules`.
@@ -84,16 +86,18 @@ Say what you checked and what you didn't.
 
 ## Docs
 
-They describe **what exists now**, for someone about to change or run it. Keeping them right is part of every change:
+They describe **what exists now**, for someone about to change or run it. Keeping them right is part of every change (`/docs`):
 
 | You changed | Update |
 |---|---|
+| Who owns data, how it moves, a connection, task, key, or where code belongs | `docs/ARCHITECTURE.md` |
 | The hub, the fan or its board | `docs/HUB.md` |
 | Anything sent between hub, server and apps | `docs/MESSAGES.md` |
 | A notification | `docs/NOTIFICATIONS.md` |
 | How a screen looks | `docs/DESIGN.md` |
 | What's known about a device | `docs/DEVICES.md` |
 | A device, folder, task, setup step or doc | `README.md` |
+| The Mac probe; a patched library; the hub's fonts | `scripts/README.md`; `firmware/patches/README.md`; `design/fonts/README.md` |
 | A rule or a way of working | This file, `.claude/rules` or `.claude/skills` |
 
 - **Same commit.** After a change, read the section about it and fix what's no longer true. A lesson that cost time goes under
@@ -103,5 +107,7 @@ They describe **what exists now**, for someone about to change or run it. Keepin
   `docs/internal` and are deleted once built. If the code says it as clearly, leave it out. Cut a line that helps nobody.
 - **Say it once.** Link to it from elsewhere. No new doc if a section will do.
 - **From code,** point at a heading: `docs/HUB.md, "Roof fan"`. Never a section number.
-- `task docs:check` (part of `task test`) finds dead links, names that don't exist, and message fields, settings, endpoints and
-  notifications nobody described. It can't tell whether a sentence is true: that's on you.
+- `task docs:check` (part of `task test`) finds dead links, names that don't exist, and message fields, settings, endpoints,
+  notifications, server tables, hub tasks and keys nobody described. It also compares the numbers listed in `scripts/docs/facts.go`, and every
+  notification's level and thresholds, with the code. A new number in a doc that the code sets gets a line there.
+- **It can't tell whether a sentence is true:** that's on you. If you find a wrong name or number it let through, add the check too.

@@ -466,7 +466,7 @@ tasks:
       - go run ./rules
 
   docs:check:
-    # Do the docs match the code? Dead links, names that don't exist, undescribed messages and notifications
+    # Do the docs match the code? Dead links, names that don't exist, what nobody described, numbers the code has otherwise
     dir: scripts
     cmds:
       - go run ./docs
