@@ -52,8 +52,8 @@ Frame formats are in [`docs/DEVICES.md`](../docs/DEVICES.md).
 
 ## How `hub` talks to the hub
 
-The hub's Bluetooth service for Juno ([`docs/MESSAGES.md`](../docs/MESSAGES.md#over-bluetooth)). The app token comes from
-`JUNO_APP_TOKEN`, else `server/.dev.vars` (`APP_TOKEN`), and is never printed.
+The hub's Bluetooth service for Juno ([`docs/MESSAGES.md`](../docs/MESSAGES.md#over-bluetooth)). The key comes from
+`JUNO_BLUETOOTH_KEY`, else `firmware/include/secrets.h` (`BLUETOOTH_KEY`), and is never printed.
 
 ```mermaid
 sequenceDiagram
@@ -62,7 +62,9 @@ sequenceDiagram
   P->>H: scan for the Juno service, connect
   P->>H: read glance (34 bytes, no session)
   P->>H: subscribe to tx
-  P->>H: hello (token, client "probe"), framed into chunks on rx
+  P->>H: hello (client "probe"), framed into chunks on rx
+  H-->>P: prove (checked: is it our hub?)
+  P->>H: proof
   H-->>P: welcome, then snap
   loop every 5 s
     H-->>P: snap (chunks joined, one line printed)
@@ -80,6 +82,7 @@ sequenceDiagram
 | Velit parse round trip | Status and sensor replies decode back to what was encoded |
 | Redodo poll checksum | The poll command's checksum byte |
 | Victron decrypt and parse | AES-CTR decryption and the solar record against a known capture |
+| Signing in | Both proofs and the seals, against the examples the hub and the apps are tested with |
 | Hub framing round trip | Splitting and joining messages at several chunk sizes, same rules as the hub |
 
 ## Notes

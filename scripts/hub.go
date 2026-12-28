@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,25 +24,6 @@ func mustUUID(s string) bluetooth.UUID {
 		panic(err)
 	}
 	return u
-}
-
-// appToken comes from $JUNO_APP_TOKEN, else server/.dev.vars (APP_TOKEN). Never printed.
-func appToken() (string, error) {
-	if t := os.Getenv("JUNO_APP_TOKEN"); t != "" {
-		return t, nil
-	}
-	f, err := os.Open(filepath.Join("..", "server", ".dev.vars"))
-	if err != nil {
-		return "", fmt.Errorf("no app token: set JUNO_APP_TOKEN or create server/.dev.vars")
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "APP_TOKEN="); ok {
-			return strings.Trim(v, `"`), nil
-		}
-	}
-	return "", fmt.Errorf("APP_TOKEN not in server/.dev.vars")
 }
 
 // splitMessage frames a message into chunks: [number, index, count, payload...] (docs/MESSAGES.md, "Over Bluetooth").
@@ -151,7 +129,7 @@ func summarize(raw []byte, start time.Time) {
 // runHub connects to the hub's Juno service, reads glance, signs in and prints what arrives. Each of `fan` is
 // a roof fan command (docs/MESSAGES.md, "Commands"), sent 5 s apart as Juno sends it: go run . hub '{"mode":"vent"}'
 func runHub(d time.Duration, fan []string) error {
-	token, err := appToken()
+	key, err := bluetoothKey()
 	if err != nil {
 		return err
 	}
@@ -212,15 +190,26 @@ func runHub(d time.Duration, fan []string) error {
 
 	start := time.Now()
 	var j joiner
+	proves := make(chan []byte, 1)
 	if err := tx.EnableNotifications(func(c []byte) {
 		if msg, ok := j.add(append([]byte(nil), c...)); ok {
+			if strings.HasPrefix(string(msg), `{"t":"prove"`) {
+				select {
+				case proves <- msg:
+				default:
+				}
+				return
+			}
 			summarize(msg, start)
 		}
 	}); err != nil {
 		return fmt.Errorf("subscribe to tx: %w", err)
 	}
 
-	hello, _ := json.Marshal(map[string]string{"t": "hello", "token": token, "client": "probe", "app": "probe"})
+	session, err := newSignIn(key, "probe")
+	if err != nil {
+		return err
+	}
 	maxChunk := 182
 	if mtu > 3 {
 		maxChunk = int(mtu) - 3
@@ -235,10 +224,22 @@ func runHub(d time.Duration, fan []string) error {
 		number++
 		return nil
 	}
-	if err := send("hello", hello); err != nil {
+	if err := send("hello", session.hello); err != nil {
 		return err
 	}
-	fmt.Printf("Sent hello; listening for %s\n", d)
+	select {
+	case prove := <-proves:
+		proof, err := session.proof(prove)
+		if err != nil {
+			return err
+		}
+		if err := send("proof", proof); err != nil {
+			return err
+		}
+	case <-time.After(10 * time.Second):
+		return fmt.Errorf("the hub didn't answer the hello: is it an older version?")
+	}
+	fmt.Printf("%6.1fs  signed in; listening for %s\n", time.Since(start).Seconds(), d)
 	for i, f := range fan {
 		time.Sleep(5 * time.Second)
 		cmd, err := json.Marshal(map[string]any{"t": "cmd", "id": fmt.Sprintf("probe-%d", i), "fan": json.RawMessage(f)})
@@ -246,6 +247,9 @@ func runHub(d time.Duration, fan []string) error {
 			return fmt.Errorf("not JSON: %s", f)
 		}
 		fmt.Printf("%6.1fs  > fan %s\n", time.Since(start).Seconds(), f)
+		if cmd, err = session.seal(cmd); err != nil {
+			return err
+		}
 		if err := send("command", cmd); err != nil {
 			return err
 		}
