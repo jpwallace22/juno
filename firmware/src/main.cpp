@@ -19,6 +19,7 @@
 #include "gatt.h"
 #include "net.h"
 #include "ota.h"
+#include "radio.h"
 #include "clock.h"
 #include "crash_report.h"
 #include "keep.h"
@@ -280,7 +281,7 @@ int scanTestDone = 0;
 
 void scanTestPoll() {
     if (scanTestLeft <= 0) return;
-    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
+    const hub::radio::Turn turn(hub::radio::For::test);
     pauseScan();
     delay(esp_random() % 20);
     resumeScan();
@@ -319,25 +320,18 @@ void store(const char* label, const char* mac, const hub::gatt::Visit& v, bool q
     setText(mac, (v.ok ? "" : "last read failed: ") + v.text);
 }
 
-/// Connects, with the scan stopped. The radio is held for that alone: the fan's task may need it to reach its board,
-/// and goes first if it's waiting.
+/// Connects, with the scan stopped. The radio is held for that alone: the fan's task may need it to reach its board.
 bool openLink(hub::gatt::Link& link, const NimBLEAddress& a, std::string& why, bool forPress = false) {
     hub::ota::feed();
     // Closing the last connection only begins it, and the device can't be connected to again until it's gone (2.56 s at
     // most, when the device has stopped answering).
     ble_gap_conn_desc old;
     for (int i = 0; i < 300 && ble_gap_conn_find_by_addr(a.getBase(), &old) == 0; i++) delay(10);
-    using Wait = hub::LongestWaits::Kind;
-    const hub::Millis wanted = hub::nowMs();
-    while (hub::gatt::fanConnecting) delay(10);
     hub::ota::feed();
-    std::lock_guard<std::recursive_mutex> radio(hub::gatt::radio);
-    const hub::Millis had = hub::nowMs();
-    hub::longestWaits.add(forPress ? Wait::radioPress : Wait::radioReading, had - wanted);
+    const hub::radio::Turn turn(forPress ? hub::radio::For::press : hub::radio::For::reading);
     pauseScan();
     const bool ok = link.open(a, why);
     resumeScan();
-    hub::longestWaits.add(Wait::turn, hub::nowMs() - had);
     hub::ota::feed();
     return ok;
 }
@@ -348,6 +342,8 @@ void heaterReached() {
     if (heaterCameIn) hub::longestWaits.add(hub::LongestWaits::Kind::press, hub::nowMs() - heaterCameIn);
     heaterCameIn = 0;
 }
+
+void runHeaterCommands();
 
 /// One visit: connect, read or command, disconnect.
 hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, hub::gatt::Link& link,
@@ -361,6 +357,7 @@ hub::gatt::Visit visitOnce(const char* label, const char* mac, NimBLEAddress a, 
     const uint32_t start = millis();
     if (openLink(link, a, v.text, frame != nullptr)) {
         if (frame) heaterReached();
+        else runHeaterCommands();  // one that came in meanwhile goes before the reading
         v = frame ? link.command(*frame) : link.read();
         link.close();
     }
@@ -396,6 +393,7 @@ struct Held {
             lastRead = 0;
         }
         if (lastRead && now - lastRead < hub::kWatchingReadEvery) return;
+        runHeaterCommands();  // one that came in meanwhile goes before the reading
         lastRead = now;
         store(label, mac, link.read(), true);
     }
@@ -410,7 +408,6 @@ struct Held {
 Held heldBattery{batteryLink, "battery", BATTERY_MAC, batteryAddr};
 Held heldHeater{heaterLink, "heater", HEATER_MAC, heaterAddr};
 
-void runHeaterCommands();
 void visitAll() {
     if (batteryLink.isOpen()) store("battery", BATTERY_MAC, batteryLink.read());
     else visitOnce("battery", BATTERY_MAC, addr(batteryAddr), batteryLink);

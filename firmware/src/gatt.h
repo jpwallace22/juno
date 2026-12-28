@@ -1,7 +1,6 @@
 #pragma once
 #include <NimBLEDevice.h>
 
-#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <optional>
@@ -20,12 +19,7 @@ namespace hub::gatt {
 /// Print each connect/discover/write/reply step (console: "log gatt on|off").
 extern bool stepLog;
 
-/// Held while connecting, disconnecting or stopping the scan, and no longer: the battery and heater's task and the
-/// fan's take turns with the radio.
-extern std::recursive_mutex radio;
-/// The fan's task is connecting or waiting to: the battery and heater let it go first.
-extern std::atomic<bool> fanConnecting;
-/// The scan, stopped while a connection is made (main.cpp). Call with `radio` held.
+/// The scan, stopped while a connection is made (main.cpp). Call within a radio::Turn.
 void pauseScan();
 void resumeScan();
 
@@ -47,7 +41,7 @@ public:
     Link(const Link&) = delete;
     Link& operator=(const Link&) = delete;
 
-    /// Connects, finds FFE0/FFE1/FFE2 and subscribes. On failure, fills `why`.
+    /// Connects, finds FFE0/FFE1/FFE2 and subscribes. Call within a radio::Turn. On failure, fills `why`.
     bool open(const NimBLEAddress& addr, std::string& why);
     void close();
     bool isOpen() const;

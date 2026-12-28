@@ -68,9 +68,9 @@ flowchart LR
 |---|---|
 | Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
 | `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
-| `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. Its stack is in PSRAM, so it must not write flash |
+| `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. A heater command goes before the next connection and the next reading. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL |
-| `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time: if the fan's has dropped, making it again waits for one being made to the battery or heater (5 s if that fails), then goes first |
+| `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time, so it and `devices` take turns with the radio (`radio.h`): one being made is finished (5 s if that fails), then a press goes before a reading, whoever asked first |
 | `usage` | Asks Starlink for the data usage, behind everything else. Its stack is in PSRAM too ([Data usage](#data-usage)) |
 | NimBLE host | Scan and connection callbacks. Keep them short, and keep no pointer to an advert |
 

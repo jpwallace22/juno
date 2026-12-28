@@ -163,7 +163,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 - **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. Reaching the server
   and the dish has its own, so a press never waits for the internet. It
-  has one Bluetooth radio, which makes one connection at a time.
+  has one Bluetooth radio, which makes one connection at a time, for a press before a reading.
 - **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
   notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
   memory doesn't survive that.

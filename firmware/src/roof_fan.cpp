@@ -19,6 +19,7 @@
 #include "gatt.h"
 #include "log.h"
 #include "longest_waits.h"
+#include "radio.h"
 #include "secrets.h"
 #include "state.h"
 #include "uptime.h"
@@ -161,7 +162,7 @@ void stress(int n) {
 
 void close() {
     if (!client) return;
-    std::lock_guard<std::recursive_mutex> radio(gatt::radio);
+    const radio::Turn turn(radio::For::reading);
     client->disconnect();
     NimBLEDevice::deleteClient(client);
     client = nullptr, ask = nullptr, isOpen = false;
@@ -169,15 +170,7 @@ void close() {
 
 /// Connects and signs in, for a press or to keep the connection. Why not, if it didn't work.
 const char* open(bool forPress) {
-    const Millis wanted = nowMs();
-    struct Turn {
-        Turn() { gatt::fanConnecting = true; }
-        ~Turn() { gatt::fanConnecting = false; }
-    } turn;
-    std::lock_guard<std::recursive_mutex> radio(gatt::radio);  // one device connecting at a time
-    const Millis had = nowMs();
-    using Wait = LongestWaits::Kind;
-    longestWaits.add(forPress ? Wait::radioPress : Wait::radioReading, had - wanted);
+    const radio::Turn turn(forPress ? radio::For::press : radio::For::reading);
     close();
     if (stopped) return "updating";
     gatt::pauseScan();
@@ -201,7 +194,6 @@ const char* open(bool forPress) {
         return sayTiming() == fanlink::Result::ok ? nullptr : "timing refused";  // it forgets when it restarts
     }();
     gatt::resumeScan();
-    longestWaits.add(Wait::turn, nowMs() - had);
     if (why) close();
     else isOpen = true;
     return why;
@@ -416,8 +408,8 @@ fan::View ask(const fan::Request& q) {
 
 void stop() {
     stopped = true;
-    { std::lock_guard<std::recursive_mutex> radio(gatt::radio); }  // a connection being made: it finishes first
-    for (int i = 0; i < 100 && isOpen; i++) delay(50);             // the task lets go of the connection
+    { const radio::Turn turn(radio::For::press); }      // a connection being made: it finishes first
+    for (int i = 0; i < 100 && isOpen; i++) delay(50);  // the task lets go of the connection
 }
 
 std::string describe() {
