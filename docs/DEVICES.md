@@ -281,6 +281,10 @@ From 2 on, requests are signed with AWS signature version 4. Measured on the van
 | Whether it's locked, doors, engine | **Not reported for this van:** `remote/status/` is empty. `last-status/` is too |
 | Fuel, tires, battery, mileage | In `status/`, from the last drive. Commands don't refresh it. Not used |
 
+**Remote start,** from the 2023 ProMaster owner's manual (p. 18): it runs 15 min, twice at most, then the ignition has to be switched on in person.
+It won't start unless the van is in Park with the ignition off, the doors, rear doors and hood closed, the hazards off, the brake not pressed, enough battery and
+fuel, the alarm not going off and no check-engine light. Starting with the fob locks the doors; whether Ram's cloud does too isn't known.
+
 Not seen yet: what Ram answers when the van refuses, how many wrong tries lock the account, and a remote start that works.
 
 ## Sources
