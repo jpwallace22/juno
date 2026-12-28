@@ -74,6 +74,7 @@ export type FromHub =
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown }
+  | AskClock
   /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
   /// time it changes, about once a minute.
   | { t: "day"; [key: string]: unknown }
@@ -86,27 +87,43 @@ export interface Command {
   fan?: Record<string, unknown>;
 }
 
-export type FromApp = { t: "cmd"; id: string } & Command;
+/// `made`: when, in the server's clock, Unix ms. Missing from an old app.
+type Cmd = { t: "cmd"; id: string; made?: number } & Command;
+
+/// What's the time there? Answered at once with `mine` as it was sent, and `now`, Unix ms.
+type AskClock = { t: "clock"; mine: number };
+type Clock = AskClock & { now: number };
+
+export type FromApp = Cmd | AskClock;
 
 export type ToHub =
   | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number; can: Can[] }
   /// The `over` and `happened` it has from `problemsNow`, by id: the hub can forget them.
   | { t: "problemsHad"; ids: string[] }
   | { t: "live"; on: boolean }
-  | ({ t: "cmd"; id: string } & Command)
+  | Cmd
+  | Clock
   | { t: "settings"; v: number; [key: string]: unknown }
   /// A page of history for a histReq; `more`: there may be more after the last row (ask again).
   | { t: "history"; rows: HistoryRow[]; more: boolean };
 
+/// For telling whether the hub is here, lost or not known (JunoKit's rule). In ms, by the server's clock.
+export interface Heard {
+  now: number;
+  heardMs: number | null; // how long ago the hub was last heard; null: never
+  askedMs: number | null; // how long it's been asked to speak every few seconds; null: it isn't, or isn't connected
+}
+
 export type ToApp =
-  | {
+  | ({
       t: "state";
       snapshot: Snapshot | null;
       at: number | null;
       lastSeen: number | null;
       hubOnline: boolean;
       health: unknown;
-    }
+    } & Heard)
+  | Clock
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
   | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown; lastSeen?: number | null }

@@ -2,8 +2,9 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { AwsV4Signer } from "aws4fetch";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isLate, pressIn, startEnds, TIMES } from "../src/lock";
+import { pressIn, startEnds, TIMES } from "../src/lock";
 import type { VanNow } from "../src/protocol";
+import { isLate } from "../src/times";
 import { request, VAN } from "./helpers";
 
 const MADE_UP = ["someone@example.test", "test-ram-password", "9731", btoa("9731"), "VIN-SECRET", "UID-SECRET"];

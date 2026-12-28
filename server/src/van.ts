@@ -8,15 +8,11 @@ import { Delivery } from "./delivery";
 import { pressIn } from "./lock";
 import { cmd, type Job, type Parts } from "./parts";
 import { Presses } from "./presses";
-import type { Can, Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
+import type { Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } from "./protocol";
 import type { RamEnv } from "./ram";
+import { type Role, Sessions } from "./sessions";
 import { type Kept, Settings } from "./settings";
-
-type Role = "hub" | "app";
-type HubAttachment = { boot?: string; can?: Can[] };
-
-const LIVE_OFF_DELAY_MS = 30_000; // after the last app leaves
-const CMD_WAIT_MS = 20_000; // POST /cmd: how long to wait for the hub's ack (a command takes 3-10 s)
+import { isLate, WAITS } from "./times";
 
 /// The command in a message: `heater` or `fan`, untouched. Null if there's neither.
 function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
@@ -25,6 +21,9 @@ function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
   if (isObject(m.fan)) return { fan: m.fan };
   return null;
 }
+
+/// When it was made; missing from an old app, whose presses are never late.
+const madeIn = (m: { made?: unknown }) => (typeof m.made === "number" ? { made: m.made } : {});
 
 /// For the log: `heater {"temp":70}` or `fan {"speed":6}`.
 const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : `heater ${JSON.stringify(c.heater)}`);
@@ -36,6 +35,7 @@ export class Van extends DurableObject<Env> {
   private waiting = new Map<string, (ack: Record<string, unknown>) => void>();
   private parts: Parts;
   private copies: Copies;
+  private sessions: Sessions;
   private settings: Settings;
   private delivery: Delivery;
   private presses: Presses;
@@ -77,11 +77,19 @@ export class Van extends DurableObject<Env> {
       log: (lvl, text) => this.copies.log(lvl, text),
       toApps: (msg) => this.toApps(msg),
       toHub: (msg) => this.toHub(msg),
-      hubCan: (what) => this.hubCan(what),
+      hubCan: (what) => this.sessions.hubCan(what),
       job: (name, at) => this.job(name, at),
     };
     this.moveEpisodes();
     this.copies = new Copies(this.parts);
+    this.sessions = new Sessions({
+      now: this.parts.now,
+      sockets: (role) => this.sockets(role),
+      job: this.parts.job,
+      jobAt: (name) => this.jobAt(name),
+      lastSeen: () => this.copies.lastSeen(),
+      log: this.parts.log,
+    });
     this.settings = new Settings(this.parts);
     this.delivery = new Delivery(this.parts, env as unknown as Record<string, unknown>);
     this.presses = new Presses(this.parts, env as RamEnv);
@@ -115,9 +123,12 @@ export class Van extends DurableObject<Env> {
 
   // ---- Jobs: the object has one alarm, set for whichever comes first
 
+  private jobAt(name: Job): number | null {
+    return this.sql.exec<{ at: number }>("SELECT at FROM jobs WHERE name = ?", name).toArray()[0]?.at ?? null;
+  }
+
   private job(name: Job, at: number | null): void {
-    const now = this.sql.exec<{ at: number }>("SELECT at FROM jobs WHERE name = ?", name).toArray()[0]?.at ?? null;
-    if (now === at) return;
+    if (this.jobAt(name) === at) return;
     if (at === null) this.sql.exec("DELETE FROM jobs WHERE name = ?", name);
     else this.sql.exec("INSERT OR REPLACE INTO jobs (name, at) VALUES (?, ?)", name, at);
     const first = this.sql.exec<{ at: number | null }>("SELECT MIN(at) AS at FROM jobs").one().at;
@@ -130,7 +141,7 @@ export class Van extends DurableObject<Env> {
     for (const { name } of due) {
       this.job(name, null);
       if (name === "deliver") await this.delivery.deliver();
-      else if (this.sockets("app").length === 0) this.toHub({ t: "live", on: false }); // the last app left
+      else this.sessions.watchedEnough();
     }
   }
 
@@ -139,11 +150,7 @@ export class Van extends DurableObject<Env> {
   }
 
   private send(ws: WebSocket, msg: ToHub | ToApp): void {
-    try {
-      ws.send(JSON.stringify(msg));
-    } catch {
-      // Closed under us; its close handler tidies up.
-    }
+    this.sessions.send(ws, msg);
   }
 
   private toApps(msg: ToApp): void {
@@ -151,7 +158,7 @@ export class Van extends DurableObject<Env> {
   }
 
   private toHub(msg: ToHub): boolean {
-    const hub = this.sockets("hub")[0];
+    const hub = this.sessions.hub();
     if (!hub) return false;
     this.send(hub, msg);
     return true;
@@ -175,13 +182,9 @@ export class Van extends DurableObject<Env> {
     }
 
     if (path === "/snapshot" && request.method === "GET") {
-      return Response.json({
-        snapshot: this.get<Snapshot>("snapshot"),
-        at: this.get<number>("snapshotAt"),
-        lastSeen: this.copies.lastSeen(),
-        hubOnline: this.sockets("hub").length > 0,
-        health: this.get("health"),
-      });
+      // `once`: a reading in the background, which doesn't count as watching.
+      if (!url.searchParams.has("once")) this.sessions.watched();
+      return Response.json(this.stateNow());
     }
 
     if (path === "/history" && request.method === "GET") {
@@ -217,27 +220,24 @@ export class Van extends DurableObject<Env> {
     if (path === "/cmd" && request.method === "POST") {
       // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
       // passed to the hub exactly as sent; the reply is the hub's ack.
-      let body: { id?: unknown; heater?: unknown; fan?: unknown };
+      let body: { id?: unknown; made?: unknown; heater?: unknown; fan?: unknown };
       try {
-        body = (await request.json()) as { id?: unknown; heater?: unknown; fan?: unknown };
+        body = (await request.json()) as typeof body;
       } catch {
         return new Response("expected JSON", { status: 400 });
       }
       const command = commandIn(body ?? {});
       if (!command) return new Response("expected heater or fan", { status: 400 });
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
-      if (!this.toHub({ t: "cmd", id, ...command })) {
-        this.copies.log("warn", `${cmd(id)}: ${describe(command)} from the watch: the hub is offline`);
-        return Response.json({ t: "ack", id, ok: false, why: "van-offline", lastSeen: this.copies.lastSeen() });
-      }
-      this.copies.log("info", `${cmd(id)}: ${describe(command)} from the watch, to the hub`);
+      const refused = this.pass(id, command, madeIn(body), "the watch");
+      if (refused) return Response.json(refused);
       const ack = await new Promise<Record<string, unknown>>((resolve) => {
         this.waiting.set(id, resolve);
         setTimeout(() => {
           if (!this.waiting.delete(id)) return;
-          this.copies.log("warn", `${cmd(id)}: no answer from the hub in ${CMD_WAIT_MS / 1000} s`);
+          this.copies.log("warn", `${cmd(id)}: no answer from the hub in ${WAITS.ack / 1000} s`);
           resolve({ t: "ack", id, ok: false, why: "no-answer" });
-        }, CMD_WAIT_MS);
+        }, WAITS.ack);
       });
       return Response.json(ack);
     }
@@ -301,42 +301,53 @@ export class Van extends DurableObject<Env> {
     return new Response("not found", { status: 404 });
   }
 
-  private bootOf(hub: WebSocket): string {
-    return (hub.deserializeAttachment() as HubAttachment | null)?.boot ?? "unknown";
+  /// Everything about the hub as the server knows it: `state`, and the answer to GET /snapshot.
+  private stateNow() {
+    return {
+      snapshot: this.get<Snapshot>("snapshot"),
+      at: this.get<number>("snapshotAt"),
+      lastSeen: this.copies.lastSeen(),
+      hubOnline: this.sockets("hub").length > 0,
+      health: this.get("health"),
+      ...this.sessions.state(),
+    };
   }
 
-  private hubCan(what: Can): boolean {
-    const hub = this.sockets("hub")[0];
-    return ((hub?.deserializeAttachment() as HubAttachment | null)?.can ?? []).includes(what);
+  /// Passes a command to the hub exactly as sent. If it can't, says so now, rather than keeping it to fire later: the
+  /// answer is the refusal.
+  private pass(id: string, command: Command, made: { made?: number }, from: string): (ToApp & { t: "ack" }) | null {
+    const what = `${cmd(id)}: ${describe(command)} from ${from}`;
+    const now = this.parts.now();
+    if (made.made !== undefined && isLate(made.made, now)) {
+      this.copies.log("warn", `${what}: refused: made ${((now - made.made) / 1000).toFixed(1)} s ago`);
+      return { t: "ack", id, ok: false, why: "late" };
+    }
+    if (!this.toHub({ t: "cmd", id, ...made, ...command })) {
+      this.copies.log("warn", `${what}: the hub is offline`);
+      return { t: "ack", id, ok: false, why: "van-offline", lastSeen: this.copies.lastSeen() };
+    }
+    this.copies.log("info", `${what}, to the hub`);
+    return null;
   }
 
   private openHub(ws: WebSocket): void {
-    // Newest hub connection wins (a reconnect after a Starlink handover can beat the old close).
-    for (const old of this.sockets("hub")) old.close(4000, "replaced");
+    const n = this.sessions.replaceHub();
     this.ctx.acceptWebSocket(ws, ["hub"]);
+    this.sessions.opened(ws, n);
     this.copies.log("info", "hub connected");
   }
 
   private openApp(ws: WebSocket): void {
     this.ctx.acceptWebSocket(ws, ["app"]);
     this.copies.log("info", `Juno connected (${this.sockets("app").length} open)`);
-    const hubOnline = this.sockets("hub").length > 0;
-    this.send(ws, {
-      t: "state",
-      snapshot: this.get<Snapshot>("snapshot"),
-      at: this.get<number>("snapshotAt"),
-      lastSeen: this.copies.lastSeen(),
-      hubOnline,
-      health: this.get("health"),
-    });
+    this.sessions.appOpened();
+    this.send(ws, { t: "state", ...this.stateNow() });
     const settings = this.settings.now();
     if (settings) this.send(ws, { t: "settings", ...settings });
     const day = this.get<Record<string, unknown>>("day");
     if (day) this.send(ws, { t: "day", ...day });
     const kinds = this.get<ProblemKind[]>("problemKinds");
     if (kinds) this.send(ws, { t: "problemKinds", kinds });
-    if (hubOnline) this.toHub({ t: "live", on: true });
-    this.job("liveOff", null);
   }
 
   // ---- Messages
@@ -355,9 +366,10 @@ export class Van extends DurableObject<Env> {
 
   private async fromHub(ws: WebSocket, msg: FromHub): Promise<void> {
     this.copies.seen(msg.t === "hello");
+    this.sessions.heard();
     switch (msg.t) {
       case "hello": {
-        ws.serializeAttachment({ boot: msg.boot, can: msg.can ?? [] } satisfies HubAttachment);
+        this.sessions.greeted(ws, msg.boot, msg.can ?? []);
         this.put("hub", { boot: msg.boot, fw: msg.fw, reset: msg.reset, up: msg.up });
         if (msg.h !== undefined) this.put("health", msg.h);
         const cfg = this.settings.version();
@@ -376,13 +388,16 @@ export class Van extends DurableObject<Env> {
         });
         const settings = this.settings.now();
         // One that keeps their times sends its own copy first, and they're combined.
-        if (settings && cfg > (msg.cfg ?? 0) && !this.hubCan("settingsAt")) this.settings.send(settings);
-        if (this.sockets("app").length > 0) this.send(ws, { t: "live", on: true });
+        if (settings && cfg > (msg.cfg ?? 0) && !this.sessions.hubCan("settingsAt")) this.settings.send(settings);
+        this.sessions.hubIsBack();
         this.toApps({ t: "hub", online: true, lastSeen: this.copies.lastSeen() });
         break;
       }
+      case "clock":
+        this.send(ws, { t: "clock", mine: msg.mine, now: this.parts.now() });
+        break;
       case "log": {
-        this.copies.keepLogs("hub", this.bootOf(ws), msg.lines ?? []);
+        this.copies.keepLogs("hub", this.sessions.boot(ws), msg.lines ?? []);
         break;
       }
       case "histReq": {
@@ -406,14 +421,14 @@ export class Van extends DurableObject<Env> {
         this.toApps({ t: "problemKinds", kinds: msg.kinds });
         break;
       case "told":
-        this.delivery.told(this.bootOf(ws), msg.items ?? []);
+        this.delivery.told(this.sessions.boot(ws), msg.items ?? []);
         break;
       case "notifyTest":
         // The hub screen's "Send test notification".
         await this.delivery.test();
         break;
       case "problems":
-        for (const c of msg.changes ?? []) this.delivery.change(this.bootOf(ws), c);
+        for (const c of msg.changes ?? []) this.delivery.change(this.sessions.boot(ws), c);
         await this.delivery.deliver();
         break;
       case "problemsNow":
@@ -449,20 +464,15 @@ export class Van extends DurableObject<Env> {
   }
 
   private fromApp(ws: WebSocket, msg: FromApp): void {
+    if (msg.t === "clock") this.send(ws, { t: "clock", mine: msg.mine, now: this.parts.now() });
     if (msg.t !== "cmd") return;
     const command = commandIn(msg);
     if (!command) {
       this.copies.log("warn", `${cmd(msg.id)}: from the phone, with no heater or fan in it: dropped`);
       return;
     }
-    // Passed through exactly as Juno sent it. If the van is offline, say so now rather than
-    // queueing it to fire hours later.
-    if (!this.toHub({ t: "cmd", id: msg.id, ...command })) {
-      this.copies.log("warn", `${cmd(msg.id)}: ${describe(command)} from the phone: the hub is offline`);
-      this.send(ws, { t: "ack", id: msg.id, ok: false, why: "van-offline", lastSeen: this.copies.lastSeen() });
-    } else {
-      this.copies.log("info", `${cmd(msg.id)}: ${describe(command)} from the phone, to the hub`);
-    }
+    const refused = this.pass(msg.id, command, madeIn(msg), "the phone");
+    if (refused) this.send(ws, refused);
   }
 
   // ---- Disconnects and the live switch
@@ -484,7 +494,7 @@ export class Van extends DurableObject<Env> {
       }
     } else {
       this.copies.log("info", `Juno disconnected (${this.sockets("app").filter((s) => s !== ws).length} open)`);
-      if (this.sockets("app").filter((s) => s !== ws).length === 0) this.job("liveOff", Date.now() + LIVE_OFF_DELAY_MS);
+      if (this.sockets("app").filter((s) => s !== ws).length === 0) this.sessions.appsGone();
     }
   }
 

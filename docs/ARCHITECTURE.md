@@ -45,6 +45,7 @@ Each keeps its decisions apart from its hardware and network, so they can be tes
 
   | Module | Has |
   |---|---|
+  | `server/src/sessions.ts` | The hub's and apps' connections: which socket is the hub's, when it was last heard, asking it to speak |
   | `server/src/copies.ts` | Copies of the hub's data: snapshot, history, health, everyone's logs |
   | `server/src/settings.ts` | The copy of the settings, and edits made through the server |
   | `server/src/delivery.ts` | Notifications: phones, badges, who's been told |

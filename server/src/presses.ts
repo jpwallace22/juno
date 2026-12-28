@@ -1,10 +1,11 @@
 // The van's locks and engine (docs/MESSAGES.md, "The van"): each press is saved, sent to Ram once and settled. What Ram's
 // answers mean is lock.ts's; talking to Ram is ram.ts's.
 
-import { isLate, type Press, type Result, resultOf, type State, startEnds, TIMES, type Why, WORDS } from "./lock";
+import { type Press, type Result, resultOf, type State, startEnds, TIMES, type Why, WORDS } from "./lock";
 import { cmd, type Parts } from "./parts";
 import type { ToPresser, VanNow } from "./protocol";
 import { Ram, type RamEnv, RamError, type Session } from "./ram";
+import { isLate } from "./times";
 
 const KEEP_PRESSES_MS = 14 * 24 * 3600 * 1000;
 

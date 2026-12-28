@@ -63,9 +63,9 @@ The app's also goes over Bluetooth, unencrypted, so it can't work the locks or r
 |---|---|
 | `GET /hub` | The hub's WebSocket. A new one replaces the old |
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
-| `GET /snapshot` | `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`. For the watch, the complication and hub status |
+| `GET /snapshot` | As [`state`](#server-to-phone). For the watch, the complication and hub status. It counts as watching, so `live` goes on, and off 30 s after the last one. With `?once` it doesn't: for a reading in the background |
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
-| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. For the watch, which can't use WebSockets, and the iPhone's widget |
+| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
 | `GET /van` | What the server knows of the van. `?id=`: with how that press went |
@@ -99,6 +99,7 @@ are saved at most once a minute.
 | `notifyTest` | Nothing | The test button on the hub's screen |
 | `settings` | `v` and every [setting](#settings) | After `welcome`, and on any change |
 | `ack` | `id`, `ok`, `why`, and `heater` or `fan` as it is now | After each `cmd` |
+| `clock` | `mine`: any number, its own clock | To learn the server's |
 
 `boot` matters because log ids, problem ids and episodes start again at each start of the hub. The `id` in `problemsNow` is
 `<boot>.<episode>`, from the start the problem began in, and stays the same through restarts.
@@ -146,7 +147,8 @@ Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 | `welcome` | `histUpTo`, `logsUpTo`, `problemsUpTo` (what it already has), `cfg`, `can` | Answers `hello` |
 | `problemsHad` | `ids`: the `over` and `happened` it has, so the hub can forget them | Answers `problemsNow` |
 | `live` | `on` | Someone started or stopped watching |
-| `cmd` | `id`, and `heater` or `fan`, exactly as the app sent it | A command |
+| `cmd` | `id`, `made`, and `heater` or `fan`, exactly as the app sent it | A command |
+| `clock` | `mine` as it was sent, and `now`, Unix ms | Answers the hub's |
 | `settings` | `v` and the settings | An edit made through the server, or a [combined copy](#two-copies-of-the-settings) the hub doesn't have |
 | `history` | `rows`, `more` | Answers `histReq` |
 
@@ -154,13 +156,27 @@ Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 
 | `t` | Carries |
 |---|---|
-| `state` | On connecting: `snapshot`, `at`, `lastSeen`, `hubOnline`, `health` |
+| `state` | On connecting: `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`, and by the server's clock, in ms: `now`, `heardMs` (how long ago the hub was last heard; null: never), `askedMs` (how long it's been asked to speak every few seconds; null: it isn't being asked, or isn't connected) |
 | `snap` | Each `beat` or `snap` from the hub |
 | `hub` | `online`, `lastSeen`, when the hub comes or goes |
 | `ack` | The hub's, or the server's own when the hub is offline (then with `lastSeen`) |
 | `day`, `settings`, `problemKinds` | The hub's latest, on connecting and when they change |
 
-The phone sends only `cmd`.
+| `clock` | Answers the phone's: `mine` as it was sent, and `now`, the server's clock in Unix ms |
+
+The phone sends `cmd` and `clock` (`mine`: any number, its own clock).
+
+### Here, lost, not known
+
+`hubOnline` is only a socket being open, which says nothing about the other end. Whether the hub is there shows in `heardMs` beside `askedMs`: a hub
+that's been asked for a while and hasn't spoken is gone. After the server's object has slept, `heardMs` can be up to a minute too
+long, and `askedMs` counts from when it woke, so a hub that speaks is never taken for gone.
+
+### A press's time
+
+`made`, in a `cmd`, is when the press was made, by the clock of whoever checks it: through the server that's the server's, in Unix ms. Made over 5 s
+before it arrives, or over 5 s ahead, it's refused with `late`, so a press held up on the way never runs later. An app learns the
+clock from `now` in `state` and `clock`. A `cmd` without `made` is from an old app, and never late.
 
 ## Over Bluetooth
 
@@ -353,6 +369,7 @@ Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json
 | `nothing to do` | No field it knows |
 | `not-authorized` | Over Bluetooth, before `hello` |
 | `van-offline` | From the server: the hub isn't connected |
+| `late` | It took too long to arrive, so it wasn't done ([a press's time](#a-presss-time)) |
 | `no-answer` | From `POST /cmd`: nothing from the hub in 20 s |
 | `hub-busy` | The app's own: the hub refused the write, so it never had the command |
 | `link-lost` | The app's own: Bluetooth dropped before the answer. It may have run; the next snapshot shows |

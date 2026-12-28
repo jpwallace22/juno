@@ -95,7 +95,7 @@ tasks:
     desc: What the server holds for the van right now (works from anywhere)
     silent: true
     cmds:
-      - 'curl -s {{.SERVER}}/snapshot -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
+      - 'curl -s "{{.SERVER}}/snapshot?once" -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
 
   live:
     desc: Watch the van live, as Juno does remotely (Ctrl-C to stop)

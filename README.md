@@ -98,6 +98,9 @@ and the Apple Developer Program (for push notifications).
 `task server:secrets` copies the tokens to Cloudflare. **A lost phone or watch:** put a new `VAN_TOKEN` in `server/.dev.vars` and
 `Juno/Secrets.swift` and run it. The old one stops working the van's locks at once, on every device; then install Juno again on the others.
 
+**A new `APP_TOKEN`** would lock out every app until it's installed again. So first give the server the one it has now as `APP_TOKEN_OLD`
+(`wrangler secret put`, from `server/`), and it takes both. Once every app has the new one, delete it (`wrangler secret delete`).
+
 The server's sign-in to Ram is three secrets, typed in with `wrangler secret put` from `server/`: `RAM_EMAIL`, `RAM_PASSWORD` and `RAM_PIN`.
 They're nowhere else, `.dev.vars` included. Without them the van's commands fail and nothing else changes.
 

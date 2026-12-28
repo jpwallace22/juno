@@ -1,7 +1,7 @@
 // Juno server entry point: checks the token, then hands everything to the one Durable Object.
 //   /hub          WebSocket, hub token
 //   /app          WebSocket, app token
-//   /snapshot     GET, app token: latest snapshot + last seen (widgets, complication)
+//   /snapshot     GET, app token: latest snapshot, and when the hub was last heard; ?once: not watching (widgets, complication)
 //   /history      GET ?since=<minute>, app token
 //   /settings     PUT, app token: rules etc., sent on to the hub
 //   /devices      POST {install, token, env}, app token: a phone registering for push
@@ -35,6 +35,10 @@ function tokenFor(path: string, method: string, env: Env): string {
   return env.APP_TOKEN;
 }
 
+/// While the app token is being changed, the one before it too, until every app has the new one (README.md, "Setup").
+const before = (expected: string, env: Env) =>
+  expected === env.APP_TOKEN ? ((env as { APP_TOKEN_OLD?: string }).APP_TOKEN_OLD ?? "") : "";
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
@@ -57,7 +61,9 @@ export default {
 
     const expected = tokenFor(path, request.method, env);
     const given = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-    if (!expected || !given || !(await sameSecret(given, expected))) {
+    const old = before(expected, env);
+    const opens = async (key: string) => !!key && !!given && (await sameSecret(given, key));
+    if (!(await opens(expected)) && !(await opens(old))) {
       return new Response("unauthorized", { status: 401 });
     }
     // One van, one Durable Object.
