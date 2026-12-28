@@ -188,6 +188,10 @@ phone while the server is out of reach.
 **Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
 A new message number drops an unfinished one. Written in `firmware/lib/core/src/framing.h`, JunoKit and the Go probe.
 
+**The order.** Each app has a queue of its own (`firmware/lib/core/src/outbox.h`): `welcome` or a refusal, `ack`, `leveling`, `problems`, `snap`,
+`settings`, `day`, `problemKinds`. The last four are written when their turn comes, so a slow phone gets the newest once, not each one it
+missed. A message that has begun is finished first. An app that takes nothing for 10 s is disconnected.
+
 **Refused.** Out of buffers, the hub refuses a write and never sees the message. The app (`HubWrites` in JunoKit) then fails a command at
 once and never repeats it. It says `hello`, `live` (as wanted by then) and `told` again after a second, up to 3 times. With no `welcome` 10 s after
 `hello`, it connects afresh.

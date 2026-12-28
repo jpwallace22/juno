@@ -256,7 +256,8 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - The phone decides when a silent link is lost (0.72 s for an iPhone). Asking for longer is refused below 6 s (Apple's Accessory Design
   Guidelines), and that long, a tap could go into a dead link.
 - Every Bluetooth message and reply takes its buffers from NimBLE's first pool, `msys_1`, never the second. When it's empty, NimBLE refuses
-  what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and the longest a send held the loop.
+  what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and
+  the longest a message took. So the hub sends a chunk only while the pool has room for it and 8 more, and does other work until then.
 - NimBLE uses task notifications for its own replies. Never use them on a task that writes to a device.
 - NimBLE is pinned and patched: read `firmware/patches/README.md` before changing its version.
 

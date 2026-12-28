@@ -139,9 +139,8 @@ void catalogue(JsonArray out) {
 
 std::vector<std::string> forPhone(const std::string& install, ShownById& shown, bool serverUp) {
     std::lock_guard<std::mutex> lock(mu);
-    ShownById& before = onPhones[install];
-    if (!install.empty())
-        for (const auto& [id, what] : before) shown.emplace(id, what);  // from an earlier connection
+    if (const auto before = onPhones.find(install); before != onPhones.end())
+        for (const auto& [id, what] : before->second) shown.emplace(id, what);  // from an earlier connection
     const std::vector<ProblemChange> changes = tracker.forPhone(shown, serverUp);
     std::map<std::string, JsonDocument> byStart;  // a message is about one start of the hub (`boot`)
     for (const auto& c : changes) {
@@ -157,11 +156,7 @@ std::vector<std::string> forPhone(const std::string& install, ShownById& shown, 
         o["text"] = c.text;
         o["at"] = c.at;
         if (const uint32_t now = epoch(); c.at && now > c.at + kLateAfterS) o["late"] = timeOfDay(c.at);
-        if (c.type == ProblemChange::Type::cleared) before[c.id] = shown[c.id];  // it says `told` only of what's new
     }
-    for (auto it = before.begin(); it != before.end();)
-        it = tracker.knows(it->first) ? std::next(it) : before.erase(it);
-    if (before.empty() || install.empty()) onPhones.erase(install);
     std::vector<std::string> out;
     for (auto& [boot, d] : byStart) {
         d["t"] = "problems";
@@ -169,6 +164,17 @@ std::vector<std::string> forPhone(const std::string& install, ShownById& shown, 
         serializeJson(d, out.emplace_back());
     }
     return out;
+}
+
+void sentToPhone(const std::string& install, const ShownById& shown) {
+    if (install.empty()) return;
+    std::lock_guard<std::mutex> lock(mu);
+    ShownById& before = onPhones[install];
+    for (const auto& [id, what] : shown)
+        if (what.cleared) before[id] = what;  // it says `told` only of what's new
+    for (auto it = before.begin(); it != before.end();)
+        it = tracker.knows(it->first) ? std::next(it) : before.erase(it);
+    if (before.empty()) onPhones.erase(install);
 }
 
 void told(const std::string& id, const std::string& install, const Shown& what) {

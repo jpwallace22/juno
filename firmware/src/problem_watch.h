@@ -27,6 +27,8 @@ void had(JsonArrayConst ids);  // the server has these, which are over
 /// The messages a phone needs now, if any: what's wrong that the server hasn't heard of, and what's over. `shown` is what it's
 /// been given on this connection.
 std::vector<std::string> forPhone(const std::string& install, ShownById& shown, bool serverUp);
+/// Those messages have gone to it, so it isn't given them again on its next connection.
+void sentToPhone(const std::string& install, const ShownById& shown);
 
 /// The phone showed this problem itself: the server is told, so it won't push the same one to that phone when Starlink
 /// returns.

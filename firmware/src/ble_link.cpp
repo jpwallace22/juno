@@ -21,6 +21,7 @@
 #include "leveling_session.h"
 #include "link_session.h"
 #include "messages.h"
+#include "outbox.h"
 #include "secrets.h"
 #include "history.h"
 #include "problem_watch.h"
@@ -52,17 +53,23 @@ constexpr const char* kName = "Juno Hub";
 constexpr size_t kMaxClients = 2;
 constexpr Millis kSnapEvery = 5 * kSecond;
 constexpr Millis kSignalEvery = 2 * kSecond;
+// A phone that takes nothing for this long is let go: by now its app has given up on Bluetooth and moved to the server.
+constexpr Millis kStuckAfter = 10 * kSecond;
+constexpr int kKeepFree = 8;  // of NimBLE's buffers, for its own messages and what the phones write
 
 struct Client {
+    uint32_t serial = 0;  // who it is to the loop: a handle is used again
     uint16_t handle{};
-    Millis connectedAt;
+    Millis connectedAt = 0;
     LinkSession session{APP_TOKEN};
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
+    Outbox out;
     ShownById shown;                 // the problems it was sent (the Bluetooth backup)
+    std::optional<ShownById> next;   // the same, once those in `out` have gone
     int8_t signal = 0, weakest = 0;  // dBm, as the hub hears it (0: not read yet)
-    Millis longestSend = 0;          // the longest one message to it held the main loop
+    bool lettingGo = false;          // it took nothing for too long
     bool glanced = false;            // read the glance
 
     /// Who it is, for the log: only an app that signs in says.
@@ -74,8 +81,9 @@ struct Client {
 
 std::mutex mu;  // clients and inbox: written from the NimBLE task, read from the loop
 std::vector<Client> clientList;
+uint32_t lastSerial = 0;
 struct Arrived {
-    uint16_t handle = 0;
+    uint32_t serial = 0;
     std::string json;
     Millis at = 0;
 };
@@ -87,58 +95,41 @@ NimBLECharacteristic *txChar = nullptr, *glanceChar = nullptr;
 uplink::CommandHandler handleCommand;
 LevelingSession leveling;  // the loop only
 
-Client* find(uint16_t handle) {
+Client* find(uint32_t serial) {
+    for (auto& c : clientList)
+        if (c.serial == serial) return &c;
+    return nullptr;
+}
+/// For NimBLE's callbacks, which know only the connection.
+Client* onHandle(uint16_t handle) {
     for (auto& c : clientList)
         if (c.handle == handle) return &c;
     return nullptr;
 }
 
-/// NimBLE's `msys_1` pool, which every message and reply comes from: how many buffers, and the fewest ever free. Not
+/// NimBLE's `msys_1` pool, which every message and reply comes from: how many buffers, how many are free and the fewest ever, and their size. Not
 /// os_msys_num_free(): that adds the second pool, which they never use.
 struct Buffers {
-    int total = 0, fewest = 0;
+    int total = 0, free = 0, fewest = 0, size = 0;
 };
 Buffers buffers() {
     os_mempool_info info;
     for (os_mempool* p = os_mempool_info_get_next(nullptr, &info); p; p = os_mempool_info_get_next(p, &info))
-        if (!strcmp(info.omi_name, "msys_1")) return {info.omi_num_blocks, info.omi_min_free};
+        if (!strcmp(info.omi_name, "msys_1"))
+            return {info.omi_num_blocks, info.omi_num_free, info.omi_min_free, int(info.omi_block_size)};
     return {};
 }
 
-/// Sends one message to one client as notifications on `tx`. Called from the loop only, without
-/// holding `mu` (a notification can wait on the NimBLE task, which takes `mu` in its callbacks).
-void send(uint16_t handle, uint8_t number, const std::string& json) {
-    const uint16_t mtu = server->getPeerMTU(handle);
-    const auto chunks = framing::split(number, json, mtu > 3 ? mtu - 3 : 20);
-    if (chunks.empty()) return void(log::error("ble: message too big to send (%u bytes)", unsigned(json.size())));
-    const Millis started = nowMs();
-    for (const auto& c : chunks) {
-        // The stack queues a handful of notifications; if it's full, give it a moment.
-        int tries = 0;
-        while (!txChar->notify(c.data(), c.size(), handle) && ++tries < 20) delay(10);
-        if (tries >= 20) {
-            log::warn("ble: notify failed, message dropped");
-            break;
-        }
-    }
+/// Adds a written message to what one client is owed. False if it has gone.
+bool owe(uint32_t serial, Outbox::What what, std::string json) {
     std::lock_guard<std::mutex> lock(mu);
-    if (Client* c = find(handle)) c->longestSend = std::max(c->longestSend, nowMs() - started);
-}
-
-uint8_t nextNumber(uint16_t handle) {
-    std::lock_guard<std::mutex> lock(mu);
-    Client* c = find(handle);
-    return c ? c->nextNumber++ : 0;
+    Client* c = find(serial);
+    if (c) c->out.add(what, std::move(json));
+    return c;
 }
 
 /// A heater command's answer comes seconds after it was asked for: the app may have gone by then.
-void sendAnswer(uint16_t handle, const std::string& id, const uplink::CommandResult& r) {
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        const Client* c = find(handle);
-        if (!c || !c->session.authed())
-            return log::warn("cmd %s: the app is gone, so it doesn't get the answer", shortId(id).c_str());
-    }
+void sendAnswer(uint32_t serial, const std::string& id, const uplink::CommandResult& r) {
     JsonDocument a;
     a["t"] = "ack";
     a["id"] = id;
@@ -148,7 +139,8 @@ void sendAnswer(uint16_t handle, const std::string& id, const uplink::CommandRes
     if (!r.fanJson.empty()) a["fan"] = serialized(r.fanJson);
     std::string out;
     serializeJson(a, out);
-    send(handle, nextNumber(handle), out);
+    if (!owe(serial, Outbox::What::answer, std::move(out)))
+        log::warn("cmd %s: the app is gone, so it doesn't get the answer", shortId(id).c_str());
 }
 
 std::string snapJson() {
@@ -183,10 +175,9 @@ std::string dayJson() {
 /// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off), problems it hasn't heard of
 /// go to the signed-in phone, which shows them itself and says so (`told`). Only the phone (the watch mirrors its
 /// notifications).
-void sendProblemBackup() {
-    const bool serverUp = uplink::connected();
+void oweProblems() {
     struct Phone {
-        uint16_t handle = 0;
+        uint32_t serial = 0;
         std::string install;
         ShownById shown;
     };
@@ -194,15 +185,17 @@ void sendProblemBackup() {
     {
         std::lock_guard<std::mutex> lock(mu);
         for (auto& c : clientList)
-            if (c.session.authed() && c.session.client() == "phone")
-                phones.push_back({c.handle, c.session.install(), c.shown});
+            if (c.session.authed() && c.session.client() == "phone" && !c.next && !c.out.sending())
+                phones.push_back({c.serial, c.session.install(), c.shown});
     }
     for (auto& p : phones) {
-        const std::vector<std::string> messages = problems::forPhone(p.install, p.shown, serverUp);
-        for (const auto& m : messages) send(p.handle, nextNumber(p.handle), m);
-        if (!messages.empty()) log::info("ble: problems to the phone (%s)", serverUp ? "over by now" : "Starlink off");
+        std::vector<std::string> messages = problems::forPhone(p.install, p.shown, uplink::connected());
+        if (messages.empty()) continue;
         std::lock_guard<std::mutex> lock(mu);
-        if (Client* c = find(p.handle)) c->shown = std::move(p.shown);
+        Client* c = find(p.serial);
+        if (!c) continue;
+        for (auto& m : messages) c->out.add(Outbox::What::problems, std::move(m));
+        c->next = std::move(p.shown);
     }
 }
 
@@ -220,12 +213,6 @@ std::string shownId(const LinkSession::Reply& r, const ShownById& shown) {
 /// 1, so the phone's `told` for it is dropped).
 void sendTestBackup() {
     if (!testWanted.exchange(false)) return;
-    std::vector<uint16_t> phones;
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        for (auto& c : clientList)
-            if (c.session.authed() && c.session.client() == "phone") phones.push_back(c.handle);
-    }
     JsonDocument d;
     d["t"] = "problems";
     d["boot"] = uplink::bootId();
@@ -241,8 +228,13 @@ void sendTestBackup() {
     c["at"] = uint32_t(time(nullptr));
     std::string out;
     serializeJson(d, out);
-    for (uint16_t h : phones) send(h, nextNumber(h), out);
-    log::info("notifications: test sent over Bluetooth to %u phone(s) (server out of reach)", unsigned(phones.size()));
+    unsigned phones = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (auto& c : clientList)
+            if (c.session.authed() && c.session.client() == "phone") c.out.add(Outbox::What::problems, out), phones++;
+    }
+    log::info("notifications: test for %u phone(s) over Bluetooth (server out of reach)", phones);
 }
 
 std::string problemKindsJson() {
@@ -259,7 +251,7 @@ std::string levelingNow(const LevelPage& p) {
 }
 
 /// An app starts, picks up or stops leveling: always answered at once, so it knows whether the press worked.
-void askLeveling(uint16_t handle, const LinkSession::Leveling& l, const std::string& who) {
+void askLeveling(uint32_t serial, const LinkSession::Leveling& l, const std::string& who) {
     using L = LinkSession::Leveling;
     if (l.ask == L::start) {
         leveling.start(l.id, nowMs());
@@ -271,7 +263,8 @@ void askLeveling(uint16_t handle, const LinkSession::Leveling& l, const std::str
     }
     if (l.id.empty()) return;  // only saying that it isn't leveling
     const bool on = l.ask != L::stop && leveling.resume(l.id);
-    send(handle, nextNumber(handle), on ? levelingNow(sensors::levelPage()) : levelingOver(l.id, leveling.why(l.id)));
+    owe(serial, Outbox::What::leveling,
+        on ? levelingNow(sensors::levelPage()) : levelingOver(l.id, leveling.why(l.id)));
 }
 
 /// Each new tilt reading (once a second) to the apps that asked, until it ends.
@@ -288,22 +281,20 @@ void sendLeveling() {
     const LevelPage p = reading ? sensors::levelPage() : LevelPage{};
     const bool over = leveling.update(nowMs(), reading ? std::optional(p.headLevel && p.endsLevel) : std::nullopt);
     if (!over && !reading) return;
-    std::vector<uint16_t> to;
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        for (const auto& c : clientList)
-            if (c.session.leveling()) to.push_back(c.handle);
-    }
     if (over) {
         screen::leveling(false);
         const bool level = leveling.why(leveling.id()) == std::string("level");
         log::info("leveling: ended (%s), %s", level ? "level for 2 min" : "30 min is the most",
                   leveling.summary(nowMs()).c_str());
     }
-    if (to.empty()) return;
     const std::string json = over ? levelingOver(leveling.id(), leveling.why(leveling.id())) : levelingNow(p);
-    for (uint16_t h : to) send(h, nextNumber(h), json);
-    if (over) return;
+    bool any = false;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (auto& c : clientList)
+            if (c.session.leveling()) c.out.add(Outbox::What::leveling, json), any = true;
+    }
+    if (over || !any) return;
     if (const Millis gap = leveling.sent(nowMs()); gap > 3 * kSecond)
         log::info("leveling: %.1f s without a reading", double(gap) / kSecond);
 }
@@ -319,6 +310,126 @@ std::string welcomeJson() {
     return out;
 }
 
+// ---- Sending: a chunk at a time, while there's room, so a phone at the edge of range holds up nobody
+
+/// One that's written when its turn comes.
+std::string write(Outbox::What what) {
+    switch (what) {
+        case Outbox::What::snapshot: return snapJson();
+        case Outbox::What::settings: return settingsJson();
+        case Outbox::What::day: return dayJson();
+        case Outbox::What::kinds: return problemKindsJson();
+        default: return "";
+    }
+}
+
+/// Begins the next message a client is owed, if it's between two. Written and split without holding `mu`: the NimBLE
+/// task takes that in its callbacks.
+void beginNext(uint32_t serial) {
+    std::optional<Outbox::Next> next;
+    uint16_t handle = 0;
+    uint8_t number = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        Client* c = find(serial);
+        if (!c || !(next = c->out.next())) return;
+        handle = c->handle, number = c->nextNumber++;
+    }
+    if (next->json.empty()) next->json = write(next->what);
+    const uint16_t mtu = server->getPeerMTU(handle);
+    auto chunks = framing::split(number, next->json, mtu > 3 ? mtu - 3 : 20);
+    if (chunks.empty()) log::error("ble: message too big to send (%u bytes)", unsigned(next->json.size()));
+    std::lock_guard<std::mutex> lock(mu);
+    Client* c = find(serial);
+    if (!c) return;
+    // Too big, and always will be: it counts as shown, or the phone would hear of no other problem.
+    if (chunks.empty() && c->next && !c->out.waiting(Outbox::What::problems))
+        c->shown = *std::exchange(c->next, std::nullopt);
+    c->out.begin(next->what, std::move(chunks), nowMs());
+}
+
+/// Whether NimBLE has the buffers for a chunk, and enough left over.
+bool room(size_t bytes) {
+    const Buffers b = buffers();
+    constexpr int kHeaders = 40;  // in each buffer, at most: its own and the packet's
+    return b.size > kHeaders && b.free >= int(bytes) / (b.size - kHeaders) + 1 + kKeepFree;
+}
+
+/// The problems a phone was owed have gone to it: it's been shown them.
+void problemsWent(const std::string& install, const ShownById& shown) {
+    problems::sentToPhone(install, shown);
+    log::info("ble: problems to the phone (%s)", uplink::connected() ? "over by now" : "Starlink off");
+}
+
+/// Sends one client one chunk. False: it has nothing to send, or there's no room now.
+bool sendChunk(uint32_t serial) {
+    beginNext(serial);
+    std::vector<uint8_t> chunk;
+    uint16_t handle = 0;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        const Client* c = find(serial);
+        if (!c || c->lettingGo || !c->out.sending()) return false;
+        chunk = c->out.chunk(), handle = c->handle;
+    }
+    if (!room(chunk.size()) || !txChar->notify(chunk.data(), chunk.size(), handle)) return false;
+    std::optional<ShownById> shown;
+    std::string install;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        Client* c = find(serial);
+        if (!c) return false;
+        if (c->out.took(nowMs()) == Outbox::What::problems && !c->out.waiting(Outbox::What::problems) && c->next) {
+            shown = c->shown = *std::exchange(c->next, std::nullopt);
+            install = c->session.install();
+        }
+    }
+    if (shown) problemsWent(install, *shown);
+    return true;
+}
+
+/// Lets go of a phone that has taken nothing for too long, one at a time: the buffers it holds may be what the other is
+/// waiting for.
+void letGoOfStuck() {
+    uint16_t handle = 0;
+    std::string who;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        const Millis now = nowMs();
+        Client* worst = nullptr;
+        for (auto& c : clientList)
+            if (!c.lettingGo && (!worst || c.out.stuckFor(now) > worst->out.stuckFor(now))) worst = &c;
+        if (!worst || worst->out.stuckFor(now) < kStuckAfter) return;
+        for (auto& c : clientList) c.out.unstick(now);
+        worst->lettingGo = true;
+        handle = worst->handle, who = worst->name();
+    }
+    log::warn("ble: client number %u (%s) took nothing for %d s: letting go", handle, who.c_str(),
+              int(kStuckAfter / kSecond));
+    server->disconnect(handle);
+}
+
+void sendAll() {
+    std::vector<uint32_t> all;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        for (const auto& c : clientList) all.push_back(c.serial);
+    }
+    // One chunk each in turn, so neither takes all the room.
+    for (bool any = true; any;) {
+        any = false;
+        for (const uint32_t serial : all) any |= sendChunk(serial);
+    }
+    letGoOfStuck();
+}
+
+/// Every signed-in client gets the newest of this, when its turn comes.
+void everyoneWants(Outbox::What what) {
+    std::lock_guard<std::mutex> lock(mu);
+    for (auto& c : clientList)
+        if (c.session.authed()) c.out.want(what);
+}
+
 // ---- NimBLE callbacks (NimBLE task)
 
 class ServerCallbacks : public NimBLEServerCallbacks {
@@ -326,7 +437,9 @@ class ServerCallbacks : public NimBLEServerCallbacks {
         size_t n;
         {
             std::lock_guard<std::mutex> lock(mu);
-            clientList.push_back(Client{info.getConnHandle(), nowMs()});
+            Client c;
+            c.serial = ++lastSerial, c.handle = info.getConnHandle(), c.connectedAt = nowMs();
+            clientList.push_back(std::move(c));
             n = clientList.size();
         }
         log::info("ble: client connected (%u of %u), number %u", unsigned(n), unsigned(kMaxClients),
@@ -340,21 +453,24 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
         int signal = 0, weakest = 0;
         Millis longest = 0;
+        size_t unanswered = 0;
         std::string who = "?";
         {
             std::lock_guard<std::mutex> lock(mu);
             for (auto it = clientList.begin(); it != clientList.end(); ++it)
                 if (it->handle == info.getConnHandle()) {
-                    signal = it->signal, weakest = it->weakest, longest = it->longestSend, who = it->name();
+                    signal = it->signal, weakest = it->weakest, longest = it->out.longest(), who = it->name();
+                    unanswered = it->out.waiting(Outbox::What::answer);
                     clientList.erase(it);
                     break;
                 }
         }
         const Buffers b = buffers();
         log::info(
-            "ble: client number %u (%s) disconnected (reason 0x%x), signal %d dBm, weakest %d; a send took up to %lld "
+            "ble: client number %u (%s) disconnected (reason 0x%x), signal %d dBm, weakest %d; a message took up to %lld "
             "ms, buffers down to %d of %d",
             info.getConnHandle(), who.c_str(), reason, signal, weakest, (long long)longest, b.fewest, b.total);
+        if (unanswered) log::warn("ble: it went without the answers to %u commands", unsigned(unanswered));
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;
@@ -363,11 +479,11 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
         const NimBLEAttValue v = ch->getValue();
         std::lock_guard<std::mutex> lock(mu);
-        Client* c = find(info.getConnHandle());
+        Client* c = onHandle(info.getConnHandle());
         if (!c) return;
         std::string msg;
         switch (c->rx.add(v.data(), v.size(), msg)) {
-            case framing::Reassembler::Result::done: inbox.push_back({c->handle, std::move(msg), nowMs()}); break;
+            case framing::Reassembler::Result::done: inbox.push_back({c->serial, std::move(msg), nowMs()}); break;
             case framing::Reassembler::Result::dropped: log::warn("ble: bad chunk, message dropped"); break;
             default: break;
         }
@@ -378,7 +494,7 @@ class GlanceCallbacks : public NimBLECharacteristicCallbacks {
     void onRead(NimBLECharacteristic* ch, NimBLEConnInfo& info) override {
         {
             std::lock_guard<std::mutex> lock(mu);
-            if (Client* c = find(info.getConnHandle())) c->glanced = true;
+            if (Client* c = onHandle(info.getConnHandle())) c->glanced = true;
         }
         VanState v;
         {
@@ -408,7 +524,7 @@ void readSignals() {
         int8_t dBm = 0;
         if (ble_gap_conn_rssi(h, &dBm) != 0 || dBm >= 0) continue;
         std::lock_guard<std::mutex> lock(mu);
-        if (Client* c = find(h)) c->signal = dBm, c->weakest = std::min(c->weakest, dBm);
+        if (Client* c = onHandle(h)) c->signal = dBm, c->weakest = std::min(c->weakest, dBm);
     }
 }
 }  // namespace
@@ -455,29 +571,32 @@ void poll() {
         std::lock_guard<std::mutex> lock(mu);
         todo.swap(inbox);
     }
-    for (auto& [handle, json, at] : todo) {
+    for (auto& [serial, json, at] : todo) {
         LinkSession::Reply r;
         {
             std::lock_guard<std::mutex> lock(mu);
-            Client* c = find(handle);
+            Client* c = find(serial);
             if (!c) continue;
             r = c->session.onMessage(json);
             if (r.welcome) c->lastSnap = nowMs();
         }
         if (!r.note.empty()) log::info("ble: %s", r.note.c_str());
-        if (!r.immediate.empty()) send(handle, nextNumber(handle), r.immediate);
+        if (!r.immediate.empty()) owe(serial, Outbox::What::reply, r.immediate);
         if (r.welcome) {
-            send(handle, nextNumber(handle), welcomeJson());
-            send(handle, nextNumber(handle), settingsJson());
-            send(handle, nextNumber(handle), snapJson());
-            if (history::dayVersion()) send(handle, nextNumber(handle), dayJson());
-            send(handle, nextNumber(handle), problemKindsJson());
+            const std::string welcome = welcomeJson();
+            std::lock_guard<std::mutex> lock(mu);
+            if (Client* c = find(serial)) {
+                c->out.add(Outbox::What::reply, welcome);
+                for (const auto what : {Outbox::What::snapshot, Outbox::What::settings, Outbox::What::kinds})
+                    c->out.want(what);
+                if (history::dayVersion()) c->out.want(Outbox::What::day);
+            }
         }
         if (!r.settings.empty()) {
             std::string by = "Juno (";
             {
                 std::lock_guard<std::mutex> lock(mu);
-                if (Client* c = find(handle)) by += c->session.client();
+                if (Client* c = find(serial)) by += c->session.client();
             }
             settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
         }
@@ -485,16 +604,16 @@ void poll() {
             std::string who = "an app";
             {
                 std::lock_guard<std::mutex> lock(mu);
-                if (Client* c = find(handle)) who = "the " + c->session.client();
+                if (Client* c = find(serial)) who = "the " + c->session.client();
             }
-            askLeveling(handle, r.leveling, who);
+            askLeveling(serial, r.leveling, who);
         }
         if (r.told > 0) {  // 0: the test notification
             std::string install, id;
             Shown what;
             {
                 std::lock_guard<std::mutex> lock(mu);
-                if (Client* c = find(handle)) {
+                if (Client* c = find(serial)) {
                     install = c->session.install(), id = shownId(r, c->shown);
                     if (const auto s = c->shown.find(id); s != c->shown.end()) what = s->second;
                 }
@@ -505,9 +624,9 @@ void poll() {
             uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan, at};
             {
                 std::lock_guard<std::mutex> lock(mu);
-                if (Client* c = find(handle)) command.from = "the " + c->session.client() + " over Bluetooth";
+                if (Client* c = find(serial)) command.from = "the " + c->session.client() + " over Bluetooth";
             }
-            handleCommand(command, [to = handle, id = r.commandId](const uplink::CommandResult& res) {
+            handleCommand(command, [to = serial, id = r.commandId](const uplink::CommandResult& res) {
                 sendAnswer(to, id, res);
             });
         }
@@ -520,50 +639,31 @@ void poll() {
     if (sentVersion == UINT32_MAX) sentVersion = settings::version();
     if (settings::version() != sentVersion) {
         sentVersion = settings::version();
-        std::vector<uint16_t> to;
-        {
-            std::lock_guard<std::mutex> lock(mu);
-            for (auto& c : clientList)
-                if (c.session.authed()) to.push_back(c.handle);
-        }
-        const std::string json = settingsJson();
-        for (uint16_t h : to) send(h, nextNumber(h), json);
+        everyoneWants(Outbox::What::settings);
     }
 
-    sendProblemBackup();
+    oweProblems();
     sendTestBackup();
 
     // The day series changed (each minute): every signed-in client gets it.
     static uint32_t daySent = UINT32_MAX;
     if (const uint32_t v = history::dayVersion(); v != daySent && v) {
         daySent = v;
-        std::vector<uint16_t> to;
-        {
-            std::lock_guard<std::mutex> lock(mu);
-            for (auto& c : clientList)
-                if (c.session.authed()) to.push_back(c.handle);
-        }
-        if (!to.empty()) {
-            const std::string json = dayJson();
-            for (uint16_t h : to) send(h, nextNumber(h), json);
-        }
+        everyoneWants(Outbox::What::day);
     }
 
     // Snapshots every 5 s to each client that wants them.
-    std::vector<uint16_t> due;
     {
         std::lock_guard<std::mutex> lock(mu);
         const Millis now = nowMs();
         for (auto& c : clientList)
             if (c.session.live() && now - c.lastSnap >= kSnapEvery) {
                 c.lastSnap = now;
-                due.push_back(c.handle);
+                c.out.want(Outbox::What::snapshot);
             }
     }
-    if (!due.empty()) {
-        const std::string snap = snapJson();
-        for (uint16_t h : due) send(h, nextNumber(h), snap);
-    }
+
+    sendAll();
 }
 
 void testRetry() {
