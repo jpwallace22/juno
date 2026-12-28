@@ -31,7 +31,9 @@ sequenceDiagram
   Hub-->>Srv: ack
   Srv-->>App: ack
   Note over App,Hub: In the van, over Bluetooth
-  App->>Hub: hello (token)
+  App->>Hub: hello
+  Hub-->>App: prove
+  App->>Hub: proof
   Hub-->>App: welcome, settings, snap, day, problemKinds
   Hub-->>App: snap, every 5 s
   App->>Hub: cmd
@@ -161,7 +163,6 @@ Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 | `hub` | `online`, `lastSeen`, when the hub comes or goes |
 | `ack` | The hub's, or the server's own when the hub is offline (then with `lastSeen`) |
 | `day`, `settings`, `problemKinds` | The hub's latest, on connecting and when they change |
-
 | `clock` | Answers the phone's: `mine` as it was sent, and `now`, the server's clock in Unix ms |
 
 The phone sends `cmd` and `clock` (`mine`: any number, its own clock).
@@ -174,9 +175,12 @@ long, and `askedMs` counts from when it woke, so a hub that speaks is never take
 
 ### A press's time
 
-`made`, in a `cmd`, is when the press was made, by the clock of whoever checks it: through the server that's the server's, in Unix ms. Made over 5 s
-before it arrives, or over 5 s ahead, it's refused with `late`, so a press held up on the way never runs later. An app learns the
-clock from `now` in `state` and `clock`. A `cmd` without `made` is from an old app, and never late.
+`made`, in a `cmd`, is when the press was made, by the clock of whoever checks it: through the server that's the server's, in Unix ms, and over
+Bluetooth the hub's uptime in ms, from `prove`. Made over 5 s before it arrives, or over 5 s ahead, it's refused with `late`, so a press held
+up on the way never runs later. The hub checks as well, when it takes the press from its queue.
+
+An app learns the server's clock from `now` in `state` and `clock`; the hub asks for it after `welcome` and each hour. A `cmd` without `made` is
+from an old app, and never late.
 
 ## Over Bluetooth
 
@@ -191,15 +195,42 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 
 | App to hub | Carries |
 |---|---|
-| `hello` | `token` (the app token), `client` (`phone` or `watch`), `app` (version), `install` (the phone's push registration). Must come first: anything else is refused until then |
+| `hello` | `n` (32 random hex digits), `client` (`phone` or `watch`), `app` (version), `install` (the phone's push registration). [Signing in](#signing-in) must come first: anything else is refused until then |
+| `proof` | `mac`: the app has the key |
 | `live` | `on`: snapshots or not. Off in the background |
 | `cmd` | As through the server |
 | `settings` | The fields to change |
 | `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
 
-The hub sends `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds`, `ack` and `leveling`, and `problems` (with `boot`) to the
+The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds`, `ack` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
+
+### Signing in
+
+The app and the hub share `BLUETOOTH_KEY`, 32 random bytes, and never send it: each proves it has it. So what's overheard beside the van opens nothing,
+there or on the server. It isn't encryption: someone nearby can still read what's shown.
+
+| | Is |
+|---|---|
+| `hello` | As above |
+| `prove` | JSON with the hub's own `n`, `up` (its uptime, ms) and `boot`, then 32 bytes: the hub's proof |
+| The transcript | SHA-256 of `hello` and of `prove` without its proof, as sent, each with its length in front (4 bytes, little-endian) |
+| The hub's proof | HMAC-SHA256 with the key, of `juno hub 1` and the transcript |
+| `mac` in `proof` | The same of `juno app 1` and the transcript, in hex |
+| The key for the seals | The same of `juno seal 1` and the transcript: for this sign-in only |
+
+A side whose proof is wrong is disconnected at once. The app trusts nothing in `prove` until it has checked it.
+
+**Everything the app sends after `proof` is sealed:** the byte 1, a count (4 bytes, little-endian, always higher than the last), the first 16 bytes
+of an HMAC-SHA256 with the seal key of `app`, the count and the JSON, then the JSON. The hub ignores a message with a wrong seal
+or an old count. What the hub sends isn't sealed.
+
+An older app sends the app token in `hello`, as `token`, and seals nothing. The hub still takes it.
+
+Every side's tests read the examples in `firmware/test/fixtures/sign-in.json`.
+
+### On the radio
 
 **Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
 A new message number drops an unfinished one. Written in `firmware/lib/core/src/framing.h`, JunoKit and the Go probe.

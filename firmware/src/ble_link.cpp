@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
+#include <esp_random.h>
 
 #include <atomic>
 #include <deque>
@@ -61,7 +62,7 @@ struct Client {
     uint32_t serial = 0;  // who it is to the loop: a handle is used again
     uint16_t handle{};
     Millis connectedAt = 0;
-    LinkSession session{APP_TOKEN};
+    LinkSession session{APP_TOKEN, signin::keyFrom(BLUETOOTH_KEY)};
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
@@ -130,46 +131,8 @@ bool owe(uint32_t serial, Outbox::What what, std::string json) {
 
 /// A heater command's answer comes seconds after it was asked for: the app may have gone by then.
 void sendAnswer(uint32_t serial, const std::string& id, const uplink::CommandResult& r) {
-    JsonDocument a;
-    a["t"] = "ack";
-    a["id"] = id;
-    a["ok"] = r.ok;
-    if (!r.why.empty()) a["why"] = r.why;
-    if (!r.heaterJson.empty()) a["heater"] = serialized(r.heaterJson);
-    if (!r.fanJson.empty()) a["fan"] = serialized(r.fanJson);
-    std::string out;
-    serializeJson(a, out);
-    if (!owe(serial, Outbox::What::answer, std::move(out)))
+    if (!owe(serial, Outbox::What::answer, messages::ack(id, r.ok, r.why, r.heaterJson, r.fanJson)))
         log::warn("cmd %s: the app is gone, so it doesn't get the answer", shortId(id).c_str());
-}
-
-std::string snapJson() {
-    JsonDocument d;
-    d["t"] = "snap";
-    d["at"] = uint32_t(clock::synced() ? time(nullptr) : 0);
-    messages::buildSnapshot(d["s"].to<JsonObject>());
-    messages::buildHealth(d["h"].to<JsonObject>());
-    std::string out;
-    serializeJson(d, out);
-    return out;
-}
-
-std::string settingsJson() {
-    JsonDocument d;
-    deserializeJson(d, settings::json());
-    d["t"] = "settings";
-    std::string out;
-    serializeJson(d, out);
-    return out;
-}
-
-std::string dayJson() {
-    JsonDocument d;
-    d["t"] = "day";
-    messages::buildDay(d.as<JsonObject>());
-    std::string out;
-    serializeJson(d, out);
-    return out;
 }
 
 /// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off), problems it hasn't heard of
@@ -235,15 +198,6 @@ void sendTestBackup() {
             if (c.session.authed() && c.session.client() == "phone") c.out.add(Outbox::What::problems, out), phones++;
     }
     log::info("notifications: test for %u phone(s) over Bluetooth (server out of reach)", phones);
-}
-
-std::string problemKindsJson() {
-    JsonDocument d;
-    d["t"] = "problemKinds";
-    problems::catalogue(d["kinds"].to<JsonArray>());
-    std::string out;
-    serializeJson(d, out);
-    return out;
 }
 
 std::string levelingNow(const LevelPage& p) {
@@ -315,10 +269,10 @@ std::string welcomeJson() {
 /// One that's written when its turn comes.
 std::string write(Outbox::What what) {
     switch (what) {
-        case Outbox::What::snapshot: return snapJson();
-        case Outbox::What::settings: return settingsJson();
-        case Outbox::What::day: return dayJson();
-        case Outbox::What::kinds: return problemKindsJson();
+        case Outbox::What::snapshot: return messages::snapshot("snap");
+        case Outbox::What::settings: return messages::settings();
+        case Outbox::What::day: return messages::day();
+        case Outbox::What::kinds: return messages::problemKinds();
         default: return "";
     }
 }
@@ -573,12 +527,23 @@ void poll() {
     }
     for (auto& [serial, json, at] : todo) {
         LinkSession::Reply r;
+        uint8_t random[16];
+        esp_fill_random(random, sizeof random);
+        const LinkSession::Hub here{signin::hex(random, sizeof random), nowMs(), uplink::bootId()};
+        uint16_t handle = 0;
         {
             std::lock_guard<std::mutex> lock(mu);
             Client* c = find(serial);
-            if (!c) continue;
-            r = c->session.onMessage(json);
+            if (!c || c->lettingGo) continue;
+            handle = c->handle;
+            r = c->session.onMessage(json, here);
+            c->lettingGo |= r.letGo;
             if (r.welcome) c->lastSnap = nowMs();
+        }
+        if (r.letGo) {
+            log::warn("ble: client number %u: %s", handle, r.note.c_str());
+            server->disconnect(handle);
+            continue;
         }
         if (!r.note.empty()) log::info("ble: %s", r.note.c_str());
         if (!r.immediate.empty()) owe(serial, Outbox::What::reply, r.immediate);
@@ -621,7 +586,7 @@ void poll() {
             if (!id.empty()) problems::told(id, install, what);
         }
         if (r.runCommand) {
-            uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan, at};
+            uplink::Command command{r.commandId, "Bluetooth", r.heater, r.fan, at, r.made};
             {
                 std::lock_guard<std::mutex> lock(mu);
                 if (Client* c = find(serial)) command.from = "the " + c->session.client() + " over Bluetooth";

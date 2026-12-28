@@ -172,7 +172,7 @@ void test_glance_unknowns() {
 // ---- Session
 
 void test_cmd_before_hello_is_refused() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     const auto r = s.onMessage(R"({"t":"cmd","id":"c1","heater":{"on":true}})");
     TEST_ASSERT_FALSE(r.runCommand);
     TEST_ASSERT_EQUAL_STRING(R"({"t":"ack","id":"c1","ok":false,"why":"not-authorized"})", r.immediate.c_str());
@@ -180,16 +180,17 @@ void test_cmd_before_hello_is_refused() {
 }
 
 void test_wrong_token_is_ignored() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","token":"guess","client":"phone"})").welcome);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","client":"phone"})").welcome);
     TEST_ASSERT_FALSE(s.authed());
-    TEST_ASSERT_FALSE(
-        LinkSession("").onMessage(R"({"t":"hello","token":""})").welcome);  // no token set: nobody gets in
+    TEST_ASSERT_FALSE(LinkSession("", std::nullopt)
+                          .onMessage(R"({"t":"hello","token":""})")
+                          .welcome);  // no token set: nobody gets in
 }
 
 void test_hello_then_live_and_commands() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_TRUE(s.onMessage(R"({"t":"hello","token":"secret","client":"watch","app":"1.0"})").welcome);
     TEST_ASSERT_TRUE(s.live());
     TEST_ASSERT_EQUAL_STRING("watch", s.client().c_str());
@@ -203,7 +204,7 @@ void test_hello_then_live_and_commands() {
 }
 
 void test_fan_commands_too() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"cmd","id":"f0","fan":{"resync":true}})").runCommand);  // not before hello
     s.onMessage(R"({"t":"hello","token":"secret"})");
     auto r = s.onMessage(R"({"t":"cmd","id":"f1","fan":{"mode":"manual","speed":6}})");
@@ -216,7 +217,7 @@ void test_fan_commands_too() {
 }
 
 void test_settings_need_hello() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_TRUE(s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.empty());
     s.onMessage(R"({"t":"hello","token":"secret"})");
     TEST_ASSERT_EQUAL_STRING(R"({"t":"settings","propaneFullMM":230})",
@@ -224,7 +225,7 @@ void test_settings_need_hello() {
 }
 
 void test_garbage_is_harmless() {
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_FALSE(s.onMessage("not json").welcome);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"live","on":true})").welcome);
     TEST_ASSERT_FALSE(s.live());
@@ -232,7 +233,7 @@ void test_garbage_is_harmless() {
 
 // The Bluetooth backup: the phone names its install in hello, and reports the episodes it showed.
 void test_install_and_told() {
-    LinkSession s("tok");
+    LinkSession s("tok", std::nullopt);
     TEST_ASSERT_EQUAL(-1, s.onMessage(R"({"t":"told","episode":3})").told);  // before hello: ignored
     s.onMessage(R"({"t":"hello","token":"tok","client":"phone","install":"abc-123"})");
     TEST_ASSERT_EQUAL_STRING("abc-123", s.install().c_str());

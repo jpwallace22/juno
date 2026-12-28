@@ -12,6 +12,7 @@
 #include <mutex>
 
 #include "clock.h"
+#include "clock_offset.h"
 #include "command_id.h"
 #include "console.h"
 #include "history.h"
@@ -48,6 +49,7 @@ struct Arrival {
     std::string settings;         // or the server's settings
     bool timed = false;           // which it keeps the times of
     Millis at = 0;
+    std::optional<Millis> made;  // by our clock
 };
 struct Answer {
     std::string id;
@@ -67,6 +69,8 @@ char boot[17];  // random per boot, so the server knows problem episodes and log
 // Everything below is the internet task's own.
 WebSocketsClient ws;
 Millis lastBeat = 0, lastSnap = 0;
+ClockOffset serverClock;
+Millis clockAsked = 0;
 
 // Backfill progress (set by "welcome").
 uint32_t histUpTo = 0;               // newest minute the server has
@@ -89,10 +93,11 @@ size_t restoringCount = 0;
 uint32_t restoreBefore = 0;  // epoch minute: rows before this
 int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning rows back into samples
 
+bool send(const std::string& json) { return ws.sendTXT(json.c_str(), json.size()); }
 bool sendJson(JsonDocument& doc) {
     std::string out;
     serializeJson(doc, out);
-    return ws.sendTXT(out.c_str(), out.size());
+    return send(out);
 }
 
 // ---- Messages to the server
@@ -111,12 +116,12 @@ void sendHello() {
     sendJson(d);
 }
 
-void sendSnapshot(const char* type) {
+/// Asks the server its time: a press through it says when it was made by that clock.
+void askClock() {
+    clockAsked = nowMs();
     JsonDocument d;
-    d["t"] = type;
-    d["at"] = uint32_t(time(nullptr));
-    messages::buildSnapshot(d["s"].to<JsonObject>());
-    messages::buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
+    d["t"] = "clock";
+    d["mine"] = clockAsked;
     sendJson(d);
 }
 
@@ -195,20 +200,14 @@ uint32_t daySent = UINT32_MAX;
 void sendDay() {
     const uint32_t v = history::dayVersion();
     if (v == daySent || v == 0) return;
-    JsonDocument d;
-    d["t"] = "day";
-    messages::buildDay(d.as<JsonObject>());
-    sendJson(d);
+    send(messages::day());
     daySent = v;
 }
 
 void sendSettings() {
     const uint32_t v = settings::version();
     if (v == settingsSent) return;
-    JsonDocument d;
-    deserializeJson(d, settings::json());
-    d["t"] = "settings";
-    sendJson(d);
+    send(messages::settings());
     settingsSent = v;
 }
 
@@ -225,10 +224,7 @@ std::string duration(Millis ms) {
 /// The problem catalogue (Juno builds its notification switches from it), once per connection.
 void sendProblemKinds() {
     if (kindsSent) return;
-    JsonDocument d;
-    d["t"] = "problemKinds";
-    problems::catalogue(d["kinds"].to<JsonArray>());
-    sendJson(d);
+    send(messages::problemKinds());
     kindsSent = true;
 }
 
@@ -283,17 +279,9 @@ void sendLogs() {
 }
 
 void sendAnswer(const Answer& a) {
-    const std::string& id = a.id;
     const CommandResult& r = a.result;
-    JsonDocument d;
-    d["t"] = "ack";
-    d["id"] = id;
-    d["ok"] = r.ok;
-    if (!r.why.empty()) d["why"] = r.why;
-    if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
-    if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
-    if (!open || !sendJson(d))
-        log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(id).c_str());
+    if (!open || !send(messages::ack(a.id, r.ok, r.why, r.heaterJson, r.fanJson)))
+        log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(a.id).c_str());
 }
 
 void sendAnswers() {
@@ -343,6 +331,7 @@ void onMessage(const char* text, size_t n) {
         log::info("uplink: welcome (server has history to minute %lu)", (unsigned long)histUpTo);
         startRestore();
         daySent = UINT32_MAX;  // the server gets it again
+        askClock();
     } else if (!strcmp(t, "live")) {
         liveMode = d["on"] | false;
         log::info("uplink: live %s", liveMode ? "on (Juno is watching)" : "off");
@@ -350,9 +339,14 @@ void onMessage(const char* text, size_t n) {
     } else if (!strcmp(t, "cmd")) {
         Arrival c;
         c.id = d["id"] | "";
+        // In the server's clock. Not known yet: it counts from when it came in.
+        if (d["made"].is<int64_t>()) c.made = serverClock.ours(d["made"].as<int64_t>()).value_or(nowMs());
         if (!d["fan"].isNull()) serializeJson(d["fan"], c.fan);
         else serializeJson(d["heater"], c.heater);
         arrived(std::move(c));
+    } else if (!strcmp(t, "clock")) {
+        if (d["mine"].is<Millis>() && d["now"].is<int64_t>())
+            serverClock.answered(d["mine"].as<Millis>(), d["now"].as<int64_t>(), nowMs());
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
     } else if (!strcmp(t, "problemsHad")) {
@@ -458,11 +452,13 @@ void run(bool wifi) {
     const Millis now = nowMs();
     if (liveMode && now - lastSnap >= kSnapEvery) {
         lastSnap = now;
-        sendSnapshot("snap");
+        send(messages::snapshot("snap"));
     }
+    // The server's clock: each hour, as ours drifts; each minute until an answer came quickly enough to go by.
+    if (now - clockAsked >= (serverClock.known() ? kHour : kMinute)) askClock();
     if (!lastBeat || now - lastBeat >= kBeatEvery) {
         lastBeat = now;
-        sendSnapshot("beat");
+        send(messages::snapshot("beat"));
     }
 }
 
@@ -478,7 +474,7 @@ void poll() {
             continue;
         }
         // The heater's answer comes seconds later (main.cpp).
-        handleCommand({a.id, "the server", a.heater, a.fan, a.at}, [id = a.id](const CommandResult& r) {
+        handleCommand({a.id, "the server", a.heater, a.fan, a.at, a.made}, [id = a.id](const CommandResult& r) {
             std::lock_guard<std::mutex> lock(mu);
             answers.push_back({id, r});
         });

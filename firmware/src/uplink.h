@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,7 +27,8 @@ struct Command {
     std::string id;    // as sent; empty: from here, and it's given one
     std::string from;  // for the log: "the server", "the phone"
     std::string heater, fan;
-    Millis at = 0;  // when it came in; 0: just now
+    Millis at = 0;                 // when it came in; 0: just now
+    std::optional<Millis> made{};  // when it was made, by our clock; nothing from an older app
 };
 /// Runs a command without waiting for it: the fan's is answered at once, the heater's seconds later. `answered` is
 /// called once for every command, from the main loop.

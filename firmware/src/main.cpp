@@ -49,6 +49,7 @@
 #include "settings.h"
 #include "data_usage.h"
 #include "velit.h"
+#include "waits.h"
 #include "victron.h"
 
 using namespace juno;
@@ -576,7 +577,13 @@ void remote(const hub::uplink::Command& c, const hub::uplink::Answered& answered
     const std::string id = hub::shortId(c.id.empty() ? hub::uplink::newCommandId() : c.id);
     hub::log::info("cmd %s: %s %s from %s", id.c_str(), fan ? "fan" : "heater", (fan ? c.fan : c.heater).c_str(),
                    c.from.c_str());
-    const hub::Millis at = c.at ? c.at : hub::nowMs();
+    const hub::Millis now = hub::nowMs(), at = c.at ? c.at : now;
+    if (c.made && hub::isLate(*c.made, now)) {
+        hub::uplink::CommandResult late;
+        late.why = "late";
+        hub::log::warn("cmd %s: refused: made %.1f s ago", id.c_str(), (double(now) - double(*c.made)) / 1000);
+        return answered(late);
+    }
     if (!fan) {
         HeaterCommand h{id, c.heater, answered, at, {}};
         std::lock_guard<std::mutex> lock(heaterMu);

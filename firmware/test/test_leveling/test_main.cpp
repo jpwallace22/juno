@@ -184,7 +184,7 @@ void test_leveling_requests() {
         serializeJson(ex["requests"][which], json);
         return s.onMessage(json).leveling;
     };
-    LinkSession s("secret");
+    LinkSession s("secret", std::nullopt);
     TEST_ASSERT_TRUE(say(s, "start").ask == LinkSession::Leveling::none);  // not before hello
     TEST_ASSERT_FALSE(s.leveling());
     s.onMessage(R"({"t":"hello","token":"secret","client":"phone"})");

@@ -1,0 +1,27 @@
+{
+  "about": "One sign-in over Bluetooth and what follows (docs/MESSAGES.md, \"Signing in\"), with a made-up key. Made with Python's hashlib, and read by the hub's tests, JunoKit's and the Mac probe's.",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "hello": "{\"t\":\"hello\",\"n\":\"00112233445566778899aabbccddeeff\",\"client\":\"phone\",\"app\":\"1.0\",\"install\":\"INSTALL-1\"}",
+  "prove": "{\"t\":\"prove\",\"n\":\"ffeeddccbbaa99887766554433221100\",\"up\":5312345,\"boot\":\"0123456789abcdef\"}",
+  "transcript": "1b77a1b42358e9c2bd925d0668425853aa9c611d324d8c5e522d9d5024711acc",
+  "hubProof": "0571a1a8fbe7ae6084a98626c52d57e3fe756d55f3528f77acec3c649e62a81d",
+  "appProof": "df76ab945603ec092520c5bcf5a7b487cd0128789471afc2412cb114076a5707",
+  "sealKey": "52689aa2283b364d5e674a09e9d9da5fa2929c58f9511efe71b1c09d9038683f",
+  "sealed": [
+    {
+      "count": 1,
+      "json": "{\"t\":\"live\",\"on\":true}",
+      "bytes": "01010000006dd4fb9049e6aaf418b5c8cfedb737497b2274223a226c697665222c226f6e223a747275657d"
+    },
+    {
+      "count": 2,
+      "json": "{\"t\":\"cmd\",\"id\":\"c1\",\"made\":5313000,\"fan\":{\"speed\":3}}",
+      "bytes": "0102000000dc248230bf28eb565d3e22fbc4dbc4e87b2274223a22636d64222c226964223a226331222c226d616465223a353331333030302c2266616e223a7b227370656564223a337d7d"
+    },
+    {
+      "count": 70000,
+      "json": "{\"t\":\"told\",\"episode\":3,\"id\":\"\\u00e9\"}",
+      "bytes": "0170110100172c7fb48a172a6a753f001e4bbbc0a37b2274223a22746f6c64222c22657069736f6465223a332c226964223a225c7530306539227d"
+    }
+  ]
+}

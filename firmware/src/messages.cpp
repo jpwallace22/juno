@@ -6,10 +6,12 @@
 #include <cmath>
 #include <mutex>
 
+#include "clock.h"
 #include "config.h"
 #include "fan_messages.h"
 #include "history.h"
 #include "ota.h"
+#include "problem_watch.h"
 #include "readings.h"
 #include "settings.h"
 #include "state.h"
@@ -113,7 +115,7 @@ void buildSnapshot(JsonObject s) {
         if (v.propaneTrustedMM) {
             p["mm"] = *v.propaneTrustedMM;
             // The hub is the source of the tank model (its settings hold the full mark): Juno shows these.
-            const PropaneTank tank = settings::tank();
+            const PropaneTank tank = hub::settings::tank();
             const double full = tank.fraction(*v.propaneTrustedMM);
             p["pct"] = int(std::lround(full * 100));
             p["level"] = readings::levelName(readings::propaneLevel(int(std::lround(full * 100))));
@@ -274,6 +276,56 @@ void buildDay(JsonObject d) {
     for (float gb : month->days) days.add(std::round(gb * 10) / 10);
     o["length"] = month->length;
     o["hi"] = std::round(month->high * 10) / 10;
+}
+
+// ---- Whole messages
+
+static std::string written(const JsonDocument& d) {
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+std::string day() {
+    JsonDocument d;
+    d["t"] = "day";
+    buildDay(d.as<JsonObject>());
+    return written(d);
+}
+
+std::string settings() {
+    JsonDocument d;
+    deserializeJson(d, hub::settings::json());
+    d["t"] = "settings";
+    return written(d);
+}
+
+std::string problemKinds() {
+    JsonDocument d;
+    d["t"] = "problemKinds";
+    problems::catalogue(d["kinds"].to<JsonArray>());
+    return written(d);
+}
+
+std::string ack(const std::string& id, bool ok, const std::string& why, const std::string& heaterJson,
+                const std::string& fanJson) {
+    JsonDocument d;
+    d["t"] = "ack";
+    d["id"] = id;
+    d["ok"] = ok;
+    if (!why.empty()) d["why"] = why;
+    if (!heaterJson.empty()) d["heater"] = serialized(heaterJson);
+    if (!fanJson.empty()) d["fan"] = serialized(fanJson);
+    return written(d);
+}
+
+std::string snapshot(const char* type) {
+    JsonDocument d;
+    d["t"] = type;
+    d["at"] = clock::synced() ? uint32_t(time(nullptr)) : 0;
+    buildSnapshot(d["s"].to<JsonObject>());
+    buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
+    return written(d);
 }
 
 }  // namespace hub::messages
