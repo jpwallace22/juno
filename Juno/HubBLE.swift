@@ -6,7 +6,7 @@ import JunoKit
 #endif
 
 /// Juno's Bluetooth link to the hub in the van (docs/MESSAGES.md, "Over Bluetooth"): finds the hub's Juno service,
-/// signs in with the app token, and turns what the hub sends into the same messages the server sends
+/// signs in (`BluetoothSignIn` in JunoKit), and turns what the hub sends into the same messages the server sends
 /// (`ServerMessage`), so the rest of Juno handles both alike. Commands go back the same way.
 @Observable
 final class HubBLE: NSObject {
@@ -16,6 +16,11 @@ final class HubBLE: NSObject {
     }
     /// When the hub last sent anything (a snapshot every 5 s while signed in).
     private(set) var lastHeard: Date?
+    /// Since when it's been asked to: signed in, with Juno on screen.
+    @ObservationIgnored private(set) var askedSince: Date?
+
+    /// The way to the hub over Bluetooth.
+    var way: HubSession.Way { state == .signedIn ? .init(.up, heard: lastHeard, asked: askedSince) : .init(.none) }
 
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
     /// Connected, lost, or heard again after a silence (HubLink and WatchHub pick the way).
@@ -37,6 +42,13 @@ final class HubBLE: NSObject {
     @ObservationIgnored private var nextNumber: UInt8 = 0
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private var live = HubLive()
+    /// This connection's, from saying hello.
+    @ObservationIgnored private var session: BluetoothSignIn?
+    @ObservationIgnored private var helloAt: Int64 = 0
+    /// The hub's uptime. Off by at most half of `slowestClock`, which is well inside what a press may take.
+    @ObservationIgnored private var clock = ClockOffset(slowest: HubBLE.slowestClock)
+    private static let slowestClock: Int64 = 5000
+    @ObservationIgnored private var lastStartOver: String?
     @ObservationIgnored private var writes = HubWrites()
     /// Goes up with every connection lost, so what was planned for an earlier one isn't done to the next.
     @ObservationIgnored private var connection = 0
@@ -79,9 +91,10 @@ final class HubBLE: NSObject {
     }
 
     /// Sends a command's message, the heater's or the fan's; false if not signed in. If the hub refuses it, or the
-    /// link drops before it's answered, `onMessage` gets a failed answer at once.
-    func send(command message: Data?, id: String) -> Bool {
-        guard state == .signedIn, let message else { return false }
+    /// link drops before it's answered, `onMessage` gets a failed answer at once. `made`: by `Ticks`.
+    func send(_ command: any HubCommand, id: String, made: Int64) -> Bool {
+        guard state == .signedIn, let made = clock.theirs(made), let message = try? command.message(id: id, made: made)
+        else { return false }
         write(message, .command(id))
         return true
     }
@@ -89,7 +102,10 @@ final class HubBLE: NSObject {
     /// Snapshots every 5 s while Juno is on screen; off in the background (only problems matter there).
     /// Remembered when not signed in, and for later sign-ins.
     func setLive(_ on: Bool) {
-        if let message = live.set(on) { write(message, .live) }
+        if let message = live.set(on) {
+            write(message, .live)
+            askedSince = on ? .now : nil
+        }
     }
 
     /// Starts or stops leveling. Not signed in: the next sign-in says how things stand by then.
@@ -129,14 +145,29 @@ final class HubBLE: NSObject {
     }
 
     private func sayHello() {
-        write(
-            HubMessage.hello(
-                token: Secrets.serverAppToken, client: client,
-                app: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
-                install: install), .hello)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        session = BluetoothSignIn(key: Secrets.bluetoothKey, client: client, app: version, install: install)
+        guard let session else { return Log.warn("hub over Bluetooth: Juno's Bluetooth key isn't a key") }
+        clock = ClockOffset(slowest: Self.slowestClock)
+        helloAt = Ticks.now()
+        put(session.hello, .hello)
     }
 
+    /// The hub's answer to hello. If it hasn't got our key it's told nothing more.
+    private func prove(_ message: Data) {
+        guard state == .connecting else { return }
+        guard let proof = session?.proof(message) else { return startOver("wrong key") }
+        clock.answered(asked: helloAt, theirs: proof.up)
+        guard clock.theirs(helloAt) != nil else { return startOver("too slow to sign in") }
+        put(proof.message, .hello)  // refused: hello again, and a new proof
+    }
+
+    /// Everything after signing in goes sealed.
     private func write(_ message: Data, _ what: HubWrites.Message) {
+        if let sealed = session?.seal(message) { put(sealed, what) }
+    }
+
+    private func put(_ message: Data, _ what: HubWrites.Message) {
         guard let hub, let rx else { return }
         let maxChunk = hub.maximumWriteValueLength(for: .withResponse)
         let chunks = HubFraming.split(number: nextNumber, message: message, maxChunk: maxChunk)
@@ -180,7 +211,8 @@ final class HubBLE: NSObject {
 
     /// Lets go of a connection that's no use; `lost` then looks for the hub again.
     private func startOver(_ why: String) {
-        Log.warn("hub over Bluetooth: \(why), connecting again")
+        if why != lastStartOver { Log.warn("hub over Bluetooth: \(why), connecting again") }
+        lastStartOver = why
         if let hub { central?.cancelPeripheralConnection(hub) }
     }
 
@@ -191,6 +223,8 @@ final class HubBLE: NSObject {
         glance = nil
         reassembler = HubFraming.Reassembler()
         live.lost()
+        session = nil
+        askedSince = nil
         state = .off
     }
 
@@ -316,6 +350,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             return
         }
         guard c.uuid == txID, let chunk = c.value, let message = reassembler.add(chunk) else { return }
+        if BluetoothSignIn.isProve(message) { return prove(message) }
         lastHeard = .now
         let type = HubMessage.type(of: message)
         if type == "leveling" {
@@ -325,8 +360,9 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         if type == "welcome" {
             state = .signedIn
             lastFailure = nil
+            lastStartOver = nil
             Log.info("hub over Bluetooth: signed in")
-            if let off = live.welcomed() { write(off, .live) }
+            if let off = live.welcomed() { write(off, .live) } else { askedSince = .now }
             if let levelingNow { sendLeveling(levelingNow()) }
         }
         let decoded = ServerMessage.decode(message)

@@ -38,7 +38,7 @@ Each keeps its decisions apart from its hardware and network, so they can be tes
 | Hub | `firmware/lib/core`; decoders in `firmware/lib/juno`; messages shared with the fan's board in `firmware/lib/fanlink` | `firmware/src` |
 | Fan's board | `fan-board/lib` | `fan-board/src` |
 | Server | `server/src/lock.ts` | `server/src/van.ts` (the object, its tables, sockets), `server/src/ram.ts`, `server/src/push.ts`, and the modules below |
-| Apps | `JunoKit` | `Juno/HubBLE.swift`, `Juno/RemoteVan.swift`, `Watch/WatchHub.swift`, `Juno/VanLink.swift` |
+| Apps | `JunoKit` | `Juno/HubBLE.swift`, `Juno/RemoteVan.swift`, `Juno/ServerRoute.swift`, `Watch/WatchHub.swift`, `Juno/VanLink.swift` |
 
 - `server/src/index.ts` only checks the token and hands on to the one Durable Object. What the object does is in a module for each of the
   server's roles. Each gets the storage, the clock and the ways to send (`server/src/parts.ts`):
@@ -51,7 +51,7 @@ Each keeps its decisions apart from its hardware and network, so they can be tes
   | `server/src/delivery.ts` | Notifications: phones, badges, who's been told |
   | `server/src/presses.ts` | The locks and engine |
 
-- `Juno/Van.swift` and `Juno/HubBLE.swift` are the same code on the phone and the watch.
+- `Juno/Van.swift`, `Juno/HubBLE.swift` and `Juno/ServerRoute.swift` are the same code on the phone and the watch.
 - The hub's own screen is a client too: it draws from the hub's state, and its taps are commands.
 
 ## Who owns which data
@@ -115,7 +115,7 @@ sequenceDiagram
 ```
 
 - **It asks for a state** ("Manual, speed 6"), never a button.
-- **One way only, never both** (`LinkChoice` in JunoKit).
+- **One way only, never both** (`HubSession` in JunoKit).
 - **If the hub isn't connected** the server says so at once. It doesn't keep the command.
 - **The heater** is answered when it's done, seconds later. **The fan** is answered when it's accepted, and its card says `busy` until it's there.
 - **Its `id` is in every log line about it,** on every side.
@@ -208,7 +208,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | A setting | The hub's settings |
 | A notification | One entry in the hub's catalogue |
 | Work on the hub that waits | Its own task if it waits for the internet or a slow device, not the main loop |
-| A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `WatchHub`), not a new one |
+| A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `ServerRoute`, `WatchHub`), not a new one |
 | Something that needs protecting | Ask which key opens it. A new key only if none of these fits |
 | A cloud service | The server, and only if it can't be done in the van |
 

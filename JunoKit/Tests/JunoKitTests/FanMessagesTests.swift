@@ -51,8 +51,8 @@ final class FanMessagesTests: XCTestCase {
         ]
         XCTAssertEqual(Set(want.keys), Set(made.keys))
         for (name, command) in made {
-            let sent = try JSONSerialization.jsonObject(with: command.message(id: name)) as? NSDictionary
-            XCTAssertEqual(sent, ["t": "cmd", "id": name, "fan": want[name]!] as NSDictionary, name)
+            let sent = try JSONSerialization.jsonObject(with: command.message(id: name, made: 7)) as? NSDictionary
+            XCTAssertEqual(sent, ["t": "cmd", "id": name, "made": 7, "fan": want[name]!] as NSDictionary, name)
         }
     }
 

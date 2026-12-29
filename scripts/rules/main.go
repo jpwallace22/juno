@@ -60,7 +60,7 @@ var rules = []rule{
 	// The architecture. An exception added here changes the design: the owner decides (.claude/skills/architecture).
 	{
 		files: re(`^(Juno|PhoneWidgets|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift$`),
-		but:   re(`^(Juno/(Log|RemoteVan|VanLink)|Watch/(WatchHub|GlanceBackground))\.swift$`),
+		but:   re(`^(Juno/(Log|RemoteVan|ServerRoute|VanLink)|Watch/GlanceBackground)\.swift$`),
 		line:  re(`\b(URLSession\w*|URLRequest|NWConnection)\b`),
 		why:   `a new way to the server; use the ones there are (docs/ARCHITECTURE.md, "Where something new belongs")`,
 	},

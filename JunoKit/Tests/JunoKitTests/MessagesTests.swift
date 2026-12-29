@@ -12,10 +12,6 @@ final class MessagesTests: XCTestCase {
         }
         XCTAssertEqual(c.first?.identifier(boot: boot), "fridge-warm.b1.2")
         XCTAssertEqual(c.first?.late, "2:49 PM")
-        let hello =
-            try? JSONSerialization.jsonObject(
-                with: HubMessage.hello(token: "t", client: "phone", app: "1", install: "abc")) as? [String: Any]
-        XCTAssertEqual(hello?["install"] as? String, "abc")
     }
 
     /// The notification catalogue and the switches in the hub's settings.

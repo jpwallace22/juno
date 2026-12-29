@@ -65,20 +65,19 @@ final class WidgetFeed {
     }
 
     private func sendFanOff() async -> Bool {
-        let command = RemoteFanCommand(mode: .off), id = UUID().uuidString
-        guard let message = try? command.message(id: id) else { return false }
+        let command = RemoteFanCommand(mode: .off), id = UUID().uuidString, made = Ticks.now()
         hub.start()
         await wait(Self.hubAnswersWithin) { self.hub.state == .signedIn }
         asked = (id, nil)
         defer { asked = nil }
         let answer: ServerMessage.HeaterAck?
-        if hub.send(command: message, id: id) {
+        if hub.send(command, id: id, made: made) {
             Log.info(CommandLog.line(id, "\(command.logged) sent over Bluetooth, from the widget"))
             await wait(Self.hubAnswersWithin) { self.asked?.answer != nil }
             answer = asked?.answer
         } else {
             Log.info(CommandLog.line(id, "\(command.logged) sent to the server, from the widget"))
-            answer = await remote.command(message, id: id)
+            answer = await remote.route.press(command, id: id, made: made, answerWithin: 10)
         }
         let ok = answer?.ok ?? false
         let line = CommandLog.line(id, "answered: " + (ok ? "ok" : answer?.why ?? "nothing"))

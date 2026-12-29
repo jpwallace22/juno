@@ -51,8 +51,7 @@ final class Log: @unchecked Sendable {  // everything mutable is only touched on
     private func send() {
         guard !Van.useDemo, !sending, let body = waiting.body(source: Self.source) else { return }
         sending = true
-        var r = URLRequest(url: URL(string: Secrets.serverURL + "/logs")!)
-        r.setValue("Bearer \(Secrets.serverAppToken)", forHTTPHeaderField: "Authorization")
+        var r = ServerRoute.request("/logs")
         r.httpMethod = "POST"
         r.httpBody = body
         URLSession.shared.dataTask(with: r) { [self] data, _, _ in

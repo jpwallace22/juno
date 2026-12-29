@@ -306,7 +306,7 @@ public struct HubHealth: Codable, Equatable, Sendable {
 
 /// Messages from the Juno server to the app (docs/MESSAGES.md).
 public enum ServerMessage: Equatable, Sendable {
-    case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?)
+    case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?, hub: HubHeard)
     case snap(at: Date, snapshot: VanSnapshot, health: HubHealth?)
     case hub(online: Bool, lastSeen: Date?)
     case ack(HeaterAck)
@@ -361,6 +361,8 @@ public enum ServerMessage: Equatable, Sendable {
             var ok: Bool?
             var why: String?
             var heater: AckedHeater?
+            var heardMs: Double?
+            var askedMs: Double?
         }
         /// Only in an ack: `day` uses the same key for the fan's graph.
         struct AckedFan: Decodable { var fan: VanSnapshot.Fan? }
@@ -370,7 +372,8 @@ public enum ServerMessage: Equatable, Sendable {
         case "state":
             return .state(
                 snapshot: e.snapshot, at: date(e.at), lastSeen: date(e.lastSeen),
-                hubOnline: e.hubOnline ?? false, health: e.health)
+                hubOnline: e.hubOnline ?? false, health: e.health,
+                hub: HubHeard(heardMs: e.heardMs, askedMs: e.askedMs))
         case "snap":
             guard let s = e.s, let at = date(e.at) else { return .other }
             return .snap(at: at, snapshot: s, health: e.h)
@@ -406,6 +409,32 @@ public struct ServerSnapshot: Codable, Equatable, Sendable {
     public var lastSeen: Double?
     public var hubOnline: Bool
     public var health: HubHealth?
+    /// The server's clock, Unix ms.
+    public var now: Int64?
+    public var heardMs: Double?
+    public var askedMs: Double?
+
+    public var heard: HubHeard { .init(heardMs: heardMs, askedMs: askedMs) }
+}
+
+/// How long ago the server heard the hub, and since when it's been asking it to speak: nil if never, or not.
+public struct HubHeard: Equatable, Sendable {
+    public var heardMs: Double?, askedMs: Double?
+
+    public init(heardMs: Double? = nil, askedMs: Double? = nil) { self.heardMs = heardMs; self.askedMs = askedMs }
+
+    /// As a way to the hub, by this device's clock.
+    public func way(online: Bool, at now: Date = .now) -> HubSession.Way {
+        let ago = { (ms: Double?) in ms.map { now - $0 / 1000 } }
+        return .init(online ? .up : .none, heard: ago(heardMs), asked: ago(askedMs))
+    }
+}
+
+/// Something to ask of the heater or the fan, through the hub. `made`: when, by the clock of whoever checks it (docs/MESSAGES.md,
+/// "A press's time").
+public protocol HubCommand {
+    func message(id: String, made: Int64) throws -> Data
+    var logged: String { get }
 }
 
 extension Velit.Command {
@@ -421,7 +450,7 @@ extension Velit.Command {
     }
 }
 
-public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
+public struct RemoteHeaterCommand: HubCommand, Codable, Equatable, Sendable {
     public var on: Bool?
     public var thermostat: Bool?
     public var temp: Int?
@@ -434,15 +463,15 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
         self.gear = gear
     }
 
-    /// `{"t":"cmd","id":…,"heater":{…}}`
-    public func message(id: String) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var heater: RemoteHeaterCommand }
-        return try JSONEncoder().encode(Cmd(id: id, heater: self))
+    /// `{"t":"cmd","id":…,"made":…,"heater":{…}}`
+    public func message(id: String, made: Int64) throws -> Data {
+        struct Cmd: Encodable { var t = "cmd"; var id: String; var made: Int64; var heater: RemoteHeaterCommand }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, heater: self))
     }
 }
 
 /// What to ask of the roof fan: a state to be in, any combination (docs/MESSAGES.md, "Commands").
-public struct RemoteFanCommand: Codable, Equatable, Sendable {
+public struct RemoteFanCommand: HubCommand, Codable, Equatable, Sendable {
     public var mode: VanSnapshot.Fan.Mode?
     public var speed: Int?
     public var airOut: Bool?
@@ -459,10 +488,10 @@ public struct RemoteFanCommand: Codable, Equatable, Sendable {
         self.set = set; self.timer = timer; self.resync = resync
     }
 
-    /// `{"t":"cmd","id":…,"fan":{…}}`
-    public func message(id: String) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var fan: RemoteFanCommand }
-        return try JSONEncoder().encode(Cmd(id: id, fan: self))
+    /// `{"t":"cmd","id":…,"made":…,"fan":{…}}`
+    public func message(id: String, made: Int64) throws -> Data {
+        struct Cmd: Encodable { var t = "cmd"; var id: String; var made: Int64; var fan: RemoteFanCommand }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, fan: self))
     }
 }
 

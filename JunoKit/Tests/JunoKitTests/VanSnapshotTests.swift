@@ -73,7 +73,7 @@ final class VanSnapshotTests: XCTestCase {
     func testStateAndAckAndHub() {
         let state =
             #"{"t":"state","snapshot":null,"at":null,"lastSeen":1796595818,"hubOnline":false,"health":{"fw":"0.5.0","heapLowKB":72,"reset":"task watchdog","rssi":{"battery":-70}}}"#
-        guard case let .state(snap, _, lastSeen, online, health) = ServerMessage.decode(Data(state.utf8)) else {
+        guard case let .state(snap, _, lastSeen, online, health, _) = ServerMessage.decode(Data(state.utf8)) else {
             return XCTFail("not state")
         }
         XCTAssertNil(snap)
@@ -104,8 +104,9 @@ final class VanSnapshotTests: XCTestCase {
     /// Commands go out in exactly the shape the hub's firmware reads (main.cpp remoteHeater).
     func testHeaterCommandsMatchTheHub() throws {
         func json(_ c: Velit.Command) throws -> [String: Any] {
-            let d = try c.remote.message(id: "x")
+            let d = try c.remote.message(id: "x", made: 7)
             let o = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any])
+            XCTAssertEqual(o["made"] as? Int, 7)
             XCTAssertEqual(o["t"] as? String, "cmd")
             return try XCTUnwrap(o["heater"] as? [String: Any])
         }

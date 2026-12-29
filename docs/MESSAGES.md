@@ -42,13 +42,15 @@ sequenceDiagram
 
 ### Bluetooth or the server
 
-Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet. The phone and the watch (`LinkChoice` in JunoKit):
+Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet. The phone and the watch (`HubSession` and `LinkChoice` in JunoKit):
 
 - **Opening:** it tries both at once and uses the first one up. Once Bluetooth is signed in it uses that, and closes the server's live view.
-- **Bluetooth drops,** or is silent for 10 s: the server, straight away. It goes back once Bluetooth has held for 10 s, or at once if the
+- **Bluetooth drops,** or is silent for 12 s: the server, straight away. It goes back once Bluetooth has held for 10 s, or at once if the
   server can't reach the hub.
-- **A command goes one way only,** and the hub answers on the connection it came by. So the live view stays open until each command
-  sent through it is answered, or 20 s have passed.
+- **A command goes one way only.** If the hub is [lost](#here-lost-not-known) that way it takes the other, and if it's lost both ways it fails
+  at once. Nothing is kept to send later.
+- **Through the live view,** the hub answers on the connection a command came by, so the live view stays open until each command
+  sent through it is answered, or 20 s have passed. Before it's open the phone uses `POST /cmd`, as the watch does (`Juno/ServerRoute.swift`).
 - **A dead live view:** after 8 s with nothing heard, or on a change of network, the phone pings the server. With no answer in 4 s it opens a
   new one (`QuietCheck`).
 
@@ -59,7 +61,7 @@ again, about 2 s.
 ## Server endpoints
 
 Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the van's for `/van` and for reading `/logs`, the app's for the rest.
-The app's also goes over Bluetooth, unencrypted, so it can't work the locks or read when they were worked. The van's goes only to the server.
+An older app also sends the app's over Bluetooth, unencrypted, so it can't work the locks or read when they were worked. The van's goes only to the server.
 
 | Endpoint | Does |
 |---|---|
@@ -165,7 +167,7 @@ Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 | `day`, `settings`, `problemKinds` | The hub's latest, on connecting and when they change |
 | `clock` | Answers the phone's: `mine` as it was sent, and `now`, the server's clock in Unix ms |
 
-The phone sends `cmd` and `clock` (`mine`: any number, its own clock).
+The phone sends `cmd`, and can send `clock` (`mine`: any number, its own clock).
 
 ### Here, lost, not known
 
@@ -173,13 +175,24 @@ The phone sends `cmd` and `clock` (`mine`: any number, its own clock).
 that's been asked for a while and hasn't spoken is gone. After the server's object has slept, `heardMs` can be up to a minute too
 long, and `askedMs` counts from when it woke, so a hub that speaks is never taken for gone.
 
+The apps say it of each way, Bluetooth and the server (`HubSession` in JunoKit):
+
+| | When |
+|---|---|
+| **Here** | There's a way, and the hub was heard under 12 s ago: two of its snapshots missed, and a little over |
+| **Lost** | There's no way. Or it's been asked to speak for that long, and hasn't |
+| **Not known** | Anything else: only just opened, or only just asked |
+
+A press is sent unless the hub is lost.
+
 ### A press's time
 
 `made`, in a `cmd`, is when the press was made, by the clock of whoever checks it: through the server that's the server's, in Unix ms, and over
 Bluetooth the hub's uptime in ms, from `prove`. Made over 5 s before it arrives, or over 5 s ahead, it's refused with `late`, so a press held
 up on the way never runs later. The hub checks as well, when it takes the press from its queue.
 
-An app learns the server's clock from `now` in `state` and `clock`; the hub asks for it after `welcome` and each hour. A `cmd` without `made` is
+An app learns the server's clock from `now` in `/snapshot`, and asks for that first if it has to. A press that can't be sent within 5 s fails, and
+was never sent. The hub asks for the clock after `welcome` and each hour. A `cmd` without `made` is
 from an old app, and never late.
 
 ## Over Bluetooth
@@ -220,13 +233,14 @@ there or on the server. It isn't encryption: someone nearby can still read what'
 | `mac` in `proof` | The same of `juno app 1` and the transcript, in hex |
 | The key for the seals | The same of `juno seal 1` and the transcript: for this sign-in only |
 
-A side whose proof is wrong is disconnected at once. The app trusts nothing in `prove` until it has checked it.
+A side whose proof is wrong is disconnected at once. The app trusts nothing in `prove` until it has checked it. Over 5 s from `hello` to `prove` is too
+slow to tell the hub's clock by, so it connects afresh.
 
 **Everything the app sends after `proof` is sealed:** the byte 1, a count (4 bytes, little-endian, always higher than the last), the first 16 bytes
 of an HMAC-SHA256 with the seal key of `app`, the count and the JSON, then the JSON. The hub ignores a message with a wrong seal
 or an old count. What the hub sends isn't sealed.
 
-An older app sends the app token in `hello`, as `token`, and seals nothing. The hub still takes it.
+An older app sends the app token in `hello`, as `token`, and seals nothing. The hub still takes it; Juno and the probe no longer do that.
 
 Every side's tests read the examples in `firmware/test/fixtures/sign-in.json`.
 
@@ -240,8 +254,8 @@ A new message number drops an unfinished one. Written in `firmware/lib/core/src/
 missed. A message that has begun is finished first. An app that takes nothing for 10 s is disconnected.
 
 **Refused.** Out of buffers, the hub refuses a write and never sees the message. The app (`HubWrites` in JunoKit) then fails a command at
-once and never repeats it. It says `hello`, `live` (as wanted by then) and `told` again after a second, up to 3 times. With no `welcome` 10 s after
-`hello`, it connects afresh.
+once and never repeats it. It says `hello`, `live` (as wanted by then) and `told` again after a second, up to 3 times. Not signed in 20 s after
+connecting, it connects afresh.
 
 ### Leveling
 

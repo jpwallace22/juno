@@ -176,9 +176,7 @@ final class VanLink {
     }
 
     private func request(_ path: String) -> URLRequest {
-        var r = URLRequest(url: URL(string: Secrets.serverURL + path)!)
-        r.setValue("Bearer \(Secrets.serverVanToken)", forHTTPHeaderField: "Authorization")
-        return r
+        ServerRoute.request(path, token: Secrets.serverVanToken)
     }
 }
 
