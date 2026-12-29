@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-#include "roof_fan.h"
+#include "requests.h"
 #include "theme.h"
 #include "uptime.h"
 
@@ -39,7 +39,7 @@ bool sliderLive = false;  // teal: Manual
 void render();
 
 void send(const Request& q) {
-    seen = rooffan::ask(q), seenAt = nowMs();
+    seen = requests::fan(q), seenAt = nowMs();
     render();
 }
 

@@ -23,7 +23,6 @@
 #include "press_messages.h"
 #include "problem_watch.h"
 #include "requests.h"
-#include "roof_fan.h"
 #include "settings.h"
 #include "settings_page.h"
 #include "space_beam_view.h"
@@ -178,7 +177,7 @@ static void openSettings() {
     refreshSettings(), run(100);
 }
 
-fan::View rooffan::ask(const fan::Request& q) {
+fan::View requests::fan(const fan::Request& q) {
     asked.push_back(q);
     if (q.mode) {
         fanNow.mode = *q.mode, fanNow.running = *q.mode == fan::Mode::manual || *q.mode == fan::Mode::automatic;

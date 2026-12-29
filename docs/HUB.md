@@ -91,7 +91,7 @@ The rule is `lib/core/src/modes.h`. Console `mode` says who is watching; `idle` 
 ## Commands
 
 A command asks for a state ("Manual, speed 6"). It comes from the hub's screen or console, or from an app over Bluetooth or through the
-server, and `requests.cpp` takes them all. The fan page and the console's `fan {…}` go straight to `roof_fan.cpp`. Nothing is limited or checked: the devices have their own safeties.
+server, and `requests.cpp` takes them all. Nothing is limited or checked: the devices have their own safeties.
 
 - **Heater:** a press changes what's wanted of it (`firmware/lib/core/src/heater_target.h`), and goes on [the list](MESSAGES.md#presses) everyone sees. The `devices` task sends one frame
   at a time, for on or off, then mode, temperature and gear, and reads the status each second until it shows, for up to 8 s: the heater reports its old state for about 3 s.
@@ -101,7 +101,7 @@ server, and `requests.cpp` takes them all. The fan page and the console's `fan {
   - **Then it's let go,** so a heater changed later by its own remote is left alone.
   - An update or a console `restart` waits until nothing is wanted.
   - For an app that goes by `ack`, that comes when the press has ended, with the state read back.
-- **Fan:** answered at once, and carried out after. `busy` in the snapshot shows it's still getting there.
+- **Fan:** the `ack` comes at once, and it's carried out after. `busy` in the snapshot shows it's still getting there, and its press on the list how it ended.
 - **Offline:** the server answers `van-offline` at once and never queues a command, so nothing moves hours later.
 
 ## Roof fan

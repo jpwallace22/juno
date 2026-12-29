@@ -20,6 +20,7 @@
 #include "log.h"
 #include "longest_waits.h"
 #include "radio.h"
+#include "requests.h"
 #include "secrets.h"
 #include "state.h"
 #include "uptime.h"
@@ -331,6 +332,7 @@ void round() {
         }
     }
     publish(nowMs());
+    requests::fanMoved();
 }
 
 void task(void*) {
@@ -367,43 +369,39 @@ void heard(const uint8_t* d, size_t n, int signal) {
     }
 }
 
-uplink::CommandResult command(const std::string& id, const std::string& json, Millis at) {
-    uplink::CommandResult r;
+Asked command(const std::string& id, const std::string& json, Millis at) {
+    Asked a;
+    uplink::CommandResult& r = a.result;
     JsonDocument d;
-    if (deserializeJson(d, json)) return r.why = "bad command", r;
+    if (deserializeJson(d, json)) return r.why = "bad command", a;
     const fan::Command c = fan::readCommand(d.as<JsonVariantConst>());
-    if (!c.request) return r.why = c.why, r;
-    if (!ready) return r.why = "fan-not-responding", r;
-    const Millis now = nowMs();
-    std::lock_guard<std::mutex> lock(mu);
-    const fan::Answer a = controller.request(*c.request, now);
-    r.ok = a != fan::Answer::notResponding;
-    if (r.ok) asking(id, now, at);
-    wake();
-    if (!r.ok) r.why = "fan-not-responding";
-    JsonDocument card;
-    fan::write(card.to<JsonObject>(), controller.view(now));
-    serializeJson(card, r.fanJson);
-    return r;
-}
-
-fan::View ask(const fan::Request& q) {
+    if (!c.request) return r.why = c.why, a;
+    if (!ready) return r.why = "fan-not-responding", a;
     const Millis now = nowMs();
     {
         std::lock_guard<std::mutex> lock(mu);
-        const std::string id = uplink::newCommandId();
-        JsonDocument d;
-        fan::write(d.to<JsonObject>(), q);
-        std::string json;
-        serializeJson(d, json);
-        log::info("cmd %s: fan %s from the hub's screen", id.c_str(), json.c_str());
-        if (controller.request(q, now) != fan::Answer::notResponding) asking(id, now, now);
-        else log::warn("cmd %s: failed: fan-not-responding", id.c_str());
+        const fan::Mode before = controller.view(now).mode;
+        const fan::Answer said = controller.request(*c.request, now);
+        r.ok = said != fan::Answer::notResponding;
+        if (r.ok) asking(id, now, at);
+        else r.why = "fan-not-responding";
+        const fan::View v = controller.view(now);
+        a.already = said == fan::Answer::nothing && !v.busy;
+        // Going into a mode starts afresh, so nothing asked for before still stands.
+        a.parts = fan::partsOf(*c.request);
+        a.over = c.request->mode || v.mode != before ? fan::kAllParts : a.parts;
+        JsonDocument card;
+        fan::write(card.to<JsonObject>(), v);
+        serializeJson(card, r.fanJson);
         wake();
     }
     publish(now);
+    return a;
+}
+
+fan::View now() {
     std::lock_guard<std::mutex> lock(mu);
-    return controller.view(now);
+    return controller.view(nowMs());
 }
 
 void stop() {
@@ -451,10 +449,7 @@ bool handleCommand(const std::string& line) {
         if (isOpen) stressWrites = n;
         console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log" : "not connected");
     } else if (!rest.empty() && rest[0] == '{') {
-        const std::string id = uplink::newCommandId();
-        log::info("cmd %s: fan %s from the console", id.c_str(), rest.c_str());
-        const auto r = command(id, rest, nowMs());
-        console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());
+        requests::take({"", "the console", "", rest});  // the log says
     } else {
         console.printf("fan: %s\n", describe().c_str());
     }

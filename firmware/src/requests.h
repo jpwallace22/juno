@@ -2,6 +2,7 @@
 #include <optional>
 #include <string>
 
+#include "fan.h"
 #include "heater_target.h"
 #include "press_list.h"
 #include "press_messages.h"
@@ -20,6 +21,7 @@ struct Taken {
     HeaterWant want;
 };
 Taken heater(const std::string& json);
+fan::View fan(const fan::Request& q);
 /// How a press went; nothing if it's no longer on the list.
 std::optional<PressList::Press> how(const std::string& id);
 
@@ -36,5 +38,7 @@ void heaterRead(const juno::velit::Status& s);
 std::optional<HeaterTarget::Frame> heaterNext();
 void heaterSent(uint8_t parts);
 void heaterLost();  // it can't be reached: everything wanted of it has failed
+
+void fanMoved();  // the fan's task: presses for it may have ended
 
 }  // namespace hub::requests

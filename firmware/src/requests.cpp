@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "command_id.h"
+#include "fan_messages.h"
 #include "log.h"
 #include "longest_waits.h"
 #include "roof_fan.h"
@@ -90,9 +91,16 @@ std::string take(const uplink::Command& c, uplink::Answered answered) {
     std::lock_guard<std::mutex> lock(mu);
     std::string why = c.made && isLate(*c.made, now) ? "late" : "";
     if (fan && why.empty()) {
-        const uplink::CommandResult r = rooffan::command(brief, c.fan, at);
-        if (!r.ok) log::warn("cmd %s: failed: %s", brief.c_str(), r.why.c_str());
-        answers.push_back({std::move(answered), r});
+        rooffan::Asked a = rooffan::command(brief, c.fan, at);
+        if (a.result.ok) {
+            list.take(id, Dev::fan, a.parts, a.over, now);
+            if (a.already) list.met(Dev::fan, a.parts);
+        } else {
+            list.refuse(id, Dev::fan, a.result.why, now);
+            log::warn("cmd %s: refused: %s", brief.c_str(), a.result.why.c_str());
+        }
+        answers.push_back({std::move(answered), std::move(a.result)});
+        changed();
         return id;
     }
     if (why.empty()) why = takeHeater(id, c.heater, now, at);
@@ -108,6 +116,25 @@ Taken heater(const std::string& json) {
     std::lock_guard<std::mutex> lock(mu);
     t.want = target.want();
     return t;
+}
+
+fan::View fan(const fan::Request& q) {
+    JsonDocument d;
+    fan::write(d.to<JsonObject>(), q);
+    std::string json;
+    serializeJson(d, json);
+    take({"", "the hub's screen", "", json});
+    return rooffan::now();
+}
+
+void fanMoved() {
+    std::lock_guard<std::mutex> lock(mu);  // so none is being taken
+    if (!list.working(Dev::fan)) return;
+    const fan::View v = rooffan::now();
+    if (v.busy) return;
+    if (v.note.empty()) list.met(Dev::fan, fan::kAllParts);
+    else list.failed(Dev::fan, fan::kAllParts, v.note == "fan not responding" ? "fan-not-responding" : v.note);
+    changed();
 }
 
 std::optional<PressList::Press> how(const std::string& id) {

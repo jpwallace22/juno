@@ -1,6 +1,7 @@
 // The heater's target against a pretend heater, and the list of presses. Nothing here reaches a real one.
 #include <unity.h>
 
+#include "fan.h"
 #include "heater_target.h"
 #include "press_list.h"
 #include "press_messages.h"
@@ -175,6 +176,20 @@ void test_overtaken_in_part() {
     TEST_ASSERT_EQUAL(0, l.ended().size());
 }
 
+/// The fan's: a mode takes over a speed, and a timer stands beside it.
+void test_the_fans_parts() {
+    fan::Request speed, mode, timer;
+    speed.speed = 6, mode.mode = fan::Mode::off, timer.timerMin = 30;
+    PressList l;
+    l.take("a", Dev::fan, fan::partsOf(speed), fan::partsOf(speed), 1000);
+    l.take("b", Dev::fan, fan::partsOf(timer), fan::partsOf(timer), 1100);
+    TEST_ASSERT_TRUE(l.find("a")->st == St::working);
+    l.take("c", Dev::fan, fan::partsOf(mode), fan::kAllParts, 1200);
+    TEST_ASSERT_TRUE(l.find("a")->st == St::overtaken && l.find("b")->st == St::overtaken);
+    l.failed(Dev::fan, fan::kAllParts, "no change");
+    TEST_ASSERT_TRUE(l.find("c")->st == St::failed && !l.working(Dev::fan));
+}
+
 void test_the_last_twelve() {
     PressList l;
     TEST_ASSERT_TRUE(l.from() == 0);
@@ -211,6 +226,7 @@ int main() {
     RUN_TEST(test_its_own_remote_is_left_alone);
     RUN_TEST(test_out_of_reach);
     RUN_TEST(test_overtaken_in_part);
+    RUN_TEST(test_the_fans_parts);
     RUN_TEST(test_the_last_twelve);
     RUN_TEST(test_as_sent);
     return UNITY_END();

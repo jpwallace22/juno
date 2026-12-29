@@ -197,11 +197,11 @@ from an old app, and never late.
 
 ### Presses
 
-How each press went is in the snapshot, for everyone: `presses`, the last 12 for the heater. Whoever made one finds it there by its `id`.
+How each press went is in the snapshot, for everyone: `presses`, the last 12 for the heater and the fan. Whoever made one finds it there by its `id`.
 
 | Field | Meaning |
 |---|---|
-| `list` | `id` (the first 12 letters and digits of the press's, in lower case), `dev` (`heater`), `st`, and `why` if it's `failed` or `refused` |
+| `list` | `id` (the first 12 letters and digits of the press's, in lower case), `dev` (`heater` or `fan`), `st`, and `why` if it's `failed` or `refused` |
 | `up` | The hub's uptime when this was written, ms |
 | `at` | The same moment by the server's clock, Unix ms. Missing until the hub knows it |
 | `from` | How far back the list goes, in uptime: a press made after it is in the list, if it arrived. 0 is the hub's start |
