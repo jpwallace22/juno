@@ -80,7 +80,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank =
 struct HeaterPage {
     Cell inside;                 // room temperature, as on the dashboard
     Series insideDay;            // its sparkline
-    juno::velit::Status status;  // what the box says is heaterState of this, with what was just tapped on top
+    juno::velit::Status status;  // what the box says is heaterState of this, with `want` on top
+    HeaterWant want;             // asked for, by anyone, and not there yet
     std::string warning;         // the heater's own fault, in words
     std::string supply;          // "13.3 V", or empty
     bool known = false;          // the heater has been heard: controls mean something

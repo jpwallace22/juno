@@ -46,8 +46,9 @@ public:
     void close();
     bool isOpen() const;
 
-    Visit read();                                      // battery: poll; heater: status and sensors
-    Visit command(const std::vector<uint8_t>& frame);  // heater: send as given, read back until it shows
+    Visit read();                                  // battery: poll; heater: status and sensors
+    Visit status();                                // heater: that alone
+    bool send(const std::vector<uint8_t>& frame);  // heater: as given. False: it couldn't be written
 
 private:
     Kind kind_;
@@ -63,7 +64,6 @@ private:
     void onNotify(uint8_t* data, size_t len);
     bool waitReply();
     bool heaterWrite(const std::vector<uint8_t>& frame, bool expectReply);
-    std::optional<juno::velit::Status> heaterNow();
     std::string describeHeater();
     void fillHeater(Visit& v);
 };

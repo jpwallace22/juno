@@ -27,6 +27,7 @@
 #include "history.h"
 #include "problem_watch.h"
 #include "readings.h"
+#include "requests.h"
 #include "screen.h"
 #include "sensors.h"
 #include "settings.h"
@@ -611,10 +612,16 @@ void poll() {
     sendTestBackup();
 
     // The day series changed (each minute): every signed-in client gets it.
-    static uint32_t daySent = UINT32_MAX;
+    static uint32_t daySent = UINT32_MAX, pressesSent = 0;
     if (const uint32_t v = history::dayVersion(); v != daySent && v) {
         daySent = v;
         everyoneWants(Outbox::What::day);
+    }
+
+    // Everyone hears at once that a press moved on.
+    if (const uint32_t v = requests::version(); v != pressesSent) {
+        pressesSent = v;
+        everyoneWants(Outbox::What::snapshot);
     }
 
     // Snapshots every 5 s to each client that wants them.

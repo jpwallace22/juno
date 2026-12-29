@@ -41,6 +41,7 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
 void run(bool wifi);  // the internet task only: the socket, and everything sent. Without Wi-Fi it closes it
 void poll();          // call from loop(): the commands and settings that came in
 bool connected();
+std::optional<int64_t> serverTime();  // now by the server's clock, Unix ms, once it's known
 /// The hub screen's "Send test notification": asks the server to send one to every phone. False if
 /// the server isn't connected.
 bool requestTestNotification();

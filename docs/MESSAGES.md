@@ -91,7 +91,7 @@ are saved at most once a minute.
 |---|---|---|
 | `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `can` ([below](#what-each-side-understands)), `h` ([health](#health)) | On connecting |
 | `beat` | `at`, `s` ([snapshot](#snapshot)), `h` | Every 15 min |
-| `snap` | The same | Every 5 s while `live` |
+| `snap` | The same | Every 5 s while `live`. Whenever a [press](#presses) moves on too, then with `keep`: the server saves that one at once |
 | `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
 | `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
 | `day` | [The 24-hour graphs](#day) | When they change, about once a minute |
@@ -194,6 +194,29 @@ up on the way never runs later. The hub checks as well, when it takes the press 
 An app learns the server's clock from `now` in `/snapshot`, and asks for that first if it has to. A press that can't be sent within 5 s fails, and
 was never sent. The hub asks for the clock after `welcome` and each hour. A `cmd` without `made` is
 from an old app, and never late.
+
+### Presses
+
+How each press went is in the snapshot, for everyone: `presses`, the last 12 for the heater. Whoever made one finds it there by its `id`.
+
+| Field | Meaning |
+|---|---|
+| `list` | `id` (the first 12 letters and digits of the press's, in lower case), `dev` (`heater`), `st`, and `why` if it's `failed` or `refused` |
+| `up` | The hub's uptime when this was written, ms |
+| `at` | The same moment by the server's clock, Unix ms. Missing until the hub knows it |
+| `from` | How far back the list goes, in uptime: a press made after it is in the list, if it arrived. 0 is the hub's start |
+
+| `st` | It |
+|---|---|
+| `working` | Is being carried out. Never dropped from the list |
+| `done` | Is what the device now does |
+| `failed` | Didn't take (`no change`), or the device couldn't be reached |
+| `overtaken` | Was replaced by later presses before it was done |
+| `refused` | Was never tried: `late`, `bad command`, `nothing to do`, or no way to the device |
+
+`want`, in the snapshot's `heater`, is what's asked of it and not there yet: `on`, `thermo`, `set`, `gear`. Missing: nothing.
+
+**When a press moves on** the hub sends everyone a snapshot at once, through the server with `keep`.
 
 ## Over Bluetooth
 

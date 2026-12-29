@@ -5,6 +5,7 @@
 #include "bthome.h"
 #include "core_time.h"
 #include "fan.h"
+#include "heater_target.h"
 #include "mopeka.h"
 #include "redodo.h"
 #include "starlink.h"
@@ -46,6 +47,7 @@ struct VanState {
     std::optional<juno::velit::Status> heater;
     std::optional<juno::velit::Sensors> heaterSensors;
     Millis heaterAt = 0;
+    HeaterWant heaterWant;  // what it's being asked for and doesn't show yet
 
     std::optional<juno::mopeka::Reading> propane;  // latest, any quality
     Millis propaneAt = 0;

@@ -1,5 +1,6 @@
 #include "log.h"
 #include "problem_watch.h"
+#include "requests.h"
 #include "uplink.h"
 
 #include <ArduinoJson.h>
@@ -69,8 +70,9 @@ char boot[17];  // random per boot, so the server knows problem episodes and log
 // Everything below is the internet task's own.
 WebSocketsClient ws;
 Millis lastBeat = 0, lastSnap = 0;
-ClockOffset serverClock;
+ClockOffset serverClock;  // written under `mu`: any task may ask the time
 Millis clockAsked = 0;
+uint32_t pressesSent = 0;
 
 // Backfill progress (set by "welcome").
 uint32_t histUpTo = 0;               // newest minute the server has
@@ -345,6 +347,7 @@ void onMessage(const char* text, size_t n) {
         else serializeJson(d["heater"], c.heater);
         arrived(std::move(c));
     } else if (!strcmp(t, "clock")) {
+        std::lock_guard<std::mutex> lock(mu);
         if (d["mine"].is<Millis>() && d["now"].is<int64_t>())
             serverClock.answered(d["mine"].as<Millis>(), d["now"].as<int64_t>(), nowMs());
     } else if (!strcmp(t, "settings")) {
@@ -454,10 +457,15 @@ void run(bool wifi) {
         lastSnap = now;
         send(messages::snapshot("snap"));
     }
+    // Everyone hears at once that a press moved on.
+    if (requests::version() != pressesSent && lastBeat) {
+        pressesSent = requests::version(), lastSnap = now;
+        send(messages::snapshot("snap", true));
+    }
     // The server's clock: each hour, as ours drifts; each minute until an answer came quickly enough to go by.
     if (now - clockAsked >= (serverClock.known() ? kHour : kMinute)) askClock();
     if (!lastBeat || now - lastBeat >= kBeatEvery) {
-        lastBeat = now;
+        lastBeat = now, pressesSent = requests::version();
         send(messages::snapshot("beat"));
     }
 }
@@ -482,6 +490,11 @@ void poll() {
 }
 
 bool connected() { return open && welcomed; }
+
+std::optional<int64_t> serverTime() {
+    std::lock_guard<std::mutex> lock(mu);
+    return serverClock.theirs(nowMs());
+}
 
 bool requestTestNotification() {
     if (!connected()) return false;

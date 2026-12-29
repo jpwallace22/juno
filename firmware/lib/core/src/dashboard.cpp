@@ -94,6 +94,7 @@ HeaterPage makeHeaterPage(const VanState& v, Millis now, const Day& day) {
     const auto& h = *v.heater;
     p.known = true;
     p.status = h;
+    p.want = v.heaterWant;
     p.warning = readings::heaterWarning(h);
     if (v.heaterSensors && v.heaterSensors->supplyVolts) p.supply = fmt("%.1f V", *v.heaterSensors->supplyVolts);
     p.on = h.isOn();

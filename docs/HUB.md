@@ -91,10 +91,16 @@ The rule is `lib/core/src/modes.h`. Console `mode` says who is watching; `idle` 
 ## Commands
 
 A command asks for a state ("Manual, speed 6"). It comes from the hub's screen or console, or from an app over Bluetooth or through the
-server, and they share one handler (`remote` in `main.cpp`). The fan page and the console's `fan {…}` go straight to `roof_fan.cpp`. Nothing is limited or checked: the devices have their own safeties.
+server, and `requests.cpp` takes them all. The fan page and the console's `fan {…}` go straight to `roof_fan.cpp`. Nothing is limited or checked: the devices have their own safeties.
 
-- **Heater:** handed to the `devices` task, in the order they came, and answered when it's done. One can wait for a connection being made or the command before it. An update or a console `restart` waits for them. The hub sends the frame, then reads the status once a second for up to 8 s until it changes, because the heater
-  reports its old state for about 3 s. The answer carries the state read back.
+- **Heater:** a press changes what's wanted of it (`firmware/lib/core/src/heater_target.h`), and goes on [the list](MESSAGES.md#presses) everyone sees. The `devices` task sends one frame
+  at a time, for on or off, then mode, temperature and gear, and reads the status each second until it shows, for up to 8 s: the heater reports its old state for about 3 s.
+  - **What's wanted is looked at again each second,** so "off" goes out while it's still starting.
+  - **A part it already shows isn't sent, and one that didn't take isn't sent again:** `no change`. A set temperature or gear it isn't going by (off, or in the
+    other mode) may not show, so that isn't a failure.
+  - **Then it's let go,** so a heater changed later by its own remote is left alone.
+  - An update or a console `restart` waits until nothing is wanted.
+  - For an app that goes by `ack`, that comes when the press has ended, with the state read back.
 - **Fan:** answered at once, and carried out after. `busy` in the snapshot shows it's still getting there.
 - **Offline:** the server answers `van-offline` at once and never queues a command, so nothing moves hours later.
 

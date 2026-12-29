@@ -22,9 +22,11 @@ public:
     /// A time by their clock, in ours; nothing if it isn't known.
     std::optional<Millis> ours(int64_t theirs) const {
         if (last_.empty()) return std::nullopt;
-        const auto best = std::min_element(last_.begin(), last_.end(),
-                                           [](const Sample& a, const Sample& b) { return a.took < b.took; });
-        return Millis(std::max<int64_t>(theirs - best->offset, 0));
+        return Millis(std::max<int64_t>(theirs - offset(), 0));
+    }
+    /// A time by ours, in theirs.
+    std::optional<int64_t> theirs(Millis ours) const {
+        return last_.empty() ? std::nullopt : std::optional(int64_t(ours) + offset());
     }
 
 private:
@@ -35,6 +37,12 @@ private:
         int64_t offset;
     };
     std::deque<Sample> last_;
+
+    int64_t offset() const {
+        return std::min_element(last_.begin(), last_.end(),
+                                [](const Sample& a, const Sample& b) { return a.took < b.took; })
+            ->offset;
+    }
 };
 
 }  // namespace hub

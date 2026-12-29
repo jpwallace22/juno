@@ -15,32 +15,11 @@ constexpr uint32_t kConnectTimeoutMs = 5000;
 constexpr uint32_t kReplyTimeoutMs = 3000;
 constexpr uint32_t kHeaterWriteSpacingMs = 500;  // same as Juno
 // The heater reports a command's effect a few seconds later; wait up to this long for it.
-constexpr int kHeaterChangeWaitS = 8;
 
 // Step log for each visit, so a stall shows where it happened.
 #define STEP(...) \
     if (stepLog) hub::console.printf("  gatt: " __VA_ARGS__), hub::console.println()
 
-/// Whether the heater's status already shows what this command frame asks for.
-/// Frame: 55 LEN 00000001 0000002D FUNC DATA CHK16, so FUNC is byte 10 and DATA byte 11.
-bool alreadyDone(const juno::velit::Status& s, const std::vector<uint8_t>& frame) {
-    if (frame.size() < 14) return false;
-    using Fn = juno::velit::Function;
-    const uint8_t data = frame[11];
-    switch (Fn(frame[10])) {
-        case Fn::setTemp: return s.setTemp == data;
-        case Fn::setGear: return s.gear == data;
-        case Fn::setMode: return s.thermostatMode == (data == 2);
-        case Fn::startup: return s.isOn();
-        case Fn::shutdown: return !s.isOn();
-        default: return false;
-    }
-}
-
-bool same(const std::optional<juno::velit::Status>& a, const std::optional<juno::velit::Status>& b) {
-    return a && b && a->fault == b->fault && a->thermostatMode == b->thermostatMode && a->gear == b->gear &&
-           a->setTemp == b->setTemp && a->machineState == b->machineState;
-}
 }  // namespace
 
 Link::Link(Kind kind) : kind_(kind), replied_(xSemaphoreCreateBinary()) {}
@@ -132,11 +111,6 @@ bool Link::heaterWrite(const std::vector<uint8_t>& frame, bool expectReply) {
     return ok;
 }
 
-std::optional<juno::velit::Status> Link::heaterNow() {
-    std::lock_guard<std::mutex> lock(mu_);
-    return heater_;
-}
-
 std::string Link::describeHeater() {
     std::lock_guard<std::mutex> lock(mu_);
     if (!heater_) return "no status reply";
@@ -205,34 +179,21 @@ Visit Link::read() {
     return v;
 }
 
-Visit Link::command(const std::vector<uint8_t>& frame) {
+Visit Link::status() {
     Visit v;
     const uint32_t start = millis();
     if (!isOpen()) return v.text = "not connected", v;
     {
         std::lock_guard<std::mutex> lock(mu_);
-        heater_.reset();  // an old reading must not pass for this command's answer
+        heater_.reset();  // an old reading must not pass for this one
     }
     heaterWrite(juno::velit::statusQuery(), true);
-    const auto before = heaterNow();
-    if (!heaterWrite(frame, false)) return v.text = "write failed", v.ms = millis() - start, v;
-    // The heater applies a command a few seconds later; poll until its status changes, unless it
-    // already shows what the command asks for (e.g. setting the temperature it's already at).
-    int waited = 0;
-    bool changed = false;
-    const bool already = before && alreadyDone(*before, frame);
-    while (!already && waited < kHeaterChangeWaitS && !changed) {
-        delay(1000);
-        waited++;
-        heaterWrite(juno::velit::statusQuery(), true);
-        changed = !same(before, heaterNow());
-    }
     v.ms = millis() - start;
-    v.text = describeHeater() + (already   ? "  (already set)"
-                                 : changed ? "  (changed after " + std::to_string(waited) + " s)"
-                                           : "  (no change seen)");
+    v.text = describeHeater();
     fillHeater(v);
     return v;
 }
+
+bool Link::send(const std::vector<uint8_t>& frame) { return isOpen() && heaterWrite(frame, false); }
 
 }  // namespace hub::gatt

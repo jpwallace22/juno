@@ -11,7 +11,9 @@
 #include "fan_messages.h"
 #include "history.h"
 #include "ota.h"
+#include "press_messages.h"
 #include "problem_watch.h"
+#include "requests.h"
 #include "readings.h"
 #include "settings.h"
 #include "state.h"
@@ -109,6 +111,7 @@ void buildSnapshot(JsonObject s) {
         addAge(h, v.heaterAt, now);
         addFresh(h, Device::heater, v.heaterAt, now);
         addWarning(h, readings::heaterWarning(*v.heater));
+        if (v.heaterWant.any()) write(h["want"].to<JsonObject>(), v.heaterWant);
     }
     if (v.propane) {
         JsonObject p = s["propane"].to<JsonObject>();
@@ -319,11 +322,14 @@ std::string ack(const std::string& id, bool ok, const std::string& why, const st
     return written(d);
 }
 
-std::string snapshot(const char* type) {
+std::string snapshot(const char* type, bool keep) {
     JsonDocument d;
     d["t"] = type;
+    if (keep) d["keep"] = true;
     d["at"] = clock::synced() ? uint32_t(time(nullptr)) : 0;
-    buildSnapshot(d["s"].to<JsonObject>());
+    JsonObject s = d["s"].to<JsonObject>();
+    requests::write(s["presses"].to<JsonObject>());  // before the devices: an ended press's result is in the state
+    buildSnapshot(s);
     buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
     return written(d);
 }
