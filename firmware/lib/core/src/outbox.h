@@ -16,12 +16,12 @@ namespace hub {
 
 class Outbox {
 public:
-    /// In the order they go. The first four are kept as written; the rest are only noted, and written when their turn
+    /// In the order they go. The first three are kept as written; the rest are only noted, and written when their turn
     /// comes, so they're always the newest however slow the phone is.
-    enum class What : uint8_t { reply, answer, leveling, problems, snapshot, settings, day, kinds };
+    enum class What : uint8_t { reply, leveling, problems, snapshot, settings, day, kinds };
     using Chunks = std::vector<std::vector<uint8_t>>;
 
-    /// One that's written: `reply` (a welcome or a refusal), `answer` (to a command) or `problems`. None is dropped.
+    /// One that's written: `reply` (`prove` or a welcome) or `problems`. None is dropped.
     /// `leveling` replaces the one before.
     void add(What what, std::string json) {
         auto& q = written_[size_t(what)];
@@ -78,7 +78,7 @@ public:
     Millis longest() const { return longest_; }
 
 private:
-    static constexpr size_t kWritten = 4, kKinds = 8;
+    static constexpr size_t kWritten = 3, kKinds = 7;
     std::deque<std::string> written_[kWritten];
     bool wanted_[kKinds] = {};
     std::optional<What> sending_;

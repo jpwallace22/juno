@@ -26,8 +26,6 @@ void buildDay(JsonObject d);
 std::string day();
 std::string settings();
 std::string problemKinds();
-std::string ack(const std::string& id, bool ok, const std::string& why, const std::string& heaterJson,
-                const std::string& fanJson);
 /// "snap" or "beat". `keep`: a press moved on, so the server should save it now.
 std::string snapshot(const char* type, bool keep = false);
 

@@ -6,33 +6,16 @@ final class HubWritesTests: XCTestCase {
     override func setUp() { w = HubWrites() }
 
     func testARefusedCommandFailsAtOnceAndOnlyOnce() {
-        w.wrote(.command("a"), chunks: 1)
+        w.wrote(.command("a"), chunks: 2)
         XCTAssertEqual(w.result(refused: true), .failed("a"))
-        XCTAssertEqual(w.lost(), [])
+        XCTAssertEqual(w.result(refused: true), .nothing)
     }
 
-    func testAnswersMatchWritesInOrder() {
+    func testResultsMatchWritesInOrder() {
         w.wrote(.live, chunks: 1); w.wrote(.command("a"), chunks: 1); w.wrote(.command("b"), chunks: 1)
         XCTAssertEqual(w.result(refused: false), .nothing)
         XCTAssertEqual(w.result(refused: false), .nothing)
         XCTAssertEqual(w.result(refused: true), .failed("b"))
-        XCTAssertEqual(w.lost(), ["a"])
-    }
-
-    func testCommandsWaitingWhenTheLinkDropsAreHandedBack() {
-        w.wrote(.command("a"), chunks: 1); w.wrote(.command("b"), chunks: 1); w.wrote(.command("c"), chunks: 1)
-        _ = w.result(refused: false)
-        w.answered("a")
-        XCTAssertEqual(w.lost(), ["b", "c"])
-        XCTAssertEqual(w.lost(), [])
-    }
-
-    /// The answer can overtake the write's own confirmation.
-    func testAnAnswerBeforeTheConfirmation() {
-        w.wrote(.command("a"), chunks: 1)
-        w.answered("a")
-        XCTAssertEqual(w.result(refused: false), .nothing)
-        XCTAssertEqual(w.lost(), [])
     }
 
     func testLiveHelloAndToldAreTriedThreeTimesMore() {
@@ -70,7 +53,7 @@ final class HubWritesTests: XCTestCase {
     func testAStrayConfirmationIsIgnored() {
         XCTAssertEqual(w.result(refused: true), .nothing)
         w.wrote(.command("a"), chunks: 1)
-        _ = w.lost()
+        w.lost()
         XCTAssertEqual(w.result(refused: true), .nothing)
     }
 

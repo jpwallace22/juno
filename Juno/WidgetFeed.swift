@@ -13,8 +13,8 @@ final class WidgetFeed {
     private var glances = 0
     /// The fan button's presses, until the hub's list has them.
     private var presses = Presses<RemoteFanCommand>()
-    /// Its command, and the hub's answer to it.
-    private var asked: (id: String, answer: ServerMessage.HeaterAck?)?
+    /// Its last press didn't happen.
+    private var failed = false
 
     private static let hubAnswersWithin: Duration = .seconds(3)
     /// iOS gives a widget's button about 30 s. The fan and its lid take a few seconds; later, the next reading shows it.
@@ -71,26 +71,23 @@ final class WidgetFeed {
         let command = RemoteFanCommand(mode: .off), id = UUID().uuidString, made = Ticks.now()
         hub.start()
         await wait(Self.hubAnswersWithin) { self.hub.state == .signedIn }
-        asked = (id, nil)
+        failed = false
         presses.ask(command, id: id, made: made)
-        defer { asked = nil }
-        let answer: ServerMessage.HeaterAck?
         if hub.send(command, id: id, made: made) {
             Log.info(CommandLog.line(id, "\(command.logged) sent over Bluetooth, from the widget"))
-            await wait(Self.hubAnswersWithin) { self.asked?.answer != nil }
-            answer = asked?.answer
+            await wait(Self.hubAnswersWithin) { self.failed || self.presses.held.isEmpty }
         } else {
             Log.info(CommandLog.line(id, "\(command.logged) sent to the server, from the widget"))
-            answer = await remote.route.press(command, id: id, made: made, answerWithin: 10)
+            if let r = await remote.route.press(command, id: id, made: made, answerWithin: 10) { refused(r) }
         }
-        let line = CommandLog.line(id, "answered: " + (answer?.ok == true ? "ok" : answer?.why ?? "nothing yet"))
-        if answer?.ok ?? true { Log.info(line) } else { Log.warn(line) }
-        guard let answer, answer.why != "link-lost", answer.why != "no-answer" else { return nil }
-        return answer.ok
+        if failed { return false }
+        return presses.held.isEmpty ? true : nil
     }
 
-    func answered(_ a: ServerMessage.HeaterAck) {
-        if asked?.id == a.id { asked?.answer = a }
+    func refused(_ r: PressRefused) {
+        guard presses.refused(r) else { return }
+        Log.warn(CommandLog.line(r.id, "refused, from the widget: \(r.why)"))
+        failed = true
     }
 
     private func wait(_ most: Duration, until done: () -> Bool) async {
@@ -120,7 +117,12 @@ final class WidgetFeed {
 
     /// `written`: when the hub wrote it, by `Ticks`, if that can be told.
     func heard(_ s: VanSnapshot, at: Date, written: Int64?) {
-        if !presses.apply(s.presses, written: written).isEmpty { change { $0.fan.answered(ok: false, at: .now) } }
+        let failures = presses.apply(s.presses, written: written)
+        if !failures.isEmpty {
+            Log.warn("widget: the fan's press failed: \(failures.joined(separator: ", "))")
+            failed = true
+            change { $0.fan.answered(ok: false, at: .now) }
+        }
         if let f = s.fan, let read = VanSnapshot.readingDate(at: at, age: f.age) {
             change { $0.fan.heard(on: f.mode != .off, busy: f.busy, at: read, now: .now) }
         }

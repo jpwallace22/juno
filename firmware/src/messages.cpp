@@ -311,18 +311,6 @@ std::string problemKinds() {
     return written(d);
 }
 
-std::string ack(const std::string& id, bool ok, const std::string& why, const std::string& heaterJson,
-                const std::string& fanJson) {
-    JsonDocument d;
-    d["t"] = "ack";
-    d["id"] = id;
-    d["ok"] = ok;
-    if (!why.empty()) d["why"] = why;
-    if (!heaterJson.empty()) d["heater"] = serialized(heaterJson);
-    if (!fanJson.empty()) d["fan"] = serialized(fanJson);
-    return written(d);
-}
-
 std::string snapshot(const char* type, bool keep) {
     JsonDocument d;
     d["t"] = type;

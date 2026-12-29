@@ -77,8 +77,6 @@ var facts = []fact{
 	{"problems kept", "server/src/delivery.ts", `KEEP_PROBLEMS_S = ([^;]+);`, secs, messages, `for <N> after it\.`},
 	{"problems kept", "server/src/delivery.ts", `KEEP_PROBLEMS_S = ([^;]+);`, secs, architecture, `until <N> after the problem`},
 	{"live after the last app", "server/src/times.ts", `watched: ([\d_]+)`, ms, messages, "turns `live` on; <N> after"},
-	{"wait for an ack", "server/src/times.ts", `ack: ([\d_]+)`, ms, messages, "`ack` within <N>\\."},
-	{"wait for an ack", "server/src/times.ts", `ack: ([\d_]+)`, ms, messages, `nothing from the hub in <N> \|`},
 	{"late press", "server/src/times.ts", `reach: ([\d_]+)`, ms, messages, `Tapped over <N> before`},
 	{"Ram's sign-in", "server/src/lock.ts", `signIn: ([\d_]+)`, ms, messages, `No sign-in to Ram within <N>\.`},
 	{"remote start", "server/src/lock.ts", `START_S = ([^;]+);`, secs, messages, `Unix seconds: <N> after Ram`},

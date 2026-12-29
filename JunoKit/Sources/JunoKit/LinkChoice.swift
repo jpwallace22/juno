@@ -7,13 +7,10 @@ public struct LinkChoice: Equatable, Sendable {
 
     /// After a drop, Bluetooth has to hold this long before it's trusted over a server that reaches the hub.
     static let steadyAfter: TimeInterval = 10
-    /// As long as a command waits for its answer.
-    static let answerWithin: TimeInterval = 20
 
     public private(set) var way: Way = .searching
     private var upSince: Date?
     private var dropped = false
-    private var unanswered: [String: Date] = [:]
 
     public init() {}
 
@@ -32,14 +29,8 @@ public struct LinkChoice: Equatable, Sendable {
         way = dropped && server && hubOnServer ? .server : .bluetooth
     }
 
-    /// A command went by the server. The hub answers on the connection it came by, so that has to stay open.
-    public mutating func sentToServer(_ id: String, now: Date = .now) { unanswered[id] = now }
-    public mutating func answered(_ id: String) { unanswered[id] = nil }
-
-    /// Whether the server's live view should be open: always, unless Bluetooth is in use and nothing waits for an answer.
-    public func wantsServer(now: Date = .now) -> Bool {
-        way != .bluetooth || unanswered.values.contains { now.timeIntervalSince($0) < Self.answerWithin }
-    }
+    /// Whether the server's live view should be open: always, unless Bluetooth is in use.
+    public var wantsServer: Bool { way != .bluetooth }
 }
 
 /// Notices that an open connection is dead: moving between Wi-Fi and mobile data can leave one that looks open. Quiet for

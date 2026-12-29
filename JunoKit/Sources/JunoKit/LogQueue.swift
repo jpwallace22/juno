@@ -72,13 +72,10 @@ public struct CommandLog: Sendable {
 
     public mutating func sent(_ id: String, at: Date = .now) { sentAt[id] = at }
 
-    /// The line for the hub's answer. Nil for a command this app didn't send: the server tells every phone.
-    public mutating func answered(_ a: ServerMessage.HeaterAck, at: Date = .now) -> (
-        level: LogQueue.Level, text: String
-    )? {
-        guard let from = sentAt.removeValue(forKey: a.id) else { return nil }
-        let after = String(format: "%.1f s", at.timeIntervalSince(from))
-        return (a.ok ? .info : .warn, Self.line(a.id, "answered after \(after): \(a.ok ? "ok" : a.why ?? "failed")"))
+    /// The line for one that never happens. Nil for a press that isn't from here.
+    public mutating func refused(_ r: PressRefused, at: Date = .now) -> String? {
+        guard let from = sentAt.removeValue(forKey: r.id) else { return nil }
+        return Self.line(r.id, String(format: "refused after %.1f s: ", at.timeIntervalSince(from)) + r.why)
     }
 
     /// Presses this app is still waiting to hear about.

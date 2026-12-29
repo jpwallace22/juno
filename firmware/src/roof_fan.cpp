@@ -371,28 +371,23 @@ void heard(const uint8_t* d, size_t n, int signal) {
 
 Asked command(const std::string& id, const std::string& json, Millis at) {
     Asked a;
-    uplink::CommandResult& r = a.result;
     JsonDocument d;
-    if (deserializeJson(d, json)) return r.why = "bad command", a;
+    if (deserializeJson(d, json)) return a.why = "bad command", a;
     const fan::Command c = fan::readCommand(d.as<JsonVariantConst>());
-    if (!c.request) return r.why = c.why, a;
-    if (!ready) return r.why = "fan-not-responding", a;
+    if (!c.request) return a.why = c.why, a;
+    if (!ready) return a.why = "fan-not-responding", a;
     const Millis now = nowMs();
     {
         std::lock_guard<std::mutex> lock(mu);
         const fan::Mode before = controller.view(now).mode;
         const fan::Answer said = controller.request(*c.request, now);
-        r.ok = said != fan::Answer::notResponding;
-        if (r.ok) asking(id, now, at);
-        else r.why = "fan-not-responding";
+        if (said != fan::Answer::notResponding) asking(id, now, at);
+        else a.why = "fan-not-responding";
         const fan::View v = controller.view(now);
         a.already = said == fan::Answer::nothing && !v.busy;
         // Going into a mode starts afresh, so nothing asked for before still stands.
         a.parts = fan::partsOf(*c.request);
         a.over = c.request->mode || v.mode != before ? fan::kAllParts : a.parts;
-        JsonDocument card;
-        fan::write(card.to<JsonObject>(), v);
-        serializeJson(card, r.fanJson);
         wake();
     }
     publish(now);

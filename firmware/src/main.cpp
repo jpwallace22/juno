@@ -743,9 +743,7 @@ void setup() {
     if (!NimBLEDevice::setPower(20)) hub::log::error("ble: transmit power not set");
     // Juno's in-van link, same command handler as the server's. Its GATT service has to be
     // registered before scanning starts (NimBLE asserts in ble_svc_gap_init otherwise).
-    const hub::uplink::CommandHandler remote = [](const hub::uplink::Command& c, const hub::uplink::Answered& a) {
-        hub::requests::take(c, a);
-    };
+    const hub::uplink::CommandHandler remote = [](const hub::uplink::Command& c) { hub::requests::take(c); };
     hub::ble::begin(remote);
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&scanCallbacks, true);  // every advert, not just the first per device

@@ -33,12 +33,12 @@ public:
     /// What to do after one message.
     struct Reply {
         bool welcome = false;                // send `welcome`, then a first `snap`
-        bool runCommand = false;             // run it, then send `ack` with `commandId`
+        bool runCommand = false;             // run it, as `commandId`
         std::string commandId, heater, fan;  // `heater` or `fan`, as sent; the other is empty
         std::optional<Millis> made;          // when, by the hub's uptime; nothing from an older app
         bool letGo = false;                  // it doesn't have the key: disconnect
         std::string settings;                // a settings edit to apply (the message as sent), or empty
-        std::string immediate;               // a message to send now (`prove`, or a refused `cmd`'s ack), or empty
+        std::string immediate;               // a message to send now (`prove`), or empty
         std::string note;                    // for the console: what happened, or empty
         Leveling leveling;                   // answer it at once, whatever it asks
         long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1

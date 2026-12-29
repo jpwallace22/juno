@@ -46,7 +46,4 @@ public struct HubSession: Equatable, Sendable {
         let inOrder = choice.way == .server ? ways.reversed() : ways
         return inOrder.first { $0.1.state(at: now) != .lost }?.0
     }
-
-    public mutating func sentToServer(_ id: String, now: Date = .now) { choice.sentToServer(id, now: now) }
-    public mutating func answered(_ id: String) { choice.answered(id) }
 }

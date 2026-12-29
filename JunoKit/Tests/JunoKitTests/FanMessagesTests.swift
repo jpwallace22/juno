@@ -56,19 +56,6 @@ final class FanMessagesTests: XCTestCase {
         }
     }
 
-    func testAcks() throws {
-        let e = try examples()
-        guard
-            case .ack(let ok) = ServerMessage.decode(
-                try json(["t": "ack", "id": "f1", "ok": true, "fan": e["snapshot"]!]))
-        else { return XCTFail("not an ack") }
-        XCTAssertEqual(ok.fan?.speed, 6)
-        XCTAssertNil(ok.heater)
-        guard case .ack(let no) = ServerMessage.decode(try json(e["failed"]!)) else { return XCTFail("not an ack") }
-        XCTAssertFalse(no.ok)
-        XCTAssertEqual(no.why, "fan-not-responding")
-    }
-
     func testDayGraph() {
         guard
             case .day(let d) = ServerMessage.decode(

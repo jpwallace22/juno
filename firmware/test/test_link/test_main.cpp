@@ -176,7 +176,7 @@ void test_cmd_before_hello_is_refused() {
     LinkSession s(kKey);
     const auto r = s.onMessage(R"({"t":"cmd","id":"c1","heater":{"on":true}})");
     TEST_ASSERT_FALSE(r.runCommand);
-    TEST_ASSERT_EQUAL_STRING(R"({"t":"ack","id":"c1","ok":false,"why":"not-authorized"})", r.immediate.c_str());
+    TEST_ASSERT_EQUAL_STRING("cmd c1 before hello: refused", r.note.c_str());
     TEST_ASSERT_FALSE(s.authed());
 }
 

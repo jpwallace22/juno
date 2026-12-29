@@ -163,14 +163,11 @@ final class Van {
         }
     }
 
-    /// The hub's answer to a command: the fan's or the heater's.
-    func ack(_ a: ServerMessage.HeaterAck) {
-        if let line = commandLog.answered(a) { Log.add(line.level, line.text) }
-        guard fanControl.answer(a) else {
-            if let why = heaterControl.answer(a) { notice(why) }
-            return
-        }
-        if a.ok, a.fan != nil { fanUpdated = .now }
+    /// A press that never happens, as far as this app or the server could take it.
+    func refused(_ r: PressRefused) {
+        if let line = commandLog.refused(r) { Log.warn(line) }
+        fanControl.refused(r)
+        if let why = heaterControl.refused(r) { notice(why) }
     }
 
     @ObservationIgnored private var commandLog = CommandLog()
@@ -282,7 +279,7 @@ final class Van {
             if f.resyncing {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.demoFan.resyncing = false }
             }
-            ack(.init(id: id, ok: true, why: nil, heater: nil, fan: f, lastSeen: nil))
+            demoDid(id)
         }
     }
 
@@ -290,17 +287,27 @@ final class Van {
     private func demoHeaterResponds(_ id: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
             guard let self, let s = heaterStatus else { return }
-            func reads(_ state: Int) -> ServerMessage.AckedHeater {
-                .init(
-                    state: state, on: s.isOn, thermo: s.thermostatMode, set: s.setTemp, gear: s.gear, fault: s.fault)
-            }
-            ack(.init(id: id, ok: true, why: nil, heater: reads(s.machineState), lastSeen: nil))
-            heaterUpdated = .now
+            demoDid(id, heater: s)
             guard s.machineState == 2 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in  // it has cooled down
-                guard let self, heaterStatus?.machineState == 2 else { return }
-                ack(.init(id: "", ok: true, why: nil, heater: reads(0), lastSeen: nil))
+                guard let self, var s = heaterStatus, s.machineState == 2 else { return }
+                s.machineState = 0
+                demoDid(id, heater: s)
             }
         }
+    }
+
+    /// The hub's snapshot once a press is done.
+    private func demoDid(_ id: String, heater: Velit.Status? = nil) {
+        var s = Self.demoSnapshot(heater: heater != nil)
+        s.fan = demoFan
+        if let h = heater {
+            s.heater?.state = h.machineState; s.heater?.on = h.isOn; s.heater?.thermo = h.thermostatMode
+            s.heater?.set = h.setTemp; s.heater?.gear = h.gear
+        }
+        let up = Ticks.now()
+        s.presses = .init(
+            up: up, at: nil, from: 0, list: [.init(id: PressReport.short(id), dev: "", st: "done", why: nil)])
+        apply(s, at: .now, written: up)
     }
 }

@@ -50,8 +50,7 @@ final class HeaterControlTests: XCTestCase {
         XCTAssertEqual(hear(&c, 10, [("a", "failed")]).failed, "Heater didn't respond")
         XCTAssertEqual(c.shown?.isOn, false); XCTAssertFalse(c.waiting)
         c.ask(.init(on: true), id: "b", made: ms + 11_000)
-        XCTAssertEqual(
-            c.answer(.init(id: "b", ok: false, why: "van-offline", heater: nil, lastSeen: nil)), "Van offline")
+        XCTAssertEqual(c.refused(.init(id: "b", why: "van-offline")), "Van offline")
         XCTAssertFalse(c.waiting)
     }
 

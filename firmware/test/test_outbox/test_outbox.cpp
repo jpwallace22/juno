@@ -25,9 +25,9 @@ std::optional<What> sendOne(Outbox& o, std::string* json = nullptr) {
 void test_order() {
     Outbox o;
     o.want(What::kinds), o.want(What::day), o.want(What::settings), o.want(What::snapshot);
-    o.add(What::problems, "p"), o.add(What::leveling, "l"), o.add(What::answer, "a"), o.add(What::reply, "w");
-    for (const What w : {What::reply, What::answer, What::leveling, What::problems, What::snapshot, What::settings,
-                         What::day, What::kinds})
+    o.add(What::problems, "p"), o.add(What::leveling, "l"), o.add(What::reply, "w");
+    for (const What w :
+         {What::reply, What::leveling, What::problems, What::snapshot, What::settings, What::day, What::kinds})
         TEST_ASSERT_TRUE(sendOne(o) == w);
     TEST_ASSERT_FALSE(sendOne(o).has_value());
 }
@@ -51,13 +51,13 @@ void test_one_due_while_its_last_is_sent_goes_again() {
     TEST_ASSERT_TRUE(sendOne(o) == What::snapshot);
 }
 
-void test_no_answer_is_dropped_and_only_the_latest_leveling_is_kept() {
+void test_no_problem_is_dropped_and_only_the_latest_leveling_is_kept() {
     Outbox o;
-    o.add(What::answer, "1"), o.add(What::answer, "2"), o.add(What::answer, "3");
+    o.add(What::problems, "1"), o.add(What::problems, "2"), o.add(What::problems, "3");
     o.add(What::leveling, "old"), o.add(What::leveling, "new");
-    TEST_ASSERT_EQUAL(3, o.waiting(What::answer));
+    TEST_ASSERT_EQUAL(3, o.waiting(What::problems));
     std::string json;
-    for (const char* want : {"1", "2", "3", "new"}) {
+    for (const char* want : {"new", "1", "2", "3"}) {
         TEST_ASSERT_TRUE(sendOne(o, &json).has_value());
         TEST_ASSERT_EQUAL_STRING(want, json.c_str());
     }
@@ -69,11 +69,11 @@ void test_a_message_that_has_begun_is_finished_first() {
     o.want(What::day);
     o.begin(o.next()->what, chunks(3), 0);
     TEST_ASSERT_FALSE(o.took(10).has_value());
-    o.add(What::answer, "a");
+    o.add(What::problems, "a");
     TEST_ASSERT_FALSE(o.next().has_value());
     TEST_ASSERT_FALSE(o.took(20).has_value());
     TEST_ASSERT_TRUE(o.took(30) == What::day);
-    TEST_ASSERT_TRUE(sendOne(o) == What::answer);
+    TEST_ASSERT_TRUE(sendOne(o) == What::problems);
     TEST_ASSERT_EQUAL(30, o.longest());
 }
 
@@ -114,7 +114,7 @@ int main() {
     RUN_TEST(test_order);
     RUN_TEST(test_ten_snapshots_become_one);
     RUN_TEST(test_one_due_while_its_last_is_sent_goes_again);
-    RUN_TEST(test_no_answer_is_dropped_and_only_the_latest_leveling_is_kept);
+    RUN_TEST(test_no_problem_is_dropped_and_only_the_latest_leveling_is_kept);
     RUN_TEST(test_a_message_that_has_begun_is_finished_first);
     RUN_TEST(test_problems_wait_until_the_last_chunk_has_gone);
     RUN_TEST(test_stuck_only_while_nothing_is_taken);

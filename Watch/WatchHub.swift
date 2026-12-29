@@ -132,7 +132,7 @@ final class WatchHub {
     private func handle(_ m: ServerMessage) {
         switch m {
         case let .snap(at, snapshot, _): van?.apply(snapshot, at: at, written: bluetooth.written(snapshot.presses))
-        case .ack(let a): van?.ack(a)
+        case .refused(let r): van?.refused(r)
         default: break
         }
     }
@@ -148,12 +148,11 @@ final class WatchHub {
             Log.info(CommandLog.line(id, "\(what) sent to the server"))
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let a = await route.press(command, id: id, made: made) { van?.ack(a) }
+                if let r = await route.press(command, id: id, made: made) { van?.refused(r) }
             }
         case .bluetooth, nil:
             Log.warn(CommandLog.line(id, "\(what) not sent: the hub can't be reached"))
-            let why = answers == true ? "van-offline" : "no-connection"
-            van?.ack(.init(id: id, ok: false, why: why, heater: nil, lastSeen: nil))
+            van?.refused(.init(id: id, why: answers == true ? "van-offline" : "no-connection"))
         }
     }
 }

@@ -10,7 +10,7 @@
 //   /problems     GET, app token: the hub's notification catalogue and the problems open now
 //   /logs         GET ?since=&until=<unix s>, van token: everyone's log lines; POST, app token: an app's own
 //   /health/history GET ?since=<unix s>, app token: hub health, a sample every 5 min
-//   /cmd          POST, app token: a heater command; answers with the hub's ack (for the watch:
+//   /cmd          POST, app token: a heater or fan command, passed on or refused (for the watch:
 //                 watchOS doesn't allow it WebSockets)
 //   /van          POST, van token: the locks and engine, through Ram's cloud; GET ?id=: how one went
 export { Van } from "./van";

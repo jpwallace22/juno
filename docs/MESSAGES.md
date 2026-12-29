@@ -28,8 +28,8 @@ sequenceDiagram
   Srv-->>App: snap
   App->>Srv: cmd
   Srv->>Hub: cmd
-  Hub-->>Srv: ack
-  Srv-->>App: ack
+  Hub-->>Srv: snap, each time the press moves on
+  Srv-->>App: snap
   Note over App,Hub: In the van, over Bluetooth
   App->>Hub: hello
   Hub-->>App: prove
@@ -37,7 +37,7 @@ sequenceDiagram
   Hub-->>App: welcome, settings, snap, day, problemKinds
   Hub-->>App: snap, every 5 s
   App->>Hub: cmd
-  Hub-->>App: ack
+  Hub-->>App: snap, each time the press moves on
 ```
 
 ### Bluetooth or the server
@@ -49,8 +49,8 @@ Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet
   server can't reach the hub.
 - **A command goes one way only.** If the hub is [lost](#here-lost-not-known) that way it takes the other, and if it's lost both ways it fails
   at once. Nothing is kept to send later.
-- **Through the live view,** the hub answers on the connection a command came by, so the live view stays open until each command
-  sent through it is answered, or 20 s have passed. Before it's open the phone uses `POST /cmd`, as the watch does (`Juno/ServerRoute.swift`).
+- **How a press went** is in every snapshot ([Presses](#presses)), so it comes by whichever way is open. Before the live view is open the phone
+  sends with `POST /cmd`, as the watch does (`Juno/ServerRoute.swift`).
 - **A dead live view:** after 8 s with nothing heard, or on a change of network, the phone pings the server. With no answer in 4 s it opens a
   new one (`QuietCheck`).
 
@@ -69,7 +69,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
 | `GET /snapshot` | As [`state`](#server-to-phone). For the watch, the complication and hub status. It counts as watching, so `live` goes on, and off 30 s after the last one. With `?once` it doesn't: for a reading in the background |
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
-| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. With `"wait": false` it's `{"t":"sent"}` as soon as it's passed on, and how it went is in [`presses`](#presses). `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
+| `POST /cmd` | A command (`heater` or `fan`). Answers `{"t":"sent"}` as soon as it's passed on, and how it went is in [`presses`](#presses); or with [`refused`](#server-to-phone). `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
 | `GET /van` | What the server knows of the van. `?id=`: with how that press went |
@@ -102,7 +102,6 @@ are saved at most once a minute.
 | `told` | `items`: `install`, and the problem's `id`, or its `episode` in this start of the hub | Phones that already showed a problem over Bluetooth |
 | `notifyTest` | Nothing | The test button on the hub's screen |
 | `settings` | `v` and every [setting](#settings) | After `welcome`, and on any change |
-| `ack` | `id`, `ok`, `why`, and `heater` or `fan` as it is now | After each `cmd` |
 | `clock` | `mine`: any number, its own clock | To learn the server's |
 
 `boot` matters because log ids, problem ids and episodes start again at each start of the hub. The `id` in `problemsNow` is
@@ -163,7 +162,7 @@ Both sides' tests read the examples in `firmware/test/fixtures/settings.json`.
 | `state` | On connecting: `snapshot`, `at`, `lastSeen`, `hubOnline`, `health`, and by the server's clock, in ms: `now`, `heardMs` (how long ago the hub was last heard; null: never), `askedMs` (how long it's been asked to speak every few seconds; null: it isn't being asked, or isn't connected) |
 | `snap` | Each `beat` or `snap` from the hub |
 | `hub` | `online`, `lastSeen`, when the hub comes or goes |
-| `ack` | The hub's, or the server's own when the hub is offline (then with `lastSeen`) |
+| `refused` | A press the server can't pass on, so it never happens: `id`, and `why` (`van-offline`, then with `lastSeen`, or `late`) |
 | `day`, `settings`, `problemKinds` | The hub's latest, on connecting and when they change |
 | `clock` | Answers the phone's: `mine` as it was sent, and `now`, the server's clock in Unix ms |
 
@@ -193,7 +192,7 @@ up on the way never runs later. The hub checks as well, when it takes the press 
 
 An app learns the server's clock from `now` in `/snapshot`, and asks for that first if it has to. A press that can't be sent within 5 s fails, and
 was never sent. The hub asks for the clock after `welcome` and each hour. A `cmd` without `made` is
-from an old app, and never late.
+never late.
 
 ### Presses
 
@@ -218,7 +217,7 @@ How each press went is in the snapshot, for everyone: `presses`, the last 12 for
 
 **An app shows its own press** over what the hub says until the list has it (JunoKit `Presses`). One that isn't there has failed only if the list
 was written after the press's 5 s were up and goes back past it: it never arrived, and can't any more. Both times are taken to the app's own
-clock, with 3 s allowed for error. Anything less certain isn't called a failure. After 20 s the app stops waiting and shows what the hub says. From a hub without `presses`, the `ack` decides.
+clock, with 3 s allowed for error. Anything less certain isn't called a failure. After 20 s the app stops waiting and shows what the hub says.
 
 **When a press moves on** the hub sends everyone a snapshot at once, through the server with `keep`.
 
@@ -243,7 +242,7 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
 
-The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds`, `ack` and `leveling`, and `problems` (with `boot`) to the
+The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
 
 ### Signing in
@@ -276,7 +275,7 @@ Every side's tests read the examples in `firmware/test/fixtures/sign-in.json`.
 **Framing.** A message is cut into chunks, each with 3 bytes in front: message number (wraps at 255), chunk index, chunk count.
 A new message number drops an unfinished one. Written in `firmware/lib/core/src/framing.h`, JunoKit and the Go probe.
 
-**The order.** Each app has a queue of its own (`firmware/lib/core/src/outbox.h`): `welcome` or a refusal, `ack`, `leveling`, `problems`, `snap`,
+**The order.** Each app has a queue of its own (`firmware/lib/core/src/outbox.h`): `prove` or `welcome`, `leveling`, `problems`, `snap`,
 `settings`, `day`, `problemKinds`. The last four are written when their turn comes, so a slow phone gets the newest once, not each one it
 missed. A message that has begun is finished first. An app that takes nothing for 10 s is disconnected.
 
@@ -435,17 +434,16 @@ A `cmd` has an `id` and one of these objects. Any combination of fields works. T
 
 Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json`.
 
-| `why`, when `ok` is false | Meaning |
-|---|---|
-| `heater-not-responding`, `fan-not-responding` | No answer over Bluetooth |
-| `bad command` | It couldn't be read, so none of it was done |
-| `nothing to do` | No field it knows |
-| `not-authorized` | Over Bluetooth, before `hello` |
-| `van-offline` | From the server: the hub isn't connected |
-| `late` | It took too long to arrive, so it wasn't done ([a press's time](#a-presss-time)) |
-| `no-answer` | From `POST /cmd`: nothing from the hub in 20 s |
-| `hub-busy` | The app's own: the hub refused the write, so it never had the command |
-| `link-lost` | The app's own: Bluetooth dropped before the answer. It may have run; the next snapshot shows |
+| Why a press didn't happen | Said by | Meaning |
+|---|---|---|
+| `heater-not-responding`, `fan-not-responding` | The hub's list | No answer over Bluetooth |
+| `no change` | The hub's list | The device was asked, and didn't do it |
+| `bad command` | The hub's list | It couldn't be read, so none of it was done |
+| `nothing to do` | The hub's list | No field it knows |
+| `late` | The hub's list, or the server's `refused` | It took too long to arrive, so it wasn't done ([a press's time](#a-presss-time)) |
+| `van-offline` | The server's `refused`, or the app | The hub isn't connected |
+| `no-connection` | The app | No way to the hub or the server, so it wasn't sent |
+| `hub-busy` | The app | The hub refused the write, so it never had the command |
 
 ## The van
 

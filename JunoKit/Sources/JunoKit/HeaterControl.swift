@@ -52,17 +52,8 @@ public struct HeaterControl: Equatable, Sendable {
         return (true, presses.apply(report, written: written, now: now).last.map(Self.words))
     }
 
-    /// The hub's answer, or this app's own. What to say, if it didn't happen.
-    public mutating func answer(_ a: ServerMessage.HeaterAck) -> String? {
-        let how = presses.answer(a)
-        if how != .open, let h = a.heater, var s = reported {
-            s.machineState = h.state; s.isOn = h.on; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear
-            s.fault = h.fault
-            reported = s
-        }
-        guard case .failed(let why) = how else { return nil }
-        return Self.words(why)
-    }
+    /// What to say, if it was one of these.
+    public mutating func refused(_ r: PressRefused) -> String? { presses.refused(r) ? Self.words(r.why) : nil }
 
     /// Nothing said it arrived.
     public mutating func giveUp(_ id: String) -> String? { presses.giveUp(id) ? Self.words("") : nil }

@@ -14,7 +14,7 @@ void begin();  // after settings and the clock: carries on from what was saved
 void heard(const uint8_t* data, size_t n, int rssi);
 /// What became of a command. `parts`, `over`: for the list of presses (press_list.h).
 struct Asked {
-    uplink::CommandResult result;
+    std::string why;  // it can't be done; empty: accepted
     uint8_t parts = 0, over = 0;
     bool already = false;  // it was so: nothing to wait for
 };

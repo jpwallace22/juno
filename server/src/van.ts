@@ -12,7 +12,7 @@ import type { Command, FromApp, FromHub, ProblemKind, Snapshot, ToApp, ToHub } f
 import type { RamEnv } from "./ram";
 import { type Role, Sessions } from "./sessions";
 import { type Kept, Settings } from "./settings";
-import { isLate, WAITS } from "./times";
+import { isLate } from "./times";
 
 /// The command in a message: `heater` or `fan`, untouched. Null if there's neither.
 function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
@@ -30,9 +30,6 @@ const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : `heat
 
 export class Van extends DurableObject<Env> {
   private sql: SqlStorage;
-  /// POST /cmd requests waiting for the hub's ack, by command id (in memory: the request keeps the
-  /// object awake until it's answered).
-  private waiting = new Map<string, (ack: Record<string, unknown>) => void>();
   private parts: Parts;
   private copies: Copies;
   private sessions: Sessions;
@@ -219,8 +216,8 @@ export class Van extends DurableObject<Env> {
 
     if (path === "/cmd" && request.method === "POST") {
       // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
-      // passed to the hub exactly as sent; the reply is the hub's ack, or just that it went, with `wait: false`.
-      let body: { id?: unknown; made?: unknown; heater?: unknown; fan?: unknown; wait?: unknown };
+      // passed to the hub exactly as sent; the reply is that it went, or why it can't. How it went is in the snapshot's `presses`.
+      let body: { id?: unknown; made?: unknown; heater?: unknown; fan?: unknown };
       try {
         body = (await request.json()) as typeof body;
       } catch {
@@ -230,18 +227,7 @@ export class Van extends DurableObject<Env> {
       if (!command) return new Response("expected heater or fan", { status: 400 });
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
       const refused = this.pass(id, command, madeIn(body), "the watch");
-      if (refused) return Response.json(refused);
-      // It finds out how the press went from the snapshot's `presses`.
-      if (body.wait === false) return Response.json({ t: "sent", id });
-      const ack = await new Promise<Record<string, unknown>>((resolve) => {
-        this.waiting.set(id, resolve);
-        setTimeout(() => {
-          if (!this.waiting.delete(id)) return;
-          this.copies.log("warn", `${cmd(id)}: no answer from the hub in ${WAITS.ack / 1000} s`);
-          resolve({ t: "ack", id, ok: false, why: "no-answer" });
-        }, WAITS.ack);
-      });
-      return Response.json(ack);
+      return Response.json(refused ?? { t: "sent", id });
     }
 
     if (path === "/van" && request.method === "GET") return Response.json(this.presses.now(url.searchParams.get("id")));
@@ -317,16 +303,16 @@ export class Van extends DurableObject<Env> {
 
   /// Passes a command to the hub exactly as sent. If it can't, says so now, rather than keeping it to fire later: the
   /// answer is the refusal.
-  private pass(id: string, command: Command, made: { made?: number }, from: string): (ToApp & { t: "ack" }) | null {
+  private pass(id: string, command: Command, made: { made?: number }, from: string): (ToApp & { t: "refused" }) | null {
     const what = `${cmd(id)}: ${describe(command)} from ${from}`;
     const now = this.parts.now();
     if (made.made !== undefined && isLate(made.made, now)) {
       this.copies.log("warn", `${what}: refused: made ${((now - made.made) / 1000).toFixed(1)} s ago`);
-      return { t: "ack", id, ok: false, why: "late" };
+      return { t: "refused", id, why: "late" };
     }
     if (!this.toHub({ t: "cmd", id, ...made, ...command })) {
       this.copies.log("warn", `${what}: the hub is offline`);
-      return { t: "ack", id, ok: false, why: "van-offline", lastSeen: this.copies.lastSeen() };
+      return { t: "refused", id, why: "van-offline", lastSeen: this.copies.lastSeen() };
     }
     this.copies.log("info", `${what}, to the hub`);
     return null;
@@ -447,19 +433,6 @@ export class Van extends DurableObject<Env> {
       case "settings": {
         const { t: _t, ...settings } = msg;
         this.settings.fromHub(settings as Kept);
-        break;
-      }
-      case "ack": {
-        this.copies.log(
-          msg.ok ? "info" : "warn",
-          `${cmd(msg.id)}: the hub answered: ${msg.ok ? "ok" : String(msg.why ?? "failed")}`,
-        );
-        const waiter = this.waiting.get(msg.id);
-        if (waiter) {
-          this.waiting.delete(msg.id);
-          waiter(msg);
-        }
-        this.toApps(msg);
         break;
       }
     }

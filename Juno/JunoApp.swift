@@ -93,10 +93,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
             }
         }
-        remote.onAck = { [van, hubLink, widget] ack in
-            widget.answered(ack)
-            hubLink.answered(ack.id)
-            van.ack(ack)
+        remote.onRefused = { [van, widget] press in
+            widget.refused(press)
+            van.refused(press)
         }
         remote.onChange = { [hubLink, remote] in hubLink.update(remote) }
         hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }

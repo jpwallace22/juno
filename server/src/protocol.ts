@@ -74,7 +74,6 @@ export type FromHub =
   | { t: "problemsNow"; on: ProblemOn[]; over: { id: string; text: string }[]; happened: Happened[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown }
   | AskClock
   /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
   /// time it changes, about once a minute.
@@ -127,7 +126,8 @@ export type ToApp =
   | Clock
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown; lastSeen?: number | null }
+  /// A press it can't pass on, so it never happens.
+  | { t: "refused"; id: string; why: string; lastSeen?: number | null }
   | { t: "settings"; v: number; [key: string]: unknown }
   /// The hub's last `day` (kept, so a Juno that connects gets it straight away).
   | { t: "day"; [key: string]: unknown }

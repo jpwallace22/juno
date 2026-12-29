@@ -27,44 +27,19 @@ bool ready = false;
 std::atomic<uint32_t> changes{0};
 Millis waitingSince = 0;  // the oldest press for the heater that no frame has gone out for; 0: none
 
-/// Until its answer has gone.
+/// The heater's, until the log has how it ended.
 struct Open {
     std::string id;  // pressId
     std::string shortId;
-    uplink::Answered answered;
     Millis at = 0;
 };
 std::vector<Open> open;
-struct Answer {
-    uplink::Answered answered;
-    uplink::CommandResult result;
-};
-std::vector<Answer> answers;  // the fan's, given at once
 
 /// `mu` is held. Every screen draws from the state.
 void changed() {
     changes = list.version();
     std::lock_guard<std::mutex> lock(stateMu);
     state.heaterWant = target.want();
-}
-
-std::string heaterNow() {
-    std::optional<juno::velit::Status> s;
-    {
-        std::lock_guard<std::mutex> lock(stateMu);
-        s = state.heater;
-    }
-    if (!s) return "";
-    JsonDocument h;
-    h["state"] = s->machineState;
-    h["on"] = s->isOn();
-    h["thermo"] = s->thermostatMode;
-    h["set"] = s->setTemp;
-    h["gear"] = s->gear;
-    h["fault"] = s->fault;
-    std::string out;
-    serializeJson(h, out);
-    return out;
 }
 
 /// `mu` is held. Why it can't be taken; empty: it was.
@@ -80,7 +55,7 @@ std::string takeHeater(const std::string& id, const std::string& json, Millis no
 }
 }  // namespace
 
-std::string take(const uplink::Command& c, uplink::Answered answered) {
+std::string take(const uplink::Command& c) {
     const std::string id = c.id.empty() ? uplink::newCommandId() : c.id, brief = shortId(id);
     const bool fan = !c.fan.empty();
     const Millis now = nowMs(), at = c.at ? c.at : now;
@@ -92,20 +67,19 @@ std::string take(const uplink::Command& c, uplink::Answered answered) {
     std::string why = c.made && isLate(*c.made, now) ? "late" : "";
     if (fan && why.empty()) {
         rooffan::Asked a = rooffan::command(brief, c.fan, at);
-        if (a.result.ok) {
+        if (a.why.empty()) {
             list.take(id, Dev::fan, a.parts, a.over, now);
             if (a.already) list.met(Dev::fan, a.parts);
         } else {
-            list.refuse(id, Dev::fan, a.result.why, now);
-            log::warn("cmd %s: refused: %s", brief.c_str(), a.result.why.c_str());
+            list.refuse(id, Dev::fan, a.why, now);
+            log::warn("cmd %s: refused: %s", brief.c_str(), a.why.c_str());
         }
-        answers.push_back({std::move(answered), std::move(a.result)});
         changed();
         return id;
     }
     if (why.empty()) why = takeHeater(id, c.heater, now, at);
     if (!why.empty()) list.refuse(id, fan ? Dev::fan : Dev::heater, why, now);
-    open.push_back({pressId(id), brief, std::move(answered), at});
+    open.push_back({pressId(id), brief, at});
     changed();
     return id;
 }
@@ -152,35 +126,21 @@ uint32_t version() { return changes; }
 
 bool busy() {
     std::lock_guard<std::mutex> lock(mu);
-    return !target.empty() || !open.empty() || !answers.empty();
+    return !target.empty() || !open.empty();
 }
 
 void poll() {
-    std::vector<Answer> now;
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        now.swap(answers);
-        for (const auto& p : list.ended()) {
-            const auto o = std::find_if(open.begin(), open.end(), [&](const Open& x) { return x.id == p.id; });
-            if (o == open.end()) continue;
-            const double s = (nowMs() - o->at) / 1000.0;
-            const char* id = o->shortId.c_str();
-            if (p.st == St::done) log::info("cmd %s: done in %.1f s", id, s);
-            else if (p.st == St::overtaken) log::info("cmd %s: overtaken after %.1f s", id, s);
-            else
-                log::warn("cmd %s: %s after %.1f s: %s", id, p.st == St::refused ? "refused" : "failed", s,
-                          p.why.c_str());
-            // An app that goes by `ack` compares the heater with what it asked for, and says itself that it didn't change.
-            uplink::CommandResult r;
-            r.ok = p.st == St::done || p.st == St::overtaken || p.why == "no change";
-            if (r.ok) r.heaterJson = heaterNow();
-            else r.why = p.why;
-            now.push_back({std::move(o->answered), std::move(r)});
-            open.erase(o);
-        }
+    std::lock_guard<std::mutex> lock(mu);
+    for (const auto& p : list.ended()) {
+        const auto o = std::find_if(open.begin(), open.end(), [&](const Open& x) { return x.id == p.id; });
+        if (o == open.end()) continue;
+        const double s = (nowMs() - o->at) / 1000.0;
+        const char* id = o->shortId.c_str();
+        if (p.st == St::done) log::info("cmd %s: done in %.1f s", id, s);
+        else if (p.st == St::overtaken) log::info("cmd %s: overtaken after %.1f s", id, s);
+        else log::warn("cmd %s: %s after %.1f s: %s", id, p.st == St::refused ? "refused" : "failed", s, p.why.c_str());
+        open.erase(o);
     }
-    for (const auto& a : now)
-        if (a.answered) a.answered(a.result);
 }
 
 // ---- The heater

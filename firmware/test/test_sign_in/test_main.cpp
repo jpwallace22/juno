@@ -114,7 +114,7 @@ void test_signed_in_with_the_key_only_sealed_messages_count() {
     signIn(s, app);
     const auto r = s.onMessage(kFan);
     TEST_ASSERT_FALSE(r.runCommand);
-    TEST_ASSERT_TRUE(r.immediate.find("not-authorized") != std::string::npos);
+    TEST_ASSERT_TRUE(r.note.find("refused") != std::string::npos);
     TEST_ASSERT_TRUE(s.onMessage(R"({"t":"settings","keep":false})").settings.empty());
     std::string changed = app.sealed(kFan);
     changed[changed.size() - 4] = '9';

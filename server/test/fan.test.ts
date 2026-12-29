@@ -14,28 +14,22 @@ async function pair() {
 }
 
 describe("the roof fan", () => {
-  it("passes each fan command to the hub exactly as sent, and the hub's answer back", async () => {
+  it("passes each fan command to the hub exactly as sent", async () => {
     const { hub, app } = await pair();
     for (const [id, command] of Object.entries(fan.commands)) {
       app.send({ t: "cmd", id, fan: command });
       expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id, fan: command });
     }
-    const ack = { t: "ack", id: "speed", ok: true, fan: fan.snapshot };
-    hub.send(ack);
-    expect(await app.nextOfType("ack")).toEqual(ack);
-    hub.send(fan.failed);
-    expect(await app.nextOfType("ack")).toEqual(fan.failed);
     app.close();
     hub.close();
     await settle();
   });
 
-  it("POST /cmd: the watch's fan command, answered with the hub's ack", async () => {
+  it("POST /cmd: the watch's fan command", async () => {
     const { hub, app } = await pair();
-    const reply = request("/cmd", { method: "POST", body: JSON.stringify({ id: "w1", fan: fan.commands.auto }) });
+    const reply = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w1", fan: fan.commands.auto }) });
     expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "w1", fan: fan.commands.auto });
-    hub.send({ t: "ack", id: "w1", ok: true, fan: fan.snapshot });
-    expect(await (await reply).json()).toMatchObject({ id: "w1", ok: true, fan: fan.snapshot });
+    expect(await reply.json()).toEqual({ t: "sent", id: "w1" });
     for (const nothing of [{}, { fan: null }, { fan: "on" }])
       expect((await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w2", ...nothing }) })).status).toBe(
         400,
@@ -49,9 +43,9 @@ describe("the roof fan", () => {
     const app = await connect("/app", APP);
     await app.nextOfType("state");
     app.send({ t: "cmd", id: "f1", fan: fan.commands.speed });
-    expect(await app.nextOfType("ack")).toMatchObject({ id: "f1", ok: false, why: "van-offline" });
+    expect(await app.nextOfType("refused")).toMatchObject({ id: "f1", why: "van-offline" });
     const res = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "f3", fan: fan.commands.lid }) });
-    expect(await res.json()).toMatchObject({ id: "f3", ok: false, why: "van-offline" });
+    expect(await res.json()).toMatchObject({ t: "refused", id: "f3", why: "van-offline" });
     app.close();
   });
 

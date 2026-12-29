@@ -24,6 +24,18 @@ public struct PressReport: Codable, Equatable, Sendable {
     public subscript(id: String) -> Item? { list.last { $0.id == Self.short(id) } }
 }
 
+/// A press that never happens: the server couldn't pass it on, or this app couldn't send it. How any other went is on the hub's list.
+public struct PressRefused: Equatable, Sendable {
+    public var id: String
+    /// "van-offline", "late", "no-connection", "hub-busy"
+    public var why: String
+    public var lastSeen: Date?
+
+    public init(id: String, why: String, lastSeen: Date? = nil) {
+        self.id = id; self.why = why; self.lastSeen = lastSeen
+    }
+}
+
 /// This app's own presses for one device, until the hub's list says how they went. Never "failed" for one that ran, or may
 /// have. Tested in PressesTests.
 public struct Presses<Command: Equatable & Sendable>: Equatable, Sendable {
@@ -37,8 +49,6 @@ public struct Presses<Command: Equatable & Sendable>: Equatable, Sendable {
         var hidden = false
     }
     private var mine: [Mine] = []
-    /// The hub sends the list. An older one doesn't: then its `ack` decides.
-    private var listed = false
 
     /// Both clocks compared are off by at most this, together.
     private static var unsureBy: Int64 { 3000 }
@@ -56,7 +66,6 @@ public struct Presses<Command: Equatable & Sendable>: Equatable, Sendable {
 
     /// The list in a snapshot. `written`: when, by `Ticks`; nil if that can't be told. Gives why each failed that did.
     public mutating func apply(_ r: PressReport?, written: Int64?, now: Int64 = Ticks.now()) -> [String] {
-        listed = r != nil
         guard let r else { return [] }
         var failures: [String] = []
         mine.removeAll { p in
@@ -76,26 +85,17 @@ public struct Presses<Command: Equatable & Sendable>: Equatable, Sendable {
         return failures
     }
 
-    public enum Answer: Equatable, Sendable {
-        case notMine
-        case open  // the list will tell
-        case done
-        case failed(String)
-    }
-
-    /// An `ack`, the hub's or one this app made itself because the press can't have got there.
-    public mutating func answer(_ a: ServerMessage.HeaterAck) -> Answer {
-        guard let i = mine.firstIndex(where: { $0.id == a.id }) else { return .notMine }
-        // A lost connection says nothing about the press.
-        if listed, a.ok || a.why == "link-lost" || a.why == "no-answer" { return .open }
+    /// True if it was one of these; it's gone from them.
+    public mutating func refused(_ r: PressRefused) -> Bool {
+        guard let i = mine.firstIndex(where: { $0.id == r.id }) else { return false }
         mine.remove(at: i)
-        return a.ok ? .done : .failed(a.why ?? "")
+        return true
     }
 
     /// Waited long enough. True if the hub never said it has it.
     public mutating func giveUp(_ id: String) -> Bool {
         guard let i = mine.firstIndex(where: { $0.id == id }), !mine[i].theirs, !mine[i].hidden else { return false }
-        if listed { mine[i].hidden = true } else { mine.remove(at: i) }
+        mine[i].hidden = true
         return true
     }
 }

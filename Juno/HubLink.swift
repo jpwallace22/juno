@@ -43,11 +43,8 @@ final class HubLink {
         let before = hub.choice.way
         hub.update(bluetooth: bluetooth.way, server: remote.way, answers: remote.live)
         if hub.choice.way != before { Log.info("way to the hub: \(label)") }
-        remote.setLive(hub.choice.wantsServer())
+        remote.setLive(hub.choice.wantsServer)
     }
-
-    /// The hub's answer to a command arrived.
-    func answered(_ id: String) { hub.answered(id) }
 
     /// A command, by the one way that's up: never both, and never later. If the hub is lost it fails at once.
     func send(_ command: any HubCommand, id: String, viaServer remote: RemoteVan) {
@@ -57,16 +54,13 @@ final class HubLink {
         case .bluetooth where bluetooth.send(command, id: id, made: made):
             Log.info(CommandLog.line(id, "\(what) sent over Bluetooth"))
         case .server where remote.send(command, id: id, made: made):
-            hub.sentToServer(id)
             Log.info(CommandLog.line(id, "\(what) sent to the server"))
         case .server:
             Log.info(CommandLog.line(id, "\(what) sent to the server, without the live view"))
             remote.press(command, id: id, made: made)
         case .bluetooth, nil:
             Log.warn(CommandLog.line(id, "\(what) not sent: the hub can't be reached"))
-            remote.onAck?(
-                .init(id: id, ok: false, why: remote.live ? "van-offline" : "no-connection", heater: nil, lastSeen: nil)
-            )
+            remote.onRefused?(.init(id: id, why: remote.live ? "van-offline" : "no-connection"))
         }
     }
 

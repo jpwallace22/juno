@@ -11,11 +11,11 @@ describe("relay between hub and Juno", () => {
     expect(state).toMatchObject({ snapshot: null, lastSeen: null, hubOnline: false });
 
     app.send({ t: "cmd", id: "c1", heater: { on: true } });
-    expect(await app.nextOfType("ack")).toMatchObject({ id: "c1", ok: false, why: "van-offline" });
+    expect(await app.nextOfType("refused")).toMatchObject({ id: "c1", why: "van-offline" });
     app.close();
   });
 
-  it("passes snapshots, commands and acks through, and switches live on and off", async () => {
+  it("passes snapshots and commands through, and switches live on and off", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());
     expect(await hub.nextOfType("welcome")).toMatchObject({ histUpTo: 0, cfg: 0 });
@@ -40,12 +40,10 @@ describe("relay between hub and Juno", () => {
       h: { heapLowKB: 139 },
     });
 
-    // A command reaches the hub exactly as sent; the hub's ack reaches Juno.
+    // A command reaches the hub exactly as sent.
     const cmd = { on: true, thermostat: true, temp: 68 };
     app.send({ t: "cmd", id: "c42", heater: cmd });
     expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "c42", heater: cmd });
-    hub.send({ t: "ack", id: "c42", ok: true, heater: { state: 1, on: true } });
-    expect(await app.nextOfType("ack")).toMatchObject({ id: "c42", ok: true, heater: { on: true } });
 
     // Juno closes: after the delay, the hub is told to stop the live stream.
     app.close();
@@ -55,15 +53,14 @@ describe("relay between hub and Juno", () => {
     hub.close();
   });
 
-  it("POST /cmd: passes a heater command to the hub and answers with its ack", async () => {
+  it("POST /cmd: passes a heater command to the hub", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());
     await hub.nextOfType("welcome");
 
-    const reply = request("/cmd", { method: "POST", body: JSON.stringify({ id: "w1", heater: { temp: 150 } }) });
+    const reply = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w1", heater: { temp: 150 } }) });
     expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "w1", heater: { temp: 150 } }); // as sent: no limits
-    hub.send({ t: "ack", id: "w1", ok: true, heater: { state: 0, on: false, set: 150 } });
-    expect(await (await reply).json()).toMatchObject({ id: "w1", ok: true, heater: { set: 150 } });
+    expect(await reply.json()).toEqual({ t: "sent", id: "w1" });
 
     expect((await request("/cmd", { method: "POST", body: "nope" })).status).toBe(400);
     expect((await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w2" }) })).status).toBe(400);
@@ -71,13 +68,13 @@ describe("relay between hub and Juno", () => {
     await settle();
   });
 
-  it("POST /cmd with wait: false says it went, and a press that moved on is saved at once", async () => {
+  it("POST /cmd says it went, and a press that moved on is saved at once", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());
     await hub.nextOfType("welcome");
     hub.send({ t: "beat", at: 1_765_000_100, s: snapshot });
 
-    const body = JSON.stringify({ id: "w5", heater: { temp: 70 }, wait: false });
+    const body = JSON.stringify({ id: "w5", heater: { temp: 70 } });
     const reply = await request("/cmd", { method: "POST", body });
     expect(await reply.json()).toEqual({ t: "sent", id: "w5" });
     expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "w5", heater: { temp: 70 } });
@@ -91,7 +88,7 @@ describe("relay between hub and Juno", () => {
     hub.close();
     await settle();
     const offline = await request("/cmd", { method: "POST", body });
-    expect(await offline.json()).toMatchObject({ ok: false, why: "van-offline" });
+    expect(await offline.json()).toMatchObject({ t: "refused", why: "van-offline" });
   });
 
   it("keeps the hub's settings, passes them to Juno, and merges edits into them", async () => {
@@ -120,7 +117,7 @@ describe("relay between hub and Juno", () => {
 
   it("POST /cmd: says the van is offline when the hub isn't connected", async () => {
     const res = await request("/cmd", { method: "POST", body: JSON.stringify({ id: "w3", heater: { on: true } }) });
-    expect(await res.json()).toMatchObject({ id: "w3", ok: false, why: "van-offline" });
+    expect(await res.json()).toMatchObject({ t: "refused", id: "w3", why: "van-offline" });
   });
 
   it("tells Juno when the hub drops, and a reconnecting hub replaces the old socket", async () => {

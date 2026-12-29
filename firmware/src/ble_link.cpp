@@ -130,12 +130,6 @@ bool owe(uint32_t serial, Outbox::What what, std::string json) {
     return c;
 }
 
-/// A heater command's answer comes seconds after it was asked for: the app may have gone by then.
-void sendAnswer(uint32_t serial, const std::string& id, const uplink::CommandResult& r) {
-    if (!owe(serial, Outbox::What::answer, messages::ack(id, r.ok, r.why, r.heaterJson, r.fanJson)))
-        log::warn("cmd %s: the app is gone, so it doesn't get the answer", shortId(id).c_str());
-}
-
 /// The Bluetooth backup (docs/NOTIFICATIONS.md): while the server is out of reach (Starlink off), problems it hasn't heard of
 /// go to the signed-in phone, which shows them itself and says so (`told`). Only the phone (the watch mirrors its
 /// notifications).
@@ -408,14 +402,12 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int reason) override {
         int signal = 0, weakest = 0;
         Millis longest = 0;
-        size_t unanswered = 0;
         std::string who = "?";
         {
             std::lock_guard<std::mutex> lock(mu);
             for (auto it = clientList.begin(); it != clientList.end(); ++it)
                 if (it->handle == info.getConnHandle()) {
                     signal = it->signal, weakest = it->weakest, longest = it->out.longest(), who = it->name();
-                    unanswered = it->out.waiting(Outbox::What::answer);
                     clientList.erase(it);
                     break;
                 }
@@ -425,7 +417,6 @@ class ServerCallbacks : public NimBLEServerCallbacks {
             "ble: client number %u (%s) disconnected (reason 0x%x), signal %d dBm, weakest %d; a message took up to %lld "
             "ms, buffers down to %d of %d",
             info.getConnHandle(), who.c_str(), reason, signal, weakest, (long long)longest, b.fewest, b.total);
-        if (unanswered) log::warn("ble: it went without the answers to %u commands", unsigned(unanswered));
         // advertiseOnDisconnect restarts advertising
     }
 } serverCallbacks;
@@ -592,9 +583,7 @@ void poll() {
                 std::lock_guard<std::mutex> lock(mu);
                 if (Client* c = find(serial)) command.from = "the " + c->session.client() + " over Bluetooth";
             }
-            handleCommand(command, [to = serial, id = r.commandId](const uplink::CommandResult& res) {
-                sendAnswer(to, id, res);
-            });
+            handleCommand(command);
         }
     }
 

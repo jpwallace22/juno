@@ -15,13 +15,6 @@
 /// are handed to `onCommand` exactly as sent. The socket is the internet task's (internet.h); the rest is for any task.
 namespace hub::uplink {
 
-/// What a command did, or why it failed: the heater's state read back afterwards, or the fan's card at once.
-struct CommandResult {
-    bool ok = false;
-    std::string why;         // e.g. "heater-not-responding"
-    std::string heaterJson;  // {"state":1,"on":true,...} or empty
-    std::string fanJson;     // the fan's card, for a fan command
-};
 /// One command: `heater` or `fan` is the object as sent, the other is empty.
 struct Command {
     std::string id;    // as sent; empty: from here, and it's given one
@@ -30,10 +23,8 @@ struct Command {
     Millis at = 0;                 // when it came in; 0: just now
     std::optional<Millis> made{};  // when it was made, by our clock; nothing from an older app
 };
-/// Runs a command without waiting for it: the fan's is answered at once, the heater's seconds later. `answered` is
-/// called once for every command, from the main loop.
-using Answered = std::function<void(const CommandResult&)>;
-using CommandHandler = std::function<void(const Command&, const Answered& answered)>;
+/// Takes a command, without waiting for it: the list of presses says how it went (requests.h).
+using CommandHandler = std::function<void(const Command&)>;
 
 using HealthExtras = std::function<void(JsonObject)>;  // see messages.h
 

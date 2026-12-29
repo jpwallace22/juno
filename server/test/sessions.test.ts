@@ -163,10 +163,10 @@ describe("through the server", () => {
 
     for (const off of [-6_000, 6_000]) {
       app.send({ t: "cmd", id: `late${off}`, made: Date.now() + off, fan: { speed: 3 } });
-      expect(await app.nextOfType("ack")).toEqual({ t: "ack", id: `late${off}`, ok: false, why: "late" });
+      expect(await app.nextOfType("refused")).toEqual({ t: "refused", id: `late${off}`, why: "late" });
       const body = JSON.stringify({ id: `w${off}`, made: Date.now() + off, heater: { on: true } });
       const res = await request("/cmd", { method: "POST", body });
-      expect(await res.json()).toEqual({ t: "ack", id: `w${off}`, ok: false, why: "late" });
+      expect(await res.json()).toEqual({ t: "refused", id: `w${off}`, why: "late" });
     }
     expect(await hub.quiet()).toBe(true); // it never saw those
 

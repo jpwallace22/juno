@@ -16,7 +16,7 @@ paths:
   iPhone's widget draws (`WidgetState`), since iOS draws both without the app.
 - **Taps are optimistic:** shown at once, and kept until the hub has them; its state (`want`, the fan's) shows them from there. One is rolled
   back, with the reason, only when the hub's list of presses says it failed or can't have arrived (JunoKit `Presses`, `HeaterControl`,
-  `FanControl`); a lost connection proves nothing. An older hub has no list, and its `ack` decides.
+  `FanControl`); a lost connection proves nothing.
   Don't change this behaviour as a side effect of a visual change.
 - **Log with `Log`** (`Juno/Log.swift`): `info` and `warn` reach `task logs`; `note` stays on the device, for what's normal and
   repeats. A connection that fails or changes is `info`, once, not on every retry. A new way to send a command logs `CommandLog.line(id, …)`.

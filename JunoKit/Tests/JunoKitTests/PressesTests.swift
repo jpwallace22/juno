@@ -19,10 +19,6 @@ final class PressesTests: XCTestCase {
         p.ask(warm, id: id, made: made)
         return p
     }
-    private func ack(_ ok: Bool, _ why: String? = nil) -> ServerMessage.HeaterAck {
-        .init(id: id, ok: ok, why: why, heater: nil, lastSeen: nil)
-    }
-
     /// The hub's own tests write the same.
     func testTheSharedExample() throws {
         struct Example: Decodable { var ids: [String], presses: PressReport }
@@ -52,7 +48,6 @@ final class PressesTests: XCTestCase {
     func testTheConnectionCutAtEachStep() {
         // Never arrived. A list from too early doesn't say so; one from later does.
         var p = pressed()
-        XCTAssertEqual(p.answer(ack(false, "link-lost")), .open)
         XCTAssertEqual(p.apply(list(at: made + 6000), written: made + 6000, now: made + 6000), [])
         XCTAssertEqual(p.held, [warm])
         XCTAssertEqual(p.apply(list(at: made + 9000), written: made + 9000, now: made + 9000), ["never-arrived"])
@@ -61,7 +56,6 @@ final class PressesTests: XCTestCase {
         for (st, failures) in [("working", []), ("done", []), ("overtaken", []), ("failed", ["x"]), ("refused", ["x"])]
         {
             p = pressed()
-            XCTAssertEqual(p.answer(ack(false, "link-lost")), .open)
             let r = list(st, why: failures.first, at: made + 9000)
             XCTAssertEqual(p.apply(r, written: made + 9000, now: made + 9000), failures, st)
             XCTAssertEqual(p.held, [], st)
@@ -95,22 +89,11 @@ final class PressesTests: XCTestCase {
         XCTAssertEqual(p.held, [warm])
     }
 
-    func testAnAnswerThatIsCertain() {
+    func testOneThatNeverHappens() {
         var p = pressed()
-        XCTAssertEqual(p.answer(ack(true)), .open)  // the list tells how it ends
-        XCTAssertEqual(p.answer(ack(false, "van-offline")), .failed("van-offline"))
-        XCTAssertEqual(p.answer(ack(false, "van-offline")), .notMine)
-    }
-
-    /// An older hub sends no list: its answer decides, as it always did.
-    func testAnOlderHub() {
-        var p = P()
-        p.ask(warm, id: id, made: made)
-        XCTAssertEqual(p.apply(nil, written: nil), [])
-        XCTAssertEqual(p.held, [warm])
-        var lost = p, silent = p
-        XCTAssertEqual(p.answer(ack(true)), .done); XCTAssertEqual(p.held, [])
-        XCTAssertEqual(lost.answer(ack(false, "link-lost")), .failed("link-lost"))
-        XCTAssertTrue(silent.giveUp(id)); XCTAssertEqual(silent.held, [])
+        XCTAssertFalse(p.refused(.init(id: "another", why: "van-offline")))
+        XCTAssertTrue(p.refused(.init(id: id, why: "van-offline")))
+        XCTAssertFalse(p.refused(.init(id: id, why: "van-offline")))
+        XCTAssertEqual(p.held, [])
     }
 }

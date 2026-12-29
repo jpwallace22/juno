@@ -68,16 +68,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& message, const Hub&
     const bool allowed = authed_ && sealed;
 
     if (t == "cmd") {
-        if (!allowed) {
-            JsonDocument a;
-            a["t"] = "ack";
-            a["id"] = d["id"] | "";
-            a["ok"] = false;
-            a["why"] = "not-authorized";
-            serializeJson(a, r.immediate);
-            r.note = "cmd " + shortId(d["id"] | "") + " before hello: refused";
-            return r;
-        }
+        if (!allowed) return r.note = "cmd " + shortId(d["id"] | "") + " before hello: refused", r;
         r.runCommand = true;
         r.commandId = d["id"] | "";
         if (d["made"].is<Millis>()) r.made = d["made"].as<Millis>();

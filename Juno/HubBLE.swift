@@ -89,12 +89,12 @@ final class HubBLE: NSObject {
         wanted = false
         central?.stopScan()
         if let hub { central?.cancelPeripheralConnection(hub) }
-        _ = writes.lost()  // Juno is leaving: no answers to show
+        writes.lost()
         forget()
     }
 
-    /// Sends a command's message, the heater's or the fan's; false if not signed in. If the hub refuses it, or the
-    /// link drops before it's answered, `onMessage` gets a failed answer at once. `made`: by `Ticks`.
+    /// Sends a command's message, the heater's or the fan's; false if not signed in. If the hub has no
+    /// room for it, `onMessage` gets a refusal at once. `made`: by `Ticks`.
     func send(_ command: any HubCommand, id: String, made: Int64) -> Bool {
         guard state == .signedIn, let made = clock.theirs(made), let message = try? command.message(id: id, made: made)
         else { return false }
@@ -183,7 +183,7 @@ final class HubBLE: NSObject {
     private func refused(_ next: HubWrites.Next) {
         switch next {
         case .nothing: break
-        case .failed(let id): failed(id, "hub-busy")
+        case .failed(let id): onMessage?(.refused(.init(id: id, why: "hub-busy")))
         case .givenUp(.hello): startOver("the hub kept refusing the sign-in")
         case .givenUp(let what): Log.warn("hub over Bluetooth: the hub was too busy for a message (\(what))")
         case .again(let what):
@@ -198,11 +198,6 @@ final class HubBLE: NSObject {
                 }
             }
         }
-    }
-
-    /// A command that can't be answered any more, as if the hub had said so.
-    private func failed(_ id: String, _ why: String) {
-        onMessage?(.ack(.init(id: id, ok: false, why: why, heater: nil, lastSeen: nil)))
     }
 
     private func onThisConnection(after seconds: TimeInterval, _ then: @escaping (HubBLE) -> Void) {
@@ -236,9 +231,8 @@ final class HubBLE: NSObject {
         let text = "hub over Bluetooth: \(why)" + (error.map { " (\($0.localizedDescription))" } ?? "")
         if wanted, text != lastFailure { Log.info(text) }  // not when Juno closed it itself
         lastFailure = text
-        let unanswered = writes.lost()
+        writes.lost()
         forget()
-        for id in unanswered { failed(id, "link-lost") }
         scan()  // and try again, if still wanted
     }
 }
@@ -283,9 +277,8 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
         default: break
         }
         // iOS says nothing more about the connections it had, and they have to be found again.
-        let unanswered = writes.lost()
+        writes.lost()
         forget()
-        for id in unanswered { failed(id, "link-lost") }
     }
 
     func centralManager(
@@ -368,9 +361,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             if let off = live.welcomed() { write(off, .live) } else { askedSince = .now }
             if let levelingNow { sendLeveling(levelingNow()) }
         }
-        let decoded = ServerMessage.decode(message)
-        if case .ack(let a) = decoded { writes.answered(a.id) }
-        onMessage?(decoded)
+        onMessage?(ServerMessage.decode(message))
         onChange?()
     }
 }

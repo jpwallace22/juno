@@ -3,8 +3,6 @@
 export const WAITS = {
   /// A press may take this long to reach whoever carries it out. Later than that, it's refused.
   reach: 5_000,
-  /// POST /cmd: how long it waits for the hub's ack. Reaching a device takes 3-10 s.
-  ack: 20_000,
   /// The hub goes on speaking this long after the last sign that someone is watching.
   watched: 30_000,
 };

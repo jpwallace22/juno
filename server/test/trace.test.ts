@@ -7,18 +7,16 @@ const idFor = (start: string) => `${start}-0E1D-4586-9787-30944A426A07`; // as t
 const about = async (id: string) => (await logs()).filter((l) => l.text.startsWith(`cmd ${id}: `));
 
 describe("following one command by its id", () => {
-  it("names it when it goes to the hub and when the answer comes back", async () => {
+  it("names it when it goes to the hub", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());
     await hub.nextOfType("welcome");
     const juno = await connect("/app", APP);
     juno.send({ t: "cmd", id: idFor("3FA9C1D2"), heater: { temp: 70 } });
     await hub.nextOfType("cmd");
-    hub.send({ t: "ack", id: idFor("3FA9C1D2"), ok: false, why: "heater-not-responding" });
-    await juno.nextOfType("ack");
+    await settle();
     expect((await about("3fa9c1d2")).map((l) => [l.lvl, l.text])).toEqual([
       ["info", 'cmd 3fa9c1d2: heater {"temp":70} from the phone, to the hub'],
-      ["warn", "cmd 3fa9c1d2: the hub answered: heater-not-responding"],
     ]);
     juno.close();
     hub.close();

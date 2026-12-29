@@ -12,9 +12,8 @@
 /// wanted of the device, goes on the list everyone sees, and the device's task carries it out. Never waits. Thread-safe.
 namespace hub::requests {
 
-/// Takes a press, or refuses it: the list says which. `answered`: called once, from the main loop, when it has ended (the
-/// heater's) or been accepted (the fan's), for an app that goes by `ack`. Returns its id.
-std::string take(const uplink::Command& c, uplink::Answered answered = {});
+/// Takes a press, or refuses it: the list says which, and how it ended. Returns its id.
+std::string take(const uplink::Command& c);
 /// From the hub's own screen: the `heater` object. What to show now comes with it.
 struct Taken {
     std::string id;
@@ -27,8 +26,8 @@ std::optional<PressList::Press> how(const std::string& id);
 
 void write(JsonObject o);  // the snapshot's `presses`
 uint32_t version();        // goes up with every change to the list
-void poll();               // main loop: the answers, and a line in the log about each that ended
-bool busy();               // a press for the heater is under way, or one hasn't been answered
+void poll();               // main loop: a line in the log about each that ended
+bool busy();               // a press for the heater is under way
 
 // ---- For whoever drives the heater: the devices' task, or on the bench the mock
 

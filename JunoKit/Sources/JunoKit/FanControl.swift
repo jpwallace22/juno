@@ -57,13 +57,8 @@ public struct FanControl: Equatable, Sendable {
         return true
     }
 
-    /// The hub's answer to a command. False if it isn't about the fan (the server sends every answer to every app).
-    public mutating func answer(_ a: ServerMessage.HeaterAck) -> Bool {
-        let how = presses.answer(a)
-        guard how != .notMine || a.fan != nil || a.why == "fan-not-responding" else { return false }
-        if let f = a.fan { fan = f }
-        if case .failed(let why) = how { problem = why == "van-offline" ? "Van offline" : Self.lost }
-        return true
+    public mutating func refused(_ r: PressRefused) {
+        if presses.refused(r) { problem = r.why == "van-offline" ? "Van offline" : Self.lost }
     }
 
     /// Nothing answered in time.

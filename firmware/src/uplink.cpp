@@ -43,8 +43,7 @@ constexpr size_t kRowsPerMessage = 60;
 extern const uint8_t kRootsStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t kRootsEnd[] asm("_binary_x509_crt_bundle_end");
 
-// Between the tasks: what came in waits for the main loop, which runs commands and writes flash, and the answers wait
-// for the internet task, whose socket it is.
+// Between the tasks: what came in waits for the main loop, which runs commands and writes flash.
 struct Arrival {
     std::string id, heater, fan;  // a command
     std::string settings;         // or the server's settings
@@ -52,13 +51,8 @@ struct Arrival {
     Millis at = 0;
     std::optional<Millis> made;  // by our clock
 };
-struct Answer {
-    std::string id;
-    CommandResult result;
-};
-std::mutex mu;  // the next two
+std::mutex mu;  // the next one
 std::deque<Arrival> arrivals;
-std::deque<Answer> answers;
 std::atomic<bool> started{false}, open{false}, welcomed{false}, liveMode{false};  // written by the internet task
 std::atomic<bool> testWanted{false};                                              // the hub screen's test button
 
@@ -280,21 +274,6 @@ void sendLogs() {
     log::sent(logsUpTo);
 }
 
-void sendAnswer(const Answer& a) {
-    const CommandResult& r = a.result;
-    if (!open || !send(messages::ack(a.id, r.ok, r.why, r.heaterJson, r.fanJson)))
-        log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(a.id).c_str());
-}
-
-void sendAnswers() {
-    std::deque<Answer> now;
-    {
-        std::lock_guard<std::mutex> lock(mu);
-        now.swap(answers);
-    }
-    for (const Answer& a : now) sendAnswer(a);
-}
-
 // ---- Messages from the server
 
 void arrived(Arrival a) {
@@ -423,12 +402,10 @@ void run(bool wifi) {
     // after a restart is only trusted once the internet has confirmed it).
     if (!wifi || !clock::verified()) {
         stop();
-        sendAnswers();  // to nobody: each says so in the log
         return;
     }
     if (!started) start();
     ws.loop();
-    sendAnswers();
     if (!open || !welcomed) return;
 
     // History: sent on welcome (what the server lacks), then each new minute as it's recorded, so the
@@ -481,11 +458,7 @@ void poll() {
             settings::fromServer(a.settings, a.timed);
             continue;
         }
-        // The heater's answer comes seconds later (main.cpp).
-        handleCommand({a.id, "the server", a.heater, a.fan, a.at, a.made}, [id = a.id](const CommandResult& r) {
-            std::lock_guard<std::mutex> lock(mu);
-            answers.push_back({id, r});
-        });
+        handleCommand({a.id, "the server", a.heater, a.fan, a.at, a.made});
     }
 }
 

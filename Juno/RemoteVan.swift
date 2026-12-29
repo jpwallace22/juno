@@ -36,7 +36,7 @@ final class RemoteVan {
     @ObservationIgnored var sendSettings: (([String: Any]) -> Void)?
 
     @ObservationIgnored var onSnapshot: ((VanSnapshot, Date, _ written: Int64?) -> Void)?
-    @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
+    @ObservationIgnored var onRefused: ((PressRefused) -> Void)?
     /// The live view opened or closed (HubLink picks the way).
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -194,9 +194,9 @@ final class RemoteVan {
         return true
     }
 
-    /// A command with no live view to send it on, answered by the reply.
+    /// A command with no live view to send it on, refused by the reply if it can't be passed on.
     func press(_ command: any HubCommand, id: String, made: Int64) {
-        Task { @MainActor in if let a = await route.press(command, id: id, made: made) { onAck?(a) } }
+        Task { @MainActor in if let r = await route.press(command, id: id, made: made) { onRefused?(r) } }
     }
 
     // MARK: Server
@@ -306,7 +306,7 @@ final class RemoteVan {
         case .state(_, _, _, let online, _, let heard): hub = heard.way(online: online)
         case .hub(let online, _): hub = online ? .init(.up, asked: .now) : .init(.none)
         case .snap: hub = .init(.up, heard: .now, asked: hub.asked ?? .now)
-        case .ack(let a) where a.why == "van-offline": hub = .init(.none)
+        case .refused(let r) where r.why == "van-offline": hub = .init(.none)
         default: break
         }
         receive(m)
@@ -329,10 +329,10 @@ final class RemoteVan {
         case let .hub(online, lastSeen):
             hubOnline = online
             if let lastSeen { self.lastSeen = lastSeen }
-        case .ack(let a):
-            if let s = a.lastSeen { lastSeen = s }
-            if a.why == "van-offline" { hubOnline = false }
-            onAck?(a)
+        case .refused(let r):
+            if let s = r.lastSeen { lastSeen = s }
+            if r.why == "van-offline" { hubOnline = false }
+            onRefused?(r)
         case .settings(let s):
             hubSettings = s
             notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)

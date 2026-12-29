@@ -110,14 +110,14 @@ sequenceDiagram
     S->>H: cmd, untouched
   end
   H->>D: Carries it out
-  H-->>A: ack, by the way it came
+  H-->>A: snapshot: how the press went
   Note over A: Keeps it, or takes it back and says why
 ```
 
 - **It asks for a state** ("Manual, speed 6"), never a button.
 - **One way only, never both** (`HubSession` in JunoKit).
 - **If the hub isn't connected** the server says so at once. It doesn't keep the command.
-- **The heater** is answered when it's done, seconds later. **The fan** is answered when it's accepted, and its card says `busy` until it's there.
+- **How it went** is on the hub's list of presses, in a snapshot sent to everyone at once each time one moves on.
 - **Its `id` is in every log line about it,** on every side.
 
 ### The locks and engine

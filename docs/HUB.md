@@ -100,8 +100,7 @@ server, and `requests.cpp` takes them all. Nothing is limited or checked: the de
     other mode) may not show, so that isn't a failure.
   - **Then it's let go,** so a heater changed later by its own remote is left alone.
   - An update or a console `restart` waits until nothing is wanted.
-  - For an app that goes by `ack`, that comes when the press has ended, with the state read back.
-- **Fan:** the `ack` comes at once, and it's carried out after. `busy` in the snapshot shows it's still getting there, and its press on the list how it ended.
+- **Fan:** taken or refused at once, and carried out after. `busy` in the snapshot shows it's still getting there, and its press on the list how it ended.
 - **Offline:** the server answers `van-offline` at once and never queues a command, so nothing moves hours later.
 
 ## Roof fan
