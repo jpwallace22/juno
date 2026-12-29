@@ -294,9 +294,9 @@ private struct InsideView: View {
                     Spacer(minLength: 0)
                 }
                 HStack {
-                    Text("Last 24 hours")
+                    Text((day?.name(now: fresh.now) ?? "today").localizedCapitalized)
                     Spacer()
-                    Text(lowHigh(day, \.inside, now: fresh.now) ?? "")
+                    Text(lowHigh(day?.inside) ?? "")
                 }
                 .text(.detail).foregroundStyle(Theme.muted).oneLine()
             }

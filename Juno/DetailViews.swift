@@ -167,7 +167,9 @@ struct InsideDetailView: View {
             updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), full: true
         ) { fresh in
             if day?.inside?.drawable == true {
-                PanelSection(title: "Temperature, last 24 hours", trailing: lowHigh(day, \.inside, now: fresh.now)) {
+                PanelSection(
+                    title: "Temperature, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.inside)
+                ) {
                     Sparkline(series: day?.inside, color: Theme.muted, minSpan: 6, height: 56)
                     DayAxis(fresh: fresh)
                 }
@@ -183,7 +185,9 @@ struct InsideDetailView: View {
                 .opacity(air.old && !fresh.old ? air.fade : 1)
             }
             if day?.air?.drawable == true {
-                PanelSection(title: "CO2, last 24 hours", trailing: lowHigh(day, \.air, unit: "", now: fresh.now)) {
+                PanelSection(
+                    title: "CO2, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.air, unit: "")
+                ) {
                     Sparkline(series: day?.air, color: Theme.muted, minSpan: 300, height: 56)
                     DayAxis(fresh: fresh)
                 }
@@ -209,7 +213,7 @@ struct BatteryDetailView: View {
             if let w = van.batteryWarning { Warning(text: w) }
             if let r {
                 PanelSection(
-                    title: "Charge, last 24 hours", trailing: lowHigh(day, \.battery, unit: "%", now: fresh.now)
+                    title: "Charge, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.battery, unit: "%")
                 ) {
                     Sparkline(series: day?.battery, color: Theme.forest, minSpan: 10, height: 56)
                     DayAxis(fresh: fresh)
@@ -255,9 +259,9 @@ struct SolarDetailView: View {
             if let w = van.solarWarning { Warning(text: w) }
             if day?.solar?.drawable == true {
                 PanelSection(
-                    title: "Power, last 24 hours",
+                    title: "Power, \(day?.name(now: fresh.now) ?? "today")",
                     trailing: day?.solar?.hi.map {
-                        "high \(Int($0.rounded())) W \(day?.name(now: fresh.now) ?? "today")"
+                        "high \(Int($0.rounded())) W"
                     }
                 ) {
                     Sparkline(series: day?.solar, color: Theme.mustard, minSpan: 50, fromZero: true, height: 56)
@@ -291,14 +295,14 @@ struct FridgeDetailView: View {
             staleAfter: van.staleAfter(.fridge),
             full: true
         ) { fresh in
-            PanelSection(title: "Last 24 hours") {
+            PanelSection(title: (day?.name(now: fresh.now) ?? "today").localizedCapitalized) {
                 if day?.fridge?.drawable == true {
                     Sparkline(series: day?.fridge, color: Theme.glacier, minSpan: 4, height: 96)
                     DayAxis(fresh: fresh)
                 }
                 HStack(spacing: 10) {
-                    extreme("Low \(day?.name(now: fresh.now) ?? "today")", van.fridgeToday?.low)
-                    extreme("High \(day?.name(now: fresh.now) ?? "today")", van.fridgeToday?.high)
+                    extreme("Low", van.fridgeToday?.low)
+                    extreme("High", van.fridgeToday?.high)
                 }
             }
             if let r {

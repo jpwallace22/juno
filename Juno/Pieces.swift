@@ -175,10 +175,10 @@ struct DayAxis: View {
     }
 }
 
-/// "low 58°, high 71° today" from the hub's day series; nil if it has none.
-func lowHigh(_ day: HubDay?, _ which: KeyPath<HubDay, HubDay.Series?>, unit: String = "°", now: Date) -> String? {
-    guard let day, let s = day[keyPath: which], let lo = s.lo, let hi = s.hi else { return nil }
-    return "low \(Int(lo.rounded()))\(unit), high \(Int(hi.rounded()))\(unit) \(day.name(now: now))"
+/// "low 58°, high 71°" from the hub's day series; nil if it has none.
+func lowHigh(_ s: HubDay.Series?, unit: String = "°") -> String? {
+    guard let lo = s?.lo, let hi = s?.hi else { return nil }
+    return "low \(Int(lo.rounded()))\(unit), high \(Int(hi.rounded()))\(unit)"
 }
 
 // MARK: - Small things

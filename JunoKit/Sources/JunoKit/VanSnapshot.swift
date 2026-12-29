@@ -222,7 +222,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public struct Fridge: Codable, Equatable, Sendable {
         /// The hub's: "cold", "warm" (above 40 °F) or "freezing" (below 33 °F).
         public var state: String?
-        /// The last 24 hours' low and high, from the hub's history (°F, and seconds ago).
+        /// Today's low and high, from the hub's history (°F, and seconds ago).
         public var lo: Extreme?
         public var hi: Extreme?
         public struct Extreme: Codable, Equatable, Sendable {
