@@ -72,6 +72,7 @@ How each one talks: [`docs/DEVICES.md`](docs/DEVICES.md).
 | [`PhoneWidgets/`](PhoneWidgets) | The iPhone's widget (battery, inside, solar, and buttons for the fan off and Level) and leveling's Live Activity, in CarPlay and on the phone |
 | [`Watch/`](Watch), [`WatchWidgets/`](WatchWidgets), [`Shared/`](Shared) | Watch app and complication |
 | [`JunoKit/`](JunoKit) | The hub's messages and readings, shared by the apps (Swift package) |
+| [`Juno/Skills.skillsbundle/`](Juno/Skills.skillsbundle/Skills/juno-van/SKILL.md), [`JunoSiriTests/`](JunoSiriTests) | What Siri is told about the van, and tests of what she can read and do ([how it works](docs/ARCHITECTURE.md#siri)) |
 | [`server/`](server) | Cloudflare Worker and Durable Object (TypeScript) |
 | [`design/`](design) | Design tokens, and the hub's fonts and pictures |
 | [`scripts/`](scripts) | Mac tools (Go): Bluetooth probe, logs, crash reports, generators, the docs and rules checks |

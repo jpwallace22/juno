@@ -71,6 +71,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             dependency: WidgetActions(
                 level: { await level.set($0) }, refresh: { await widget.refresh() },
                 fanOff: { await widget.fanOff() }))
+        let siri = SiriVan(van: van, remote: remote, hubLink: hubLink, vanLink: vanLink)
+        AppDependencyManager.shared.add(dependency: siri)
         if !RemoteVan.useDemo { Notifications.shared.start() }
         if RemoteVan.useDemo, ProcessInfo.processInfo.arguments.contains("-demoLeveling") {
             Task { await level.set(true) }

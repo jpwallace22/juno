@@ -86,6 +86,10 @@ final class VanLink {
         return .init(.noAnswer)
     }
 
+    /// When a remote start from Juno ends, asked now. Nil: none is running, or the server can't be asked.
+    @MainActor
+    func remoteStartEnds() async -> Date? { await ask(nil) ? control.startEnds(at: .now) : nil }
+
     @MainActor
     private func carryOut(_ id: String, _ what: VanControl.Do, at: Int, by who: String, tell: String? = nil) {
         if Van.useDemo { return demo(id, what) }

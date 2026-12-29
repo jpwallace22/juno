@@ -105,11 +105,12 @@ final class HubLink {
         return (false, await remote.route.press(command, id: id, made: made, answerWithin: 10))
     }
 
-    /// A press for Siri, and how it went. `before`: the van just before it, if that's known, so it can be put back.
+    /// A press for Siri, and how it went. `before`: the van just before it, if that's known, so it can be put back. `after`: once it's
+    /// done, as "done" doesn't say what it came to: the hub leaves out what the mode doesn't have, such as a speed in Auto.
     @MainActor
     func carryOut(
         _ command: any HubCommand, for device: PressWatch.Device, viaServer remote: RemoteVan
-    ) async -> (answer: PressAnswer, before: VanSnapshot?) {
+    ) async -> (answer: PressAnswer, before: VanSnapshot?, after: VanSnapshot?) {
         let id = UUID().uuidString
         if !active {
             // The server's copy of how it is, while looking for the hub.
@@ -143,7 +144,7 @@ final class HubLink {
         let line = CommandLog.line(
             id, "Siri was told: \(answer.outcome.rawValue)" + (answer.why.map { " (\($0))" } ?? ""))
         if answer.outcome == .done { Log.info(line) } else { Log.warn(line) }
-        return (answer, before)
+        return (answer, before, answer.outcome == .done ? last?.snapshot : nil)
     }
 
     /// The van now, or the last that's known of it: over Bluetooth, else through the server. Nil: nothing is.

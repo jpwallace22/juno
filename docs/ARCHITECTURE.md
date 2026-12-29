@@ -125,6 +125,22 @@ sequenceDiagram
 The app asks the server, whichever way it reaches the hub. The server saves the press, sends it to Ram once, and says how it went. If nobody can tell, it says that.
 More in [`MESSAGES.md`](MESSAGES.md#the-van).
 
+### Siri
+
+Siri AI (iOS 27.3) is given the whole van, and works out herself what to use:
+
+| | Where | What it is |
+|---|---|---|
+| The skill | `Juno/Skills.skillsbundle` | What Juno is and how the van works, in plain English. She reads it when a request is about the van |
+| The tools | `Juno/SiriTools.swift` | What she can read (now, and the last 30 days) and do (engine, locks, fan, heater). She picks by their descriptions |
+| What they run | `Juno/SiriVan.swift` | The same `HubLink` and `VanLink` as the screens, with Juno in the background |
+
+- **She reasons, the hub decides.** She gets the hub's numbers, words and levels as they are, each with its time and whether it's old. A new figure for her is worked out on the hub.
+- **Nothing is asked first, and nothing is silent.** A tool returns what came of it. The fan's and heater's also return how it was before, so "cancel" can put it back, and how it is after: the hub leaves out what a mode doesn't have, and
+  still says "done".
+- **The engine and locks** return once the server has the press, since Ram can take 90 s. If it fails after that, the server tells the phone that asked ([`NOTIFICATIONS.md`](NOTIFICATIONS.md#a-press-siri-made)).
+- **History** comes from the server, so it needs the internet. Propane and Space Beam aren't in it.
+
 ### Settings
 
 Changed on the hub's screen or console, or by an app over Bluetooth, the hub saves them, raises their version and sends them to everyone. Changed through the server, the server
@@ -209,6 +225,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | A notification | One entry in the hub's catalogue |
 | Work on the hub that waits | Its own task if it waits for the internet or a slow device, not the main loop |
 | A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `ServerRoute`, `WatchHub`), not a new one |
+| Something for Siri to know or do | A tool in `SiriTools.swift`, by the ways there are. The skill only if she needs it explained |
 | Something that needs protecting | Ask which key opens it. A new key only if none of these fits |
 | A cloud service | The server, and only if it can't be done in the van |
 

@@ -102,8 +102,13 @@ public struct VanControl: Equatable, Sendable {
     }
 
     private func minutesLeft(at now: Date) -> Int? {
-        guard let left = until?.timeIntervalSince(now + ahead), left > 0 else { return nil }
-        return Int((left / 60).rounded(.up))
+        startEnds(at: now).map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
+    }
+
+    /// When Juno's remote start ends, by this device's clock. Nil if none is running.
+    public func startEnds(at now: Date) -> Date? {
+        guard let ends = until.map({ $0 - ahead }), ends > now else { return nil }
+        return ends
     }
 
     // MARK: Taps

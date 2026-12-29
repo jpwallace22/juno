@@ -31,7 +31,7 @@ final class PressAnswerTests: XCTestCase {
         XCTAssertEqual(ended(report("failed", "timeout"), for: .heater), .init(.failed, "Heater didn't respond"))
         XCTAssertEqual(ended(report("refused", "bad command")), .init(.failed, "Fan can't do that"))
         XCTAssertEqual(ended(report("overtaken")), .init(.failed, "Something else was asked of it since"))
-        XCTAssertEqual(ended(report("refused", "nothing to do")), .init(.done, "It was like that already"))
+        XCTAssertEqual(ended(report("refused", "nothing to do")), .init(.failed, "Nothing was asked of it"))
     }
 
     func testOneThatNeverArrivedFailed() {

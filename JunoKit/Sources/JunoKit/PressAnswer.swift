@@ -55,7 +55,7 @@ public struct PressWatch: Sendable {
     private func answer(to why: String) -> PressAnswer {
         let it = device == .fan ? "Fan" : "Heater"
         return switch why {
-        case "nothing to do": .init(.done, "It was like that already")
+        case "nothing to do": .init(.failed, "Nothing was asked of it")
         case "van-offline": .init(.failed, "Van offline")
         case "no-connection": .init(.failed, "No way to reach the van")
         case "bad command": .init(.failed, "\(it) can't do that")
