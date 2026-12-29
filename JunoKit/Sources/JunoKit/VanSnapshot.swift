@@ -99,6 +99,9 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var fault: UInt32?
         public var cycles: Int?
         public var health: Int?
+        /// Used since midnight by everything in the van, Wh, and the minutes of the day it was measured for.
+        public var usedWh: Int?
+        public var usedMin: Int?
         /// The hub's answers (firmware readings.h): "good" / "low" / "critical", and time to full or empty.
         public var level: String?
         public var eta: Eta?

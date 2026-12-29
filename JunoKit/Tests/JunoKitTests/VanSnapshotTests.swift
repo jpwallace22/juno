@@ -19,6 +19,7 @@ final class VanSnapshotTests: XCTestCase {
         XCTAssertEqual(b.volts, 13.276, accuracy: 0.0001)
         XCTAssertEqual(b.capacityAh, 286)
         XCTAssertEqual(b.cellMillivolts, [3319, 3319, 3319, 3319])
+        XCTAssertEqual([battery.usedWh, battery.usedMin], [412, 1057])
         XCTAssertEqual(battery.level, "good")
         XCTAssertEqual(battery.eta?.estimate, .toEmpty(hours: 65.7))
         XCTAssertEqual(VanSnapshot.readingDate(at: at, age: battery.age)?.timeIntervalSince1970, 1_798_244_928)

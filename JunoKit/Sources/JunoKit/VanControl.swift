@@ -18,8 +18,8 @@ public struct VanControl: Equatable, Sendable {
         public var solid = false
     }
 
+    enum State: Equatable, Sendable { case waiting, done, failed(String), unsure }
     private struct Press: Equatable, Sendable {
-        enum State: Equatable, Sendable { case waiting, done, failed(String), unsure }
         var id: String
         var what: Do
         var tapped: Date
@@ -121,6 +121,7 @@ public struct VanControl: Equatable, Sendable {
         change(id) { $0.taken = true }
     }
     public func isTaken(_ id: String) -> Bool { press(id)?.taken ?? false }
+    func state(of id: String) -> State? { press(id)?.state }
 
     /// It didn't happen, and this app knows it by itself.
     public mutating func failed(_ id: String, _ why: String, at now: Date) {
@@ -163,7 +164,7 @@ public struct VanControl: Equatable, Sendable {
         }
         change(id) {
             $0.taken = true
-            let state: Press.State =
+            let state: State =
                 switch last.state {
                 case "pending": .waiting
                 case "done": .done
