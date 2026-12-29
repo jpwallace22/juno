@@ -69,7 +69,7 @@ An older app also sends the app's over Bluetooth, unencrypted, so it can't work 
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
 | `GET /snapshot` | As [`state`](#server-to-phone). For the watch, the complication and hub status. It counts as watching, so `live` goes on, and off 30 s after the last one. With `?once` it doesn't: for a reading in the background |
 | `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
-| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
+| `POST /cmd` | A command (`heater` or `fan`), answered with the hub's `ack` within 20 s. With `"wait": false` it's `{"t":"sent"}` as soon as it's passed on, and how it went is in [`presses`](#presses). `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
 | `GET /van` | What the server knows of the van. `?id=`: with how that press went |

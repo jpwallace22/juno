@@ -71,6 +71,29 @@ describe("relay between hub and Juno", () => {
     await settle();
   });
 
+  it("POST /cmd with wait: false says it went, and a press that moved on is saved at once", async () => {
+    const hub = await connect("/hub", HUB);
+    hub.send(hello());
+    await hub.nextOfType("welcome");
+    hub.send({ t: "beat", at: 1_765_000_100, s: snapshot });
+
+    const body = JSON.stringify({ id: "w5", heater: { temp: 70 }, wait: false });
+    const reply = await request("/cmd", { method: "POST", body });
+    expect(await reply.json()).toEqual({ t: "sent", id: "w5" });
+    expect(await hub.nextOfType("cmd")).toEqual({ t: "cmd", id: "w5", heater: { temp: 70 } });
+
+    const presses = { up: 5000, from: 0, list: [{ id: "w5", dev: "heater", st: "working" }] };
+    hub.send({ t: "snap", at: 1_765_000_101, s: { ...snapshot, presses } }); // an ordinary one waits its minute
+    hub.send({ t: "snap", at: 1_765_000_102, s: { ...snapshot, presses }, keep: true });
+    hub.send({ t: "snap", at: 1_765_000_103, s: snapshot });
+    await settle();
+    expect(await (await request("/snapshot?once")).json()).toMatchObject({ at: 1_765_000_102, snapshot: { presses } });
+    hub.close();
+    await settle();
+    const offline = await request("/cmd", { method: "POST", body });
+    expect(await offline.json()).toMatchObject({ ok: false, why: "van-offline" });
+  });
+
   it("keeps the hub's settings, passes them to Juno, and merges edits into them", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello());

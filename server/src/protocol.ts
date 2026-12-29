@@ -56,7 +56,8 @@ export type Can = "settingsAt" | "problemsNow";
 export type FromHub =
   | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; can?: Can[]; h?: unknown }
   | { t: "beat"; at: number; s: Snapshot; h?: unknown }
-  | { t: "snap"; at: number; s: Snapshot; h?: unknown }
+  /// `keep`: a press moved on, so it's saved at once.
+  | { t: "snap"; at: number; s: Snapshot; h?: unknown; keep?: boolean }
   | { t: "hist"; rows: HistoryRow[] }
   /// The hub restoring its history after a restart: rows with after < minute < before, oldest first,
   /// up to `max` (capped).

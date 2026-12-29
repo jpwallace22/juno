@@ -219,8 +219,8 @@ export class Van extends DurableObject<Env> {
 
     if (path === "/cmd" && request.method === "POST") {
       // The same command path as Juno's WebSocket, for the watch (watchOS allows it no WebSockets):
-      // passed to the hub exactly as sent; the reply is the hub's ack.
-      let body: { id?: unknown; made?: unknown; heater?: unknown; fan?: unknown };
+      // passed to the hub exactly as sent; the reply is the hub's ack, or just that it went, with `wait: false`.
+      let body: { id?: unknown; made?: unknown; heater?: unknown; fan?: unknown; wait?: unknown };
       try {
         body = (await request.json()) as typeof body;
       } catch {
@@ -231,6 +231,8 @@ export class Van extends DurableObject<Env> {
       const id = typeof body.id === "string" && body.id ? body.id : crypto.randomUUID();
       const refused = this.pass(id, command, madeIn(body), "the watch");
       if (refused) return Response.json(refused);
+      // It finds out how the press went from the snapshot's `presses`.
+      if (body.wait === false) return Response.json({ t: "sent", id });
       const ack = await new Promise<Record<string, unknown>>((resolve) => {
         this.waiting.set(id, resolve);
         setTimeout(() => {
@@ -410,7 +412,7 @@ export class Van extends DurableObject<Env> {
         this.toApps({ t: "snap", at: msg.at, s: msg.s, h: msg.h });
         break;
       case "snap":
-        this.copies.saveSnapshot(msg.at, msg.s, msg.h, false);
+        this.copies.saveSnapshot(msg.at, msg.s, msg.h, msg.keep === true);
         this.toApps({ t: "snap", at: msg.at, s: msg.s, h: msg.h });
         break;
       case "hist":
