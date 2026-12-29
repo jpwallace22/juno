@@ -97,7 +97,7 @@ std::optional<Month> readMonth(const std::string& json, int64_t now, std::string
         const int64_t from = startOf(*start), to = startOf(*end);
         if (now < from || now >= to) continue;
         Month out;
-        out.from = dayName(*start), out.to = dayName(*end), out.endsAt = to;
+        out.from = dayName(*start), out.to = dayName(*end), out.startsAt = from, out.endsAt = to;
         out.length = int((to - from) / kDayS);
         const size_t today = size_t((now - from) / kDayS);
         for (JsonArrayConst day : m["dailyData"].as<JsonArrayConst>()) {

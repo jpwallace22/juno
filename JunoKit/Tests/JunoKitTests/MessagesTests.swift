@@ -68,6 +68,31 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
     }
 
+    /// A finger on a 24-hour graph: the nearest point, held at the ends, and its time.
+    func testAPointUnderAFinger() {
+        XCTAssertEqual(HubDay.point(at: 0.5, of: 48), 24)
+        XCTAssertEqual(HubDay.point(at: -0.3, of: 48), 0)
+        XCTAssertEqual(HubDay.point(at: 1.4, of: 48), 47)
+        let end = Date(timeIntervalSince1970: 1_798_000_000)
+        XCTAssertEqual(HubDay.time(of: 47, of: 48, endingAt: end), end)
+        XCTAssertEqual(HubDay.time(of: 0, of: 48, endingAt: end), end - 86400)
+    }
+
+    /// A finger on the month's bars: each day by Starlink's own date, and the days to come give the latest.
+    func testADayUnderAFinger() throws {
+        let day = #"{"t":"day","bucketMin":30,"usage":{"days":[0.5,0,2.3],"start":1796342400,"length":31,"hi":2.3}}"#
+        guard case .day(let d) = ServerMessage.decode(Data(day.utf8)), let u = d.usage else {
+            return XCTFail("no usage")
+        }
+        XCTAssertEqual(u.day(at: 0), 0)
+        XCTAssertEqual(u.day(at: 1.5 / 31), 1)
+        XCTAssertEqual(u.day(at: 0.9), 2)
+        XCTAssertEqual(u.name(of: 0), "Dec 4")
+        XCTAssertEqual(u.name(of: 28), "Jan 1")
+        XCTAssertNil(HubDay.Usage(days: [], length: 31, hi: 0).day(at: 0.5))
+        XCTAssertNil(HubDay.Usage(days: [1], length: 31, hi: 1).name(of: 0))  // an older hub
+    }
+
     /// Yesterday's low isn't "today" when the hub hasn't been heard since.
     func testADayIsNamedForWhatItIs() {
         let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12))!

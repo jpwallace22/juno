@@ -99,20 +99,66 @@ struct Sparkline: View {
     var steps = false
     /// nil: as tall as its container.
     var height: CGFloat? = 52
+    /// What a finger on it reads; nil: it can't be touched.
+    var reads: Reads? = nil
+    @Environment(\.graphTouch) private var touch
+
+    struct Reads {
+        let graph: String
+        /// When its last point was.
+        let end: Date
+        let value: (Double) -> String
+    }
+
+    /// Where a point is drawn.
+    private struct Place {
+        let lo, hi: Double
+        let count: Int
+        let size: CGSize
+        func x(_ i: Int) -> CGFloat { CGFloat(i) * size.width / CGFloat(max(1, count - 1)) }
+        func y(_ v: Double) -> CGFloat { 1.5 + (size.height - 3) * CGFloat(1 - (v - lo) / (hi - lo)) }
+    }
+    private func place(_ s: HubDay.Series, _ size: CGSize) -> Place {
+        let known = s.p.compactMap { $0 }
+        var lo = known.min()!, hi = known.max()!
+        if fromZero { lo = min(lo, 0) }
+        if hi - lo < minSpan {
+            if !fromZero { lo -= (minSpan - (hi - lo)) / 2 }
+            hi = lo + minSpan
+        }
+        return Place(lo: lo, hi: hi, count: s.p.count, size: size)
+    }
 
     var body: some View {
+        if let reads, let s = series, s.drawable {
+            graph
+                .overlay { mark(s, reads) }
+                .touchable(reads.graph) { HubDay.point(at: $0, of: s.p.count) }
+                .frame(height: height)
+        } else {
+            graph
+        }
+    }
+
+    private func mark(_ s: HubDay.Series, _ reads: Reads) -> some View {
+        GeometryReader { g in
+            if let t = touch.wrappedValue, t.graph == reads.graph, t.point < s.p.count {
+                let at = place(s, g.size), v = s.p[t.point]
+                GraphMark(
+                    x: at.x(t.point), foot: g.size.height, dot: v.map(at.y), color: color,
+                    value: v.map(reads.value) ?? "—",
+                    when: HubDay.time(of: t.point, of: s.p.count, endingAt: reads.end)
+                        .formatted(date: .omitted, time: .shortened),
+                    width: g.size.width)
+            }
+        }
+    }
+
+    private var graph: some View {
         Canvas { ctx, size in
             guard let s = series, s.drawable else { return }
-            let known = s.p.compactMap { $0 }
-            var lo = known.min()!, hi = known.max()!
-            if fromZero { lo = min(lo, 0) }
-            if hi - lo < minSpan {
-                if !fromZero { lo -= (minSpan - (hi - lo)) / 2 }
-                hi = lo + minSpan
-            }
-            let n = s.p.count
-            let x = { (i: Int) in CGFloat(i) * size.width / CGFloat(max(1, n - 1)) }
-            let y = { (v: Double) in 1.5 + (size.height - 3) * CGFloat(1 - (v - lo) / (hi - lo)) }
+            let n = s.p.count, at = place(s, size)
+            let x = at.x, y = at.y
             var line = Path(), area = Path()
             var i = 0
             while i < n {
@@ -140,17 +186,46 @@ struct Sparkline: View {
 
 /// The data used each day of the billing month: a bar a day, with room for the days still to come.
 struct DayBars: View {
+    static let graph = "data"
     let usage: HubDay.Usage
     let color: Color
+    @Environment(\.graphTouch) private var touch
+
+    private var day: Int? {
+        touch.wrappedValue.flatMap { $0.graph == Self.graph && $0.point < usage.days.count ? $0.point : nil }
+    }
 
     var body: some View {
+        bars
+            .overlay {
+                GeometryReader { g in
+                    if let day, usage.length > 0 {
+                        let gb = usage.days[day], slot = g.size.width / CGFloat(usage.length)
+                        GraphMark(
+                            x: slot * CGFloat(day) + 1 + (slot - 3) / 2,
+                            foot: g.size.height - barHeight(gb, g.size.height),
+                            color: color, value: String(format: "%.1f GB", gb), when: usage.name(of: day),
+                            width: g.size.width)
+                    }
+                }
+            }
+            .touchable(Self.graph) { usage.day(at: $0) }
+            .frame(height: 56)
+    }
+
+    private func barHeight(_ gb: Double, _ full: CGFloat) -> CGFloat {
+        gb > 0 && usage.hi > 0 ? max(1.5, full * CGFloat(gb / usage.hi)) : 0
+    }
+
+    private var bars: some View {
         Canvas { ctx, size in
             guard usage.hi > 0, usage.length > 0 else { return }
             let slot = size.width / CGFloat(usage.length)
             for (i, gb) in usage.days.prefix(usage.length).enumerated() where gb > 0 {
-                let h = max(1.5, size.height * CGFloat(gb / usage.hi))
+                let h = barHeight(gb, size.height)
                 let bar = CGRect(x: slot * CGFloat(i) + 1, y: size.height - h, width: slot - 3, height: h)
-                ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(color))
+                let shade = day == nil || day == i ? color : color.opacity(0.4)
+                ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(shade))
             }
         }
         .frame(maxWidth: .infinity).frame(height: 56)
@@ -158,15 +233,19 @@ struct DayBars: View {
     }
 }
 
+extension Freshness {
+    /// When a 24-hour chart ends: now, or its latest reading.
+    var graphEnd: Date { old ? updated ?? now : now }
+}
+
 /// The times under a 24-hour chart, ending with its latest reading: "Now", or when that was.
 struct DayAxis: View {
     let fresh: Freshness
 
     var body: some View {
-        let end = fresh.old ? fresh.updated ?? fresh.now : fresh.now
         HStack {
             ForEach([24, 18, 12, 6, 0], id: \.self) { ago in
-                Text(ago == 0 && !fresh.old ? "Now" : (end - Double(ago) * 3600).formatted(.dateTime.hour()))
+                Text(ago == 0 && !fresh.old ? "Now" : (fresh.graphEnd - Double(ago) * 3600).formatted(.dateTime.hour()))
                 if ago > 0 { Spacer(minLength: 0) }
             }
         }

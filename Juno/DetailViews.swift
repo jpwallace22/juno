@@ -27,6 +27,8 @@ struct PanelHeader: View {
 struct PanelSection<Content: View>: View {
     let title: String
     var trailing: String? = nil
+    /// The graph at its top, whose pill takes the title's place.
+    var graph: String? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -38,6 +40,7 @@ struct PanelSection<Content: View>: View {
                     Text(trailing).font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.muted)
                 }
             }
+            .givesWay(to: graph)
             content()
         }
         .padding(14)
@@ -128,6 +131,7 @@ private struct ReadingSheet<Content: View>: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .graphTouches()
         .panelStyle(full: full)
     }
 }
@@ -168,9 +172,12 @@ struct InsideDetailView: View {
         ) { fresh in
             if day?.inside?.drawable == true {
                 PanelSection(
-                    title: "Temperature, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.inside)
+                    title: "Temperature, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.inside),
+                    graph: "inside"
                 ) {
-                    Sparkline(series: day?.inside, color: Theme.muted, minSpan: 6, height: 56)
+                    Sparkline(
+                        series: day?.inside, color: Theme.muted, minSpan: 6, height: 56,
+                        reads: .init(graph: "inside", end: fresh.graphEnd) { String(format: "%.0f°", $0) })
                     DayAxis(fresh: fresh)
                 }
             }
@@ -186,9 +193,12 @@ struct InsideDetailView: View {
             }
             if day?.air?.drawable == true {
                 PanelSection(
-                    title: "CO2, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.air, unit: "")
+                    title: "CO2, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.air, unit: ""),
+                    graph: "air"
                 ) {
-                    Sparkline(series: day?.air, color: Theme.muted, minSpan: 300, height: 56)
+                    Sparkline(
+                        series: day?.air, color: Theme.muted, minSpan: 300, height: 56,
+                        reads: .init(graph: "air", end: fresh.graphEnd) { String(format: "%.0f ppm", $0) })
                     DayAxis(fresh: fresh)
                 }
             }
@@ -213,9 +223,13 @@ struct BatteryDetailView: View {
             if let w = van.batteryWarning { Warning(text: w) }
             if let r {
                 PanelSection(
-                    title: "Charge, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.battery, unit: "%")
+                    title: "Charge, \(day?.name(now: fresh.now) ?? "today")",
+                    trailing: lowHigh(day?.battery, unit: "%"),
+                    graph: "battery"
                 ) {
-                    Sparkline(series: day?.battery, color: Theme.forest, minSpan: 10, height: 56)
+                    Sparkline(
+                        series: day?.battery, color: Theme.forest, minSpan: 10, height: 56,
+                        reads: .init(graph: "battery", end: fresh.graphEnd) { String(format: "%.0f%%", $0) })
                     DayAxis(fresh: fresh)
                     StatGrid(items: [("Voltage", String(format: "%.2f V", r.volts)), ("Current", signedAmps(r.amps))])
                 }
@@ -262,9 +276,11 @@ struct SolarDetailView: View {
                     title: "Power, \(day?.name(now: fresh.now) ?? "today")",
                     trailing: day?.solar?.hi.map {
                         "high \(Int($0.rounded())) W"
-                    }
+                    }, graph: "solar"
                 ) {
-                    Sparkline(series: day?.solar, color: Theme.mustard, minSpan: 50, fromZero: true, height: 56)
+                    Sparkline(
+                        series: day?.solar, color: Theme.mustard, minSpan: 50, fromZero: true, height: 56,
+                        reads: .init(graph: "solar", end: fresh.graphEnd) { String(format: "%.0f W", $0) })
                     DayAxis(fresh: fresh)
                 }
             }
@@ -295,9 +311,11 @@ struct FridgeDetailView: View {
             staleAfter: van.staleAfter(.fridge),
             full: true
         ) { fresh in
-            PanelSection(title: (day?.name(now: fresh.now) ?? "today").localizedCapitalized) {
+            PanelSection(title: (day?.name(now: fresh.now) ?? "today").localizedCapitalized, graph: "fridge") {
                 if day?.fridge?.drawable == true {
-                    Sparkline(series: day?.fridge, color: Theme.glacier, minSpan: 4, height: 96)
+                    Sparkline(
+                        series: day?.fridge, color: Theme.glacier, minSpan: 4, height: 96,
+                        reads: .init(graph: "fridge", end: fresh.graphEnd) { String(format: "%.0f°", $0) })
                     DayAxis(fresh: fresh)
                 }
                 HStack(spacing: 10) {
@@ -438,6 +456,7 @@ struct SpaceBeamDetailView: View {
                         Text(String(format: "high %.1f GB", days.hi))
                     }
                     .text(.label).foregroundStyle(Theme.muted)
+                    .givesWay(to: DayBars.graph)
                     DayBars(usage: days, color: Theme.dusk)
                     HStack {
                         Text(from)
