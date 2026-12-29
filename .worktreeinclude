@@ -1,0 +1,7 @@
+# The gitignored files Claude Code copies into each new worktree (.gitignore syntax): what README.md, "Setup" says to fill in.
+# Plans and notes stay in the main checkout: a copy would drift.
+/Juno/Secrets.swift
+/firmware/include/secrets.h
+/firmware/ota.ini
+/server/.dev.vars
+/.env

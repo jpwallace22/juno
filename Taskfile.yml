@@ -218,6 +218,17 @@ tasks:
     dir: firmware
     deps: [hub:test:native, hub:test:screen]
 
+  hub:secrets:
+    # First in each install on a board. The builds make a missing secrets.h from the example, so they work in CI; that must never
+    # reach a board. A command and not a precondition: --force skips those.
+    internal: true
+    silent: true
+    dir: firmware
+    cmds:
+      - >-
+        if ! test -f include/secrets.h || grep -qF '"…"' include/secrets.h; then
+        echo "Not installed: firmware/include/secrets.h is missing or still has the example's values. Copy the real one from the main checkout." >&2; exit 1; fi
+
   hub:deploy:
     desc: Install the firmware on the hub, over the van's Wi-Fi
     dir: firmware
@@ -230,6 +241,7 @@ tasks:
       - "src/**/*"
       - "include/**/*"
     cmds:
+      - task: hub:secrets
       - pio run -e waveshare-ota -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
@@ -239,6 +251,7 @@ tasks:
     desc: The same over USB, for a hub that can't be reached
     dir: firmware
     cmds:
+      - task: hub:secrets
       - pio run -e waveshare -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare/firmware.elf }
@@ -325,6 +338,7 @@ tasks:
       - "../firmware/include/secrets.h"
       - "../firmware/patches/nimble-connection-tables.patch"  # the other patch is the hub's
     cmds:
+      - task: hub:secrets
       - pio run -e board
       - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
       - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
@@ -336,6 +350,7 @@ tasks:
     desc: The same over the 3.3 V serial adapter (hold CALIBRATE while powering up)
     dir: fan-board
     cmds:
+      - task: hub:secrets
       - FAN_SERIAL=1 pio run -e board -t upload
 
   # ---- Server (Cloudflare Worker)

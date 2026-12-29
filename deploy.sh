@@ -180,6 +180,11 @@ DIRTY=""
 if ! git diff --quiet HEAD -- 2>/dev/null; then DIRTY=" + uncommitted changes"; fi
 log INFO "Source: $(git rev-parse --short HEAD)$DIRTY"
 
+# The builds make a missing Secrets.swift from the example, so they work in CI. Installed, that app can't open.
+if [ ! -f Juno/Secrets.swift ] || grep -qF -e '"…"' -e '<subdomain>' Juno/Secrets.swift; then
+  die "Not installed: Juno/Secrets.swift is missing or still has the example's values. Copy the real one from the main checkout."
+fi
+
 log INFO "Looking for devices…"
 pick iPhone
 [ -n "$ID" ] || die "No paired iPhone found. Connect it by USB or join the same Wi-Fi, and unlock it."

@@ -75,6 +75,8 @@ Say what you checked and what you didn't.
 ## Installing and committing
 
 - **The owner installs the apps.** Never `deploy.sh`, `task app:deploy` or `task deploy` (everything); say it's ready.
+- **Never say a build is ready to install with example secrets in it.** A worktree uses the main checkout's real files
+  (`README.md`, "Setup"); if one is missing, copy it from there, never from the example.
 - Updating the hub over Wi-Fi is fine without asking. Checks after it only read.
 - Commit finished work without asking, one topic each. Don't push unless asked, and don't offer to. This repo is public: no secrets, addresses
   or location.
