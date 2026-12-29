@@ -168,8 +168,10 @@ void test_day_graph_of_the_speed() {
         s.fanSpeed = i < 10 ? 5 : 0;
         hist.push_back(s);
     }
-    const Day day =
-        dayOf([&](size_t i, Sample& s) { return i < hist.size() ? (s = hist[i], true) : false; }, hist.size(), 2000);
+    DaySpan today;
+    today.from = 1000, today.minutes = 24 * 60;
+    const Day day = dayOf([&](size_t i, Sample& s) { return i < hist.size() ? (s = hist[i], true) : false; },
+                          hist.size(), 2000, today);
     TEST_ASSERT_EQUAL(48, day.fan.points.size());
     TEST_ASSERT_EQUAL(17, day.fan.points[47]);  // tenths
     TEST_ASSERT_EQUAL(0, day.fan.points[46]);

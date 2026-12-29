@@ -6,10 +6,14 @@
 #include <cmath>
 #include <mutex>
 
+#include "clock.h"
 #include "config.h"
 #include "fan_messages.h"
 #include "history.h"
 #include "ota.h"
+#include "press_messages.h"
+#include "problem_watch.h"
+#include "requests.h"
 #include "readings.h"
 #include "settings.h"
 #include "state.h"
@@ -82,7 +86,7 @@ void buildSnapshot(JsonObject s) {
         JsonObject o = s["solar"].to<JsonObject>();
         if (v.solar->pvW) o["w"] = *v.solar->pvW;
         if (v.solar->chargeState) o["state"] = *v.solar->chargeState;
-        if (v.solar->yieldWh) o["yieldWh"] = *v.solar->yieldWh;
+        if (const auto wh = history::day().solarWh) o["yieldWh"] = *wh;  // today's, not the charger's own count
         if (v.solar->volts) o["v"] = *v.solar->volts;
         if (v.solar->amps) o["a"] = *v.solar->amps;
         if (v.solar->error) o["err"] = *v.solar->error;
@@ -107,13 +111,14 @@ void buildSnapshot(JsonObject s) {
         addAge(h, v.heaterAt, now);
         addFresh(h, Device::heater, v.heaterAt, now);
         addWarning(h, readings::heaterWarning(*v.heater));
+        if (v.heaterWant.any()) write(h["want"].to<JsonObject>(), v.heaterWant);
     }
     if (v.propane) {
         JsonObject p = s["propane"].to<JsonObject>();
         if (v.propaneTrustedMM) {
             p["mm"] = *v.propaneTrustedMM;
             // The hub is the source of the tank model (its settings hold the full mark): Juno shows these.
-            const PropaneTank tank = settings::tank();
+            const PropaneTank tank = hub::settings::tank();
             const double full = tank.fraction(*v.propaneTrustedMM);
             p["pct"] = int(std::lround(full * 100));
             p["level"] = readings::levelName(readings::propaneLevel(int(std::lround(full * 100))));
@@ -133,7 +138,7 @@ void buildSnapshot(JsonObject s) {
         JsonObject f = s["fridge"].to<JsonObject>();
         f["f"] = *v.fridge->temperatureC * 9 / 5 + 32;
         f["state"] = readings::fridgeName(readings::fridgeState(*v.fridge->temperatureC * 9 / 5 + 32));
-        // The last 24 hours' low and high, from the hub's history: °F and how long ago (s), so they
+        // Today's low and high, from the hub's history: °F and how long ago (s), so they
         // don't need the hub's clock.
         const FridgeExtremes x = history::fridgeExtremes();
         const int64_t nowMin = int64_t(now / kMinute);
@@ -244,6 +249,7 @@ void buildHealth(JsonObject h) {
 void buildDay(JsonObject d) {
     const Day day = history::day();
     d["bucketMin"] = 24 * 60 / 48;
+    if (day.today.known()) d["from"] = day.today.startsAt, d["to"] = day.today.endsAt;
     auto series = [&](const char* key, const Series& s, double scale) {
         JsonObject o = d[key].to<JsonObject>();
         JsonArray p = o["p"].to<JsonArray>();
@@ -262,7 +268,7 @@ void buildDay(JsonObject d) {
     series("solar", day.solar, 1);
     series("fridge", day.fridge, 10);
     series("air", day.air, 1);  // CO2 ppm
-    if (day.fan.known()) series("fan", day.fan, 10);
+    if (day.fan.drawn()) series("fan", day.fan, 10);
     std::optional<usage::Month> month;
     {
         std::lock_guard<std::mutex> lock(stateMu);
@@ -274,6 +280,47 @@ void buildDay(JsonObject d) {
     for (float gb : month->days) days.add(std::round(gb * 10) / 10);
     o["length"] = month->length;
     o["hi"] = std::round(month->high * 10) / 10;
+}
+
+// ---- Whole messages
+
+static std::string written(const JsonDocument& d) {
+    std::string out;
+    serializeJson(d, out);
+    return out;
+}
+
+std::string day() {
+    JsonDocument d;
+    d["t"] = "day";
+    buildDay(d.as<JsonObject>());
+    return written(d);
+}
+
+std::string settings() {
+    JsonDocument d;
+    deserializeJson(d, hub::settings::json());
+    d["t"] = "settings";
+    return written(d);
+}
+
+std::string problemKinds() {
+    JsonDocument d;
+    d["t"] = "problemKinds";
+    problems::catalogue(d["kinds"].to<JsonArray>());
+    return written(d);
+}
+
+std::string snapshot(const char* type, bool keep) {
+    JsonDocument d;
+    d["t"] = type;
+    if (keep) d["keep"] = true;
+    d["at"] = clock::synced() ? uint32_t(time(nullptr)) : 0;
+    JsonObject s = d["s"].to<JsonObject>();
+    requests::write(s["presses"].to<JsonObject>());  // before the devices: an ended press's result is in the state
+    buildSnapshot(s);
+    buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
+    return written(d);
 }
 
 }  // namespace hub::messages

@@ -102,7 +102,7 @@ func format(l line) string {
 
 func clockTime(at int64) string { return paint(dim, time.Unix(at, 0).Format("Mon 15:04:05")) }
 
-// The server gives at most this many lines at a time, oldest first (server/src/van.ts, MAX_LOG_READ).
+// The server gives at most this many lines at a time, oldest first (server/src/copies.ts, MAX_LOG_READ).
 const page = 5000
 
 func fetchLogs(server, token string, since, until int64) []line {

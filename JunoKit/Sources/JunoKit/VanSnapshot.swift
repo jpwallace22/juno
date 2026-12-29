@@ -17,6 +17,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public var air: Air?
     /// The roof fan, once the hub is told the van has one.
     public var fan: Fan?
+    /// How the last presses went.
+    public var presses: PressReport?
 
     /// All of it the hub's, dates included ("Dec 4": Starlink's days, whatever the phone's timezone).
     public struct Usage: Codable, Equatable, Sendable {
@@ -174,6 +176,11 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var freshS: Double?
         /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
         public var warn: String?
+        /// Asked of it, by anyone, and not there yet.
+        public var want: Want?
+        public struct Want: Codable, Equatable, Sendable {
+            public var on: Bool?, thermo: Bool?, set: Int?, gear: Int?
+        }
 
         public var status: Velit.Status {
             Velit.Status(
@@ -215,7 +222,7 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public struct Fridge: Codable, Equatable, Sendable {
         /// The hub's: "cold", "warm" (above 40 °F) or "freezing" (below 33 °F).
         public var state: String?
-        /// The last 24 hours' low and high, from the hub's history (°F, and seconds ago).
+        /// Today's low and high, from the hub's history (°F, and seconds ago).
         public var lo: Extreme?
         public var hi: Extreme?
         public struct Extreme: Codable, Equatable, Sendable {
@@ -306,10 +313,11 @@ public struct HubHealth: Codable, Equatable, Sendable {
 
 /// Messages from the Juno server to the app (docs/MESSAGES.md).
 public enum ServerMessage: Equatable, Sendable {
-    case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?)
+    case state(snapshot: VanSnapshot?, at: Date?, lastSeen: Date?, hubOnline: Bool, health: HubHealth?, hub: HubHeard)
     case snap(at: Date, snapshot: VanSnapshot, health: HubHealth?)
     case hub(online: Bool, lastSeen: Date?)
-    case ack(HeaterAck)
+    /// The server couldn't pass a press on, so it never happens.
+    case refused(PressRefused)
     /// The hub's settings (it owns them), over Bluetooth or relayed by the server.
     case settings(HubSettings)
     /// The hub's last 24 hours, for the cards' sparklines, over Bluetooth or relayed by the server.
@@ -319,32 +327,6 @@ public enum ServerMessage: Equatable, Sendable {
     /// Problems the hub sends the phone itself while Starlink is off (the Bluetooth backup), with its boot id.
     case problems(boot: String, [ProblemNotice])
     case other
-
-    public struct HeaterAck: Equatable, Sendable {
-        public var id: String
-        public var ok: Bool
-        /// "van-offline", "heater-not-responding", …
-        public var why: String?
-        public var heater: AckedHeater?
-        public var fan: VanSnapshot.Fan?
-        public var lastSeen: Date?
-
-        public init(
-            id: String, ok: Bool, why: String?, heater: AckedHeater?, fan: VanSnapshot.Fan? = nil, lastSeen: Date?
-        ) {
-            self.id = id; self.ok = ok; self.why = why; self.heater = heater; self.fan = fan; self.lastSeen = lastSeen
-        }
-    }
-
-    /// The heater's state read back after a command.
-    public struct AckedHeater: Codable, Equatable, Sendable {
-        public var state: Int
-        public var on: Bool
-        public var thermo: Bool
-        public var set: Int
-        public var gear: Int
-        public var fault: Int
-    }
 
     public static func decode(_ data: Data) -> ServerMessage {
         struct Envelope: Decodable {
@@ -358,19 +340,18 @@ public enum ServerMessage: Equatable, Sendable {
             var health: HubHealth?
             var h: HubHealth?
             var id: String?
-            var ok: Bool?
             var why: String?
-            var heater: AckedHeater?
+            var heardMs: Double?
+            var askedMs: Double?
         }
-        /// Only in an ack: `day` uses the same key for the fan's graph.
-        struct AckedFan: Decodable { var fan: VanSnapshot.Fan? }
         let date = { (s: Double?) in s.map { Date(timeIntervalSince1970: $0) } }
         guard let e = try? JSONDecoder().decode(Envelope.self, from: data) else { return .other }
         switch e.t {
         case "state":
             return .state(
                 snapshot: e.snapshot, at: date(e.at), lastSeen: date(e.lastSeen),
-                hubOnline: e.hubOnline ?? false, health: e.health)
+                hubOnline: e.hubOnline ?? false, health: e.health,
+                hub: HubHeard(heardMs: e.heardMs, askedMs: e.askedMs))
         case "snap":
             guard let s = e.s, let at = date(e.at) else { return .other }
             return .snap(at: at, snapshot: s, health: e.h)
@@ -378,12 +359,8 @@ public enum ServerMessage: Equatable, Sendable {
             return .hub(online: e.online ?? false, lastSeen: date(e.lastSeen))
         case "settings":
             return (try? JSONDecoder().decode(HubSettings.self, from: data)).map { .settings($0) } ?? .other
-        case "ack":
-            let fan = (try? JSONDecoder().decode(AckedFan.self, from: data))?.fan
-            return .ack(
-                HeaterAck(
-                    id: e.id ?? "", ok: e.ok ?? false, why: e.why, heater: e.heater, fan: fan,
-                    lastSeen: date(e.lastSeen)))
+        case "refused":
+            return .refused(PressRefused(id: e.id ?? "", why: e.why ?? "", lastSeen: date(e.lastSeen)))
         case "day":
             return (try? JSONDecoder().decode(HubDay.self, from: data)).map { .day($0) } ?? .other
         case "problems":
@@ -406,6 +383,32 @@ public struct ServerSnapshot: Codable, Equatable, Sendable {
     public var lastSeen: Double?
     public var hubOnline: Bool
     public var health: HubHealth?
+    /// The server's clock, Unix ms.
+    public var now: Int64?
+    public var heardMs: Double?
+    public var askedMs: Double?
+
+    public var heard: HubHeard { .init(heardMs: heardMs, askedMs: askedMs) }
+}
+
+/// How long ago the server heard the hub, and since when it's been asking it to speak: nil if never, or not.
+public struct HubHeard: Equatable, Sendable {
+    public var heardMs: Double?, askedMs: Double?
+
+    public init(heardMs: Double? = nil, askedMs: Double? = nil) { self.heardMs = heardMs; self.askedMs = askedMs }
+
+    /// As a way to the hub, by this device's clock.
+    public func way(online: Bool, at now: Date = .now) -> HubSession.Way {
+        let ago = { (ms: Double?) in ms.map { now - $0 / 1000 } }
+        return .init(online ? .up : .none, heard: ago(heardMs), asked: ago(askedMs))
+    }
+}
+
+/// Something to ask of the heater or the fan, through the hub. `made`: when, by the clock of whoever checks it (docs/MESSAGES.md,
+/// "A press's time").
+public protocol HubCommand {
+    func message(id: String, made: Int64) throws -> Data
+    var logged: String { get }
 }
 
 extension Velit.Command {
@@ -421,7 +424,7 @@ extension Velit.Command {
     }
 }
 
-public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
+public struct RemoteHeaterCommand: HubCommand, Codable, Equatable, Sendable {
     public var on: Bool?
     public var thermostat: Bool?
     public var temp: Int?
@@ -434,15 +437,17 @@ public struct RemoteHeaterCommand: Codable, Equatable, Sendable {
         self.gear = gear
     }
 
-    /// `{"t":"cmd","id":…,"heater":{…}}`
-    public func message(id: String) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var heater: RemoteHeaterCommand }
-        return try JSONEncoder().encode(Cmd(id: id, heater: self))
+    /// `{"t":"cmd","id":…,"made":…,"heater":{…}}`
+    public func message(id: String, made: Int64) throws -> Data {
+        struct Cmd: Encodable {
+            var t = "cmd"; var id: String; var made: Int64; var heater: RemoteHeaterCommand
+        }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, heater: self))
     }
 }
 
 /// What to ask of the roof fan: a state to be in, any combination (docs/MESSAGES.md, "Commands").
-public struct RemoteFanCommand: Codable, Equatable, Sendable {
+public struct RemoteFanCommand: HubCommand, Codable, Equatable, Sendable {
     public var mode: VanSnapshot.Fan.Mode?
     public var speed: Int?
     public var airOut: Bool?
@@ -459,16 +464,18 @@ public struct RemoteFanCommand: Codable, Equatable, Sendable {
         self.set = set; self.timer = timer; self.resync = resync
     }
 
-    /// `{"t":"cmd","id":…,"fan":{…}}`
-    public func message(id: String) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var fan: RemoteFanCommand }
-        return try JSONEncoder().encode(Cmd(id: id, fan: self))
+    /// `{"t":"cmd","id":…,"made":…,"fan":{…}}`
+    public func message(id: String, made: Int64) throws -> Data {
+        struct Cmd: Encodable {
+            var t = "cmd"; var id: String; var made: Int64; var fan: RemoteFanCommand
+        }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, fan: self))
     }
 }
 
 /// The last 24 hours, as the hub works it out (its screen draws the same): one series per card,
 /// `bucketMin`-minute points oldest first (nil where unknown), and the lowest and highest single
-/// reading. Battery %, inside in the heater's unit, solar W, fridge °F, air CO2 ppm, fan speed. Juno draws it; it
+/// reading since midnight. Battery %, inside in the heater's unit, solar W, fridge °F, air CO2 ppm, fan speed. Juno draws it; it
 /// computes nothing.
 public struct HubDay: Codable, Equatable, Sendable {
     public struct Series: Codable, Equatable, Sendable {
@@ -480,6 +487,9 @@ public struct HubDay: Codable, Equatable, Sendable {
         public var drawable: Bool { p.compactMap { $0 }.count >= 2 }
     }
     public var bucketMin: Int
+    /// When the day the lows, highs and solar's total are for starts and ends, Unix seconds.
+    public var from: Double?
+    public var to: Double?
     public var battery: Series?
     public var inside: Series?
     public var solar: Series?
@@ -495,12 +505,24 @@ public struct HubDay: Codable, Equatable, Sendable {
     }
     public var usage: Usage?
     public init(
-        bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
+        bucketMin: Int = 30, from: Double? = nil, to: Double? = nil, battery: Series? = nil, inside: Series? = nil,
+        solar: Series? = nil, fridge: Series? = nil,
         air: Series? = nil, fan: Series? = nil, usage: Usage? = nil
     ) {
-        self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar;
+        self.bucketMin = bucketMin; self.from = from; self.to = to; self.battery = battery; self.inside = inside;
+        self.solar = solar;
         self.fridge = fridge
         self.air = air; self.fan = fan; self.usage = usage
+    }
+}
+
+extension HubDay {
+    /// The day its lows, highs and total are for: "today"; or "Sunday", then "Dec 20", when the hub hasn't been heard since.
+    public func name(now: Date = .now) -> String {
+        guard let from, let to, now.timeIntervalSince1970 >= to else { return "today" }
+        let day = Date(timeIntervalSince1970: (from + to) / 2)
+        let recent = now.timeIntervalSince1970 - to < 6 * 86400
+        return day.formatted(recent ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day())
     }
 }
 
@@ -509,6 +531,15 @@ public struct HubSettings: Codable, Equatable, Sendable {
     public var v: Int
     /// Notifications switched off, by key (absent or true: on). The hub keeps them; every phone agrees.
     public var notify: [String: Bool]?
+    /// The version its times belong to. The same as `v`: the hub keeps when each setting was changed.
+    public var timesV: Int?
+
+    /// The edit that turns one notification on or off: that switch alone, so another phone's change to another one stands.
+    /// An older hub takes only the whole map. `off`: every one switched off, this one included if it is.
+    public static func switching(_ key: String, on: Bool, off: Set<String>, last: HubSettings?) -> [String: Any] {
+        if let last, last.timesV == last.v { return ["notifySet": [key: on]] }
+        return ["notify": Dictionary(uniqueKeysWithValues: off.map { ($0, false) })]
+    }
 }
 
 /// One problem change, as the hub words it (docs/NOTIFICATIONS.md): Juno shows it as is.
@@ -522,7 +553,9 @@ public struct ProblemNotice: Codable, Equatable, Sendable {
     public var text: String
     public var late: String?
     /// The notification's name: the same as the push's, so either replaces the other.
-    public func identifier(boot: String) -> String { "\(key).\(boot).\(episode)" }
+    public func identifier(boot: String) -> String { "\(key).\(id(boot: boot))" }
+    /// The problem's own id, for as long as it lasts. `boot`: the start of the hub it began in.
+    public func id(boot: String) -> String { "\(boot).\(episode)" }
 }
 
 /// One notification in the hub's catalogue, and where its switch sits (docs/NOTIFICATIONS.md):

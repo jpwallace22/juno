@@ -118,8 +118,7 @@ final class GlanceBackground: NSObject {
     private func fromServer() {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         central.stopScan()
-        var r = URLRequest(url: URL(string: Secrets.serverURL + "/snapshot")!)
-        r.setValue("Bearer \(Secrets.serverAppToken)", forHTTPHeaderField: "Authorization")
+        var r = ServerRoute.request("/snapshot?once")
         r.timeoutInterval = 10
         let mine = attempt
         URLSession.shared.dataTask(with: r) { [weak self] data, response, _ in

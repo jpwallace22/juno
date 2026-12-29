@@ -5,40 +5,37 @@
 
 #include <ArduinoJson.h>
 
+#include "problems.h"
+
 /// Runs the problem catalogue (lib/core problems, problem_catalog) on the hub: checks every 5 s, logs each
-/// change, and queues it (PSRAM) for the server and Juno to deliver as notifications
+/// change, keeps what's wrong in flash, and says what the server and Juno still have to hear of it
 /// (docs/NOTIFICATIONS.md). Thread-safe.
 namespace hub::problems {
 
-bool begin(const char* resetReason, const char* crash = "");  // crash: crashreport::begin
-void poll();                                                  // call from loop()
+void begin(const char* resetReason, const char* crash = "");  // crash: crashreport::begin
+void poll();                                                  // call from loop(): it writes flash
 
-/// One change waiting to be sent: the queue keeps everything a notification needs, so senders know no
-/// problem by name.
-struct Queued {
-    uint32_t id;       // per boot, from 1
-    uint32_t upS;      // when (uptime; senders turn it into a time)
-    uint32_t episode;  // with the boot id: one start-to-clear
-    uint8_t type;      // ProblemChange::Type
-    uint8_t level;     // NotifyLevel
-    char key[24], title[24], tap[16];
-    char text[96];
-};
-size_t count();
-bool at(size_t newestBack, Queued& out);  // 0 = newest
+// ---- For the server (`problemsNow`)
 
-/// One change as the senders send it (the uplink to the server, Bluetooth to the phone): the hub's
-/// words, level and tap target, its time, and `late` (the van's time of day) if it's being sent over
-/// 10 minutes after it happened.
-void toJson(const Queued& q, JsonObject out);
+uint32_t version();            // goes up when the list has something new to say
+void list(JsonObject out);     // what's on, what's over and what happened
+void sent();                   // the list went out
+void had(JsonArrayConst ids);  // the server has these, which are over
 
-/// The phone showed this episode itself (the Bluetooth backup): the server is told, so it won't push the
-/// same problem to that phone when Starlink returns.
+// ---- For a phone in range (the Bluetooth backup)
+
+/// The messages a phone needs now, if any: what's wrong that the server hasn't heard of, and what's over. `shown` is what it's
+/// been given on this connection.
+std::vector<std::string> forPhone(const std::string& install, ShownById& shown, bool serverUp);
+/// Those messages have gone to it, so it isn't given them again on its next connection.
+void sentToPhone(const std::string& install, const ShownById& shown);
+
+/// The phone showed this problem itself: the server is told, so it won't push the same one to that phone when Starlink
+/// returns.
 struct Told {
-    uint32_t episode{};
-    std::string install;
+    std::string id, install;
 };
-void told(uint32_t episode, const std::string& install);
+void told(const std::string& id, const std::string& install, const Shown& what);
 std::vector<Told> takeTold();  // and forgets them (the uplink sends them)
 
 /// Console (testing on demand): "problems" lists the active ones; "problem raise|clear|release <key>";

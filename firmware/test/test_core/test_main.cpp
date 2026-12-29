@@ -226,6 +226,7 @@ void test_two_months_memory_stays_flat() {
     historyRing.attach(hist.data(), hist.size());
     ProblemTracker problems;  // the notifications' checks, as the hub runs them
     addProblemCatalog(problems, "power on");
+    problems.begin("a", "");
     size_t started = 0;
     WifiMachine wifi;
     MinuteClock minute;

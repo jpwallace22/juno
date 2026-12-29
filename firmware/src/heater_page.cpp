@@ -4,8 +4,9 @@
 
 #include <cstdio>
 #include <optional>
+#include <vector>
 
-#include "commands.h"
+#include "requests.h"
 #include "theme.h"
 #include "ui.h"
 #include "uptime.h"
@@ -23,21 +24,15 @@ std::function<void()> back;
 HeaterPage last;  // the heater as last read: the controls act on it
 ui::Status lastBar;
 
-// Optimistic UI: a tap shows its result at once. When every command the page sent has finished, the
-// heater's state read back decides: what it shows stays, anything it doesn't rolls back at once (with
-// the hub's reason, or "no change"). kExpectFor is only a last resort if a command never finishes.
-constexpr Millis kExpectFor = 30 * kSecond;
-std::string rollbackNote;  // until the next tap, leaving, or the heater doing something else
-int noteState = 0;         // the heater's state it was about
-struct Expected {
-    bool on = false, onSet = false;
-    bool thermostat = false, thermostatSet = false;
-    int gear = 0;
-    bool gearSet = false;
-    int temp = 0;
-    bool tempSet = false, tempSent = false;
-    uint32_t at = 0, tempPressedAt = 0;
-} expect;
+// A tap shows at once: the hub wants it from then on, and the page draws that over what the heater reads. When it's met, or the
+// hub gives up, only the reading is left.
+std::vector<std::string> mine;  // presses from here that haven't ended
+std::string failedNote;         // until the next tap, leaving, or the heater doing something else
+int noteState = 0;              // the heater's state it was about
+struct Draft {                  // a temperature being chosen
+    std::optional<int> temp;
+    uint32_t pressedAt = 0;
+} draft;
 
 // The dashboard's frame (docs/DESIGN.md): the state and inside where the left column is, the controls in
 // the right column.
@@ -102,19 +97,25 @@ void bright(bool on) {
     ui::textColour(powerIcon, on ? background() : ink());
 }
 
-// What to show: the expectation while there is one, else the heater.
-bool showOn() { return expect.onSet ? expect.on : last.on; }
-bool showThermostat() { return expect.thermostatSet ? expect.thermostat : last.thermostat; }
+// What to show: what's wanted while it isn't there yet, else the heater.
+bool showOn() { return last.want.on.value_or(last.on); }
+bool showThermostat() { return last.want.thermostat.value_or(last.thermostat); }
+int showTemp() { return draft.temp.value_or(last.want.temp.value_or(last.setTemp)); }
 
 /// After a tap: what it changed shows at once, not at the next second's refresh.
-void redraw() { apply(last, lastBar, commands::status(), nowMs()); }
+void redraw() { apply(last, lastBar, nowMs()); }
+
+void press(const char* json) {
+    const requests::Taken t = requests::heater(json);
+    mine.push_back(t.id);
+    last.want = t.want;
+}
 
 void sendTemp() {
     char json[24];
-    snprintf(json, sizeof json, "{\"temp\":%d}", expect.temp);
-    commands::submit(json, "temp");
-    expect.tempSent = true;
-    expect.at = lv_tick_get();
+    snprintf(json, sizeof json, "{\"temp\":%d}", *draft.temp);
+    draft.temp.reset();
+    press(json);
 }
 
 // ---- Taps
@@ -126,12 +127,9 @@ void onBack(lv_event_t*) {
 void onPower(lv_event_t*) {
     if (!last.known) return;
     const bool on = !showOn();
-    commands::submit(
-        !on ? R"({"on":false})"
-            : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"),
-        "power");
-    expect.on = on, expect.onSet = true, expect.at = lv_tick_get();
-    rollbackNote.clear();
+    failedNote.clear();
+    press(!on ? R"({"on":false})"
+              : (showThermostat() ? R"({"on":true,"thermostat":true})" : R"({"on":true,"thermostat":false})"));
     redraw();
 }
 
@@ -139,20 +137,17 @@ void onMode(lv_event_t* e) {
     if (!last.known) return;
     const bool thermostat = lv_event_get_user_data(e) != nullptr;
     if (thermostat == showThermostat()) return;
-    commands::submit(thermostat ? R"({"thermostat":true})" : R"({"thermostat":false})", "mode");
-    expect.thermostat = thermostat, expect.thermostatSet = true, expect.at = lv_tick_get();
-    rollbackNote.clear();
+    failedNote.clear();
+    press(thermostat ? R"({"thermostat":true})" : R"({"thermostat":false})");
     redraw();
 }
 
 void onStep(int by, bool, bool held) {
     if (!last.known) return;
-    if (held && !last.goesOn(expect.tempSet ? expect.temp : last.setTemp, by)) return;  // the end of its range
-    if (!expect.tempSet || expect.tempSent) expect.temp = expect.tempSet ? expect.temp : last.setTemp;
-    expect.temp += by;
-    expect.tempSet = true, expect.tempSent = false;
-    expect.tempPressedAt = expect.at = lv_tick_get();
-    rollbackNote.clear();
+    if (held && !last.goesOn(showTemp(), by)) return;  // the end of its range
+    draft.temp = showTemp() + by;
+    draft.pressedAt = lv_tick_get();
+    failedNote.clear();
     redraw();
 }
 
@@ -161,9 +156,8 @@ void onGear(lv_event_t* e) {
     const int g = int(intptr_t(lv_event_get_user_data(e)));
     char json[24];
     snprintf(json, sizeof json, "{\"gear\":%d}", g);
-    commands::submit(json, "gear");
-    expect.gear = g, expect.gearSet = true, expect.at = lv_tick_get();
-    rollbackNote.clear();
+    failedNote.clear();
+    press(json);
     redraw();
 }
 }  // namespace
@@ -248,53 +242,44 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     }
 }
 
-void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st, Millis now) {
+void apply(const HeaterPage& p, const ui::Status& s, Millis now) {
     (void)now;
     last = p, lastBar = s;
-    const uint32_t tick = lv_tick_get();
 
     // A temperature goes out once the presses stop.
-    if (expect.tempSet && !expect.tempSent && !ui::holding() && tick - expect.tempPressedAt >= kTempSettle) sendTemp();
-    // Your last tap shows until every command has finished: the heater passing through the earlier
-    // ones never shows. Then what the heater shows is confirmed, and anything it doesn't rolls back.
-    const bool waiting = (expect.tempSet && !expect.tempSent) || st.finished != st.submitted;
-    if (!waiting) {
-        if (expect.onSet && (p.on == expect.on || (!expect.on && p.coolingDown))) expect.onSet = false;
-        if (expect.thermostatSet && p.thermostat == expect.thermostat) expect.thermostatSet = false;
-        if (expect.gearSet && p.gear == expect.gear) expect.gearSet = false;
-        if (expect.tempSet && expect.tempSent && p.setTemp == expect.temp) expect.tempSet = false;
+    if (draft.temp && !ui::holding() && lv_tick_get() - draft.pressedAt >= kTempSettle) sendTemp();
+    for (auto id = mine.begin(); id != mine.end();) {
+        const auto how = requests::how(*id);
+        if (how && how->st == PressList::St::working) {
+            ++id;
+            continue;
+        }
+        if (how && (how->st == PressList::St::failed || how->st == PressList::St::refused)) {
+            noteState = p.status.machineState;
+            failedNote = how->why == "no change" ? "No change" : "No response";
+        }
+        id = mine.erase(id);
     }
-    const bool anything = expect.onSet || expect.thermostatSet || expect.gearSet || expect.tempSet;
-    if (anything && !waiting) {
-        noteState = p.status.machineState;
-        rollbackNote = st.failed ? (st.why.empty() ? "No response" : st.why) : "No change";
-        expect = {};
-    } else if (anything && tick - expect.at >= kExpectFor) {
-        noteState = p.status.machineState;
-        rollbackNote = "No response";
-        expect = {};
-    } else if (p.status.machineState != noteState) {
-        rollbackNote.clear();
-    }
+    if (p.status.machineState != noteState) failedNote.clear();
 
-    // What it's doing: the heater's own word, with your taps on top. "Starting…" until it says it's on.
+    // What it's doing: the heater's own word, with what's wanted on top. "Starting…" until it says it's on.
     bar.apply(s);
     juno::velit::Status h = p.status;
     h.thermostatMode = showThermostat();
-    if (expect.tempSet) h.setTemp = expect.temp;
-    if (expect.gearSet) h.gear = expect.gear;
+    h.setTemp = draft.temp.value_or(last.want.temp.value_or(h.setTemp));
+    h.gear = last.want.gear.value_or(h.gear);
     std::optional<bool> starting;
-    if (expect.onSet && (expect.on ? !p.on : p.on)) starting = expect.on;
+    if (last.want.on && *last.want.on != p.on) starting = last.want.on;
     StateCard c;
-    if (p.known) c.state = heaterState(h, starting, rollbackNote.empty() ? p.warning : rollbackNote);
+    if (p.known) c.state = heaterState(h, starting, failedNote.empty() ? p.warning : failedNote);
     c.heard = p.known, c.stale = p.inside.stale, c.age = p.inside.age;  // read together
     box.apply(c, p.supply);
-    inside.apply(p.inside, p.insideDay, p.inside.left, p.inside.stale);
+    inside.apply(p.inside, p.insideDay, p.inside.left, p.inside.right, p.inside.stale);
 
     // The button says what it does, in the app's words. "Cooling down" while the fan runs on after turning off:
     // a tap still turns it on.
     const bool running = showOn();
-    const bool cooling = p.coolingDown && !expect.onSet;
+    const bool cooling = p.coolingDown && !last.want.on;
     text(powerLabel, !p.known ? "–" : cooling ? "Cooling down" : running ? "Turn off" : "Turn on");
     ui::shown(powerIcon, p.known && !cooling);
     const bool turnsOn = p.known && !running && !cooling;
@@ -304,18 +289,19 @@ void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& st,
     slideThumb(thermostat, p.known);
     ui::shown(tempRow, !p.known || thermostat);
     ui::shown(gearRow, p.known && !thermostat);
-    const int gear = expect.gearSet ? expect.gear : p.gear;
+    const int gear = last.want.gear.value_or(p.gear);
     for (int g = 1; g <= 5; g++) ui::bgColour(gears[g - 1], gear == g ? chosen() : cardEdge());
 
     char t[16];
     if (!p.known) snprintf(t, sizeof t, "–");
-    else snprintf(t, sizeof t, "%d°", expect.tempSet ? expect.temp : p.setTemp);
+    else snprintf(t, sizeof t, "%d°", showTemp());
     text(tempLabel, t);
 }
 
 void reset() {
-    if (expect.tempSet && !expect.tempSent) sendTemp();
-    rollbackNote.clear();
+    if (draft.temp) sendTemp();
+    mine.clear();
+    failedNote.clear();
 }
 
 }  // namespace hub::heaterpage

@@ -54,6 +54,10 @@ struct Request {
     bool resync = false;
 };
 
+/// Which parts a request names, a bit each, for the list of presses (press_list.h).
+inline constexpr uint8_t kAllParts = 0x7F;
+uint8_t partsOf(const Request& q);
+
 enum class Answer : uint8_t { accepted, nothing, notResponding };
 
 /// What every screen shows.

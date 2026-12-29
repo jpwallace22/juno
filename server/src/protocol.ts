@@ -37,10 +37,27 @@ export interface ProblemChange {
   late?: string;
 }
 
+/// A problem that's on now, as a hub with `problemsNow` lists it. `id` is its own for its whole life, through restarts.
+export interface ProblemOn extends Pick<ProblemChange, "key" | "title" | "tap" | "level" | "text" | "late"> {
+  id: string;
+  since: number;
+  reminded: number; // how often it has reminded
+}
+
+/// Something that happened and was over at once, such as a crash.
+export interface Happened extends Pick<ProblemChange, "key" | "title" | "tap" | "level" | "text" | "late"> {
+  id: string;
+  at: number;
+}
+
+/// What a side understands beyond the first version of these messages, in `hello` and `welcome`. Missing: none of it.
+export type Can = "settingsAt" | "problemsNow";
+
 export type FromHub =
-  | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; h?: unknown }
+  | { t: "hello"; boot: string; fw: string; reset: string; up: number; cfg: number; can?: Can[]; h?: unknown }
   | { t: "beat"; at: number; s: Snapshot; h?: unknown }
-  | { t: "snap"; at: number; s: Snapshot; h?: unknown }
+  /// `keep`: a press moved on, so it's saved at once.
+  | { t: "snap"; at: number; s: Snapshot; h?: unknown; keep?: boolean }
   | { t: "hist"; rows: HistoryRow[] }
   /// The hub restoring its history after a restart: rows with after < minute < before, oldest first,
   /// up to `max` (capped).
@@ -50,12 +67,14 @@ export type FromHub =
   /// The hub screen's "Send test notification".
   | { t: "notifyTest" }
   /// Phones that showed these problem episodes themselves over Bluetooth (Starlink was off).
-  | { t: "told"; items: { episode: number; install: string }[] }
+  | { t: "told"; items: { id?: string; episode?: number; install: string }[] }
   /// Problem changes (docs/NOTIFICATIONS.md): started, cleared, reminder. The hub's words and level.
   | { t: "problems"; changes: ProblemChange[] }
+  /// In place of `problems`, from a hub that can: everything that's on, and what's over since the server last had the list.
+  | { t: "problemsNow"; on: ProblemOn[]; over: { id: string; text: string }[]; happened: Happened[] }
   /// Log lines (`task logs`): [id (per boot), at, level, text], oldest first.
   | { t: "log"; lines: [number, number, string, string][] }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown }
+  | AskClock
   /// The last 24 hours for Juno's sparklines (the hub's series, lows and highs): after welcome and each
   /// time it changes, about once a minute.
   | { t: "day"; [key: string]: unknown }
@@ -68,28 +87,47 @@ export interface Command {
   fan?: Record<string, unknown>;
 }
 
-export type FromApp = { t: "cmd"; id: string } & Command;
+/// `made`: when, in the server's clock, Unix ms. Missing from an old app.
+type Cmd = { t: "cmd"; id: string; made?: number } & Command;
+
+/// What's the time there? Answered at once with `mine` as it was sent, and `now`, Unix ms.
+type AskClock = { t: "clock"; mine: number };
+type Clock = AskClock & { now: number };
+
+export type FromApp = Cmd | AskClock;
 
 export type ToHub =
-  | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number }
+  | { t: "welcome"; histUpTo: number; cfg: number; logsUpTo: number; problemsUpTo: number; can: Can[] }
+  /// The `over` and `happened` it has from `problemsNow`, by id: the hub can forget them.
+  | { t: "problemsHad"; ids: string[] }
   | { t: "live"; on: boolean }
-  | ({ t: "cmd"; id: string } & Command)
+  | Cmd
+  | Clock
   | { t: "settings"; v: number; [key: string]: unknown }
   /// A page of history for a histReq; `more`: there may be more after the last row (ask again).
   | { t: "history"; rows: HistoryRow[]; more: boolean };
 
+/// For telling whether the hub is here, lost or not known (JunoKit's rule). In ms, by the server's clock.
+export interface Heard {
+  now: number;
+  heardMs: number | null; // how long ago the hub was last heard; null: never
+  askedMs: number | null; // how long it's been asked to speak every few seconds; null: it isn't, or isn't connected
+}
+
 export type ToApp =
-  | {
+  | ({
       t: "state";
       snapshot: Snapshot | null;
       at: number | null;
       lastSeen: number | null;
       hubOnline: boolean;
       health: unknown;
-    }
+    } & Heard)
+  | Clock
   | { t: "snap"; at: number; s: Snapshot; h?: unknown }
   | { t: "hub"; online: boolean; lastSeen: number | null }
-  | { t: "ack"; id: string; ok: boolean; why?: string; heater?: unknown; fan?: unknown; lastSeen?: number | null }
+  /// A press it can't pass on, so it never happens.
+  | { t: "refused"; id: string; why: string; lastSeen?: number | null }
   | { t: "settings"; v: number; [key: string]: unknown }
   /// The hub's last `day` (kept, so a Juno that connects gets it straight away).
   | { t: "day"; [key: string]: unknown }

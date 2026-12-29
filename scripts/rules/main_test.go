@@ -31,7 +31,8 @@ func TestRules(t *testing.T) {
 		{"Juno/HubBLE.swift", `hello(token: Secrets.serverVanToken)`, true},
 		{"Watch/WatchHub.swift", `"Bearer \(Secrets.serverVanToken)"`, true},
 		{"Juno/VanLink.swift", `"Bearer \(Secrets.serverVanToken)"`, false},
-		{"Juno/HubBLE.swift", `hello(token: Secrets.serverAppToken)`, false},
+		{"Juno/HubBLE.swift", `hello(token: Secrets.serverAppToken)`, true},
+		{"Juno/ServerRoute.swift", `token: String = Secrets.serverAppToken`, false},
 		{"server/src/ram.ts", `import { AwsClient } from "aws4fetch";`, true},
 		{"server/src/ram.ts", `import { AwsV4Signer } from "aws4fetch";`, false},
 		{"firmware/src/main.cpp", `log::info("Starlink: no answer");`, false},
@@ -50,9 +51,13 @@ func TestRules(t *testing.T) {
 		{"firmware/src/gatt.cpp", `client_ = NimBLEDevice::createClient();`, false},
 		{"firmware/src/history.cpp", `Preferences prefs;`, true},
 		{"firmware/src/settings.cpp", `Preferences prefs;`, false},
+		{"firmware/src/problem_watch.cpp", `Preferences prefs;`, false},
 		{"server/src/lock.ts", `this.ctx.storage.sql.exec("SELECT 1")`, true},
 		{"server/src/van.ts", `this.ctx.storage.sql.exec("SELECT 1")`, false},
+		{"server/src/copies.ts", `this.p.sql.exec("SELECT 1")`, false},
 		{"server/src/push.ts", `await fetch(url)`, true},
+		{"server/src/settings.ts", `await fetch(url)`, true},
+		{"server/src/delivery.ts", `await fetch(url)`, false},
 		{"server/src/ram.ts", `await fetch(url)`, false},
 	} {
 		if got := len(broken(x.file, x.line)) > 0; got != x.breaks {

@@ -5,8 +5,8 @@
 /// history every 15 minutes, and writes the summary into the state store.
 namespace hub::dish {
 
-void poll();             // call from loop(); does nothing while off Wi-Fi
-std::string readNow();   // console "dish": fetch both now and describe
+void run();              // the internet task only (internet.h): reads it when it's due
+void askNow();           // console "dish": both, now. What it finds is printed when it's there
 std::string describe();  // the stored summary
 
 }  // namespace hub::dish

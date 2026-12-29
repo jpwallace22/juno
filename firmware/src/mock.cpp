@@ -9,6 +9,7 @@
 #include <mutex>
 
 #include "clock.h"
+#include "requests.h"
 #include "state.h"
 #include "uptime.h"
 
@@ -127,37 +128,29 @@ void refresh() {
 }
 }  // namespace
 
+/// What's wanted of the mock heater happens at once.
+void pollHeater() {
+    requests::heaterReady();
+    if (!requests::heaterWanted()) return;
+    HeaterWant w;
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        w = state.heaterWant;
+    }
+    if (w.on) heaterStatus.machineState = *w.on ? 1 : 0;
+    if (w.thermostat) heaterStatus.thermostatMode = *w.thermostat;
+    if (w.temp) heaterStatus.setTemp = *w.temp;
+    if (w.gear) heaterStatus.gear = *w.gear;
+    refresh();
+    requests::heaterRead(heaterStatus);
+}
+
 void poll() {
+    pollHeater();
     const Millis now = nowMs();
     if (last && now - last < kEvery) return;
     last = now;
     refresh();
-}
-
-uplink::CommandResult heater(const std::string& json) {
-    uplink::CommandResult r;
-    JsonDocument d;
-    if (deserializeJson(d, json)) return r.why = "bad command", r;
-    const bool thermostat = d["thermostat"] | heaterStatus.thermostatMode;
-    if (d["on"].is<bool>()) {
-        heaterStatus.machineState = d["on"].as<bool>() ? 1 : 0;
-        heaterStatus.thermostatMode = thermostat;
-    } else if (d["thermostat"].is<bool>()) {
-        heaterStatus.thermostatMode = thermostat;
-    }
-    if (d["temp"].is<int>()) heaterStatus.setTemp = d["temp"].as<int>();
-    if (d["gear"].is<int>()) heaterStatus.gear = d["gear"].as<int>();
-    refresh();
-    r.ok = true;
-    JsonDocument h;
-    h["state"] = heaterStatus.machineState;
-    h["on"] = heaterStatus.isOn();
-    h["thermo"] = heaterStatus.thermostatMode;
-    h["set"] = heaterStatus.setTemp;
-    h["gear"] = heaterStatus.gear;
-    h["fault"] = heaterStatus.fault;
-    serializeJson(h, r.heaterJson);
-    return r;
 }
 
 std::string describe() {

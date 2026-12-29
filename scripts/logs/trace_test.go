@@ -9,11 +9,10 @@ import (
 var tap = []line{
 	{At: 100, Src: "server", Lvl: "info", Text: `cmd 3fa9c1d2: heater {"temp":70} from the phone, to the hub`},
 	{At: 100, Src: "server", Lvl: "info", Text: "hub connected"},
-	{At: 102, Src: "server", Lvl: "warn", Text: "cmd 3fa9c1d2: the hub answered: heater-not-responding"},
 	{At: 101, Src: "server", Lvl: "info", Text: `cmd aaaa0001: fan {"speed":6} from the watch, to the hub`},
 	{At: 100, Src: "hub", Lvl: "info", Text: `cmd 3fa9c1d2: heater {"temp":70} from the server`},
 	{At: 102, Src: "hub", Lvl: "warn", Text: "cmd 3fa9c1d2: failed after 2.1 s: heater-not-responding"},
-	{At: 102, Src: "phone", Lvl: "warn", Text: "cmd 3fa9c1d2: answered after 2.3 s: heater-not-responding"},
+	{At: 102, Src: "phone", Lvl: "warn", Text: "cmd 3fa9c1d2: failed after 2.3 s: heater-not-responding"},
 	{At: 100, Src: "phone", Lvl: "info", Text: "cmd 3fa9c1d2: sent to the server"},
 }
 
@@ -22,7 +21,7 @@ func TestFollow(t *testing.T) {
 	for _, l := range follow(tap, shortID("3FA9C1D2-0E1D-4586-9787-30944A426A07")) {
 		got = append(got, l.Src)
 	}
-	if s := strings.Join(got, " "); s != "phone server hub hub server phone" {
+	if s := strings.Join(got, " "); s != "phone server hub hub phone" {
 		t.Errorf("order: %s", s)
 	}
 }

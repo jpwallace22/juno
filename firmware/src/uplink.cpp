@@ -1,6 +1,6 @@
 #include "log.h"
 #include "problem_watch.h"
-#include "problems.h"
+#include "requests.h"
 #include "uplink.h"
 
 #include <ArduinoJson.h>
@@ -9,9 +9,11 @@
 
 #include <atomic>
 #include <cmath>
+#include <deque>
 #include <mutex>
 
 #include "clock.h"
+#include "clock_offset.h"
 #include "command_id.h"
 #include "console.h"
 #include "history.h"
@@ -41,20 +43,38 @@ constexpr size_t kRowsPerMessage = 60;
 extern const uint8_t kRootsStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t kRootsEnd[] asm("_binary_x509_crt_bundle_end");
 
-WebSocketsClient ws;
+// Between the tasks: what came in waits for the main loop, which runs commands and writes flash.
+struct Arrival {
+    std::string id, heater, fan;  // a command
+    std::string settings;         // or the server's settings
+    bool timed = false;           // which it keeps the times of
+    Millis at = 0;
+    std::optional<Millis> made;  // by our clock
+};
+std::mutex mu;  // the next one
+std::deque<Arrival> arrivals;
+std::atomic<bool> started{false}, open{false}, welcomed{false}, liveMode{false};  // written by the internet task
+std::atomic<bool> testWanted{false};                                              // the hub screen's test button
+
+// Set once, in begin().
 CommandHandler handleCommand;
 const char* reset = "?";
 char boot[17];  // random per boot, so the server knows problem episodes and log ids restarted
-bool started = false, open = false, welcomed = false, liveMode = false;
+
+// Everything below is the internet task's own.
+WebSocketsClient ws;
 Millis lastBeat = 0, lastSnap = 0;
+ClockOffset serverClock;  // written under `mu`: any task may ask the time
+Millis clockAsked = 0;
+uint32_t pressesSent = 0;
 
 // Backfill progress (set by "welcome").
-uint32_t histUpTo = 0;             // newest minute the server has
-uint32_t logsUpTo = 0;             // newest log line id (this boot) the server has
-uint32_t problemsUpTo = 0;         // newest problem change id (this boot) the server has
-bool kindsSent = false;            // the catalogue, once per connection
-volatile bool testWanted = false;  // the hub screen's test button (screen task); sent from poll()
-constexpr size_t kProblemsPerMessage = 10;
+uint32_t histUpTo = 0;               // newest minute the server has
+uint32_t logsUpTo = 0;               // newest log line id (this boot) the server has
+uint32_t problemsSent = UINT32_MAX;  // the version of the list of problems the server has (none yet)
+bool serverLists = false;            // it takes that list (`can`)
+bool settingsTimed = false;          // the server keeps when each setting was changed (`can`)
+bool kindsSent = false;              // the catalogue, once per connection
 constexpr size_t kLogsPerMessage = 20;
 Millis downSince = 0;  // when the server link was lost (0: up, or never up this boot)
 bool everConnected = false;
@@ -69,16 +89,11 @@ size_t restoringCount = 0;
 uint32_t restoreBefore = 0;  // epoch minute: rows before this
 int64_t bootMinute = 0;      // epoch minute of uptime minute 0, for turning rows back into samples
 
-// Commands wait here until poll() is out of the WebSocket's callback.
-struct Pending {
-    std::string id, heater, fan;
-};
-std::vector<Pending> commands;
-
+bool send(const std::string& json) { return ws.sendTXT(json.c_str(), json.size()); }
 bool sendJson(JsonDocument& doc) {
     std::string out;
     serializeJson(doc, out);
-    return ws.sendTXT(out.c_str(), out.size());
+    return send(out);
 }
 
 // ---- Messages to the server
@@ -91,16 +106,18 @@ void sendHello() {
     d["reset"] = reset;
     d["up"] = nowMs() / kSecond;
     d["cfg"] = settings::version();
+    d["can"].add("settingsAt");
+    d["can"].add("problemsNow");
     messages::buildHealth(d["h"].to<JsonObject>());
     sendJson(d);
 }
 
-void sendSnapshot(const char* type) {
+/// Asks the server its time: a press through it says when it was made by that clock.
+void askClock() {
+    clockAsked = nowMs();
     JsonDocument d;
-    d["t"] = type;
-    d["at"] = uint32_t(time(nullptr));
-    messages::buildSnapshot(d["s"].to<JsonObject>());
-    messages::buildHealth(d["h"].to<JsonObject>());  // small; keeps Juno's hub card current while watching
+    d["t"] = "clock";
+    d["mine"] = clockAsked;
     sendJson(d);
 }
 
@@ -179,20 +196,14 @@ uint32_t daySent = UINT32_MAX;
 void sendDay() {
     const uint32_t v = history::dayVersion();
     if (v == daySent || v == 0) return;
-    JsonDocument d;
-    d["t"] = "day";
-    messages::buildDay(d.as<JsonObject>());
-    sendJson(d);
+    send(messages::day());
     daySent = v;
 }
 
 void sendSettings() {
     const uint32_t v = settings::version();
     if (v == settingsSent) return;
-    JsonDocument d;
-    deserializeJson(d, settings::json());
-    d["t"] = "settings";
-    sendJson(d);
+    send(messages::settings());
     settingsSent = v;
 }
 
@@ -209,14 +220,11 @@ std::string duration(Millis ms) {
 /// The problem catalogue (Juno builds its notification switches from it), once per connection.
 void sendProblemKinds() {
     if (kindsSent) return;
-    JsonDocument d;
-    d["t"] = "problemKinds";
-    problems::catalogue(d["kinds"].to<JsonArray>());
-    sendJson(d);
+    send(messages::problemKinds());
     kindsSent = true;
 }
 
-/// Episodes the phone showed itself over Bluetooth while the server was out of reach.
+/// Problems the phone showed itself over Bluetooth while the server was out of reach.
 void sendTold() {
     const auto told = problems::takeTold();
     if (told.empty()) return;
@@ -225,42 +233,22 @@ void sendTold() {
     JsonArray items = d["items"].to<JsonArray>();
     for (const auto& t : told) {
         JsonObject o = items.add<JsonObject>();
-        o["episode"] = t.episode;
+        o["id"] = t.id;
         o["install"] = t.install;
     }
     sendJson(d);
 }
 
-/// Sends problem changes the server doesn't have yet (this boot), oldest first. Catch-up rule
-/// (docs/NOTIFICATIONS.md): an episode that started and cleared while unsent (Starlink was off) is
-/// logs only; one still active is sent, saying when it started if that was a while ago.
+/// What's wrong, the whole list: after `welcome` and whenever it has something new to say (docs/NOTIFICATIONS.md).
 void sendProblems() {
-    std::vector<problems::Queued> unsent;  // oldest first
-    for (size_t back = problems::count(); back-- > 0;) {
-        problems::Queued q;
-        if (problems::at(back, q) && q.id > problemsUpTo) unsent.push_back(q);
-    }
-    if (unsent.empty()) return;
-    std::vector<Unsent> pending;
-    for (const auto& q : unsent) pending.push_back({q.episode, ProblemChange::Type(q.type)});
-    const std::vector<bool> send = catchUp(pending);
+    const uint32_t v = problems::version();
+    if (!serverLists || v == problemsSent) return;
     JsonDocument d;
-    d["t"] = "problems";
-    JsonArray changes = d["changes"].to<JsonArray>();
-    uint32_t newest = problemsUpTo;
-    for (size_t i = 0; i < unsent.size(); i++) {
-        const problems::Queued& q = unsent[i];
-        if (changes.size() >= kProblemsPerMessage) break;
-        newest = q.id;
-        if (!send[i]) {
-            if (q.type == uint8_t(ProblemChange::Type::cleared))
-                log::info("problem %s came and went while offline: logs only", q.key);
-            continue;
-        }
-        problems::toJson(q, changes.add<JsonObject>());
-    }
-    if (changes.size()) sendJson(d);
-    problemsUpTo = newest;
+    d["t"] = "problemsNow";
+    problems::list(d.as<JsonObject>());
+    if (!sendJson(d)) return;
+    problems::sent();
+    problemsSent = v;
 }
 
 /// Sends log lines the server doesn't have yet (this boot), oldest first, a batch per call.
@@ -286,24 +274,19 @@ void sendLogs() {
     log::sent(logsUpTo);
 }
 
-void sendAnswer(const std::string& id, const CommandResult& r) {
-    JsonDocument d;
-    d["t"] = "ack";
-    d["id"] = id;
-    d["ok"] = r.ok;
-    if (!r.why.empty()) d["why"] = r.why;
-    if (!r.heaterJson.empty()) d["heater"] = serialized(r.heaterJson);
-    if (!r.fanJson.empty()) d["fan"] = serialized(r.fanJson);
-    if (!open || !sendJson(d))
-        log::warn("cmd %s: the server is gone, so it doesn't get the answer", shortId(id).c_str());
-}
-
 // ---- Messages from the server
 
+void arrived(Arrival a) {
+    a.at = nowMs();
+    std::lock_guard<std::mutex> lock(mu);
+    arrivals.push_back(std::move(a));
+}
+
 void applySettings(JsonObject s) {
-    std::string json;
-    serializeJson(s, json);
-    settings::fromServer(json);  // kept if newer than the hub's (settings.cpp)
+    Arrival a;
+    serializeJson(s, a.settings);
+    a.timed = settingsTimed;
+    arrived(std::move(a));
 }
 
 void onMessage(const char* text, size_t n) {
@@ -318,25 +301,38 @@ void onMessage(const char* text, size_t n) {
             log::warn("log: %lu older lines are gone: it filled up while the server was out of reach",
                       (unsigned long)n);
         log::sent(logsUpTo);
-        problemsUpTo = d["problemsUpTo"] | 0;
+        problemsSent = UINT32_MAX;
+        settingsTimed = serverLists = false;
+        for (JsonVariantConst c : d["can"].as<JsonArrayConst>())
+            settingsTimed |= c == "settingsAt", serverLists |= c == "problemsNow";
+        if (!serverLists) log::warn("server: an older version, which can't be told of problems: no notifications");
         kindsSent = false;  // the catalogue again, on every connection
         welcomed = true;
         backfillingHistory = true;
         log::info("uplink: welcome (server has history to minute %lu)", (unsigned long)histUpTo);
         startRestore();
         daySent = UINT32_MAX;  // the server gets it again
+        askClock();
     } else if (!strcmp(t, "live")) {
         liveMode = d["on"] | false;
         log::info("uplink: live %s", liveMode ? "on (Juno is watching)" : "off");
         if (liveMode) lastSnap = 0;
     } else if (!strcmp(t, "cmd")) {
-        Pending c;
+        Arrival c;
         c.id = d["id"] | "";
+        // In the server's clock. Not known yet: it counts from when it came in.
+        if (d["made"].is<int64_t>()) c.made = serverClock.ours(d["made"].as<int64_t>()).value_or(nowMs());
         if (!d["fan"].isNull()) serializeJson(d["fan"], c.fan);
         else serializeJson(d["heater"], c.heater);
-        commands.push_back(c);
+        arrived(std::move(c));
+    } else if (!strcmp(t, "clock")) {
+        std::lock_guard<std::mutex> lock(mu);
+        if (d["mine"].is<Millis>() && d["now"].is<int64_t>())
+            serverClock.answered(d["mine"].as<Millis>(), d["now"].as<int64_t>(), nowMs());
     } else if (!strcmp(t, "settings")) {
         applySettings(d.as<JsonObject>());
+    } else if (!strcmp(t, "problemsHad")) {
+        problems::had(d["ids"]);
     } else if (!strcmp(t, "history")) {
         onHistory(d.as<JsonObjectConst>());
     }
@@ -374,11 +370,11 @@ void start() {
     ws.begin(HUB_SERVER_HOST, HUB_SERVER_PORT, "/hub");
 #endif
     ws.onEvent(onEvent);
-    // Connecting holds up the main loop, and so every command: seldom enough that it's mostly free (platformio.ini
-    // limits each try).
+    // Connecting holds up this task, and so the dish: seldom enough that it's mostly free (platformio.ini limits each
+    // try).
     ws.setReconnectInterval(15'000);
     // A Starlink handover can kill the connection silently: noticed in about 25 s. Two misses, as reaching
-    // the dish can hold the loop past one.
+    // the dish can hold this task past one.
     ws.enableHeartbeat(15'000, 5'000, 2);
     started = true;
     console.printf("uplink: connecting to %s:%d%s\n", HUB_SERVER_HOST, HUB_SERVER_PORT, HUB_SERVER_TLS ? " (TLS)" : "");
@@ -386,7 +382,9 @@ void start() {
 
 void stop() {
     if (!started) return;
-    if (open) log::warn("server: disconnected (no Wi-Fi)"), downSince = nowMs();
+    if (open)
+        log::warn("server: disconnected (%s)", net::connected() ? "an update is starting" : "no Wi-Fi"),
+            downSince = nowMs();
     started = open = welcomed = liveMode = false;  // before disconnect(): its callback mustn't log again
     ws.disconnect();
 }
@@ -396,13 +394,13 @@ void begin(const char* resetReason, CommandHandler onCommand, HealthExtras extra
     reset = resetReason;
     handleCommand = std::move(onCommand);
     messages::setHealthContext(resetReason, std::move(extras));
-    snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    bootId();
 }
 
-void poll() {
+void run(bool wifi) {
     // Needs the van Wi-Fi and the internet's time this boot (history carries real times; a clock restored
     // after a restart is only trusted once the internet has confirmed it).
-    if (!net::connected() || !clock::verified()) {
+    if (!wifi || !clock::verified()) {
         stop();
         return;
     }
@@ -420,50 +418,69 @@ void poll() {
     backfillHistory();
     sendLogs();
     sendProblemKinds();
-    sendTold();  // before the problems: a phone already told over Bluetooth isn't pushed them
+    sendSettings();  // before the problems: a switch turned off while offline counts for them
+    sendTold();      // before the problems: a phone already told over Bluetooth isn't pushed them
     sendProblems();
-    if (testWanted) {
-        testWanted = false;
+    if (testWanted.exchange(false)) {
         JsonDocument d;
         d["t"] = "notifyTest";
         sendJson(d);
         log::info("notifications: test asked for from the hub screen");
     }
-    sendSettings();
     sendDay();
 
     const Millis now = nowMs();
     if (liveMode && now - lastSnap >= kSnapEvery) {
         lastSnap = now;
-        sendSnapshot("snap");
+        send(messages::snapshot("snap"));
     }
+    // Everyone hears at once that a press moved on.
+    if (requests::version() != pressesSent && lastBeat) {
+        pressesSent = requests::version(), lastSnap = now;
+        send(messages::snapshot("snap", true));
+    }
+    // The server's clock: each hour, as ours drifts; each minute until an answer came quickly enough to go by.
+    if (now - clockAsked >= (serverClock.known() ? kHour : kMinute)) askClock();
     if (!lastBeat || now - lastBeat >= kBeatEvery) {
-        lastBeat = now;
-        sendSnapshot("beat");
+        lastBeat = now, pressesSent = requests::version();
+        send(messages::snapshot("beat"));
     }
+}
 
-    // Commands run here, outside the WebSocket callback. The heater's answer comes seconds later (main.cpp).
-    while (!commands.empty()) {
-        Pending c = commands.front();
-        commands.erase(commands.begin());
-        const Command command{c.id, "the server", c.heater, c.fan};
-        handleCommand(command, [id = c.id](const CommandResult& r) { sendAnswer(id, r); });
+void poll() {
+    std::deque<Arrival> now;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        now.swap(arrivals);
+    }
+    for (const Arrival& a : now) {
+        if (!a.settings.empty()) {
+            settings::fromServer(a.settings, a.timed);
+            continue;
+        }
+        handleCommand({a.id, "the server", a.heater, a.fan, a.at, a.made});
     }
 }
 
 bool connected() { return open && welcomed; }
 
-uint32_t problemsSentUpTo() { return problemsUpTo; }
+std::optional<int64_t> serverTime() {
+    std::lock_guard<std::mutex> lock(mu);
+    return serverClock.theirs(nowMs());
+}
 
 bool requestTestNotification() {
     if (!connected()) return false;
     testWanted = true;
     return true;
 }
-const char* bootId() { return boot; }
+const char* bootId() {
+    if (!boot[0]) snprintf(boot, sizeof boot, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    return boot;
+}
 std::string newCommandId() {
     static std::atomic<uint32_t> made{0};
-    return madeId(boot, ++made);
+    return madeId(bootId(), ++made);
 }
 uint32_t settingsVersion() { return settings::version(); }
 bool live() { return connected() && liveMode; }

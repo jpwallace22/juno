@@ -30,8 +30,9 @@ static const uint8_t VICTRON_KEY[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 // Password for firmware updates over Wi-Fi (same value in ota.ini).
 #define OTA_PASSWORD "…"
 
-// Juno app token (server/.dev.vars APP_TOKEN): Juno sends it in `hello` on the hub's Bluetooth link.
-#define APP_TOKEN "…"
+// Juno's Bluetooth key, the same in Juno/Secrets.swift (64 hex digits: openssl rand -hex 32). It's proved, never sent, and
+// opens nothing on the server.
+#define BLUETOOTH_KEY "…"
 
 // Shared by the hub and the fan's board (32 hex digits: openssl rand -hex 16): only someone who knows it
 // can press the fan's buttons.

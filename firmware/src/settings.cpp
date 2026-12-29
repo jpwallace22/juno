@@ -4,12 +4,12 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-#include <algorithm>
 #include <mutex>
 
 #include "clock.h"
 #include "console.h"
 #include "hub_settings.h"
+#include "uptime.h"
 
 namespace hub::settings {
 
@@ -26,6 +26,9 @@ void save() {
 void apply() {
     clock::setTimezone(store.tz());  // empty: the default
 }
+
+/// Unix seconds, 0 if the hub doesn't know the time.
+uint32_t now() { return clock::synced() ? uint32_t(time(nullptr)) : 0; }
 }  // namespace
 
 void begin() {
@@ -37,18 +40,26 @@ void begin() {
     console.printf("settings: v%lu %s\n", (unsigned long)store.version(), store.json().c_str());
 }
 
-bool fromServer(const std::string& json) {
+void poll() {
+    if (!clock::synced()) return;
     std::lock_guard<std::mutex> lock(mu);
-    if (!store.fromServer(json)) return false;
+    if (!store.dateEdits([](Millis up) { return clock::epochForUptime(int64_t(up / kSecond)); })) return;
+    save();
+    log::info("settings: what was changed before the hub knew the time is dated");
+}
+
+bool fromServer(const std::string& json, bool timed) {
+    std::lock_guard<std::mutex> lock(mu);
+    if (!store.fromServer(json, timed, now())) return false;
     save();
     apply();
-    log::info("settings: v%lu from the server", (unsigned long)store.version());
+    log::info("settings: v%lu %s the server's", (unsigned long)store.version(), timed ? "with" : "is");
     return true;
 }
 
 bool edit(const std::string& json, const char* by) {
     std::lock_guard<std::mutex> lock(mu);
-    if (!store.edit(json)) return false;
+    if (!store.edit(json, now(), nowMs())) return false;
     save();
     apply();
     log::info("settings: v%lu from %s: %s", (unsigned long)store.version(), by, json.c_str());
@@ -66,12 +77,8 @@ std::set<std::string> notifyOff() {
 }
 
 void setNotify(const std::string& key, bool on, const char* by) {
-    std::set<std::string> off = notifyOff();
-    if (on) off.erase(key);
-    else off.insert(key);
     JsonDocument d;
-    JsonObject m = d["notify"].to<JsonObject>();
-    for (const auto& k : off) m[k] = false;
+    d["notifySet"][key] = on;
     std::string json;
     serializeJson(d, json);
     edit(json, by);

@@ -5,6 +5,8 @@
 #include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 
+#include <atomic>
+
 #include "console.h"
 #include "net.h"
 #include "config.h"
@@ -29,7 +31,8 @@ constexpr uint32_t kWatchdogMs = 60'000;
 #endif
 constexpr Millis kProveWithin = HUB_PROVE_WITHIN_MIN * kMinute;
 
-bool networkUp = false, pending = false, decided = false;
+bool networkUp = false;
+std::atomic<bool> pending{false}, decided{false};  // the internet task reads them, for the health record
 Millis wifiSeenAt = 0;
 std::function<void()> updateStart, updateEnd;
 

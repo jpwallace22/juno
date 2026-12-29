@@ -132,7 +132,7 @@ void test_inside_uses_the_heaters_room_sensor_and_its_day() {
     day.inside.lo = 61, day.inside.hi = 79;
     d = makeDashboard(v, kNow, {}, day);
     TEST_ASSERT_EQUAL_STRING("low 61°, high 79°", d.inside.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("24 h", d.inside.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("today", d.inside.right.c_str());
     TEST_ASSERT_EQUAL_STRING("high 79°\nlow 61°", d.inside.range.c_str());
 }
 
@@ -177,7 +177,7 @@ void test_co2_in_plain_words() {
     TEST_ASSERT_EQUAL_STRING("14m ago", makeDashboard(v, kNow + 14 * kMinute).air.right.c_str());
 }
 
-// Beside the battery's chart: its 24 hours' low and high charge (none until the hub has history).
+// Beside the battery's chart: today's low and high charge (none until the hub has history).
 void test_battery_day_low_and_high() {
     TEST_ASSERT_TRUE(makeDashboard(withBattery(78, -4.0), kNow).battery.range.empty());
     Day day;
@@ -228,33 +228,52 @@ void test_dish_on_for() {
     TEST_ASSERT_EQUAL_STRING("37.6", makeDashboard(v, kNow).spaceBeam.used.c_str());
 }
 
-// Bucketed by time over the last day, oldest first; gaps (no history yet) stay unknown.
+// The graph is the last 24 hours, oldest first, whatever the time; the low and high are since midnight.
 void test_day_series() {
     std::vector<Sample> hist;  // newest first
-    const uint32_t now = 5000;
-    for (uint32_t m = 0; m < 120; m++) {  // the last two hours, one sample a minute
+    const int32_t now = 5000;
+    for (int32_t m = 0; m < 120; m++) {  // the last two hours, one sample a minute
         Sample s{};
         s.upMin = now - m;
         s.batterySoc = int16_t(90 - m / 30);  // 90 now, 87 two hours ago
         s.fridgeDeciF = m == 5 ? kUnknown : 370;
-        s.solarW = kUnknown;
+        s.solarW = s.solarYieldDaWh = kUnknown;
         s.co2Ppm = int16_t(800 + m);
         hist.push_back(s);
     }
     auto at = [&](size_t i, Sample& out) { return i < hist.size() ? (out = hist[i], true) : false; };
-    const Series b = daySeries(at, hist.size(), now, &Sample::batterySoc, 48);
+    DaySpan today;
+    today.from = now - 44, today.minutes = 24 * 60;  // it's a quarter to one in the morning
+    const Series b = daySeries(at, hist.size(), now, today, &Sample::batterySoc);
     TEST_ASSERT_EQUAL(48, int(b.points.size()));
-    TEST_ASSERT_EQUAL(87, b.lo);
-    TEST_ASSERT_EQUAL(90, b.hi);
     TEST_ASSERT_EQUAL(kUnknown, b.points[0]);   // 24 h ago: before the history starts
     TEST_ASSERT_EQUAL(kUnknown, b.points[43]);  // 2.5 h ago
+    TEST_ASSERT_EQUAL(87, b.points[44]);        // before midnight, and still drawn
     TEST_ASSERT_EQUAL(89, b.points[46]);        // 30–60 min ago
     TEST_ASSERT_EQUAL(90, b.points[47]);        // the last 30 min
-    const Day day = dayOf(at, hist.size(), now);
+    TEST_ASSERT_EQUAL(89, b.lo);                // 87 was yesterday
+    TEST_ASSERT_EQUAL(90, b.hi);
+    const Day day = dayOf(at, hist.size(), now, today);
     TEST_ASSERT_EQUAL(370, day.fridge.lo);
-    TEST_ASSERT_FALSE(day.solar.known());
+    TEST_ASSERT_TRUE(!day.solar.known() && !day.solar.drawn() && !day.solarWh);
     TEST_ASSERT_EQUAL(800, day.air.lo);
-    TEST_ASSERT_EQUAL(919, day.air.hi);
+    TEST_ASSERT_EQUAL(844, day.air.hi);
+    // Until the hub knows the time: the graph, and no low or high.
+    const Series c = daySeries(at, hist.size(), now, DaySpan{}, &Sample::batterySoc);
+    TEST_ASSERT_TRUE(c.drawn() && !c.known());
+    TEST_ASSERT_EQUAL(90, c.points[47]);
+}
+
+void test_solar_card_shows_the_hubs_total() {
+    VanState v;
+    v.solar.emplace();
+    v.solar->pvW = 0, v.solar->yieldWh = 0, v.solarAt = kNow;  // the charger has started its count again
+    Day day;
+    day.solarWh = 370;
+    TEST_ASSERT_EQUAL_STRING("370 Wh today", makeDashboard(v, kNow, {}, day).solar.right.c_str());
+    day.solarWh = 1240;
+    TEST_ASSERT_EQUAL_STRING("1.2 kWh today", makeDashboard(v, kNow, {}, day).solar.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("", makeDashboard(v, kNow).solar.right.c_str());  // the hub doesn't know the time yet
 }
 
 void test_propane_as_percent_and_pounds() {
@@ -337,6 +356,7 @@ int main(int, char**) {
     RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_its_day);
     RUN_TEST(test_fridge_card);
     RUN_TEST(test_day_series);
+    RUN_TEST(test_solar_card_shows_the_hubs_total);
     RUN_TEST(test_co2_in_plain_words);
     RUN_TEST(test_propane_as_percent_and_pounds);
     RUN_TEST(test_propane_uses_the_hubs_full_mark);

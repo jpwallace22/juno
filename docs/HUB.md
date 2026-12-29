@@ -66,10 +66,11 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: Wi-Fi, server link, the dish, app link, every command as it comes, history, problems, console |
-| `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. Its stack is in PSRAM, so it must not write flash |
+| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
+| `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
+| `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. A heater command goes before the next connection and the next reading. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL |
-| `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time: if the fan's has dropped, making it again waits for one being made to the battery or heater (5 s if that fails), then goes first |
+| `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time, so it and `devices` take turns with the radio (`radio.h`): one being made is finished (5 s if that fails), then a press goes before a reading, whoever asked first |
 | `usage` | Asks Starlink for the data usage, behind everything else. Its stack is in PSRAM too ([Data usage](#data-usage)) |
 | NimBLE host | Scan and connection callbacks. Keep them short, and keep no pointer to an advert |
 
@@ -90,11 +91,16 @@ The rule is `lib/core/src/modes.h`. Console `mode` says who is watching; `idle` 
 ## Commands
 
 A command asks for a state ("Manual, speed 6"). It comes from the hub's screen or console, or from an app over Bluetooth or through the
-server, and they share one handler (`remote` in `main.cpp`). The fan page and the console's `fan {…}` go straight to `roof_fan.cpp`. Nothing is limited or checked: the devices have their own safeties.
+server, and `requests.cpp` takes them all. Nothing is limited or checked: the devices have their own safeties.
 
-- **Heater:** handed to the `devices` task, in the order they came, and answered when it's done. One can wait for a connection being made or the command before it. An update or a console `restart` waits for them. The hub sends the frame, then reads the status once a second for up to 8 s until it changes, because the heater
-  reports its old state for about 3 s. The answer carries the state read back.
-- **Fan:** answered at once, and carried out after. `busy` in the snapshot shows it's still getting there.
+- **Heater:** a press changes what's wanted of it (`firmware/lib/core/src/heater_target.h`), and goes on [the list](MESSAGES.md#presses) everyone sees. The `devices` task sends one frame
+  at a time, for on or off, then mode, temperature and gear, and reads the status each second until it shows, for up to 8 s: the heater reports its old state for about 3 s.
+  - **What's wanted is looked at again each second,** so "off" goes out while it's still starting.
+  - **A part it already shows isn't sent, and one that didn't take isn't sent again:** `no change`. A set temperature or gear it isn't going by (off, or in the
+    other mode) may not show, so that isn't a failure.
+  - **Then it's let go,** so a heater changed later by its own remote is left alone.
+  - An update or a console `restart` waits until nothing is wanted.
+- **Fan:** taken or refused at once, and carried out after. `busy` in the snapshot shows it's still getting there, and its press on the list how it ended.
 - **Offline:** the server answers `van-offline` at once and never queues a command, so nothing moves hours later.
 
 ## Roof fan
@@ -143,7 +149,7 @@ Offline is normal: Starlink is off unless someone switches it on.
 1. Off the network, the Wi-Fi radio is off. Once a minute the hub scans for the van's network and joins it if it's there.
 2. Once the internet has set its clock, it opens one outgoing WebSocket to the server. It retries every 15 s, and notices a dead
    connection in about 25 s.
-3. It sends what the server is missing: history, log lines and problems.
+3. It sends what the server is missing: history and log lines. Settings and what's wrong now go whole.
 4. It then sends a snapshot every 15 min, or every 5 s while someone is watching remotely.
 
 Nothing can connect in from the internet. On the van's own Wi-Fi the hub answers as `junohub.local`, for its console and updates.
@@ -166,7 +172,8 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 ## History
 
 - One row a minute for 7 days: the columns are in [`MESSAGES.md`](MESSAGES.md#history-row). A reading that was old is stored as unknown.
-- The 24-hour graphs, lows and highs are worked out here and sent, so every screen draws the same.
+- The graphs are the last 24 hours; the lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
+  and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - History, the log and the clock **survive a restart** (not a power cut) in memory the start-up leaves alone. They're checked on
   the way back, and dropped if anything doesn't add up. After a power cut the hub asks the server for its history.
 - If two unplanned restarts in a row restored kept data, the hub starts fresh, in case the data is the cause. Console
@@ -175,8 +182,10 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 
 ## Settings
 
-The hub owns them: one JSON object in flash, listed in [`MESSAGES.md`](MESSAGES.md#settings). Each edit raises its version `v`.
-The server keeps a copy, and an edit made there while the hub is offline reaches it when it's back.
+The hub owns them: one JSON object in flash, listed in [`MESSAGES.md`](MESSAGES.md#settings). Each edit raises its version `v`
+and notes when each setting was changed. An edit made before the hub knows the time is dated once it does, if that's in the same run.
+The server keeps a copy that can be edited while the hub is offline. When it's back the two are
+[combined](MESSAGES.md#two-copies-of-the-settings).
 
 After a propane refill, console `propane full` makes the present level 100 %.
 
@@ -213,6 +222,7 @@ keeps running and the next restart goes back.
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min |
 | Why it crashed | `task crash`: the crash report as source lines |
+| What held up a press | `waits:` lines, once an hour; console `waits` for the hour so far |
 | What it's doing now | Its console: `task hub:console`, then `help` |
 
 - **Log lines** (`hub::log`) are kept while offline, up to 2,000 (about a week offline as it's usually used), and sent later with their own times.
@@ -228,7 +238,9 @@ keeps running and the next restart goes back.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
   `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
-- **A watchdog** restarts the hub if the main loop, the `devices` task or the screen hangs for 60 s.
+- **The longest waits** of the hour go to the log if any passed 250 ms: one pass of the main loop, with its slowest part; getting the radio, for a
+  press and for a reading; one turn with it; and a command, from arriving to its first write to the device.
+- **A watchdog** restarts the hub if the main loop, the `devices` or `internet` task or the screen hangs for 60 s.
 
 The console can also cause things on demand, so nothing has to be waited for: `problem raise KEY`, `test watchdog`, `ble retry`,
 `wifi cycles N`, `scan cycles N`, `fan stress N`, `screen page NAME`, `screen stress N`. **Its `heater …`, `fan {…}` and
@@ -250,12 +262,13 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - The phone decides when a silent link is lost (0.72 s for an iPhone). Asking for longer is refused below 6 s (Apple's Accessory Design
   Guidelines), and that long, a tap could go into a dead link.
 - Every Bluetooth message and reply takes its buffers from NimBLE's first pool, `msys_1`, never the second. When it's empty, NimBLE refuses
-  what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and the longest a send held the loop.
+  what a phone writes ("Resources are insufficient"), unread. The same disconnect line gives the fewest ever free, and
+  the longest a message took. So the hub sends a chunk only while the pool has room for it and 8 more, and does other work until then.
 - NimBLE uses task notifications for its own replies. Never use them on a task that writes to a device.
 - NimBLE is pinned and patched: read `firmware/patches/README.md` before changing its version.
 
 **The internet**
-- Anything that waits for the internet in the main loop holds up every command. Reaching the server is limited to 3 s to connect and 10 s
+- Anything that waits for the internet in the main loop holds up every command, so it belongs in the `internet` task. Reaching the server is limited to 3 s to connect and 10 s
   to agree on encryption (`platformio.ini`); the library's own 120 s for that is past the watchdog's 60. Looking up the server's address
   isn't limited by either.
 

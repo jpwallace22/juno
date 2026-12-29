@@ -144,6 +144,11 @@ void Controller::clock(Millis now) {
 
 // ---- Requests
 
+uint8_t partsOf(const Request& q) {
+    return uint8_t((q.mode ? 1 : 0) | (q.speed ? 2 : 0) | (q.airOut ? 4 : 0) | (q.lidOpen ? 8 : 0) |
+                   (q.setTemp ? 16 : 0) | (q.timerMin ? 32 : 0) | (q.resync ? 64 : 0));
+}
+
 /// Start from what it's doing now, then change what was asked.
 void Controller::aim() {
     if (busy_) return;

@@ -55,12 +55,7 @@ final class HubFramingTests: XCTestCase {
         XCTAssertEqual(out, message(100))
     }
 
-    func testHelloAndType() {
-        let hello = HubMessage.hello(token: "secret", client: "phone", app: "0.1")
-        XCTAssertEqual(HubMessage.type(of: hello), "hello")
-        let obj = try? JSONSerialization.jsonObject(with: hello) as? [String: String]
-        XCTAssertEqual(obj?["token"], "secret")
-        XCTAssertEqual(obj?["client"], "phone")
+    func testType() {
         XCTAssertEqual(HubMessage.type(of: Data(#"{"t":"welcome","fw":"0.6.0"}"#.utf8)), "welcome")
         XCTAssertNil(HubMessage.type(of: Data("nope".utf8)))
     }

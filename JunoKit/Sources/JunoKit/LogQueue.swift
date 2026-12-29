@@ -72,13 +72,22 @@ public struct CommandLog: Sendable {
 
     public mutating func sent(_ id: String, at: Date = .now) { sentAt[id] = at }
 
-    /// The line for the hub's answer. Nil for a command this app didn't send: the server tells every phone.
-    public mutating func answered(_ a: ServerMessage.HeaterAck, at: Date = .now) -> (
-        level: LogQueue.Level, text: String
-    )? {
-        guard let from = sentAt.removeValue(forKey: a.id) else { return nil }
-        let after = String(format: "%.1f s", at.timeIntervalSince(from))
-        return (a.ok ? .info : .warn, Self.line(a.id, "answered after \(after): \(a.ok ? "ok" : a.why ?? "failed")"))
+    /// The line for one that never happens. Nil for a press that isn't from here.
+    public mutating func refused(_ r: PressRefused, at: Date = .now) -> String? {
+        guard let from = sentAt.removeValue(forKey: r.id) else { return nil }
+        return Self.line(r.id, String(format: "refused after %.1f s: ", at.timeIntervalSince(from)) + r.why)
+    }
+
+    /// Presses this app is still waiting to hear about.
+    public var isWaiting: Bool { !sentAt.isEmpty }
+
+    /// The lines for those the hub's list says have ended.
+    public mutating func ended(_ r: PressReport, at: Date = .now) -> [(level: LogQueue.Level, text: String)] {
+        sentAt.keys.compactMap { id in
+            guard let p = r[id], p.ended, let from = sentAt.removeValue(forKey: id) else { return nil }
+            let after = String(format: "%.1f s", at.timeIntervalSince(from))
+            return (p.failed ? .warn : .info, Self.line(id, "\(p.st) after \(after)" + (p.why.map { ": \($0)" } ?? "")))
+        }
     }
 
     /// The line if it's still unanswered; asked once, when waiting for it ends.

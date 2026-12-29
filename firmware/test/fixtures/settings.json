@@ -1,0 +1,175 @@
+{
+  "about": "Combining two copies of the hub's settings (docs/MESSAGES.md, \"Settings\"). The hub's tests and the server's both read these.",
+  "combine": [
+    {
+      "name": "different settings changed on each side: both stand",
+      "now": 900,
+      "hub": { "v": 5, "tz": "A", "keep": false, "times": { "tz": 100, "keep": 300 }, "timesV": 5 },
+      "server": { "v": 5, "tz": "B", "keep": true, "times": { "tz": 200, "keep": 100 }, "timesV": 5 },
+      "result": { "v": 6, "tz": "B", "keep": false, "times": { "tz": 200, "keep": 300 }, "timesV": 6 }
+    },
+    {
+      "name": "the same setting, the hub's change later",
+      "now": 900,
+      "hub": { "v": 4, "tz": "A", "times": { "tz": 300 }, "timesV": 4 },
+      "server": { "v": 6, "tz": "B", "times": { "tz": 200 }, "timesV": 6 },
+      "result": { "v": 7, "tz": "A", "times": { "tz": 300 }, "timesV": 7 }
+    },
+    {
+      "name": "the same setting, the server's change later",
+      "now": 900,
+      "hub": { "v": 6, "tz": "A", "times": { "tz": 200 }, "timesV": 6 },
+      "server": { "v": 4, "tz": "B", "times": { "tz": 300 }, "timesV": 4 },
+      "result": { "v": 7, "tz": "B", "times": { "tz": 300 }, "timesV": 7 }
+    },
+    {
+      "name": "the same second: the hub's",
+      "now": 900,
+      "hub": { "v": 3, "tz": "A", "times": { "tz": 200 }, "timesV": 3 },
+      "server": { "v": 3, "tz": "B", "times": { "tz": 200 }, "timesV": 3 },
+      "result": { "v": 4, "tz": "A", "times": { "tz": 200 }, "timesV": 4 }
+    },
+    {
+      "name": "one side only behind: it takes the other's, version and all",
+      "now": 900,
+      "hub": { "v": 5, "tz": "A", "times": { "tz": 200 }, "timesV": 5 },
+      "server": { "v": 6, "tz": "B", "times": { "tz": 300 }, "timesV": 6 },
+      "result": { "v": 6, "tz": "B", "times": { "tz": 300 }, "timesV": 6 }
+    },
+    {
+      "name": "changed on the hub without the time: the hub's, dated now",
+      "now": 900,
+      "hub": { "v": 5, "tz": "A", "times": { "tz": 0 }, "timesV": 5 },
+      "server": { "v": 8, "tz": "B", "times": { "tz": 700 }, "timesV": 8 },
+      "result": { "v": 9, "tz": "A", "times": { "tz": 900 }, "timesV": 9 }
+    },
+    {
+      "name": "one switch each: both stand",
+      "now": 900,
+      "hub": { "v": 5, "notify": { "heater-co": false }, "times": { "notify/heater-co": 300 }, "timesV": 5 },
+      "server": { "v": 5, "notify": { "van-cold": false }, "times": { "notify/van-cold": 200 }, "timesV": 5 },
+      "result": {
+        "v": 6,
+        "notify": { "heater-co": false, "van-cold": false },
+        "times": { "notify/heater-co": 300, "notify/van-cold": 200 },
+        "timesV": 6
+      }
+    },
+    {
+      "name": "a switch turned on again later than it was turned off",
+      "now": 900,
+      "hub": { "v": 5, "notify": { "van-cold": false }, "times": { "notify/van-cold": 200 }, "timesV": 5 },
+      "server": { "v": 5, "times": { "notify/van-cold": 300 }, "timesV": 5 },
+      "result": { "v": 6, "times": { "notify/van-cold": 300 }, "timesV": 6 }
+    },
+    {
+      "name": "an empty hub: everything of the server's",
+      "now": 900,
+      "hub": { "v": 0 },
+      "server": { "v": 7, "tz": "B", "notify": { "van-cold": false }, "times": { "tz": 200, "notify/van-cold": 300 }, "timesV": 7 },
+      "result": { "v": 7, "tz": "B", "notify": { "van-cold": false }, "times": { "tz": 200, "notify/van-cold": 300 }, "timesV": 7 }
+    },
+    {
+      "name": "an empty hub, then edited: the edit stands, the rest comes back",
+      "now": 900,
+      "hub": { "v": 1, "tz": "A", "times": { "tz": 800 }, "timesV": 1 },
+      "server": { "v": 7, "tz": "B", "keep": false, "times": { "tz": 200, "keep": 200 }, "timesV": 7 },
+      "result": { "v": 8, "tz": "A", "keep": false, "times": { "tz": 800, "keep": 200 }, "timesV": 8 }
+    },
+    {
+      "name": "neither has times yet, the hub's version higher: the hub's whole copy, dated now",
+      "now": 900,
+      "hub": { "v": 5, "tz": "A", "notify": { "van-cold": false } },
+      "server": { "v": 4, "tz": "B", "keep": false },
+      "result": {
+        "v": 6,
+        "tz": "A",
+        "notify": { "van-cold": false },
+        "times": { "tz": 900, "keep": 900, "notify/van-cold": 900 },
+        "timesV": 6
+      }
+    },
+    {
+      "name": "an older hub changed something since its times: today's rule once, the server's version higher",
+      "now": 900,
+      "hub": { "v": 6, "tz": "A", "times": { "tz": 200 }, "timesV": 5 },
+      "server": { "v": 8, "tz": "B", "times": { "tz": 100 }, "timesV": 8 },
+      "result": { "v": 8, "tz": "B", "times": { "tz": 100 }, "timesV": 8 }
+    },
+    {
+      "name": "an older hub changed something since its times, its version higher: what it doesn't have doesn't come back",
+      "now": 900,
+      "hub": { "v": 8, "tz": "A", "times": { "tz": 200 }, "timesV": 5 },
+      "server": { "v": 6, "tz": "B", "keep": false, "times": { "tz": 700, "keep": 700 }, "timesV": 6 },
+      "result": { "v": 9, "tz": "A", "times": { "tz": 900, "keep": 900 }, "timesV": 9 }
+    },
+    {
+      "name": "a setting neither side knows is combined like any other",
+      "now": 900,
+      "hub": { "v": 5, "tz": "A", "times": { "tz": 200 }, "timesV": 5 },
+      "server": { "v": 6, "tz": "A", "future": { "on": [1, 2] }, "times": { "tz": 200, "future": 300 }, "timesV": 6 },
+      "result": { "v": 6, "tz": "A", "future": { "on": [1, 2] }, "times": { "tz": 200, "future": 300 }, "timesV": 6 }
+    }
+  ],
+  "edit": [
+    {
+      "name": "dates what it changes and nothing else",
+      "now": 900,
+      "from": { "v": 5, "tz": "A", "keep": false, "times": { "tz": 100, "keep": 100 }, "timesV": 5 },
+      "change": { "tz": "B" },
+      "result": { "v": 6, "tz": "B", "keep": false, "times": { "tz": 900, "keep": 100 }, "timesV": 6 }
+    },
+    {
+      "name": "a whole notify map from an older app changes only the switches that differ",
+      "now": 900,
+      "from": { "v": 5, "notify": { "a": false, "b": false }, "times": { "notify/a": 100, "notify/b": 100 }, "timesV": 5 },
+      "change": { "notify": { "b": false, "c": false } },
+      "result": {
+        "v": 6,
+        "notify": { "b": false, "c": false },
+        "times": { "notify/a": 900, "notify/b": 100, "notify/c": 900 },
+        "timesV": 6
+      }
+    },
+    {
+      "name": "notifySet changes the switches it names",
+      "now": 900,
+      "from": { "v": 5, "notify": { "a": false, "b": false }, "times": { "notify/a": 100, "notify/b": 100 }, "timesV": 5 },
+      "change": { "notifySet": { "a": true, "c": false } },
+      "result": {
+        "v": 6,
+        "notify": { "b": false, "c": false },
+        "times": { "notify/a": 900, "notify/b": 100, "notify/c": 900 },
+        "timesV": 6
+      }
+    },
+    {
+      "name": "is always later than what it replaces, whatever the other clock said",
+      "now": 900,
+      "from": { "v": 5, "tz": "A", "times": { "tz": 950 }, "timesV": 5 },
+      "change": { "tz": "B" },
+      "result": { "v": 6, "tz": "B", "times": { "tz": 951 }, "timesV": 6 }
+    },
+    {
+      "name": "null puts a setting back to its default",
+      "now": 900,
+      "from": { "v": 5, "tz": "A", "times": { "tz": 100 }, "timesV": 5 },
+      "change": { "tz": null },
+      "result": { "v": 6, "times": { "tz": 900 }, "timesV": 6 }
+    },
+    {
+      "name": "the first ever",
+      "now": 900,
+      "from": { "v": 0 },
+      "change": { "t": "settings", "v": 99, "tz": "B" },
+      "result": { "v": 1, "tz": "B", "times": { "tz": 900 }, "timesV": 1 }
+    },
+    {
+      "name": "of a copy without times leaves it without",
+      "now": 900,
+      "from": { "v": 5, "tz": "A", "times": { "tz": 100 }, "timesV": 4 },
+      "change": { "tz": "B" },
+      "result": { "v": 6, "tz": "B" }
+    }
+  ]
+}

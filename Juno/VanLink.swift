@@ -6,8 +6,7 @@ import JunoKit
 #endif
 
 /// The way to the van's locks and engine: the server's `/van`, over HTTPS, whatever way the hub is reached
-/// (docs/MESSAGES.md, "The van"). The one place that names the van's token (`task lint:rules`): the app token goes over
-/// Bluetooth, and this one mustn't. What the buttons show is `VanControl`'s.
+/// (docs/MESSAGES.md, "The van"). The one place that names the van's token (`task lint:rules`). What the buttons show is `VanControl`'s.
 @Observable
 final class VanLink {
     private(set) var control = VanControl()
@@ -176,9 +175,7 @@ final class VanLink {
     }
 
     private func request(_ path: String) -> URLRequest {
-        var r = URLRequest(url: URL(string: Secrets.serverURL + path)!)
-        r.setValue("Bearer \(Secrets.serverVanToken)", forHTTPHeaderField: "Authorization")
-        return r
+        ServerRoute.request(path, token: Secrets.serverVanToken)
     }
 }
 

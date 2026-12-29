@@ -95,7 +95,7 @@ tasks:
     desc: What the server holds for the van right now (works from anywhere)
     silent: true
     cmds:
-      - 'curl -s {{.SERVER}}/snapshot -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
+      - 'curl -s "{{.SERVER}}/snapshot?once" -H "Authorization: Bearer {{.APP_TOKEN}}" | python3 -m json.tool'
 
   live:
     desc: Watch the van live, as Juno does remotely (Ctrl-C to stop)
@@ -369,6 +369,8 @@ tasks:
     dir: server
     preconditions: *node22
     cmds:
+      # While the app token is being changed (README.md, "Setup"). First, so no app is locked out in between.
+      - if grep -q '^APP_TOKEN_OLD=' .dev.vars; then sed -n 's/^APP_TOKEN_OLD=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN_OLD; fi
       - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
       - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
       - sed -n 's/^VAN_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put VAN_TOKEN

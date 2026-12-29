@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { outcome, pushConfig, pushRequest, signToken } from "../src/push";
-import { APP, connect, HUB, hello, request, settle } from "./helpers";
+import { APP, connect, fakeApple, HUB, hello, request, settle } from "./helpers";
 
 const cfg = pushConfig(env as unknown as Record<string, unknown>)!;
 const TOKEN_A = "a".repeat(64),
@@ -85,26 +85,11 @@ describe("push: the pure parts", () => {
 });
 
 describe("push: hub to phones, against a fake Apple", () => {
-  // Every request to the fake Apple, and what it answers per phone.
-  let sent: { token: string; collapse: string; body: Record<string, any> }[] = [];
-  let answer: Record<string, number> = {};
-  const realFetch = globalThis.fetch;
+  let apple: ReturnType<typeof fakeApple>;
   beforeEach(() => {
-    sent = [];
-    answer = {};
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input instanceof Request ? input.url : input);
-      if (!url.startsWith("https://apns.test/")) return realFetch(input, init);
-      const token = url.split("/").pop()!;
-      const headers = init?.headers as Record<string, string>;
-      sent.push({ token, collapse: headers["apns-collapse-id"], body: JSON.parse(init?.body as string) });
-      const status = answer[token] ?? 200;
-      return new Response(status === 200 ? "" : '{"reason":"Unregistered"}', { status });
-    }) as typeof fetch;
+    apple = fakeApple();
   });
-  afterEach(() => {
-    globalThis.fetch = realFetch;
-  });
+  afterEach(() => apple.restore());
 
   const register = (install: string, token: string) =>
     request("/devices", { method: "POST", body: JSON.stringify({ install, token, env: "sandbox" }) });
@@ -131,27 +116,27 @@ describe("push: hub to phones, against a fake Apple", () => {
     hub.send({ t: "problems", changes: [change(1, 1, "started")] });
     hub.send({ t: "problems", changes: [change(1, 1, "started")] }); // a resend: never twice
     await settle();
-    expect(sent.map((s) => s.token).sort()).toEqual([TOKEN_A, TOKEN_B]);
-    expect(sent[0].body).toMatchObject({
+    expect(apple.sent.map((s) => s.token).sort()).toEqual([TOKEN_A, TOKEN_B]);
+    expect(apple.sent[0].body).toMatchObject({
       aps: { alert: { title: "Fridge", body: "Fridge warm: 42.1 °F for 30 min" }, badge: 1 },
       tap: "fridge",
     });
-    const collapse = sent[0].collapse;
+    const collapse = apple.sent[0].collapse;
 
-    sent = [];
+    apple.sent = [];
     hub.send({ t: "problems", changes: [change(2, 1, "cleared")] });
     await settle();
-    expect(sent).toHaveLength(2);
-    expect(sent.every((s) => s.collapse === collapse && s.body.aps.badge === undefined && !s.body.aps.sound)).toBe(
-      true,
-    );
+    expect(apple.sent).toHaveLength(2);
+    expect(
+      apple.sent.every((s) => s.collapse === collapse && s.body.aps.badge === undefined && !s.body.aps.sound),
+    ).toBe(true);
 
     // Opening Juno on phone one: only its badge resets.
     await request("/devices/seen", { method: "POST", body: JSON.stringify({ install: "phone-one" }) });
-    sent = [];
+    apple.sent = [];
     hub.send({ t: "problems", changes: [change(3, 2, "started")] });
     await settle();
-    const badge = Object.fromEntries(sent.map((s) => [s.token, s.body.aps.badge]));
+    const badge = Object.fromEntries(apple.sent.map((s) => [s.token, s.body.aps.badge]));
     expect(badge).toEqual({ [TOKEN_A]: 1, [TOKEN_B]: 2 });
 
     hub.close();
@@ -168,20 +153,20 @@ describe("push: hub to phones, against a fake Apple", () => {
     await hub.nextOfType("welcome");
     hub.send({ t: "problems", changes: [change(1, 1, "started", { key: "van-cold", title: "Van" })] });
     await settle();
-    const first = sent.filter((s) => s.body.key === "van-cold");
+    const first = apple.sent.filter((s) => s.body.key === "van-cold");
     expect(first.length).toBeGreaterThan(0);
     hub.close();
 
-    sent = [];
+    apple.sent = [];
     const after = await connect("/hub", HUB);
     after.send(hello("boot-r2")); // restarted: the problem is found again, as a new episode
     await after.nextOfType("welcome");
     after.send({ t: "problems", changes: [change(1, 1, "started", { key: "van-cold", title: "Van" })] });
     await settle();
-    expect(sent.filter((s) => s.body.key === "van-cold")).toHaveLength(0);
+    expect(apple.sent.filter((s) => s.body.key === "van-cold")).toHaveLength(0);
     after.send({ t: "problems", changes: [change(2, 1, "cleared", { key: "van-cold", title: "Van" })] });
     await settle();
-    const clears = sent.filter((s) => s.body.key === "van-cold");
+    const clears = apple.sent.filter((s) => s.body.key === "van-cold");
     expect(clears.length).toBeGreaterThan(0);
     expect(clears[0].collapse).toBe(first[0].collapse); // updates the original notification
     after.close();
@@ -189,7 +174,7 @@ describe("push: hub to phones, against a fake Apple", () => {
 
   it("says when a late problem happened, respects a switched-off notification, and drops phones Apple says are gone", async () => {
     await register("phone-gone", "c".repeat(64));
-    answer["c".repeat(64)] = 410;
+    apple.answer["c".repeat(64)] = 410;
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-l1"));
     await hub.nextOfType("welcome");
@@ -205,17 +190,17 @@ describe("push: hub to phones, against a fake Apple", () => {
       ],
     });
     await settle();
-    expect(sent.find((s) => s.body.key === "air-bad")?.body.aps.alert.body).toBe(
+    expect(apple.sent.find((s) => s.body.key === "air-bad")?.body.aps.alert.body).toBe(
       "Air bad: 2140 ppm for 10 min (at 2:49 PM)",
     );
-    expect(sent.some((s) => s.token === "c".repeat(64))).toBe(true);
+    expect(apple.sent.some((s) => s.token === "c".repeat(64))).toBe(true);
 
-    sent = [];
+    apple.sent = [];
     await request("/settings", { method: "PUT", body: JSON.stringify({ notify: { "propane-low": false } }) });
     hub.send({ t: "problems", changes: [change(2, 2, "started", { key: "propane-low", title: "Propane" })] });
     await settle();
-    expect(sent.filter((s) => s.body.key === "propane-low")).toHaveLength(0);
-    expect(sent.some((s) => s.token === "c".repeat(64))).toBe(false); // the gone phone was removed
+    expect(apple.sent.filter((s) => s.body.key === "propane-low")).toHaveLength(0);
+    expect(apple.sent.some((s) => s.token === "c".repeat(64))).toBe(false); // the gone phone was removed
     hub.close();
   });
 
@@ -223,7 +208,7 @@ describe("push: hub to phones, against a fake Apple", () => {
     await register("phone-test", TOKEN_B);
     const res = await request("/notify/test", { method: "POST" });
     expect(((await res.json()) as { sent: number }).sent).toBeGreaterThan(0);
-    expect(sent.some((s) => s.body.aps.alert.body === "Test notification from Juno")).toBe(true);
+    expect(apple.sent.some((s) => s.body.aps.alert.body === "Test notification from Juno")).toBe(true);
 
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-k1"));
@@ -235,10 +220,10 @@ describe("push: hub to phones, against a fake Apple", () => {
     const app = await connect("/app", APP);
     expect(await app.nextOfType("problemKinds")).toMatchObject({ kinds: [{ key: "fridge-warm" }] });
     app.close();
-    sent = [];
+    apple.sent = [];
     hub.send({ t: "notifyTest" }); // the hub screen's button
     await settle();
-    expect(sent.some((s) => s.body.aps.alert.body === "Test notification from Juno")).toBe(true);
+    expect(apple.sent.some((s) => s.body.aps.alert.body === "Test notification from Juno")).toBe(true);
     hub.close();
   });
 
@@ -252,15 +237,15 @@ describe("push: hub to phones, against a fake Apple", () => {
     hub.send({ t: "told", items: [{ episode: 1, install: "phone-ble" }] });
     hub.send({ t: "problems", changes: [change(1, 1, "started", { key: "fridge-warm-ble" })] });
     await settle();
-    const started = sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
+    const started = apple.sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
     expect(started).toContain("e".repeat(64));
     expect(started).not.toContain("d".repeat(64));
-    sent = [];
+    apple.sent = [];
     hub.send({ t: "problems", changes: [change(2, 1, "cleared", { key: "fridge-warm-ble" })] });
     await settle();
-    const cleared = sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
+    const cleared = apple.sent.filter((s) => s.body.key === "fridge-warm-ble").map((s) => s.token);
     expect(cleared).toEqual(expect.arrayContaining(["d".repeat(64), "e".repeat(64)])); // the Bluetooth one too
-    expect(sent[0].collapse).toBe("fridge-warm-ble.boot-b1.1"); // the name the phone gave its own
+    expect(apple.sent[0].collapse).toBe("fridge-warm-ble.boot-b1.1"); // the name the phone gave its own
     hub.close();
   });
 

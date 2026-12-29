@@ -21,20 +21,22 @@ final class RemoteVan {
     private(set) var live = false {
         didSet { if live != oldValue { onChange?() } }
     }
-    /// Whether the hub is on the other end of it, as the server says (`hubOnline` counts Bluetooth too).
-    @ObservationIgnored private(set) var reachesHub = false
+    /// Whether the hub is on the other end of it (`hubOnline` counts Bluetooth too).
+    @ObservationIgnored private var hub = HubSession.Way(.none)
+    @ObservationIgnored let route = ServerRoute()
     /// Last time the server answered at all (nil = couldn't reach it).
     private(set) var reachedServer: Date?
 
     /// The hub's notification catalogue and which are switched off (its settings), for the Hub sheet.
     private(set) var problemKinds: [ProblemKind] = []
     private(set) var notifyOff: Set<String> = []
+    @ObservationIgnored private var hubSettings: HubSettings?  // as last sent
 
     /// Sends a settings edit to the hub, by whichever way is up (set by JunoApp).
     @ObservationIgnored var sendSettings: (([String: Any]) -> Void)?
 
-    @ObservationIgnored var onSnapshot: ((VanSnapshot, Date) -> Void)?
-    @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
+    @ObservationIgnored var onSnapshot: ((VanSnapshot, Date, _ written: Int64?) -> Void)?
+    @ObservationIgnored var onRefused: ((PressRefused) -> Void)?
     /// The live view opened or closed (HubLink picks the way).
     @ObservationIgnored var onChange: (() -> Void)?
 
@@ -71,6 +73,7 @@ final class RemoteVan {
 
     func start() {
         guard !demo, refreshTask == nil else { return }
+        cantOpen = false
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -103,7 +106,7 @@ final class RemoteVan {
     private func close() {
         guard let s = socket else { return }
         socket = nil
-        reachesHub = false
+        hub = .init(.none)
         s.cancel(with: .normalClosure, reason: nil)
         live = false  // last: onChange may open a new one
     }
@@ -121,7 +124,7 @@ final class RemoteVan {
             }
         case .dead:
             // One that never opened is what having no internet looks like: not news.
-            if live { Log.info("server: live view went quiet, opening it again") }
+            if live { Log.info("server: live view went quiet, opening it again") } else { cantOpen = true }
             close()  // HubLink's next update opens a new one
         }
     }
@@ -176,9 +179,14 @@ final class RemoteVan {
         }.resume()
     }
 
-    /// Sends a command's message, the heater's or the fan's; false if there's no live connection.
-    func send(_ message: Data?, id: String) -> Bool {
-        guard let socket, let message, let text = String(data: message, encoding: .utf8) else { return false }
+    /// The way to the hub through the server.
+    var way: HubSession.Way { live ? hub : .init(cantOpen || refreshTask == nil ? .none : .opening) }
+
+    /// Sends a command on the live view; false if that isn't open, or the server's clock isn't known yet.
+    func send(_ command: any HubCommand, id: String, made: Int64) -> Bool {
+        guard live, let socket, let made = route.clock.theirs(made),
+            let message = try? command.message(id: id, made: made), let text = String(data: message, encoding: .utf8)
+        else { return false }
         socket.send(.string(text)) { error in
             guard let error else { return }
             Log.warn(CommandLog.line(id, "didn't get to the server: \(error.localizedDescription)"))
@@ -186,47 +194,32 @@ final class RemoteVan {
         return true
     }
 
-    /// A command with no live view open, for the widget: `POST /cmd`, whose reply is the hub's answer. Nil: none came.
-    func command(_ message: Data, id: String) async -> ServerMessage.HeaterAck? {
-        var r = request("/cmd")
-        r.httpMethod = "POST"
-        r.httpBody = message
-        r.timeoutInterval = 10
-        do {
-            let (data, response) = try await session.data(for: r)
-            if case .ack(let a) = ServerMessage.decode(data) { return a }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            Log.warn(CommandLog.line(id, "the server didn't take it: status \(status)"))
-        } catch {
-            Log.warn(CommandLog.line(id, "no answer from the server: \(error.localizedDescription)"))
-        }
-        return nil
+    /// A command with no live view to send it on, refused by the reply if it can't be passed on.
+    func press(_ command: any HubCommand, id: String, made: Int64) {
+        Task { @MainActor in if let r = await route.press(command, id: id, made: made) { onRefused?(r) } }
     }
 
     // MARK: Server
 
-    private func request(_ path: String) -> URLRequest {
-        var r = URLRequest(url: URL(string: Secrets.serverURL + path)!)
-        r.setValue("Bearer \(Secrets.serverAppToken)", forHTTPHeaderField: "Authorization")
-        return r
-    }
+    private func request(_ path: String) -> URLRequest { ServerRoute.request(path) }
 
     @MainActor
     func refresh() async {
         guard !demo else { return }
         do {
-            let (data, response) = try await session.data(for: request("/snapshot"))
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 200 else { return refreshFailed("status \(status)") }
-            let s = try JSONDecoder().decode(ServerSnapshot.self, from: data)
+            let s = try await route.snapshot(watching: false)  // the live view does that
             reachedServer = .now
             refreshFailure = nil
             Log.flush()
             if !live { hubOnline = s.hubOnline }
             lastSeen = s.lastSeen.map { Date(timeIntervalSince1970: $0) } ?? lastSeen
             if let h = s.health { health = h }
-            if let snap = s.snapshot, let at = s.at { onSnapshot?(snap, Date(timeIntervalSince1970: at)) }
+            if let snap = s.snapshot, let at = s.at {
+                onSnapshot?(snap, Date(timeIntervalSince1970: at), route.written(snap.presses))
+            }
             if problemKinds.isEmpty { await fetchProblemKinds() }
+        } catch let error as ServerRoute.Failure {
+            refreshFailed(error.localizedDescription)
         } catch let error as DecodingError {
             refreshFailed("can't read its answer: \(error)")
         } catch {
@@ -252,11 +245,10 @@ final class RemoteVan {
         problemKinds = p.kinds
     }
 
-    /// A notification switched on or off: shown at once, saved in the hub's settings (the whole map, which
-    /// replaces the hub's), and confirmed when the hub's settings come back.
+    /// A notification switched on or off: shown at once, saved in the hub's settings, and confirmed when they come back.
     func setNotify(_ key: String, on: Bool) {
         if on { notifyOff.remove(key) } else { notifyOff.insert(key) }
-        sendSettings?(["notify": Dictionary(uniqueKeysWithValues: notifyOff.map { ($0, false) })])
+        sendSettings?(HubSettings.switching(key, on: on, off: notifyOff, last: hubSettings))
     }
 
     /// Sends a test notification to every phone (the server's).
@@ -311,37 +303,38 @@ final class RemoteVan {
     /// A message on the live view, which also tells whether the hub is on the other end.
     private func receivedLive(_ m: ServerMessage) {
         switch m {
-        case .state(_, _, _, let online, _): reachesHub = online
-        case .hub(let online, _): reachesHub = online
-        case .snap: reachesHub = true
-        case .ack(let a) where a.why == "van-offline": reachesHub = false
+        case .state(_, _, _, let online, _, let heard): hub = heard.way(online: online)
+        case .hub(let online, _): hub = online ? .init(.up, asked: .now) : .init(.none)
+        case .snap: hub = .init(.up, heard: .now, asked: hub.asked ?? .now)
+        case .refused(let r) where r.why == "van-offline": hub = .init(.none)
         default: break
         }
         receive(m)
     }
 
     /// A message from the hub: through the server's live view, or straight from the hub over
-    /// Bluetooth (HubBLE), which speaks the same messages.
-    func receive(_ m: ServerMessage) {
+    /// Bluetooth (`over`), which speaks the same messages.
+    func receive(_ m: ServerMessage, over: HubBLE? = nil) {
         switch m {
-        case let .state(snapshot, at, lastSeen, hubOnline, health):
+        case let .state(snapshot, at, lastSeen, hubOnline, health, _):
             self.hubOnline = hubOnline
             if let lastSeen { self.lastSeen = lastSeen }
             if let health { self.health = health }
-            if let snapshot, let at { onSnapshot?(snapshot, at) }
+            if let snapshot, let at { onSnapshot?(snapshot, at, route.written(snapshot.presses)) }
         case let .snap(at, snapshot, health):
             hubOnline = true
             lastSeen = at
             if let health { self.health = health }
-            onSnapshot?(snapshot, at)
+            onSnapshot?(snapshot, at, over.map { $0.written(snapshot.presses) } ?? route.written(snapshot.presses))
         case let .hub(online, lastSeen):
             hubOnline = online
             if let lastSeen { self.lastSeen = lastSeen }
-        case .ack(let a):
-            if let s = a.lastSeen { lastSeen = s }
-            if a.why == "van-offline" { hubOnline = false }
-            onAck?(a)
+        case .refused(let r):
+            if let s = r.lastSeen { lastSeen = s }
+            if r.why == "van-offline" { hubOnline = false }
+            onRefused?(r)
         case .settings(let s):
+            hubSettings = s
             notifyOff = Set((s.notify ?? [:]).filter { !$0.value }.keys)
         case .problemKinds(let k):
             problemKinds = k

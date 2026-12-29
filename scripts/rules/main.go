@@ -53,6 +53,12 @@ var rules = []rule{
 		why:   "the van's token goes to the server only, from VanLink: over Bluetooth it could be overheard",
 	},
 	{
+		files: re(`\.swift$`),
+		but:   re(`^Juno/ServerRoute\.swift$`),
+		line:  re(`\bserverAppToken\b`),
+		why:   "the app's token goes to the server only, from ServerRoute: over Bluetooth it could be overheard",
+	},
+	{
 		files: re(`^server/src/.*\.ts$`),
 		line:  re(`\bAwsClient\b`),
 		why:   "its fetch sends again on an error, so one tap could unlock the van twice; sign with AwsV4Signer",
@@ -60,7 +66,7 @@ var rules = []rule{
 	// The architecture. An exception added here changes the design: the owner decides (.claude/skills/architecture).
 	{
 		files: re(`^(Juno|PhoneWidgets|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift$`),
-		but:   re(`^(Juno/(Log|RemoteVan|VanLink)|Watch/(WatchHub|GlanceBackground))\.swift$`),
+		but:   re(`^(Juno/(Log|RemoteVan|ServerRoute|VanLink)|Watch/GlanceBackground)\.swift$`),
 		line:  re(`\b(URLSession\w*|URLRequest|NWConnection)\b`),
 		why:   `a new way to the server; use the ones there are (docs/ARCHITECTURE.md, "Where something new belongs")`,
 	},
@@ -90,19 +96,19 @@ var rules = []rule{
 	},
 	{
 		files: re(`^firmware/src/.*\.(h|cpp)$`),
-		but:   re(`^firmware/src/(settings|roof_fan|data_usage)\.cpp$`),
+		but:   re(`^firmware/src/(settings|roof_fan|data_usage|problem_watch)\.cpp$`),
 		line:  re(`\bPreferences\b|\bnvs_set_|\besp_partition_write\(`),
 		why:   `a new place in flash; a setting goes in settings.cpp (docs/ARCHITECTURE.md, "Who owns which data")`,
 	},
 	{
 		files: re(`^server/src/.*\.ts$`),
-		but:   re(`^server/src/van\.ts$`),
+		but:   re(`^server/src/(van|copies|settings|delivery|presses)\.ts$`),
 		line:  re(`\.storage\b|\bsql\.exec\(`),
-		why:   `the server's storage is van.ts's alone (docs/ARCHITECTURE.md, "Inside each part")`,
+		why:   `the server's storage is the van object's and its modules' (docs/ARCHITECTURE.md, "Inside each part")`,
 	},
 	{
 		files: re(`^server/src/.*\.ts$`),
-		but:   re(`^server/src/(index|van|ram)\.ts$`),
+		but:   re(`^server/src/(index|van|delivery|ram)\.ts$`),
 		line:  re(`\bfetch\(`),
 		why:   `a new service for the server to reach (docs/ARCHITECTURE.md, "Connections")`,
 	},

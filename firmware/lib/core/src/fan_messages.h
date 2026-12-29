@@ -9,7 +9,7 @@
 /// test/fixtures/fan.json, which the server's and Juno's tests read too.
 namespace hub::fan {
 
-/// The snapshot's `fan` card, and the `fan` of a command's ack.
+/// The snapshot's `fan` card.
 void write(JsonObject o, const View& v);
 
 /// A command's `fan`: a state to be in, never a button. `why` when there's no request in it.

@@ -1,10 +1,14 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <ArduinoJson.h>
 
 #include "core_time.h"
 #include "dashboard.h"
@@ -35,6 +39,7 @@ struct ProblemInputs {
     Millis now{};
     PropaneTank tank;
     HistoryView history;
+    uint32_t epoch = 0;  // Unix seconds, 0 if the hub doesn't know the time
 };
 
 /// A detector's answer: is the problem happening, and the words for it (when it's happening, and when it
@@ -43,13 +48,14 @@ struct Check {
     bool active = false;
     std::string text;       // while active
     std::string clearText;  // the moment it clears
+    bool known = true;      // false: nothing to judge by yet. The problem stays as it was
 };
 
-/// Looks at the van and says whether its problem is happening. Keeps whatever it needs to remember (how
-/// long a condition has held) inside itself.
-using Detector = std::function<Check(const ProblemInputs&)>;
+/// Looks at the van and says whether its problem is happening. `on`: whether it is by now, which only the tracker
+/// remembers; a detector keeps no more than how long a condition has held.
+using Detector = std::function<Check(const ProblemInputs&, bool on)>;
 
-/// One kind of problem: a notification. `key` is stable (settings, the server's ledger, episodes); the
+/// One kind of problem: a notification. `key` is stable (settings, the server's records, what's saved); the
 /// rest can change freely.
 struct ProblemKind {
     std::string key;    // "fridge-warm"
@@ -67,23 +73,41 @@ struct ProblemKind {
     std::string example, exampleClear;
 };
 
-/// A change to report: a problem started, cleared, or is due a reminder. `episode` names one
-/// start-to-clear (with the hub's boot id it's unique), so the same notification can be updated and
-/// never sent twice.
+/// Told this long after it happened, a problem says when it was.
+inline constexpr uint32_t kLateAfterS = 10 * 60;
+
+/// What just happened to a problem, for the log and the phone in range. `id` names one start-to-clear for good, through
+/// restarts: "<hub start>.<episode>".
 struct ProblemChange {
     enum class Type : uint8_t { started, cleared, reminder };
     Type type{};
     const ProblemKind* kind{};
-    uint32_t episode{};
+    std::string id;
     std::string text;
-    Millis at{};
+    uint32_t at = 0;       // Unix seconds, 0 if not known
+    bool toServer = true;  // cleared: the server had it. If not, it came and went while offline
 };
 const char* changeTypeName(ProblemChange::Type t);  // "started", "cleared", "reminder"
 
+/// What one phone has been shown over Bluetooth, by problem.
+struct Shown {
+    int reminded = 0;
+    bool cleared = false;
+};
+using ShownById = std::map<std::string, Shown>;
+
+/// What's wrong now, and what the server and the phones still have to hear about it. It's all here, and it's saved, so a
+/// restart or a power cut doesn't end a problem or start it again.
 class ProblemTracker {
 public:
     void add(ProblemKind kind);
     const std::vector<ProblemKind>& kinds() const { return kinds_; }
+
+    /// Once, after the kinds: this start's id, and what was saved (empty: nothing).
+    void begin(const std::string& boot, const std::string& saved);
+    std::string saved() const;
+    /// Whether that has changed since the last call.
+    bool toSave() { return std::exchange(dirty_, false); }
 
     /// Asks every detector and returns what changed since the last call.
     std::vector<ProblemChange> update(const ProblemInputs& in);
@@ -93,39 +117,60 @@ public:
     bool force(const std::string& key, bool active);
     bool release(const std::string& key);
 
-    struct Active {
+    struct On {
         const ProblemKind* kind{};
-        uint32_t episode{};
-        Millis since{};
+        std::string id;
+        int64_t sinceUp = 0;  // ms since the hub started; below 0: before that
+        uint32_t since = 0;   // Unix seconds, 0 until the hub knows the time
+        int reminded = 0;     // how often
+        int sent = -1;        // to the server: -1 not yet, or how often it had reminded by then
+        bool test = false;    // raised from the console
         std::string text;
     };
-    std::vector<Active> active() const;
+    std::vector<On> active() const;
+
+    // ---- For the server (docs/MESSAGES.md, `problemsNow`)
+
+    uint32_t version() const { return version_; }  // goes up when the list has something new to say
+    /// The whole list. `timeOfDay`: words for a time, for what's sent long after it started.
+    void list(JsonObject out, uint32_t epoch, const std::function<std::string(uint32_t)>& timeOfDay) const;
+    void sent();                                    // it went out
+    void had(const std::vector<std::string>& ids);  // the server has these, which are over
+
+    // ---- For a phone in range
+
+    /// What it hasn't been shown and should be; adds it to `shown`. The server's own part is left to it: with `serverUp`,
+    /// only the end of what the server never heard of.
+    std::vector<ProblemChange> forPhone(ShownById& shown, bool serverUp) const;
+    bool knows(const std::string& id) const;
 
 private:
     struct State {
-        bool active = false;
-        uint32_t episode = 0;
-        Millis since = 0, notifiedAt = 0;
-        std::string text;
+        std::optional<On> on;
         std::optional<bool> forced;
     };
+    struct Over {
+        const ProblemKind* kind{};
+        std::string id, text;
+        uint32_t at = 0;  // `happened` only
+        int64_t atUp = 0;
+        bool server = false;  // `over`: the server had it on. `happened`: it was sent
+    };
+    void date(const ProblemInputs& in);
+    void end(const On& on, std::string text, const ProblemInputs& in, std::vector<ProblemChange>& out);
+    void changed() { version_++, dirty_ = true; }
+
     std::vector<ProblemKind> kinds_;
     std::vector<State> states_;
-    uint32_t nextEpisode_ = 1;
+    std::vector<Over> over_, happened_;  // until the server has them; oldest first
+    std::string boot_ = "0";
+    uint32_t nextEpisode_ = 1, version_ = 0;
+    bool dirty_ = false;
 };
 
-/// The offline catch-up rule (docs/NOTIFICATIONS.md): of the changes not yet sent (oldest first),
-/// which to send. An episode that both started and cleared while unsent came and went: none of its
-/// changes are sent (they're in the logs). Everything else goes.
-struct Unsent {
-    uint32_t episode;
-    ProblemChange::Type type;
-};
-std::vector<bool> catchUp(const std::vector<Unsent>& unsent);
+// ---- Building blocks for detectors.
 
-// ---- Building blocks for detectors. Each returns a Detector with its own memory.
-
-/// A reading the detector watches; nullopt when it isn't known (the detector then keeps its state).
+/// A reading the detector watches; nullopt when it isn't known (the problem then stays as it is).
 using Reading = std::function<std::optional<double>(const ProblemInputs&)>;
 using Words = std::function<std::string(double)>;
 
@@ -137,8 +182,10 @@ Detector threshold(Reading value, bool below, double on, double off, Millis forM
 Detector silentFor(std::function<Millis(const ProblemInputs&)> heardAt, Millis after, std::string text,
                    std::string clearText);
 
-/// Active whenever `when` says so, with its words (no delay): e.g. a heater fault.
-Detector whenever(std::function<std::optional<std::string>(const ProblemInputs&)> when, std::string clearText);
+/// Active whenever `when` says so, with its words (no delay): e.g. a heater fault. `heard`: whether there's anything to go
+/// by since the hub started.
+Detector whenever(std::function<bool(const ProblemInputs&)> heard,
+                  std::function<std::optional<std::string>(const ProblemInputs&)> when, std::string clearText);
 
 /// Active once, at the first check, if `happened`: e.g. "the hub restarted after a crash".
 Detector once(bool happened, std::string text);
@@ -146,7 +193,9 @@ Detector once(bool happened, std::string text);
 /// The highest a history field reached over the last `windowMin` minutes; nullopt if the history doesn't
 /// reach that far back yet (or has no reading of it).
 std::optional<int16_t> bestOver(const HistoryView& h, int16_t Sample::* field, int32_t windowMin);
-/// Whether a history field was known every minute of the last `windowMin`, allowing gaps up to `maxGapMin`.
-bool knownThroughout(const HistoryView& h, uint8_t Sample::* field, int32_t windowMin, int32_t maxGapMin);
+/// Whether a history field was known every minute of the last `windowMin`, allowing gaps up to `maxGapMin`; nullopt if there's
+/// no such gap, but the history doesn't reach that far back yet.
+std::optional<bool> knownThroughout(const HistoryView& h, uint8_t Sample::* field, int32_t windowMin,
+                                    int32_t maxGapMin);
 
 }  // namespace hub

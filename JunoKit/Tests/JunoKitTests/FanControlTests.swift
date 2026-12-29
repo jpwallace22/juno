@@ -17,8 +17,10 @@ final class FanControlTests: XCTestCase {
             age: 0, freshS: 30)
     }
     private func control(_ f: Fan) -> FanControl { var c = FanControl(); c.apply(f, at: t0); return c }
-    private func ack(_ id: String, _ ok: Bool, why: String? = nil, _ f: Fan? = nil) -> ServerMessage.HeaterAck {
-        .init(id: id, ok: ok, why: why, heater: nil, fan: f, lastSeen: nil)
+    /// A snapshot `s` seconds on, with the hub's list of presses.
+    private func hear(_ c: inout FanControl, _ s: Double, _ f: Fan, _ list: [(String, String, String?)] = []) {
+        let items = list.map { PressReport.Item(id: $0.0, dev: "fan", st: $0.1, why: $0.2) }
+        c.apply(f, .init(up: Int64(s * 1000), at: nil, from: 0, list: items), at: t0 + s)
     }
 
     // MARK: Words, the hub screen's
@@ -70,53 +72,43 @@ final class FanControlTests: XCTestCase {
 
     // MARK: Asking
 
-    /// What's asked for shows at once; the hub's answer then decides.
-    func testATapShowsAtOnceAndTheAnswerDecides() {
+    /// What's asked for shows at once; the hub's list then decides.
+    func testATapShowsAtOnceAndTheHubDecides() {
         var c = control(fan(.off))
         c.ask(.init(mode: .vent), id: "a")
         XCTAssertEqual(c.mode, .vent)
         XCTAssertTrue(c.waiting)
-        XCTAssertTrue(c.answer(ack("a", true, fan(.vent, lid: true))))
+        hear(&c, 1, fan(.vent, lid: true), [("a", "working", nil)])
         XCTAssertEqual(c.mode, .vent); XCTAssertEqual(c.shown?.lidOpen, true)
         XCTAssertFalse(c.waiting)
         // Later the hub finds the fan didn't do it.
-        c.apply(fan(.off, note: "no change"), at: t0 + 5)
+        hear(&c, 5, fan(.off, note: "no change"), [("a", "failed", "no change")])
         XCTAssertEqual(c.mode, .off); XCTAssertEqual(c.notice, "No change")
     }
 
     func testAFailureGoesBackAndSaysWhy() {
         var c = control(fan(.off))
         c.ask(.init(mode: .manual), id: "a")
-        XCTAssertTrue(c.answer(ack("a", false, why: "fan-not-responding", fan(.off, note: "fan not responding"))))
+        hear(&c, 1, fan(.off), [("a", "refused", "fan-not-responding")])
         XCTAssertEqual(c.mode, .off); XCTAssertEqual(c.notice, "Fan not responding"); XCTAssertFalse(c.waiting)
         c.ask(.init(mode: .manual), id: "b")
         XCTAssertNil(c.notice)  // a new tap clears it
-        XCTAssertTrue(c.answer(ack("b", false, why: "van-offline")))
+        c.refused(.init(id: "the heater's", why: "van-offline"))
+        XCTAssertEqual(c.mode, .manual); XCTAssertNil(c.notice)
+        c.refused(.init(id: "b", why: "van-offline"))
         XCTAssertEqual(c.mode, .off); XCTAssertEqual(c.notice, "Van offline")
-        c.apply(fan(.off), at: t0 + 5)
+        hear(&c, 5, fan(.off))
         XCTAssertNil(c.notice)
     }
 
-    /// The latest tap stays on screen while earlier ones are answered.
+    /// The latest tap stays on screen while the hub has only the one before.
     func testTheLatestTapWins() {
         var c = control(fan(.off))
         c.ask(.init(mode: .vent), id: "a"); c.ask(.init(mode: .auto), id: "b")
-        _ = c.answer(ack("a", true, fan(.vent, lid: true)))
+        hear(&c, 1, fan(.vent, lid: true), [("a", "working", nil)])
         XCTAssertEqual(c.mode, .auto)
-        _ = c.answer(ack("b", true, fan(.auto)))
+        hear(&c, 2, fan(.auto), [("a", "overtaken", nil), ("b", "working", nil)])
         XCTAssertEqual(c.mode, .auto); XCTAssertFalse(c.waiting)
-    }
-
-    /// The server sends every answer to every app: the heater's aren't the fan's, and someone else's fan
-    /// answer still brings its state.
-    func testWhoseAnswerItIs() {
-        var c = control(fan(.off))
-        XCTAssertFalse(c.answer(ack("heater-1", true)))
-        XCTAssertFalse(c.answer(ack("heater-2", false, why: "heater-not-responding")))
-        XCTAssertTrue(c.answer(ack("someone", true, fan(.vent, lid: true))))
-        XCTAssertEqual(c.mode, .vent)
-        XCTAssertTrue(c.answer(ack("someone", false, why: "fan-not-responding")))
-        XCTAssertNil(c.notice)
     }
 
     func testNoAnswerAtAll() {
@@ -125,6 +117,22 @@ final class FanControlTests: XCTestCase {
         c.giveUp("other"); XCTAssertTrue(c.waiting)
         c.giveUp("a")
         XCTAssertEqual(c.mode, .off); XCTAssertEqual(c.notice, "Fan not responding")
+    }
+
+    func testTheHubsListDecides() {
+        func list(_ st: String?, _ up: Int64) -> PressReport {
+            .init(
+                up: up, at: nil, from: 0,
+                list: st.map { [.init(id: "a", dev: "fan", st: $0, why: "fan-not-responding")] } ?? [])
+        }
+        var c = FanControl()
+        c.apply(fan(.off), list(nil, 1000), at: t0, written: 1000, now: 1000)
+        c.ask(.init(mode: .vent), id: "a", made: 2000)
+        var failed = c
+        c.apply(fan(.vent, lid: true), list("working", 3000), at: t0 + 2, written: 3000, now: 3000)
+        XCTAssertEqual(c.mode, .vent); XCTAssertFalse(c.waiting); XCTAssertNil(c.notice)
+        failed.apply(fan(.off), list("failed", 3000), at: t0 + 2, written: 3000, now: 3000)
+        XCTAssertEqual(failed.mode, .off); XCTAssertEqual(failed.notice, "Fan not responding")
     }
 
     // MARK: Slider and -/+

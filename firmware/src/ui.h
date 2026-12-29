@@ -142,10 +142,10 @@ private:
 class InsideBlock {
 public:
     void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale);
-    void apply(const Cell& inside, const Series& day, const std::string& under, bool dayOld);
+    void apply(const Cell& inside, const Series& day, const std::string& under, const std::string& span, bool dayOld);
 
 private:
-    lv_obj_t *value_ = nullptr, *day_ = nullptr, *under_ = nullptr;
+    lv_obj_t *value_ = nullptr, *day_ = nullptr, *under_ = nullptr, *span_ = nullptr;
     Freshness fresh_;
     Sparkline spark_;
 };

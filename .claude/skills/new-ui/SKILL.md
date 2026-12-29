@@ -52,3 +52,15 @@ it got there:
 | Hub | `task hub:test` (`test_screen`), then the real one with `screen page NAME` |
 
 Take a screenshot of each state and compare it with the mockup before saying it's done. Update `docs/DESIGN.md` if a pattern changed.
+
+## 6. Make the mockups match
+
+**Every time, before the commit,** however small the change and whatever it was for: a word that changed because the data's meaning did counts.
+Later screens are copied from the canvas, so one stale label there makes the next piece of work wrong.
+
+1. List what changed on screen from the diff, not from memory: labels, layout, colours and states, on the phone, watch, widgets and hub.
+2. Search the canvas's files for each old word or element. The same thing is often on several artboards, and a state's artboard may only
+   import another one.
+3. Change them all, and add an artboard for a state that has none.
+4. Look at the result beside the real screen. Name the artboards you changed when you say it's done. If the canvas can't be reached, the work isn't
+   done: say so.

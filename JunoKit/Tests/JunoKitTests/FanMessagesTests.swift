@@ -51,22 +51,9 @@ final class FanMessagesTests: XCTestCase {
         ]
         XCTAssertEqual(Set(want.keys), Set(made.keys))
         for (name, command) in made {
-            let sent = try JSONSerialization.jsonObject(with: command.message(id: name)) as? NSDictionary
-            XCTAssertEqual(sent, ["t": "cmd", "id": name, "fan": want[name]!] as NSDictionary, name)
+            let sent = try JSONSerialization.jsonObject(with: command.message(id: name, made: 7)) as? NSDictionary
+            XCTAssertEqual(sent, ["t": "cmd", "id": name, "made": 7, "fan": want[name]!] as NSDictionary, name)
         }
-    }
-
-    func testAcks() throws {
-        let e = try examples()
-        guard
-            case .ack(let ok) = ServerMessage.decode(
-                try json(["t": "ack", "id": "f1", "ok": true, "fan": e["snapshot"]!]))
-        else { return XCTFail("not an ack") }
-        XCTAssertEqual(ok.fan?.speed, 6)
-        XCTAssertNil(ok.heater)
-        guard case .ack(let no) = ServerMessage.decode(try json(e["failed"]!)) else { return XCTFail("not an ack") }
-        XCTAssertFalse(no.ok)
-        XCTAssertEqual(no.why, "fan-not-responding")
     }
 
     func testDayGraph() {

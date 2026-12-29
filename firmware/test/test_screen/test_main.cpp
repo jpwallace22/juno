@@ -14,15 +14,15 @@
 #include <vector>
 
 #include "ble_link.h"
-#include "commands.h"
 #include "dashboard_page.h"
 #include "fan_page_view.h"
 #include "heater_page.h"
 #include "level_page.h"
 #include "log.h"
 #include "notifications_page.h"
+#include "press_messages.h"
 #include "problem_watch.h"
-#include "roof_fan.h"
+#include "requests.h"
 #include "settings.h"
 #include "settings_page.h"
 #include "space_beam_view.h"
@@ -110,24 +110,36 @@ static int backs = 0, opened = 0;
 static HeaterPage heater;
 static Series heaterDay;
 static std::vector<string> sent;
-static uplink::CommandResult answer;
+static HeaterTarget target;  // as the hub keeps it (src/requests.cpp)
+static PressList presses;
 
 /// What the screen task does once a second (src/display.cpp).
-static void refreshHeater() { heaterpage::apply(heater, {}, commands::status(), clockMs); }
-/// The main loop: the heater gets what's queued.
-static void deliver(bool ok = true, const string& why = "") {
-    answer.ok = ok, answer.why = why;
-    commands::poll(
-        [](const uplink::Command& c, const uplink::Answered& answered) { sent.push_back(c.heater), answered(answer); });
+static void refreshHeater() { heater.want = target.want(), heaterpage::apply(heater, {}, clockMs); }
+requests::Taken requests::heater(const string& json) {
+    JsonDocument d;
+    deserializeJson(d, json);
+    const HeaterWant w = readHeaterCommand(d.as<JsonVariantConst>());
+    sent.push_back(json);
+    const string id = "p" + std::to_string(sent.size()) + "t" + std::to_string(clockMs);
+    presses.take(id, PressList::Dev::heater, HeaterTarget::partsOf(w), target.ask(w), clockMs);
+    return {id, target.want()};
+}
+std::optional<PressList::Press> requests::how(const string& id) { return presses.find(id); }
+/// The devices' task: everything wanted is met, or fails.
+static void deliver(bool ok = true, const string& why = "heater-not-responding") {
+    const uint8_t all = target.drop();
+    ok ? presses.met(PressList::Dev::heater, all) : presses.failed(PressList::Dev::heater, all, why);
 }
 static void expectSent(std::vector<string> want) {
     TEST_ASSERT_EQUAL_MESSAGE(want.size(), sent.size(), sent.empty() ? "nothing sent" : sent.back().c_str());
     for (size_t i = 0; i < want.size(); i++) TEST_ASSERT_EQUAL_STRING(want[i].c_str(), sent[i].c_str());
 }
 static void openHeater(bool on, bool thermostat = true) {
+    target.drop();
     heater = {};
     heater.inside.value = "64°", heater.inside.heard = true;
-    if (heaterDay.known()) heater.inside.left = "low 58°, high 71°", heater.insideDay = heaterDay;
+    if (heaterDay.known())
+        heater.inside.left = "low 58°, high 71°", heater.inside.right = "today", heater.insideDay = heaterDay;
     heater.known = true, heater.on = on, heater.thermostat = thermostat;
     heater.status.machineState = on ? 1 : 0, heater.status.thermostatMode = thermostat;
     heater.status.setTemp = 70, heater.status.gear = 3, heater.supply = "13.3 V";
@@ -166,7 +178,7 @@ static void openSettings() {
     refreshSettings(), run(100);
 }
 
-fan::View rooffan::ask(const fan::Request& q) {
+fan::View requests::fan(const fan::Request& q) {
     asked.push_back(q);
     if (q.mode) {
         fanNow.mode = *q.mode, fanNow.running = *q.mode == fan::Mode::manual || *q.mode == fan::Mode::automatic;
@@ -266,11 +278,11 @@ void test_power_on_keeps_manual() {
 void test_failure_rolls_back_with_the_reason() {
     openHeater(false);
     tap("Turn on"), refreshHeater();
-    deliver(false, "heater out of range"), refreshHeater();
+    deliver(false), refreshHeater();
     TEST_ASSERT_TRUE(says("Turn on"));
-    TEST_ASSERT_TRUE(says("Heater out of range"));
+    TEST_ASSERT_TRUE(says("No response"));
     tap("Turn on"), refreshHeater();
-    TEST_ASSERT_FALSE_MESSAGE(says("Heater out of range"), "the next tap clears it");
+    TEST_ASSERT_FALSE_MESSAGE(says("No response"), "the next tap clears it");
     deliver(), heater.on = true, refreshHeater();
 }
 
@@ -296,17 +308,17 @@ void test_the_box_says_starting_until_the_heater_does() {
 
 void test_nothing_changed_rolls_back() {
     openHeater(false);
-    tap("Turn on"), refreshHeater(), deliver(), refreshHeater();
+    tap("Turn on"), refreshHeater(), deliver(false, "no change"), refreshHeater();
     TEST_ASSERT_TRUE(says("Turn on") && says("No change"));
 }
 
-void test_never_finished_rolls_back_after_30s() {
+/// Someone else's press, from the phone say, shows here too.
+void test_what_anyone_asked_for_shows() {
     openHeater(false);
-    tap("Turn on"), refreshHeater();
-    run(29000), refreshHeater();
-    TEST_ASSERT_TRUE(says("Turn off"));
-    run(2000), refreshHeater();
-    TEST_ASSERT_TRUE(says("Turn on") && says("No response"));
+    target.ask({true, true, 72, std::nullopt}), refreshHeater();
+    TEST_ASSERT_TRUE(says("Turn off") && says("Starting…") && says("72°"));
+    target.drop(), refreshHeater();
+    TEST_ASSERT_TRUE(says("Turn on") && says("70°"));
 }
 
 void test_cooling_down_still_turns_on() {
@@ -325,9 +337,9 @@ void test_the_last_tap_wins() {
     tap("Manual"), refreshHeater();
     tap("Thermostat"), refreshHeater();
     tap("Manual"), refreshHeater();
-    deliver();
-    expectSent({R"({"thermostat":false})"});
-    heater.thermostat = false, refreshHeater();
+    TEST_ASSERT_TRUE(target.want().thermostat == false && !target.want().on);
+    deliver(), heater.thermostat = false, refreshHeater();
+    TEST_ASSERT_TRUE(says("4"));
 }
 
 /// The pill: the first thing in the switch's panel, behind the buttons.
@@ -350,27 +362,6 @@ void test_the_mode_slides_and_shows_its_controls() {
     TEST_ASSERT_TRUE_MESSAGE(under("Thermostat") && says("70°"), "and slides back if it didn't happen");
 }
 
-/// The main loop hands a command on and carries on: the heater takes seconds, and a fan command mustn't wait for it.
-void test_a_heater_command_is_handed_on_without_waiting() {
-    std::vector<uplink::Answered> waiting;
-    auto poll = [&] {
-        commands::poll([&](const uplink::Command& c, const uplink::Answered& answered) {
-            sent.push_back(c.heater), waiting.push_back(answered);
-        });
-    };
-    commands::submit("first", "temp"), poll();  // back at once, unanswered
-    expectSent({"first"});
-    commands::submit("second", "gear"), commands::submit("third", "gear"), poll();
-    expectSent({"first"});  // the next goes once that's answered
-    TEST_ASSERT_TRUE(commands::status().pending);
-    waiting[0]({true}), poll();
-    expectSent({"first", "third"});
-    TEST_ASSERT_TRUE(commands::status().pending);
-    waiting[1]({false, "heater-not-responding"});
-    TEST_ASSERT_FALSE(commands::status().pending);
-    TEST_ASSERT_TRUE(commands::status().failed);
-    TEST_ASSERT_EQUAL(commands::status().submitted, commands::status().finished);
-}
 void test_taps_show_without_waiting_for_the_refresh() {
     openHeater(false);
     tap("Turn on");
@@ -721,7 +712,7 @@ void test_dashboard_pictures() {
     Dashboard d = van();
     page::apply(d, s), run(50);
     TEST_ASSERT_TRUE(says("Heating") && says("to 70°") && says("Running") && says("Auto 72°") && says("64°"));
-    TEST_ASSERT_EQUAL(1, labels("24 h").size());
+    TEST_ASSERT_EQUAL(1, labels("today").size());
     shot("dashboard");
     // The low and high sit beside the temperature, and still fit beside three digits.
     auto beside = [](const char* temperature, const char* range) {
@@ -840,10 +831,9 @@ int main() {
     RUN_TEST(test_power_on_keeps_manual);
     RUN_TEST(test_failure_rolls_back_with_the_reason);
     RUN_TEST(test_nothing_changed_rolls_back);
-    RUN_TEST(test_never_finished_rolls_back_after_30s);
+    RUN_TEST(test_what_anyone_asked_for_shows);
     RUN_TEST(test_cooling_down_still_turns_on);
     RUN_TEST(test_the_last_tap_wins);
-    RUN_TEST(test_a_heater_command_is_handed_on_without_waiting);
     RUN_TEST(test_the_mode_slides_and_shows_its_controls);
     RUN_TEST(test_gear);
     RUN_TEST(test_taps_show_without_waiting_for_the_refresh);

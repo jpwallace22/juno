@@ -46,9 +46,9 @@ struct DashboardView: View {
             case .inside: InsideDetailView(van: van, day: remote.day)
             case .heater: HeaterControlView(van: van)
             case .fan: FanControlView(van: van, day: remote.day?.fan)
-            case .battery: BatteryDetailView(van: van, day: remote.day?.battery)
-            case .solar: SolarDetailView(van: van, day: remote.day?.solar)
-            case .fridge: FridgeDetailView(van: van, day: remote.day?.fridge)
+            case .battery: BatteryDetailView(van: van, day: remote.day)
+            case .solar: SolarDetailView(van: van, day: remote.day)
+            case .fridge: FridgeDetailView(van: van, day: remote.day)
             case .propane: PropaneDetailView(van: van)
             case .spaceBeam: SpaceBeamDetailView(spaceBeam: spaceBeam, days: remote.day?.usage)
             case .hub:
@@ -90,7 +90,7 @@ struct DashboardView: View {
             card(.inside, enabled: van.heaterSensors != nil || van.air != nil) {
                 InsideView(
                     temp: van.heaterSensors?.roomTemp, fresh: fresh(van.heaterUpdated, .heater),
-                    day: remote.day?.inside,
+                    day: remote.day,
                     air: van.air, airLevel: van.airLevel, airFresh: fresh(van.airUpdated, .air), graph: graph)
             }
 
@@ -208,7 +208,9 @@ struct DashboardView: View {
             } else {
                 Text(r?.chargeStateName ?? " ").text(.line, .heavy).oneLine().opacity(fresh.fade)
                 Spacer(minLength: 0)
-                Text(r?.yieldTodayWh.map { "\(wattHours($0)) today" } ?? " ").text(.detail).foregroundStyle(Theme.muted)
+                let day = remote.day?.name(now: fresh.now) ?? "today"
+                Text(r?.yieldTodayWh.map { "\(wattHours($0)) \(day)" } ?? " ").text(.detail)
+                    .foregroundStyle(Theme.muted)
                     .oneLine().opacity(fresh.fade)
             }
         }
@@ -248,7 +250,7 @@ private struct HubPill: View {
 private struct InsideView: View {
     let temp: Int?
     let fresh: Freshness
-    let day: HubDay.Series?
+    let day: HubDay?
     let air: VanSnapshot.Air?
     let airLevel: HubLevel?
     let airFresh: Freshness
@@ -287,18 +289,18 @@ private struct InsideView: View {
             // Whatever height the screen has left.
             VStack(spacing: 6) {
                 if graph {
-                    Sparkline(series: day, color: Theme.muted, minSpan: 6, height: nil).frame(minHeight: 52)
+                    Sparkline(series: day?.inside, color: Theme.muted, minSpan: 6, height: nil).frame(minHeight: 52)
                 } else {
                     Spacer(minLength: 0)
                 }
                 HStack {
-                    Text("Last 24 hours")
+                    Text((day?.name(now: fresh.now) ?? "today").localizedCapitalized)
                     Spacer()
-                    Text(lowHigh(day) ?? "")
+                    Text(lowHigh(day?.inside) ?? "")
                 }
                 .text(.detail).foregroundStyle(Theme.muted).oneLine()
             }
-            .opacity(fresh.known && day?.drawable == true ? fresh.fade : 0)
+            .opacity(fresh.known && day?.inside?.drawable == true ? fresh.fade : 0)
         }
         .padding(.horizontal, 4).padding(.top, 12).padding(.bottom, 8)
         .contentShape(Rectangle())

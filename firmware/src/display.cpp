@@ -18,7 +18,6 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 #include "expander.h"
-#include "commands.h"
 #include "fan_page_view.h"
 #include "heater_page.h"
 #include "level_page.h"
@@ -294,8 +293,6 @@ settingspage::Now settingsNow() {
 }
 
 void refresh() {
-    // Before the state: a command that has finished by now has its read-back in the state below.
-    const commands::Status cmds = commands::status();
     VanState v;
     {
         std::lock_guard<std::mutex> lock(stateMu);
@@ -303,7 +300,7 @@ void refresh() {
     }
     const Day day = history::day();
     sleepMin = settings::screenSleepMin();
-    if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), day), statusBar(), cmds, nowMs());
+    if (current == kHeater) heaterpage::apply(makeHeaterPage(v, nowMs(), day), statusBar(), nowMs());
     else if (current == kNotifications) notifypage::apply(statusBar());
     else if (current == kLevel) levelpage::apply(sensors::levelPage(), statusBar());
     else if (current == kFan)

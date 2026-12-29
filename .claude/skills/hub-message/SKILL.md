@@ -19,7 +19,7 @@ One contract, written in C++, TypeScript and Swift. `docs/MESSAGES.md` is the re
 2. Hub logic and its test: `firmware/lib/core/src` (what a reading means: `readings`; settings: `hub_settings`; history:
    `sample_row`; notifications: `problem_catalog`; the fan: `fan_messages`).
 3. Hub message: `firmware/src/messages.cpp`. `mock.cpp` if the bench should show it.
-4. Server: types in `server/src/protocol.ts`; `van.ts` only if it stores or routes it. Commands and snapshots pass through as sent.
+4. Server: types in `server/src/protocol.ts`; `van.ts` only if it routes it, and the module that keeps it (`docs/ARCHITECTURE.md`, "Inside each part"). Commands and snapshots pass through as sent.
 5. JunoKit: `VanSnapshot.swift` or `HubProtocol.swift`, optional, with a test that a message without it still decodes.
 6. `Juno/Van.swift` takes it in `apply`; `Juno/DemoData.swift` gets a realistic value.
 7. The watch: the same `Van`. The complication reads the 34-byte `glance`, a separate layout (`docs/MESSAGES.md`, "Glance").

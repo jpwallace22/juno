@@ -12,10 +12,6 @@ final class MessagesTests: XCTestCase {
         }
         XCTAssertEqual(c.first?.identifier(boot: boot), "fridge-warm.b1.2")
         XCTAssertEqual(c.first?.late, "2:49 PM")
-        let hello =
-            try? JSONSerialization.jsonObject(
-                with: HubMessage.hello(token: "t", client: "phone", app: "1", install: "abc")) as? [String: Any]
-        XCTAssertEqual(hello?["install"] as? String, "abc")
     }
 
     /// The notification catalogue and the switches in the hub's settings.
@@ -31,6 +27,33 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(s.notify?["battery-low"])
     }
 
+    /// A switch goes on its own to a hub that keeps when each was changed; an older one gets the whole map.
+    func testSwitchingOneNotification() throws {
+        func last(_ json: String) throws -> HubSettings {
+            guard case .settings(let s) = ServerMessage.decode(Data(json.utf8)) else { throw CancellationError() }
+            return s
+        }
+        let off: Set = ["propane-low", "van-cold"]
+        let new = try last(#"{"t":"settings","v":4,"timesV":4,"times":{"tz":0},"notify":{"propane-low":false}}"#)
+        let alone = HubSettings.switching("van-cold", on: false, off: off, last: new)
+        XCTAssertEqual(alone as NSDictionary, ["notifySet": ["van-cold": false]])
+        for older in [nil, try last(#"{"t":"settings","v":4}"#), try last(#"{"t":"settings","v":5,"timesV":4}"#)] {
+            let whole = HubSettings.switching("van-cold", on: false, off: off, last: older)
+            XCTAssertEqual(whole as NSDictionary, ["notify": ["propane-low": false, "van-cold": false]])
+        }
+    }
+
+    /// `told` names the problem by the id the hub keeps through restarts, as the notification's name does.
+    func testToldNamesTheProblem() throws {
+        let json =
+            #"{"t":"problems","boot":"b1","changes":[{"episode":3,"type":"started","key":"van-cold","title":"Van","tap":"heater","level":"normal","text":"Van cold","at":0}]}"#
+        guard case .problems(let boot, let changes) = ServerMessage.decode(Data(json.utf8)), let c = changes.first
+        else { return XCTFail("not problems") }
+        XCTAssertEqual(c.identifier(boot: boot), "van-cold.b1.3")
+        let told = try JSONSerialization.jsonObject(with: HubMessage.told(id: c.id(boot: boot), episode: c.episode))
+        XCTAssertEqual(told as? NSDictionary, ["t": "told", "id": "b1.3", "episode": 3])
+    }
+
     /// The hub's day series: nulls stay gaps; lows and highs as sent.
     func testDayMessage() {
         let json =
@@ -43,6 +66,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(d.fridge?.hi, 39.2)
         XCTAssertNil(d.solar)
         XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
+    }
+
+    /// Yesterday's low isn't "today" when the hub hasn't been heard since.
+    func testADayIsNamedForWhatItIs() {
+        let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12))!
+        let from = noon.timeIntervalSince1970 - 12 * 3600
+        let day = HubDay(from: from, to: from + 86400)
+        XCTAssertEqual(day.name(now: noon), "today")
+        XCTAssertEqual(day.name(now: noon + 11.9 * 3600), "today")
+        XCTAssertEqual(day.name(now: noon + 12 * 3600), noon.formatted(.dateTime.weekday(.wide)))
+        XCTAssertEqual(day.name(now: noon + 9 * 86400), noon.formatted(.dateTime.month(.abbreviated).day()))
+        XCTAssertEqual(HubDay().name(), "today")
     }
 
     /// Warnings come worded from the hub, on each card that has one; the dish keeps its schedule too.

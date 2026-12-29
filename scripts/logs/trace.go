@@ -57,19 +57,19 @@ func idOf(l line) string {
 }
 
 // step orders lines of the same second, since clocks only go that fine: out through the app, the server and the hub, then
-// the answers back.
+// how the app heard it went.
 func step(l line) int {
-	answer := strings.Contains(l.Text, ": the hub answered") || strings.Contains(l.Text, ": answered after") ||
-		strings.Contains(l.Text, ": no answer")
+	ended := strings.Contains(l.Text, ": no answer")
+	for _, how := range []string{"done", "failed", "overtaken", "refused"} {
+		ended = ended || strings.Contains(l.Text, ": "+how+" after ")
+	}
 	switch {
 	case l.Src == "hub":
 		return 2
-	case l.Src == "server" && !answer:
-		return 1
 	case l.Src == "server":
+		return 1
+	case ended:
 		return 3
-	case answer:
-		return 4
 	}
 	return 0
 }

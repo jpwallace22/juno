@@ -37,11 +37,21 @@ Each keeps its decisions apart from its hardware and network, so they can be tes
 |---|---|---|
 | Hub | `firmware/lib/core`; decoders in `firmware/lib/juno`; messages shared with the fan's board in `firmware/lib/fanlink` | `firmware/src` |
 | Fan's board | `fan-board/lib` | `fan-board/src` |
-| Server | `server/src/lock.ts` | `server/src/van.ts` (the object, storage, sockets), `server/src/ram.ts`, `server/src/push.ts` |
-| Apps | `JunoKit` | `Juno/HubBLE.swift`, `Juno/RemoteVan.swift`, `Watch/WatchHub.swift`, `Juno/VanLink.swift` |
+| Server | `server/src/lock.ts` | `server/src/van.ts` (the object, its tables, sockets), `server/src/ram.ts`, `server/src/push.ts`, and the modules below |
+| Apps | `JunoKit` | `Juno/HubBLE.swift`, `Juno/RemoteVan.swift`, `Juno/ServerRoute.swift`, `Watch/WatchHub.swift`, `Juno/VanLink.swift` |
 
-- `server/src/index.ts` only checks the token and hands on to the one Durable Object.
-- `Juno/Van.swift` and `Juno/HubBLE.swift` are the same code on the phone and the watch.
+- `server/src/index.ts` only checks the token and hands on to the one Durable Object. What the object does is in a module for each of the
+  server's roles. Each gets the storage, the clock and the ways to send (`server/src/parts.ts`):
+
+  | Module | Has |
+  |---|---|
+  | `server/src/sessions.ts` | The hub's and apps' connections: which socket is the hub's, when it was last heard, asking it to speak |
+  | `server/src/copies.ts` | Copies of the hub's data: snapshot, history, health, everyone's logs |
+  | `server/src/settings.ts` | The copy of the settings, and edits made through the server |
+  | `server/src/delivery.ts` | Notifications: phones, badges, who's been told |
+  | `server/src/presses.ts` | The locks and engine |
+
+- `Juno/Van.swift`, `Juno/HubBLE.swift` and `Juno/ServerRoute.swift` are the same code on the phone and the watch.
 - The hub's own screen is a client too: it draws from the hub's state, and its taps are commands.
 
 ## Who owns which data
@@ -54,9 +64,9 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Settings | Hub | Flash | `kv` on the server, where they can be edited too ([below](#settings)) |
 | History, 7 days | Hub | Memory that survives a restart, not a power cut | `history` on the server |
 | History, 8 to 30 days | Server | `history` | None |
-| 24-hour graphs, the notification catalogue | Hub | Worked out | `kv` |
-| What's wrong now | Hub | Memory | `episodes` |
-| Who's been told | Server | `told`, `toldOverBluetooth` | None |
+| 24-hour graphs, today's lows, highs and solar total, the notification catalogue | Hub | Worked out | `kv` |
+| What's wrong now | Hub | Flash, when it changes | `problems` |
+| Who's been told, and what's still to be sent | Server | `deliveries`, until 30 days after the problem | None |
 | Phones and badges | Server | `devices` | None |
 | Lock and engine presses | Server | `van`, for 14 days | The app that pressed |
 | Log lines | Whoever wrote them | Hub: memory that survives a restart. Apps: a file | `logs`, for 14 days |
@@ -65,7 +75,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
 | Ram's sign-in | Server | Cloudflare's secrets | None |
 
-`kv` holds single values by name. The names in the server's column are its tables (`server/src/van.ts`).
+`kv` holds single values by name. The names in the server's column are its tables, made in `server/src/van.ts`.
 
 ## How things move
 
@@ -100,14 +110,14 @@ sequenceDiagram
     S->>H: cmd, untouched
   end
   H->>D: Carries it out
-  H-->>A: ack, by the way it came
+  H-->>A: snapshot: how the press went
   Note over A: Keeps it, or takes it back and says why
 ```
 
 - **It asks for a state** ("Manual, speed 6"), never a button.
-- **One way only, never both** (`LinkChoice` in JunoKit).
+- **One way only, never both** (`HubSession` in JunoKit).
 - **If the hub isn't connected** the server says so at once. It doesn't keep the command.
-- **The heater** is answered when it's done, seconds later. **The fan** is answered when it's accepted, and its card says `busy` until it's there.
+- **How it went** is on the hub's list of presses, in a snapshot sent to everyone at once each time one moves on.
 - **Its `id` is in every log line about it,** on every side.
 
 ### The locks and engine
@@ -118,7 +128,8 @@ More in [`MESSAGES.md`](MESSAGES.md#the-van).
 ### Settings
 
 Changed on the hub's screen or console, or by an app over Bluetooth, the hub saves them, raises their version and sends them to everyone. Changed through the server, the server
-raises the version of its copy and sends that on, or keeps it until the hub is back. Of two versions the higher is kept, whole.
+raises the version of its copy and sends that on, or keeps it until the hub is back. Then the two copies are combined: for each setting the later change stands
+([`MESSAGES.md`](MESSAGES.md#two-copies-of-the-settings)).
 
 ### A notification
 
@@ -151,9 +162,11 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 ## What runs at the same time
 
-- **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. It
-  has one Bluetooth radio, which makes one connection at a time.
-- **The server** is one Durable Object, one event at a time. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
+- **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. Reaching the server
+  and the dish has its own, so a press never waits for the internet. It
+  has one Bluetooth radio, which makes one connection at a time, for a press before a reading.
+- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
+  notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
   memory doesn't survive that.
 - **The apps** keep their state on the main thread.
 
@@ -162,13 +175,14 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | Key | Held by | Opens |
 |---|---|---|
 | `HUB_TOKEN` | Hub, server | The hub's WebSocket |
-| `APP_TOKEN` | Apps, hub, server | Bluetooth sign-in, and everything on the server except the next one |
+| `BLUETOOTH_KEY` | Apps, hub | Bluetooth sign-in. Proved, never sent ([Signing in](MESSAGES.md#signing-in)) |
+| `APP_TOKEN` | Apps, server | Everything on the server except the next one |
 | `VAN_TOKEN` | Apps, server | The locks and engine, and reading the logs, which say when they were used |
 | `FAN_SECRET` | Hub, fan's board | The fan's board |
 | `OTA_PASSWORD` | Hub, the Mac | Updating the hub over the van's Wi-Fi |
 | `WIFI_PASSWORD` | Hub | The van's Wi-Fi |
 
-- **The app's token goes over Bluetooth unencrypted.** That's why the locks have a token of their own, which never does.
+- **No token goes over Bluetooth,** where anyone near could hear it. The locks have one of their own, so what shows the readings doesn't open the doors.
 - The glance (battery, heater, room, fan) can be read over Bluetooth without signing in. It changes nothing.
 - The hub's console, on the van's Wi-Fi, has no password.
 - Where each one is kept: [README, "Setup"](../README.md#setup). None is ever in the repo, a message or a log.
@@ -194,7 +208,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | A setting | The hub's settings |
 | A notification | One entry in the hub's catalogue |
 | Work on the hub that waits | Its own task if it waits for the internet or a slow device, not the main loop |
-| A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `WatchHub`), not a new one |
+| A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `ServerRoute`, `WatchHub`), not a new one |
 | Something that needs protecting | Ask which key opens it. A new key only if none of these fits |
 | A cloud service | The server, and only if it can't be done in the van |
 
@@ -202,8 +216,6 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 
 Known exceptions to what's above. Don't copy them.
 
-- **The server also makes versions of the settings.** Two changes made apart, one on each side, lose one of them.
-- **The hub's main loop still reaches the server and the dish itself,** so it can wait for them.
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.
 - **Sending to the hub is written more than once:** for the phone, the watch and the widget.

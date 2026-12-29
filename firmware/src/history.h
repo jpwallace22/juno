@@ -15,9 +15,9 @@ void poll();  // call from loop()
 size_t count();
 bool at(size_t newestBack, Sample& out);  // 0 = newest
 std::string describe(const Sample& s);
-/// The fridge's 24-hour low and high (lib/core sample.h), recomputed each minute.
+/// The fridge's low and high today (lib/core sample.h), recomputed each minute.
 FridgeExtremes fridgeExtremes();
-/// The screen's sparklines: the last 24 hours of battery, inside, solar and fridge, recomputed each minute.
+/// The last 24 hours' graphs, with the lows, highs and solar's total since midnight, recomputed each minute.
 Day day();
 /// Goes up each time day() changes (each minute, and after a restore): who sends it knows to.
 uint32_t dayVersion();

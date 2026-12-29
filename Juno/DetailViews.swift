@@ -167,7 +167,9 @@ struct InsideDetailView: View {
             updated: van.heaterUpdated, staleAfter: van.staleAfter(.heater), full: true
         ) { fresh in
             if day?.inside?.drawable == true {
-                PanelSection(title: "Temperature, last 24 hours", trailing: lowHigh(day?.inside)) {
+                PanelSection(
+                    title: "Temperature, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.inside)
+                ) {
                     Sparkline(series: day?.inside, color: Theme.muted, minSpan: 6, height: 56)
                     DayAxis(fresh: fresh)
                 }
@@ -183,7 +185,9 @@ struct InsideDetailView: View {
                 .opacity(air.old && !fresh.old ? air.fade : 1)
             }
             if day?.air?.drawable == true {
-                PanelSection(title: "CO2, last 24 hours", trailing: lowHigh(day?.air, unit: "")) {
+                PanelSection(
+                    title: "CO2, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.air, unit: "")
+                ) {
                     Sparkline(series: day?.air, color: Theme.muted, minSpan: 300, height: 56)
                     DayAxis(fresh: fresh)
                 }
@@ -196,7 +200,7 @@ struct InsideDetailView: View {
 
 struct BatteryDetailView: View {
     let van: Van
-    let day: HubDay.Series?
+    let day: HubDay?
 
     var body: some View {
         let r = van.battery
@@ -208,8 +212,10 @@ struct BatteryDetailView: View {
         ) { fresh in
             if let w = van.batteryWarning { Warning(text: w) }
             if let r {
-                PanelSection(title: "Charge, last 24 hours", trailing: lowHigh(day, unit: "%")) {
-                    Sparkline(series: day, color: Theme.forest, minSpan: 10, height: 56)
+                PanelSection(
+                    title: "Charge, \(day?.name(now: fresh.now) ?? "today")", trailing: lowHigh(day?.battery, unit: "%")
+                ) {
+                    Sparkline(series: day?.battery, color: Theme.forest, minSpan: 10, height: 56)
                     DayAxis(fresh: fresh)
                     StatGrid(items: [("Voltage", String(format: "%.2f V", r.volts)), ("Current", signedAmps(r.amps))])
                 }
@@ -240,24 +246,30 @@ struct BatteryDetailView: View {
 
 struct SolarDetailView: View {
     let van: Van
-    let day: HubDay.Series?
+    let day: HubDay?
 
     var body: some View {
         let r = van.solar
         ReadingSheet(
             title: "Solar", icon: Theme.Icon.solar, tint: Theme.mustard, subtitle: r?.chargeStateName,
-            value: r?.pvWatts.map(String.init), unit: " W", beside: r?.yieldTodayWh.map { "\(wattHours($0)) today" },
+            value: r?.pvWatts.map(String.init), unit: " W",
+            beside: r?.yieldTodayWh.map { "\(wattHours($0)) \(day?.name() ?? "today")" },
             updated: van.solarUpdated, staleAfter: van.staleAfter(.solar)
         ) { fresh in
             if let w = van.solarWarning { Warning(text: w) }
-            if day?.drawable == true {
-                PanelSection(title: "Power, last 24 hours", trailing: day?.hi.map { "high \(Int($0.rounded())) W" }) {
-                    Sparkline(series: day, color: Theme.mustard, minSpan: 50, fromZero: true, height: 56)
+            if day?.solar?.drawable == true {
+                PanelSection(
+                    title: "Power, \(day?.name(now: fresh.now) ?? "today")",
+                    trailing: day?.solar?.hi.map {
+                        "high \(Int($0.rounded())) W"
+                    }
+                ) {
+                    Sparkline(series: day?.solar, color: Theme.mustard, minSpan: 50, fromZero: true, height: 56)
                     DayAxis(fresh: fresh)
                 }
             }
             if let r {
-                PanelSection(title: "Today") {
+                PanelSection(title: (day?.name(now: fresh.now) ?? "today").localizedCapitalized) {
                     StatRow(items: [
                         ("Collected", r.yieldTodayWh.map(wattHours) ?? "—"),
                         ("Output", r.batteryAmps.map { String(format: "%.1f A", $0) } ?? "—"),
@@ -273,7 +285,7 @@ struct SolarDetailView: View {
 
 struct FridgeDetailView: View {
     let van: Van
-    let day: HubDay.Series?
+    let day: HubDay?
 
     var body: some View {
         let r = van.fridge
@@ -283,14 +295,14 @@ struct FridgeDetailView: View {
             staleAfter: van.staleAfter(.fridge),
             full: true
         ) { fresh in
-            PanelSection(title: "Last 24 hours") {
-                if day?.drawable == true {
-                    Sparkline(series: day, color: Theme.glacier, minSpan: 4, height: 96)
+            PanelSection(title: (day?.name(now: fresh.now) ?? "today").localizedCapitalized) {
+                if day?.fridge?.drawable == true {
+                    Sparkline(series: day?.fridge, color: Theme.glacier, minSpan: 4, height: 96)
                     DayAxis(fresh: fresh)
                 }
                 HStack(spacing: 10) {
-                    extreme("Low", van.fridge24?.low)
-                    extreme("High", van.fridge24?.high)
+                    extreme("Low", van.fridgeToday?.low)
+                    extreme("High", van.fridgeToday?.high)
                 }
             }
             if let r {
@@ -484,7 +496,7 @@ struct SpaceBeamDetailView: View {
 
 #Preview("Battery") {
     Color.clear.sheet(isPresented: .constant(true)) {
-        BatteryDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day?.battery)
+        BatteryDetailView(van: Van(demo: true), day: RemoteVan(demo: true).day)
     }
 }
 

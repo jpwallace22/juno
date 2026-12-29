@@ -32,8 +32,8 @@ Useful: `report`, `mode`, `clients`, `problems`, `memory`, `crash`, `settings`, 
 
 ## 3. Follow the path
 
-A tap goes: app → Bluetooth, or the server → hub → device, and the answer comes back as an `ack`. Find the last step that has a
-line. The server logs `command …`; the hub logs `remote: …` or `screen: …`, then the outcome.
+A tap goes: app → Bluetooth, or the server → hub → device, and how it went comes back on the hub's list of presses, in the next snapshot. Find
+the last step that has a line: each starts `cmd <8 characters of its id>: `.
 
 `task trace` follows one command through all of them by its ID. If the evidence isn't there, say so and propose the log line that
 would have shown it.

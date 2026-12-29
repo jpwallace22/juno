@@ -2,7 +2,6 @@
 #include <functional>
 
 #include "core_time.h"
-#include "commands.h"
 #include "dashboard.h"
 #include "ui.h"
 
@@ -17,7 +16,7 @@ namespace hub::heaterpage {
 void build(lv_obj_t* screen, std::function<void()> onBack);
 /// `commands` must be read before the state `p` was made from: then a finished command's read-back
 /// is already in `p`.
-void apply(const HeaterPage& p, const ui::Status& s, const commands::Status& commands, Millis now);
+void apply(const HeaterPage& p, const ui::Status& s, Millis now);
 void reset();  // leaving the page: a temperature still waiting for more presses goes out now
 
 }  // namespace hub::heaterpage

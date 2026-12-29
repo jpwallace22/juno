@@ -72,17 +72,12 @@ final class LogQueueTests: XCTestCase {
     func testCommandLines() {
         let id = "3FA9C1D2-0E1D-4586-9787-30944A426A07"
         var c = CommandLog()
-        let ack = { (id: String, ok: Bool, why: String?) in
-            ServerMessage.HeaterAck(id: id, ok: ok, why: why, heater: nil, lastSeen: nil)
-        }
-        XCTAssertNil(c.answered(ack("another phone's", true, nil)))
+        XCTAssertNil(c.refused(.init(id: "another phone's", why: "late")))
         c.sent(id, at: at)
-        XCTAssertEqual(c.answered(ack(id, true, nil), at: at + 1.24)?.text, "cmd 3fa9c1d2: answered after 1.2 s: ok")
-        XCTAssertNil(c.gaveUp(id))  // it was answered
-        c.sent(id, at: at)
-        let failed = c.answered(ack(id, false, "heater-not-responding"), at: at + 8)
-        XCTAssertEqual(failed?.level, .warn)
-        XCTAssertEqual(failed?.text, "cmd 3fa9c1d2: answered after 8.0 s: heater-not-responding")
+        XCTAssertEqual(
+            c.refused(.init(id: id, why: "van-offline"), at: at + 1.24),
+            "cmd 3fa9c1d2: refused after 1.2 s: van-offline")
+        XCTAssertNil(c.gaveUp(id))  // it was over
         c.sent(id, at: at)
         XCTAssertEqual(c.gaveUp(id, at: at + 20), "cmd 3fa9c1d2: no answer in 20 s")
         XCTAssertEqual(CommandLog.shortID("—"), "no-id")

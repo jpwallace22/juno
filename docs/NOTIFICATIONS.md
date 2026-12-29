@@ -41,9 +41,16 @@ flowchart LR
   P -->|off, nobody near| Q[Kept on the hub] -->|back online| S
 ```
 
-- **An episode** is one start-to-clear of a problem. It keeps one Apple collapse id, so the clear replaces the original.
-- **Never twice.** The server remembers which phones were told about each episode, over Bluetooth too. A problem still open when the
-  hub restarts carries on as the same one.
+- **A problem keeps one id** from start to end (`<hub start>.<episode>`), and one Apple collapse id, so its end replaces the original.
+- **A restart or a power cut ends nothing.** What's on is saved in the hub's flash. It stays on until its own device says otherwise: a check with
+  nothing to go by yet leaves it as it was.
+- **The hub sends the whole list** of what's on, and what's over until the server says it has it
+  ([`problemsNow`](MESSAGES.md#hub-to-server)). So a lost message fixes itself.
+- **One delivery for each problem and phone:** the latest thing that phone should be shown. It's kept until Apple takes it, and tried again
+  after 30 s, 1, 2, 5 and then every 15 min. If the problem ends first, a phone that never got it hears nothing.
+- **Never twice.** The server remembers which phones were told about each problem, over Bluetooth too. If Apple doesn't answer, the phone may have it: it's sent again under the same collapse id, and its
+  end is sent too.
+- **The end of a problem,** or word of a crash, is given up on after a day.
 - **After being offline,** only what's still wrong is sent, with when it started if that was over 10 min ago. What came and went is
   only in the logs.
 - **Over Bluetooth** is best effort. It works while Juno is running or in the background, and iOS launches Juno again

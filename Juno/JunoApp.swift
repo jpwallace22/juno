@@ -82,32 +82,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func connect() {
         Notifications.shared.server = remote
         hubLink.bluetooth.install = Notifications.shared.install
-        Notifications.shared.onShownLocally = { [hubLink] episode in
-            hubLink.bluetooth.sendTold(episode: episode)
+        Notifications.shared.onShownLocally = { [hubLink] id, episode in
+            hubLink.bluetooth.sendTold(id: id, episode: episode)
         }
-        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at in
-            van.apply(snapshot, at: at)
-            widget.heard(snapshot, at: at)
+        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at, written in
+            van.apply(snapshot, at: at, written: written)
+            widget.heard(snapshot, at: at, written: written)
             spaceBeam.apply(snapshot.usage, at: at)
             if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
             }
         }
-        remote.onAck = { [van, hubLink, widget] ack in
-            widget.answered(ack)
-            hubLink.answered(ack.id)
-            van.ack(ack)
+        remote.onRefused = { [van, widget] press in
+            widget.refused(press)
+            van.refused(press)
         }
         remote.onChange = { [hubLink, remote] in hubLink.update(remote) }
         hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }
         // Commands go through the hub: Bluetooth in the van, the server away.
         if !van.demo {
-            van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+            van.remoteHeater = { [hubLink, remote] in hubLink.send($0.remote, id: $1, viaServer: remote) }
             van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
         }
         // The hub over Bluetooth speaks the server's messages: same handling.
         hubLink.bluetooth.onMessage = { [remote, bluetooth = hubLink.bluetooth] message in
-            remote.receive(message)
+            remote.receive(message, over: bluetooth)
             if case .day = message { _ = bluetooth.readGlance() }  // each minute, in the background too: for the widget
         }
         // Settings are the hub's (notification switches): edits go to it.

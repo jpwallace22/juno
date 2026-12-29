@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 
-#include "roof_fan.h"
+#include "requests.h"
 #include "theme.h"
 #include "uptime.h"
 
@@ -39,7 +39,7 @@ bool sliderLive = false;  // teal: Manual
 void render();
 
 void send(const Request& q) {
-    seen = rooffan::ask(q), seenAt = nowMs();
+    seen = requests::fan(q), seenAt = nowMs();
     render();
 }
 
@@ -263,7 +263,7 @@ void render() {
     if (v) v = controls.over(*v);
     const FanPage p = makeFanPage(v, seenAt, now, seenDay);
     box.apply({p.state, p.known, p.stale, p.age}, p.watts);
-    inside.apply(seenInside, p.day, p.known ? "Fan speed" : "", p.stale);
+    inside.apply(seenInside, p.known ? p.day : Series{}, p.known ? "Fan speed" : "", "24 h", p.stale);
 
     modes.set(p.known ? int(p.mode) : -1);
     text(speedValue, p.known ? std::to_string(p.speed) : "–");

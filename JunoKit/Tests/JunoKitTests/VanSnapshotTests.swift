@@ -73,7 +73,7 @@ final class VanSnapshotTests: XCTestCase {
     func testStateAndAckAndHub() {
         let state =
             #"{"t":"state","snapshot":null,"at":null,"lastSeen":1796595818,"hubOnline":false,"health":{"fw":"0.5.0","heapLowKB":72,"reset":"task watchdog","rssi":{"battery":-70}}}"#
-        guard case let .state(snap, _, lastSeen, online, health) = ServerMessage.decode(Data(state.utf8)) else {
+        guard case let .state(snap, _, lastSeen, online, health, _) = ServerMessage.decode(Data(state.utf8)) else {
             return XCTFail("not state")
         }
         XCTAssertNil(snap)
@@ -82,18 +82,10 @@ final class VanSnapshotTests: XCTestCase {
         XCTAssertEqual(health?.rssi?["battery"], -70)
         XCTAssertTrue(health?.restartWasAProblem ?? false)
 
-        let ack =
-            #"{"t":"ack","id":"c42","ok":true,"heater":{"state":0,"on":false,"thermo":true,"set":67,"gear":1,"fault":0}}"#
+        let offline = #"{"t":"refused","id":"c1","why":"van-offline","lastSeen":1796595818}"#
         XCTAssertEqual(
-            ServerMessage.decode(Data(ack.utf8)),
-            .ack(
-                .init(
-                    id: "c42", ok: true, why: nil,
-                    heater: .init(state: 0, on: false, thermo: true, set: 67, gear: 1, fault: 0),
-                    lastSeen: nil)))
-        let offline = #"{"t":"ack","id":"c1","ok":false,"why":"van-offline","lastSeen":1796595818}"#
-        guard case let .ack(a) = ServerMessage.decode(Data(offline.utf8)) else { return XCTFail("not ack") }
-        XCTAssertEqual(a.why, "van-offline")
+            ServerMessage.decode(Data(offline.utf8)),
+            .refused(.init(id: "c1", why: "van-offline", lastSeen: Date(timeIntervalSince1970: 1_796_595_818))))
 
         XCTAssertEqual(
             ServerMessage.decode(Data(#"{"t":"hub","online":false,"lastSeen":5}"#.utf8)),
@@ -104,8 +96,9 @@ final class VanSnapshotTests: XCTestCase {
     /// Commands go out in exactly the shape the hub's firmware reads (main.cpp remoteHeater).
     func testHeaterCommandsMatchTheHub() throws {
         func json(_ c: Velit.Command) throws -> [String: Any] {
-            let d = try c.remote.message(id: "x")
+            let d = try c.remote.message(id: "x", made: 7)
             let o = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any])
+            XCTAssertEqual(o["made"] as? Int, 7)
             XCTAssertEqual(o["t"] as? String, "cmd")
             return try XCTUnwrap(o["heater"] as? [String: Any])
         }

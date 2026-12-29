@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <utility>
 
 #include "clock.h"
 #include "console.h"
@@ -17,6 +18,9 @@
 #include "fanlink.h"
 #include "gatt.h"
 #include "log.h"
+#include "longest_waits.h"
+#include "radio.h"
+#include "requests.h"
 #include "secrets.h"
 #include "state.h"
 #include "uptime.h"
@@ -51,6 +55,7 @@ Millis savedAt = 0;
 fan::LinkKeeper keeper;
 Millis askedAt = 0;  // the request being carried out, for the log; 0: none
 uint32_t pressesBefore = 0;
+Millis cameIn = 0;      // that request, until its first press; 0: nothing to time
 std::string askedId;    // the latest request's: what the presses are for
 std::mutex publishing;  // one at a time, or an older state could overwrite a newer one and a quick tap count from it
 
@@ -158,19 +163,15 @@ void stress(int n) {
 
 void close() {
     if (!client) return;
-    std::lock_guard<std::recursive_mutex> radio(gatt::radio);
+    const radio::Turn turn(radio::For::reading);
     client->disconnect();
     NimBLEDevice::deleteClient(client);
     client = nullptr, ask = nullptr, isOpen = false;
 }
 
-/// Connects and signs in. Why not, if it didn't work.
-const char* open() {
-    struct Turn {
-        Turn() { gatt::fanConnecting = true; }
-        ~Turn() { gatt::fanConnecting = false; }
-    } turn;
-    std::lock_guard<std::recursive_mutex> radio(gatt::radio);  // one device connecting at a time
+/// Connects and signs in, for a press or to keep the connection. Why not, if it didn't work.
+const char* open(bool forPress) {
+    const radio::Turn turn(forPress ? radio::For::press : radio::For::reading);
     close();
     if (stopped) return "updating";
     gatt::pauseScan();
@@ -200,11 +201,11 @@ const char* open() {
 }
 
 /// Someone asked: how it goes, and how long it takes, goes to the log. `mu` is held.
-void asking(const std::string& id, Millis now) {
+void asking(const std::string& id, Millis now, Millis at) {
     if (askedAt) log::info("cmd %s: cmd %s takes over", askedId.c_str(), id.c_str());
     askedId = id;
-    if (controller.view(now).busy) askedAt = now, pressesBefore = presses;
-    else askedAt = 0, log::info("cmd %s: fan: nothing to do", id.c_str());
+    if (controller.view(now).busy) askedAt = now, pressesBefore = presses, cameIn = at;
+    else askedAt = cameIn = 0, log::info("cmd %s: fan: nothing to do", id.c_str());
 }
 /// What a line about the fan's presses starts with: the request's id, or for one of the hub's own (an expired
 /// timer, a calibration) just the fan.
@@ -212,6 +213,10 @@ std::string about() { return askedAt ? "cmd " + askedId + ": fan" : "fan"; }
 
 void press(const fan::Press& p) {
     fanlink::Ask a;
+    {
+        std::lock_guard<std::mutex> lock(mu);
+        if (const Millis at = std::exchange(cameIn, 0)) longestWaits.add(LongestWaits::Kind::press, nowMs() - at);
+    }
     a.kind = fanlink::Ask::Kind::press, a.number = p.number, a.button = uint8_t(p.button);
     const auto r = say(a);
     std::lock_guard<std::mutex> lock(mu);
@@ -277,7 +282,7 @@ void round() {
             const auto n = (unsigned long)(presses - pressesBefore);
             if (note.empty()) log::info("%s: done in %.1f s, %lu presses", about().c_str(), s, n);
             else log::warn("%s: gave up after %.1f s, %lu presses: %s", about().c_str(), s, n, note.c_str());
-            askedAt = 0;
+            askedAt = cameIn = 0;
         }
     }
     const bool asked = p.button != fan::Button::none, seen = watching();
@@ -290,7 +295,7 @@ void round() {
     switch (next) {
         case Do::open: {
             const uint32_t from = millis();
-            if (const char* why = open()) {
+            if (const char* why = open(asked || busy)) {
                 std::lock_guard<std::mutex> lock(mu);
                 keeper.failed(nowMs());
                 failures++;
@@ -314,7 +319,7 @@ void round() {
             if (asked) controller.notSent(p.number, now);
             controller.cantConnect(now);
             log::warn("%s: request dropped, can't connect: %s", about().c_str(), lastError.c_str());
-            askedAt = 0;
+            askedAt = cameIn = 0;
             break;
         }
         case Do::nothing: break;
@@ -327,6 +332,7 @@ void round() {
         }
     }
     publish(nowMs());
+    requests::fanMoved();
 }
 
 void task(void*) {
@@ -363,49 +369,40 @@ void heard(const uint8_t* d, size_t n, int signal) {
     }
 }
 
-uplink::CommandResult command(const std::string& id, const std::string& json) {
-    uplink::CommandResult r;
+Asked command(const std::string& id, const std::string& json, Millis at) {
+    Asked a;
     JsonDocument d;
-    if (deserializeJson(d, json)) return r.why = "bad command", r;
+    if (deserializeJson(d, json)) return a.why = "bad command", a;
     const fan::Command c = fan::readCommand(d.as<JsonVariantConst>());
-    if (!c.request) return r.why = c.why, r;
-    if (!ready) return r.why = "fan-not-responding", r;
-    const Millis now = nowMs();
-    std::lock_guard<std::mutex> lock(mu);
-    const fan::Answer a = controller.request(*c.request, now);
-    r.ok = a != fan::Answer::notResponding;
-    if (r.ok) asking(id, now);
-    wake();
-    if (!r.ok) r.why = "fan-not-responding";
-    JsonDocument card;
-    fan::write(card.to<JsonObject>(), controller.view(now));
-    serializeJson(card, r.fanJson);
-    return r;
-}
-
-fan::View ask(const fan::Request& q) {
+    if (!c.request) return a.why = c.why, a;
+    if (!ready) return a.why = "fan-not-responding", a;
     const Millis now = nowMs();
     {
         std::lock_guard<std::mutex> lock(mu);
-        const std::string id = uplink::newCommandId();
-        JsonDocument d;
-        fan::write(d.to<JsonObject>(), q);
-        std::string json;
-        serializeJson(d, json);
-        log::info("cmd %s: fan %s from the hub's screen", id.c_str(), json.c_str());
-        if (controller.request(q, now) != fan::Answer::notResponding) asking(id, now);
-        else log::warn("cmd %s: failed: fan-not-responding", id.c_str());
+        const fan::Mode before = controller.view(now).mode;
+        const fan::Answer said = controller.request(*c.request, now);
+        if (said != fan::Answer::notResponding) asking(id, now, at);
+        else a.why = "fan-not-responding";
+        const fan::View v = controller.view(now);
+        a.already = said == fan::Answer::nothing && !v.busy;
+        // Going into a mode starts afresh, so nothing asked for before still stands.
+        a.parts = fan::partsOf(*c.request);
+        a.over = c.request->mode || v.mode != before ? fan::kAllParts : a.parts;
         wake();
     }
     publish(now);
+    return a;
+}
+
+fan::View now() {
     std::lock_guard<std::mutex> lock(mu);
-    return controller.view(now);
+    return controller.view(nowMs());
 }
 
 void stop() {
     stopped = true;
-    { std::lock_guard<std::recursive_mutex> radio(gatt::radio); }  // a connection being made: it finishes first
-    for (int i = 0; i < 100 && isOpen; i++) delay(50);             // the task lets go of the connection
+    { const radio::Turn turn(radio::For::press); }      // a connection being made: it finishes first
+    for (int i = 0; i < 100 && isOpen; i++) delay(50);  // the task lets go of the connection
 }
 
 std::string describe() {
@@ -447,10 +444,7 @@ bool handleCommand(const std::string& line) {
         if (isOpen) stressWrites = n;
         console.printf("fan: %s\n", isOpen ? "stress test started; the result goes to the log" : "not connected");
     } else if (!rest.empty() && rest[0] == '{') {
-        const std::string id = uplink::newCommandId();
-        log::info("cmd %s: fan %s from the console", id.c_str(), rest.c_str());
-        const auto r = command(id, rest);
-        console.printf("fan: %s %s %s\n", r.ok ? "ok" : "failed", r.why.c_str(), r.fanJson.c_str());
+        requests::take({"", "the console", "", rest});  // the log says
     } else {
         console.printf("fan: %s\n", describe().c_str());
     }

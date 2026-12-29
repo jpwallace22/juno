@@ -5,7 +5,7 @@ import Foundation
 public struct HubWrites: Sendable {
     public enum Message: Hashable, Sendable {
         case hello, live, settings, leveling
-        case told(Int)  // the problem episode
+        case told(id: String, episode: Int)  // the problem
         case command(String)  // its id
     }
 
@@ -24,7 +24,6 @@ public struct HubWrites: Sendable {
     private var count = 0
     private var refusedNumber: Int?
     private var refusals: [Message: Int] = [:]
-    private var unanswered: [String] = []
 
     public init() {}
 
@@ -32,7 +31,6 @@ public struct HubWrites: Sendable {
         guard n > 0 else { return }
         count += 1
         chunks += Array(repeating: (message, count), count: n)
-        if case .command(let id) = message { unanswered.append(id) }
     }
 
     /// The next chunk's outcome. refused: the hub had no room for it, so it doesn't have the message.
@@ -46,7 +44,7 @@ public struct HubWrites: Sendable {
         guard refusedNumber != number else { return .nothing }  // a message fails once, however many chunks
         refusedNumber = number
         switch message {
-        case .command(let id): return forget(id) ? .failed(id) : .nothing
+        case .command(let id): return .failed(id)
         case .settings: return .givenUp(message)
         case .hello, .live, .leveling, .told:
             refusals[message, default: 0] += 1
@@ -56,18 +54,6 @@ public struct HubWrites: Sendable {
         }
     }
 
-    /// The hub's answer to a command arrived.
-    public mutating func answered(_ id: String) { _ = forget(id) }
-
-    /// The connection is gone, and with it any answer still to come: the commands that were waiting for one.
-    public mutating func lost() -> [String] {
-        defer { self = HubWrites() }
-        return unanswered
-    }
-
-    private mutating func forget(_ id: String) -> Bool {
-        guard let i = unanswered.firstIndex(of: id) else { return false }
-        unanswered.remove(at: i)
-        return true
-    }
+    /// The connection is gone. How the presses on it went is on the hub's list.
+    public mutating func lost() { self = HubWrites() }
 }
