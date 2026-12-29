@@ -21,8 +21,8 @@ paths:
 - **Log with `Log`** (`Juno/Log.swift`): `info` and `warn` reach `task logs`; `note` stays on the device, for what's normal and
   repeats. A connection that fails or changes is `info`, once, not on every retry. A new way to send a command logs `CommandLog.line(id, …)`.
 - **Which way to the hub** is `HubSession`'s decision alone (`docs/MESSAGES.md`, "Bluetooth or the server"). Never send a command both ways.
-  Exceptions, both from the iPhone's widget, with Juno in the background: leveling is Bluetooth only, and the fan off goes over Bluetooth if it's
-  signed in within 3 s, else by `POST /cmd`.
+  Exceptions, with Juno in the background: leveling is Bluetooth only, and the widget's fan off and what Siri asks go over Bluetooth if it's
+  signed in within 3 s, else by `POST /cmd` (`HubLink.sendFromBackground`).
 - Logic goes in JunoKit, where `task app:test` covers it; views stay thin.
 - Colours, type and spacing come from `Theme`. No raw `Color.gray` or `.system(size:)`.
 - **The simulators run demo data** (`DemoData.swift`). `-liveHub` connects to the real van: see Safety in `CLAUDE.md`.

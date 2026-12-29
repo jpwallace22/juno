@@ -81,6 +81,17 @@ final class PressAnswerTests: XCTestCase {
         XCTAssertEqual(c.answer(id), .init(.done))
     }
 
+    func testStopRightAfterStart() {
+        var c = VanControl()
+        XCTAssertNotNil(c.press(.engine, .start, id: id, at: .now))
+        XCTAssertNil(c.press(.engine, .stop, id: "tap", at: .now))  // a finger waits
+        XCTAssertNil(c.press(.engine, .start, id: "again", at: .now, over: true))
+        XCTAssertNotNil(c.press(.engine, .stop, id: "stop", at: .now, over: true))
+        c.taken("stop")
+        XCTAssertEqual(c.answer("stop"), .init(.sent))
+        XCTAssertNil(c.answer(id))
+    }
+
     func testAVanPressThatNeverLeft() {
         var c = VanControl()
         _ = c.press(.lock, .lock, id: id, at: .now)

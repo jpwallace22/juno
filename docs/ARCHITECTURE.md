@@ -218,7 +218,7 @@ Known exceptions to what's above. Don't copy them.
 
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.
-- **Sending to the hub is written more than once:** for the phone, the watch and the widget.
+- **Sending to the hub is written more than once:** for the phone on screen, the phone in the background (the widget and Siri), and the watch.
 
 ## Why it's like this
 

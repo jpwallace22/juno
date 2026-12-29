@@ -59,11 +59,40 @@ final class VanLink {
     func press(_ button: VanControl.Button, _ what: VanControl.Do) {
         let id = UUID().uuidString
         guard let at = control.press(button, what, id: id, at: .now) else { return }
+        carryOut(id, what, at: at, by: from)
+    }
+
+    /// Siri's: the answer once the server has it, or it certainly didn't get there. If it fails after that, the server tells the phone
+    /// `tell` (docs/NOTIFICATIONS.md, "A press Siri made").
+    @MainActor
+    func press(_ what: VanControl.Do, by who: String, tell: String) async -> PressAnswer {
+        let id = UUID().uuidString
+        let button: VanControl.Button =
+            switch what {
+            case .lock: .lock
+            case .unlock: .unlock
+            case .start, .stop: .engine
+            }
+        guard let at = control.press(button, what, id: id, at: .now, over: true) else {
+            return .init(.sent, "It was sent already, and hasn't been answered yet")
+        }
+        carryOut(id, what, at: at, by: who, tell: tell)
+        // A little longer than `takenWithin`: the server is asked once more then.
+        let deadline = ContinuousClock.now + .seconds(VanControl.takenWithin + 4)
+        while ContinuousClock.now < deadline {
+            if let a = control.answer(id), a.outcome != .noAnswer { return a }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return .init(.noAnswer)
+    }
+
+    @MainActor
+    private func carryOut(_ id: String, _ what: VanControl.Do, at: Int, by who: String, tell: String? = nil) {
         if Van.useDemo { return demo(id, what) }
         Log.info(CommandLog.line(id, "\(what.rawValue) sent to the server"))
         let start = ContinuousClock.now
         Task { @MainActor [weak self] in
-            await self?.send(id, what, at: at, start: start)
+            await self?.send(id, what, at: at, by: who, tell: tell, start: start)
         }
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(VanControl.takenWithin))
@@ -76,11 +105,13 @@ final class VanLink {
     }
 
     @MainActor
-    private func send(_ id: String, _ what: VanControl.Do, at: Int, start: ContinuousClock.Instant) async {
-        struct Body: Encodable { let id: String, `do`: VanControl.Do, at: Int, from: String }
+    private func send(
+        _ id: String, _ what: VanControl.Do, at: Int, by who: String, tell: String?, start: ContinuousClock.Instant
+    ) async {
+        struct Body: Encodable { let id: String, `do`: VanControl.Do, at: Int, from: String, tell: String? }
         var r = request("/van")
         r.httpMethod = "POST"
-        r.httpBody = try? JSONEncoder().encode(Body(id: id, do: what, at: at, from: from))
+        r.httpBody = try? JSONEncoder().encode(Body(id: id, do: what, at: at, from: who, tell: tell))
         var why: VanFailure = .unsure
         var said = "the connection closed early"
         do {
@@ -185,6 +216,7 @@ extension VanLink {
     /// The simulators' van: it does as it's told after 2 s, and nothing leaves this Mac.
     @MainActor
     private func demo(_ id: String, _ what: VanControl.Do) {
+        control.taken(id)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))
             self?.demo(id, "done", until: what == .start ? 900 : what == .stop ? nil : self?.demoUntil)

@@ -56,7 +56,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let remote = RemoteVan()
     let hubLink = HubLink()
     let vanLink = VanLink(from: "phone \(Notifications.shared.install.prefix(8))")
-    private(set) lazy var widget = WidgetFeed(hub: hubLink.bluetooth, remote: remote)
+    private(set) lazy var widget = WidgetFeed(link: hubLink, remote: remote)
     private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth, widget: widget)
 
     func application(
@@ -85,7 +85,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Notifications.shared.onShownLocally = { [hubLink] id, episode in
             hubLink.bluetooth.sendTold(id: id, episode: episode)
         }
-        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at, written in
+        remote.onSnapshot = { [van, spaceBeam, widget, hubLink] snapshot, at, written in
+            hubLink.heard(snapshot, at: at, written: written)
             van.apply(snapshot, at: at, written: written)
             widget.heard(snapshot, at: at, written: written)
             spaceBeam.apply(snapshot.usage, at: at)
@@ -93,7 +94,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
             }
         }
-        remote.onRefused = { [van, widget] press in
+        remote.onRefused = { [van, widget, hubLink] press in
+            hubLink.refused(press)
             widget.refused(press)
             van.refused(press)
         }
