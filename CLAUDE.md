@@ -26,6 +26,7 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
    get there, say so straight away. Never drop one silently, and never keep one to carry out later.
 4. **No unapproved UI.** Everything on a screen comes from an approved mockup or copies an existing screen exactly
    (`/new-ui`, before drawing a mockup too). Colours, type and spacing come from `design/tokens.json`, mockups included.
+   **The mockups always match the code.** Whatever changes on a screen, down to one word, changes on the design canvas in the same piece of work.
 5. **Screens show data only.** No advice, hints or filler. The dish is **Space Beam** wherever a person reads it; "Starlink" is
    for code and logs. The heater burns gasoline, never "diesel".
 6. **Offline is normal.** The hub usually has no internet.
@@ -59,6 +60,7 @@ same goes for a file or folder that goes into an install, and its deploy task.
 |---|---|
 | Hub hardware code (`firmware/src`) | `task hub:deploy`, then check the live hub (`/hub-hardware`) |
 | How the app or watch looks | Look at it: `task app:sim`, `task app:sim:watch` (demo data) |
+| Anything a person sees, on any screen | Its mockups on the design canvas, every state it shows in, before the commit (`/new-ui`, "Make the mockups match") |
 
 - A commit runs the linters and tests for the parts it touches (`.githooks`). One that adds a source file needs a `Checked:` line
   (`/before-building`), and one that leaves a doc about its files alone needs a `Docs:` line (`/docs`). Never skip it with `--no-verify`. If it isn't on,
