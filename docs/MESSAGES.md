@@ -343,7 +343,7 @@ One object per device, missing until the hub has heard it. The apps show the hub
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
+| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
 | `solar` | `w`, `state`, `yieldWh` collected since midnight (missing until the hub knows the time), `v`, `a`, `err`, `loadA`, `warn` |
 | `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
@@ -397,6 +397,7 @@ One array a minute, in this order. Null is unknown. New values go on the end, so
 | 13 | CO₂ | ppm |
 | 14 | Fan speed | 0–10 |
 | 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
+| 16 | Used by everything in the van | W. A little below 0 now and then ([`HUB.md`](HUB.md#history)) |
 
 ## Settings
 

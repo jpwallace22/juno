@@ -122,6 +122,8 @@ void test_history_row() {
 void test_older_rows_still_read() {
     JsonDocument d;
     d.set(examples["row"]);
+    d.remove(16);  // before energy used
+    TEST_ASSERT_TRUE(readRow(d.as<JsonArrayConst>(), 0)->fanMode == 3);
     d.remove(15), d.remove(14);  // before the fan
     auto s = readRow(d.as<JsonArrayConst>(), 0);
     TEST_ASSERT_TRUE(s && s->co2Ppm == 640 && s->fanSpeed == kUnknown && s->fanMode == 0xFF);
@@ -136,8 +138,8 @@ void test_unknown_is_null_both_ways() {
     const Sample s = takeSample(VanState{}, kMinute);
     JsonDocument d;
     writeRow(d.to<JsonArray>(), s, 5);
-    TEST_ASSERT_EQUAL(16, d.size());
-    for (size_t i = 1; i < 16; i++) TEST_ASSERT_TRUE(d[i].isNull());
+    TEST_ASSERT_EQUAL(17, d.size());
+    for (size_t i = 1; i < 17; i++) TEST_ASSERT_TRUE(d[i].isNull());
     const auto back = readRow(d.as<JsonArrayConst>(), 5);
     TEST_ASSERT_TRUE(back && back->fanSpeed == kUnknown && back->fanMode == 0xFF && back->heaterState == 0xFF &&
                      back->batterySoc == kUnknown);

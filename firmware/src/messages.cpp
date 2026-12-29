@@ -71,6 +71,7 @@ void buildSnapshot(JsonObject s) {
         b["fault"] = v.battery->faultFlags;
         b["cycles"] = v.battery->cycles;
         b["health"] = v.battery->healthPercent;
+        if (const Used used = history::day().used; used.minutes) b["usedWh"] = used.wh, b["usedMin"] = used.minutes;
         addAge(b, v.batteryAt, now);
         // What every screen shows (readings.h): its colour and its time to full or empty.
         b["level"] = readings::levelName(readings::batteryLevel(v.battery->socPercent));

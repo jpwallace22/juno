@@ -1,5 +1,9 @@
 // What a reading means: the one set of rules every screen and the notifications use.
+#include <ArduinoJson.h>
 #include <unity.h>
+
+#include <fstream>
+#include <sstream>
 
 #include "readings.h"
 #include "van_state.h"
@@ -151,6 +155,62 @@ void test_solar_total_is_the_days() {
     TEST_ASSERT_FALSE(solarOf({{-1, 90}}).has_value());                  // nothing yet today
 }
 
+// Three days in a row, the same ones the server's tests take from 3 AM to 3 AM (fixtures/solar-days.json).
+void test_solar_totals_agree_with_the_servers() {
+    std::ifstream f("test/fixtures/solar-days.json");
+    std::stringstream all;
+    all << f.rdbuf();
+    JsonDocument d;
+    TEST_ASSERT_FALSE(deserializeJson(d, all.str()));
+    TEST_ASSERT_EQUAL(3, d["dayWh"].size());
+    for (int day = 0; day < 3; day++) {
+        std::vector<std::pair<int, int>> steps;
+        for (JsonArrayConst r : d["rows"].as<JsonArrayConst>())
+            if (const int m = r[0].as<int>() - day * 1440; m < 1440) steps.push_back({m, r[1].as<int>()});
+        TEST_ASSERT_EQUAL(d["dayWh"][day].as<int>(), *solarOf(steps));
+    }
+}
+
+Sample powers(int upMin, int solarW, int centiV, int deciA) {
+    Sample s{};
+    s.upMin = upMin, s.solarW = int16_t(solarW), s.batteryCentiV = int16_t(centiV), s.batteryDeciA = int16_t(deciA);
+    return s;
+}
+
+void test_what_a_minute_used() {
+    TEST_ASSERT_EQUAL(80, *usedW(powers(0, 212, 1320, 100)));   // 132 W of it into the battery
+    TEST_ASSERT_EQUAL(69, *usedW(powers(0, 0, 1326, -52)));     // at night, from the battery
+    TEST_ASSERT_EQUAL(212, *usedW(powers(0, 212, 1360, 0)));    // full
+    TEST_ASSERT_EQUAL(-12, *usedW(powers(0, 120, 1320, 100)));  // read a moment apart: kept
+    TEST_ASSERT_FALSE(usedW(powers(0, kUnknown, 1320, 100)).has_value());
+    TEST_ASSERT_FALSE(usedW(powers(0, 212, kUnknown, 100)).has_value());
+    TEST_ASSERT_FALSE(usedW(powers(0, 212, 1320, kUnknown)).has_value());
+}
+
+Used usedOf(const std::vector<Sample>& oldestFirst, const DaySpan& day) {
+    const size_t n = oldestFirst.size();
+    return usedIn([&](size_t i, Sample& out) { return i < n ? (out = oldestFirst[n - 1 - i], true) : false; }, n, day);
+}
+
+void test_energy_used_is_the_days() {
+    std::vector<Sample> h;
+    for (int m = -60; m < 120; m++) h.push_back(powers(5000 + m, 0, 1200, -50));  // 60 W, from 11 PM to 2 AM
+    Used u = usedOf(h, span(5000));
+    TEST_ASSERT_EQUAL(120, u.wh);  // since midnight alone
+    TEST_ASSERT_EQUAL(120, u.minutes);
+    // Two hours off, then an hour with one reading missing: only what was measured.
+    for (int m = 240; m < 300; m++) h.push_back(powers(5000 + m, m == 250 ? kUnknown : 0, 1200, -100));
+    u = usedOf(h, span(5000));
+    TEST_ASSERT_EQUAL(238, u.wh);
+    TEST_ASSERT_EQUAL(179, u.minutes);
+    // Minutes under 0 count too, or every day would come out high.
+    u = usedOf({powers(5000, 0, 1200, -500), powers(5001, 0, 1200, 500)}, span(5000));
+    TEST_ASSERT_EQUAL(0, u.wh);
+    TEST_ASSERT_EQUAL(2, u.minutes);
+    // The hub doesn't know the time.
+    TEST_ASSERT_EQUAL(0, usedOf(h, DaySpan{}).minutes);
+}
+
 // Warnings: a fault the device reports, worded once for every screen; none for a healthy device.
 void test_warnings() {
     juno::redodo::Reading b;
@@ -199,6 +259,9 @@ int main(int, char**) {
     RUN_TEST(test_fridge_extremes_today);
     RUN_TEST(test_today_is_midnight_to_midnight);
     RUN_TEST(test_solar_total_is_the_days);
+    RUN_TEST(test_solar_totals_agree_with_the_servers);
+    RUN_TEST(test_what_a_minute_used);
+    RUN_TEST(test_energy_used_is_the_days);
     RUN_TEST(test_warnings);
     RUN_TEST(test_lean_from_level);
     return UNITY_END();
