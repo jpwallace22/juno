@@ -1,6 +1,7 @@
 # Notifications
 
-The hub decides what's wrong and words it. The server pushes it to every phone with Juno, and the watch gets it from the phone.
+The hub decides what's wrong and words it. The server pushes it to every phone with Juno, and the watch gets it from the phone. The one exception is
+[a press Siri made](#a-press-siri-made).
 
 - **Few, and worth it.** Only what you'd want to know now. Everything else is a log line.
 - **One problem, one notification.** Its recovery quietly updates the same one.
@@ -60,6 +61,15 @@ flowchart LR
 
 Each has a switch, in Juno's Hub sheet and in the hub's Settings. They're the hub's `notify` setting, the same on every phone. A
 problem that's switched off still shows on its card.
+
+## A press Siri made
+
+Siri has stopped talking by the time Ram answers about the engine or the locks, so if it didn't work the server says so. It carried the press out, and the hub has no part in it.
+
+- **Only if it failed or nobody can tell,** and only to the phone that asked. One that worked says nothing, and neither does a tap.
+- **Its words** are in `server/src/lock.ts`: "The engine didn't start: Ram is down", "No answer from the van. The engine may have started".
+- **Time-sensitive,** key `van-press`. The rest is as above: kept until Apple takes it, never twice, given up on after a day. It isn't in the hub's catalogue, so it has no switch.
+- **A server restart in the middle** counts as no answer. The server looks for such presses 2 min after each one, so nobody has to ask.
 
 ## Adding or changing one
 

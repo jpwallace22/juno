@@ -133,7 +133,7 @@ raises the version of its copy and sends that on, or keeps it until the hub is b
 
 ### A notification
 
-The hub decides something is wrong and words it. The server sends it to every phone once. With no internet, the hub gives it to a phone in range over Bluetooth, which shows it itself.
+The hub decides something is wrong and words it. The server sends it to every phone once. If an engine or lock press of Siri's fails, the server decides and words it, for the phone that asked. With no internet, the hub gives it to a phone in range over Bluetooth, which shows it itself.
 More in [`NOTIFICATIONS.md`](NOTIFICATIONS.md#how-one-gets-to-you).
 
 ### History and logs
@@ -165,8 +165,8 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 - **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. Reaching the server
   and the dish has its own, so a press never waits for the internet. It
   has one Bluetooth radio, which makes one connection at a time, for a press before a reading.
-- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
-  notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
+- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view,
+  notifications to try again, and presses a restart cut off. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
   memory doesn't survive that.
 - **The apps** keep their state on the main thread.
 

@@ -2,10 +2,10 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { AwsV4Signer } from "aws4fetch";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pressIn, startEnds, TIMES } from "../src/lock";
+import { failureText, pressIn, startEnds, TIMES } from "../src/lock";
 import type { VanNow } from "../src/protocol";
 import { isLate } from "../src/times";
-import { request, VAN } from "./helpers";
+import { APP, connect, fakeApple, HUB, hello, query, request, ring, settle, VAN } from "./helpers";
 
 const MADE_UP = ["someone@example.test", "test-ram-password", "9731", btoa("9731"), "VIN-SECRET", "UID-SECRET"];
 const KEYS = ["AWS-SECRET", "AWS-SESSION", "PIN-TOKEN", "LOGIN-TOKEN", "JWT-SECRET"];
@@ -308,7 +308,143 @@ describe("asking how it went", () => {
   });
 });
 
+describe("a press that's to be told of", () => {
+  const MINE = "phone-siri";
+  let apple: ReturnType<typeof fakeApple>;
+  beforeEach(async () => {
+    apple = fakeApple(); // in front of the made-up Ram: it takes only what's Apple's
+    for (const table of ["devices", "problems", "deliveries", "jobs"]) await query(`DELETE FROM ${table}`);
+    for (const [install, letter] of [
+      [MINE, "b"],
+      ["phone-other", "c"],
+    ])
+      await (
+        await request(
+          "/devices",
+          { method: "POST", body: JSON.stringify({ install, token: letter.repeat(64), env: "sandbox" }) },
+          APP,
+        )
+      ).text(); // read, or the request stays open and holds the object
+  });
+  afterEach(() => apple.restore());
+  const pushed = () => apple.sent.map((s) => [s.token[0], s.body.aps.alert.body]);
+  const jobs = () => query("SELECT name FROM jobs WHERE name = 'presses'");
+  const cutOff = (id: string, tell: string | null) =>
+    query("INSERT INTO van (id, do, at, state, tell) VALUES (?, 'start', ?, 'pending', ?)", id, Date.now(), tell);
+
+  it("works on a server whose table is from before", async () => {
+    await query("DROP TABLE van");
+    await query(
+      "CREATE TABLE van (id TEXT PRIMARY KEY, do TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, why TEXT)",
+    );
+    await query("INSERT INTO van (id, do, at, state) VALUES ('old', 'lock', ?, 'done')", Date.now());
+    await evictDurableObject(object());
+    expect((await ask("old")).last?.state).toBe("done");
+    expect((await press("lock", { tell: MINE })).ok).toBe(true);
+  });
+
+  it("is pushed once, to the phone that asked alone, with why it failed", async () => {
+    replies.remote = { status: 403 };
+    const id = newId();
+    await press("start", { id, tell: MINE });
+    await press("start", { id, tell: MINE }); // the same one asked about again
+    await ring();
+    await ring();
+    expect(pushed()).toEqual([["b", "The engine didn't start: The van refused"]]);
+    expect(apple.sent[0].body.aps).toMatchObject({ alert: { title: "Van" }, "interruption-level": "time-sensitive" });
+  });
+
+  it("is pushed when the van never answers", async () => {
+    replies.status = { body: { responseStatus: "pending" } };
+    await press("unlock", { tell: MINE });
+    await ring();
+    expect(pushed()).toEqual([["b", "No answer from the van. It may have unlocked"]]);
+  });
+
+  it("isn't when it worked, or didn't ask", async () => {
+    await press("start", { tell: MINE });
+    replies.remote = { status: 403 };
+    await press("start");
+    await press("start", { tell: true });
+    await ring();
+    expect(pushed()).toEqual([]);
+  });
+
+  it("is told of after a restart in the middle, with nobody asking", async () => {
+    await cutOff("cut-off-1", MINE);
+    await cutOff("cut-off-2", null);
+    // What taking them had set, which outlives a restart.
+    await query("INSERT OR REPLACE INTO jobs (name, at) VALUES ('presses', ?)", Date.now() + 120_000);
+    await runInDurableObject(object(), (_, state) => state.storage.setAlarm(Date.now() + 120_000));
+    await ring("presses");
+    await ring("deliver");
+    await settle(); // the alarm may have gone off by itself, and be sending it
+    expect(pushed()).toEqual([["b", "No answer from the van. The engine may have started"]]);
+    expect(await query("SELECT id, state FROM van ORDER BY id")).toEqual([
+      { id: "cut-off-1", state: "no-answer" },
+      { id: "cut-off-2", state: "pending" }, // whoever tapped it asks
+    ]);
+    expect(await jobs()).toEqual([]);
+  });
+
+  it("is looked at again while it's still under way, and left alone", async () => {
+    replies.status = { waitMs: 150 };
+    const id = newId();
+    const r = await open("start", { id, tell: MINE });
+    expect(await jobs()).toHaveLength(1);
+    await ring("presses");
+    expect((await ask(id)).last?.state).toBe("pending");
+    expect(await jobs()).toHaveLength(1);
+    expect((await lines(r)).at(-1)?.ok).toBe(true);
+    await ring("deliver");
+    expect(pushed()).toEqual([]);
+  });
+
+  it("isn't ended by the hub's list of what's wrong", async () => {
+    const appleBack = new Promise<number>((r) => setTimeout(() => r(200), 100));
+    apple.answer["b".repeat(64)] = appleBack;
+    replies.remote = { status: 403 };
+    await press("lock", { tell: MINE });
+    const hub = await connect("/hub", HUB);
+    hub.send(hello("boot-van"));
+    await hub.nextOfType("welcome");
+    hub.send({ t: "problemsNow", on: [], over: [], happened: [] });
+    await hub.nextOfType("problemsHad");
+    await settle();
+    await ring();
+    await ring();
+    expect(pushed()).toEqual([["b", "The van didn't lock: The van refused"]]);
+    hub.close();
+  });
+
+  it("says in the log when that phone can't be pushed to", async () => {
+    replies.remote = { status: 403 };
+    await press("lock", { id: "FEEDBEEF-1", tell: "phone-unknown" });
+    await ring();
+    expect(pushed()).toEqual([]);
+    expect(
+      (await logs()).filter((l) => l.startsWith("cmd feedbeef: ") && l.includes("registered for push")),
+    ).toHaveLength(1);
+  });
+});
+
 describe("the plain parts", () => {
+  it("words each failure for a notification", () => {
+    const all = ["start", "stop", "lock", "unlock"] as const;
+    expect(all.map((d) => failureText(d, { state: "failed", why: "ram-down" }))).toEqual([
+      "The engine didn't start: Ram is down",
+      "The engine didn't stop: Ram is down",
+      "The van didn't lock: Ram is down",
+      "The van didn't unlock: Ram is down",
+    ]);
+    expect(all.map((d) => failureText(d, { state: "no-answer" }))).toEqual([
+      "No answer from the van. The engine may have started",
+      "No answer from the van. The engine may have stopped",
+      "No answer from the van. It may have locked",
+      "No answer from the van. It may have unlocked",
+    ]);
+  });
+
   it("late, the end of a start, and who pressed", () => {
     expect([4_900, 5_100, -4_900, -5_100].map((ago) => isLate(100_000 - ago, 100_000))).toEqual([
       false,
@@ -322,6 +458,7 @@ describe("the plain parts", () => {
       1500,
     ]);
     const from = (f: unknown) => pressIn({ id: "a", do: "lock", at: 1, from: f })?.from;
+    expect(from("siri 3fa9c1d2")).toBe("siri 3fa9c1d2");
     expect([from("watch 77aa77aa"), from("phone"), from("x\nfake line"), from(undefined)]).toEqual([
       "watch 77aa77aa",
       "phone",

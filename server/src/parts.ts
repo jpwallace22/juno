@@ -6,7 +6,7 @@ import type { Can, ToApp, ToHub } from "./protocol";
 export type Level = "info" | "warn" | "error";
 
 /// What the object wakes up for (van.ts, "Jobs").
-export type Job = "liveOff" | "deliver";
+export type Job = "liveOff" | "deliver" | "presses";
 
 export interface Parts {
   sql: SqlStorage;
@@ -17,6 +17,7 @@ export interface Parts {
   toApps(msg: ToApp): void;
   toHub(msg: ToHub): boolean; // false: the hub isn't connected
   hubCan(what: Can): boolean; // whether the connected hub understands it
+  tell(install: string, id: string, text: string): void; // a notification to one phone, about a press on the van's buttons
   job(name: Job, at: number | null): void; // when the object is to wake up for it, Unix ms; null: not at all
 }
 

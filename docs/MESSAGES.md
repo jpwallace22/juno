@@ -82,7 +82,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `POST /notify/test` | A test notification to every phone |
 
 **What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
-the hub's settings, and which phones were told about which problem, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
+the hub's settings, and which phones were told about which problem or press, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 
 ## Hub to server
@@ -457,7 +457,8 @@ same whichever way the app reaches the hub. Ram doesn't say whether this van is 
 | `id` | Made by the app for each tap. The same one again is never sent to Ram twice: it gets that press's answer |
 | `do` | `lock`, `unlock`, `start`, `stop` |
 | `at` | When it was tapped, Unix **milliseconds**, by the server's clock: the app corrects its own by `now` |
-| `from` | `phone` or `watch`, and the first 8 characters of its install id. For the logs |
+| `from` | `phone` or `watch`, and the first 8 characters of its install id; `siri 3fa9c1d2` for one Siri made on that phone. For the logs |
+| `tell` | An install id, as in `POST /devices`: if the press doesn't work, that phone gets [a notification](NOTIFICATIONS.md#a-press-siri-made). Siri's have it. Missing for a tap |
 
 The answer is two lines of JSON: `vanTaken` (`id`) at once, then `vanAck` (`id`, `ok`, `van`) when it's settled, within 90 s. A press that's settled
 already gets only the second. If the app leaves, the press goes on: it asks `GET /van?id=` later.

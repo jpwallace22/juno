@@ -64,8 +64,11 @@ export class Van extends DurableObject<Env> {
         tries INTEGER NOT NULL, due INTEGER, why TEXT, -- why: the last failure, logged once
         PRIMARY KEY (problem, install));
       CREATE TABLE IF NOT EXISTS jobs (name TEXT PRIMARY KEY, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS van (id TEXT PRIMARY KEY, do TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, why TEXT);
+      CREATE TABLE IF NOT EXISTS van (id TEXT PRIMARY KEY, do TEXT NOT NULL, at INTEGER NOT NULL, state TEXT NOT NULL, why TEXT, tell TEXT);
     `);
+    // A table from before presses could be told of.
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('van') WHERE name = 'tell'").toArray().length)
+      this.sql.exec("ALTER TABLE van ADD COLUMN tell TEXT");
     this.parts = {
       sql: this.sql,
       now: () => Date.now(),
@@ -75,6 +78,7 @@ export class Van extends DurableObject<Env> {
       toApps: (msg) => this.toApps(msg),
       toHub: (msg) => this.toHub(msg),
       hubCan: (what) => this.sessions.hubCan(what),
+      tell: (install, id, text) => this.delivery.pressFailed(install, id, text),
       job: (name, at) => this.job(name, at),
     };
     this.moveEpisodes();
@@ -138,6 +142,7 @@ export class Van extends DurableObject<Env> {
     for (const { name } of due) {
       this.job(name, null);
       if (name === "deliver") await this.delivery.deliver();
+      else if (name === "presses") this.presses.check();
       else this.sessions.watchedEnough();
     }
   }
