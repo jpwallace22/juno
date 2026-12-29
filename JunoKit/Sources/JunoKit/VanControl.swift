@@ -18,8 +18,8 @@ public struct VanControl: Equatable, Sendable {
         public var solid = false
     }
 
+    enum State: Equatable, Sendable { case waiting, done, failed(String), unsure }
     private struct Press: Equatable, Sendable {
-        enum State: Equatable, Sendable { case waiting, done, failed(String), unsure }
         var id: String
         var what: Do
         var tapped: Date
@@ -102,16 +102,22 @@ public struct VanControl: Equatable, Sendable {
     }
 
     private func minutesLeft(at now: Date) -> Int? {
-        guard let left = until?.timeIntervalSince(now + ahead), left > 0 else { return nil }
-        return Int((left / 60).rounded(.up))
+        startEnds(at: now).map { Int(($0.timeIntervalSince(now) / 60).rounded(.up)) }
+    }
+
+    /// When Juno's remote start ends, by this device's clock. Nil if none is running.
+    public func startEnds(at now: Date) -> Date? {
+        guard let ends = until.map({ $0 - ahead }), ends > now else { return nil }
+        return ends
     }
 
     // MARK: Taps
 
     /// A tap that asks `what` (what the button said when the finger went down). Gives when it was tapped by the server's
-    /// clock, Unix milliseconds. Nil: this button is still waiting for its last one.
-    public mutating func press(_ b: Button, _ what: Do, id: String, at now: Date) -> Int? {
-        guard !waiting(b) else { return nil }
+    /// clock, Unix milliseconds. Nil: this button is still waiting for its last one. `over`: unless that asked something else, as "stop" does
+    /// said straight after "start". Ram gets them in that order.
+    public mutating func press(_ b: Button, _ what: Do, id: String, at now: Date, over: Bool = false) -> Int? {
+        guard !waiting(b) || (over && presses[b]?.what != what) else { return nil }
         presses[b] = Press(id: id, what: what, tapped: now, since: now)
         return Int(((now + ahead).timeIntervalSince1970 * 1000).rounded())
     }
@@ -121,6 +127,7 @@ public struct VanControl: Equatable, Sendable {
         change(id) { $0.taken = true }
     }
     public func isTaken(_ id: String) -> Bool { press(id)?.taken ?? false }
+    func state(of id: String) -> State? { press(id)?.state }
 
     /// It didn't happen, and this app knows it by itself.
     public mutating func failed(_ id: String, _ why: String, at now: Date) {
@@ -163,7 +170,7 @@ public struct VanControl: Equatable, Sendable {
         }
         change(id) {
             $0.taken = true
-            let state: Press.State =
+            let state: State =
                 switch last.state {
                 case "pending": .waiting
                 case "done": .done

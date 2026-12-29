@@ -46,6 +46,8 @@ export default {
       "/app",
       "/snapshot",
       "/history",
+      "/history/spans",
+      "/day",
       "/settings",
       "/cmd",
       "/logs",

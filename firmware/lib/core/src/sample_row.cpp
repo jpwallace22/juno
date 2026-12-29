@@ -24,6 +24,8 @@ void writeRow(JsonArray r, const Sample& s, uint32_t minute) {
     put(r, s.dishLatencyMs);
     put(r, s.co2Ppm);                           // 13: rows from before the CO2 sensor end at 12
     put(r, s.fanSpeed), putByte(r, s.fanMode);  // 14, 15: from before the fan, at 13
+    const auto used = usedW(s);                 // 16: worked out from the row, so it isn't read back
+    put(r, used ? int16_t(*used) : kUnknown);
 }
 
 std::optional<Sample> readRow(JsonArrayConst r, int64_t bootMinute) {

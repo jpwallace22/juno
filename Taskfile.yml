@@ -55,8 +55,8 @@ tasks:
     deps: [lint:swift, lint:cpp, lint:server, lint:go, lint:scripts, lint:rules]
 
   test:
-    desc: Run every test (JunoKit, hub, fan board, server, Go tools, agent guard) and the docs check
-    deps: [app:test, hub:test, fan:test, server:test, tools:test, guard:test, docs:check]
+    desc: Run every test (JunoKit, Siri's tools, hub, fan board, server, Go tools, agent guard) and the docs check
+    deps: [app:test, app:test:siri, hub:test, fan:test, server:test, tools:test, guard:test, docs:check]
 
   build:
     desc: Build everything without installing it (hub, fan board, iPhone and watch apps)
@@ -159,6 +159,26 @@ tasks:
       - "../firmware/test/fixtures/**/*"
     cmds:
       - swift test
+
+  app:test:siri:
+    desc: Test Siri's tools in the iOS Simulator, on demo data
+    sources:
+      - "Taskfile.yml"
+      - "{{.XCODE}}"
+      - "project.yml"
+      - "Juno/**/*"
+      - "JunoSiriTests/**/*"
+      - "JunoKit/Sources/**/*"
+      - "PhoneWidgets/**/*"
+      - "Watch/**/*"
+      - "WatchWidgets/**/*"
+      - "Shared/**/*"
+    cmds:
+      - test -f Juno/Secrets.swift || cp Juno/Secrets.swift.example Juno/Secrets.swift
+      - xcodegen generate -q
+      - >-
+        xcodebuild test -project Juno.xcodeproj -scheme Juno -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest'
+        -derivedDataPath build -quiet
 
   app:deploy:
     desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"

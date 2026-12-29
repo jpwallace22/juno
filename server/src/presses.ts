@@ -1,11 +1,11 @@
 // The van's locks and engine (docs/MESSAGES.md, "The van"): each press is saved, sent to Ram once and settled. What Ram's
 // answers mean is lock.ts's; talking to Ram is ram.ts's.
 
-import { type Press, type Result, resultOf, type State, startEnds, TIMES, type Why, WORDS } from "./lock";
+import { failureText, type Press, type Result, resultOf, type State, startEnds, TIMES, type Why, WORDS } from "./lock";
 import { cmd, type Parts } from "./parts";
 import type { ToPresser, VanNow } from "./protocol";
-import { Ram, type RamEnv, RamError, type Session } from "./ram";
-import { isLate } from "./times";
+import { type Do, Ram, type RamEnv, RamError, type Session } from "./ram";
+import { isLate, WAITS } from "./times";
 
 const KEEP_PRESSES_MS = 14 * 24 * 3600 * 1000;
 
@@ -55,6 +55,20 @@ export class Presses {
 
   private settle(id: string, r: Result): void {
     this.parts.sql.exec("UPDATE van SET state = ?, why = ? WHERE id = ?", r.state, r.why ?? null, id);
+    if (r.state === "done") return;
+    const p = this.parts.sql
+      .exec<{ do: Do; tell: string | null }>("SELECT do, tell FROM van WHERE id = ?", id)
+      .toArray()[0];
+    if (p?.tell) this.parts.tell(p.tell, id, failureText(p.do, r));
+  }
+
+  /// Settles what a restart cut off, for presses that are to be told of: nobody may ever ask about them.
+  check(): void {
+    const open = this.parts.sql
+      .exec<{ id: string }>("SELECT id FROM van WHERE state = 'pending' AND tell IS NOT NULL")
+      .toArray();
+    for (const { id } of open) this.pressed(id);
+    if (open.some(({ id }) => this.pressing.has(id))) this.parts.job("presses", this.parts.now() + WAITS.pressAgain);
   }
 
   /// Answers `vanTaken` at once and `vanAck` when it's settled. An id it has had gets that press's answer: nothing is
@@ -65,7 +79,14 @@ export class Presses {
       const late = isLate(p.at, now);
       const ago = `${((now - p.at) / 1000).toFixed(1)} s`;
       this.parts.sql.exec("DELETE FROM van WHERE at < ?", now - KEEP_PRESSES_MS);
-      this.parts.sql.exec("INSERT INTO van (id, do, at, state) VALUES (?, ?, ?, 'pending')", p.id, p.do, now);
+      this.parts.sql.exec(
+        "INSERT INTO van (id, do, at, state, tell) VALUES (?, ?, ?, 'pending', ?)",
+        p.id,
+        p.do,
+        now,
+        p.tell ?? null,
+      );
+      if (p.tell) this.parts.job("presses", now + WAITS.pressOver);
       if (late) {
         this.parts.log("warn", `${cmd(p.id)}: ${p.do} from ${p.from}: refused: tapped ${ago} ago`);
         this.settle(p.id, { state: "failed", why: "late" });

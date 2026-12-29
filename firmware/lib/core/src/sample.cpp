@@ -57,6 +57,11 @@ Sample takeSample(const VanState& v, Millis now) {
     return s;
 }
 
+std::optional<int> usedW(const Sample& s) {
+    if (s.solarW == kUnknown || s.batteryCentiV == kUnknown || s.batteryDeciA == kUnknown) return std::nullopt;
+    return int(std::lround(s.solarW - s.batteryCentiV / 100.0 * (s.batteryDeciA / 10.0)));
+}
+
 DaySpan today(int64_t now, int64_t upS) {
     const time_t t = time_t(now);
     struct tm local;

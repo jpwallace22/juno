@@ -203,11 +203,13 @@ final class RemoteVan {
 
     private func request(_ path: String) -> URLRequest { ServerRoute.request(path) }
 
+    /// The server's copy. `watching`: and the hub is to go on speaking, which the live view asks for by itself.
     @MainActor
-    func refresh() async {
-        guard !demo else { return }
+    @discardableResult
+    func refresh(watching: Bool = false) async -> ServerSnapshot? {
+        guard !demo else { return nil }
         do {
-            let s = try await route.snapshot(watching: false)  // the live view does that
+            let s = try await route.snapshot(watching: watching)
             reachedServer = .now
             refreshFailure = nil
             Log.flush()
@@ -218,6 +220,7 @@ final class RemoteVan {
                 onSnapshot?(snap, Date(timeIntervalSince1970: at), route.written(snap.presses))
             }
             if problemKinds.isEmpty { await fetchProblemKinds() }
+            return s
         } catch let error as ServerRoute.Failure {
             refreshFailed(error.localizedDescription)
         } catch let error as DecodingError {
@@ -225,6 +228,30 @@ final class RemoteVan {
         } catch {
             // No internet: keep what we had; the hub card shows how old it is.
             Log.note("server: not reached (\(error.localizedDescription))")
+        }
+        return nil
+    }
+
+    /// The hub's word from now on, through the server: its copy can be 15 min old, but the hub speaks up when someone is watching.
+    /// What there is if it's offline, or slower than this.
+    @MainActor
+    func freshen(within most: Duration = .seconds(6)) async {
+        let deadline = ContinuousClock.now + most
+        var asked: Double?
+        while let s = await refresh(watching: true), s.hubOnline, ContinuousClock.now < deadline {
+            guard let now = s.now.map({ Double($0) / 1000 }) else { return }
+            asked = asked ?? now
+            if let at = s.at, at >= asked! - 2 { return }
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// Today's lows and highs, from the server's copy: they come by themselves only over Bluetooth and the live view.
+    @MainActor
+    func fetchDay() async {
+        guard !demo else { return }
+        do { day = try await route.get("/day") } catch {
+            Log.info("server: /day failed: \(error.localizedDescription)")
         }
     }
 

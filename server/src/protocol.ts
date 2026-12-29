@@ -11,6 +11,8 @@ export type Snapshot = Record<string, unknown>;
 ///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm, fanSpeed, fanMode]; minute = Unix seconds / 60; null = unknown.
 ///  (Newer values are added at the end: rows from before CO2 or the fan are shorter.)
 export type HistoryRow = (number | null)[];
+/// One column of history over a while: how many rows had it, its lowest and highest with their minutes, and its sum.
+export type HistorySpan = { n: number; lo?: number; loAt?: number; hi?: number; hiAt?: number; sum?: number };
 
 /// One notification in the hub's catalogue, and where its switch sits.
 export interface ProblemKind {

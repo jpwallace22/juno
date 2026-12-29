@@ -39,6 +39,10 @@ constexpr size_t kHistoryCapacity = 7 * 24 * 60;  // 7 days
 
 Sample takeSample(const VanState& v, Millis now);
 
+/// What everything in the van used in that minute, W: solar's watts less those going into the battery, which only solar
+/// charges. Kept as it is when a little below 0: the two aren't read at the same instant, and it evens out over a day.
+std::optional<int> usedW(const Sample& s);
+
 /// The day the lows, highs and totals are for: local midnight to midnight. `from`: its first minute, counted as in Sample.
 struct DaySpan {
     int32_t from = 0, minutes = 0;              // 23 or 25 hours long when the clocks change
@@ -145,10 +149,26 @@ std::optional<int> solarIn(At at, size_t count, const DaySpan& day) {
     return sum.wh();
 }
 
+/// Energy used in a day, and the minutes it was measured for: never made up for the rest.
+struct Used {
+    int wh = 0, minutes = 0;
+};
+template <typename At>
+Used usedIn(At at, size_t count, const DaySpan& day) {
+    int32_t wattMinutes = 0;
+    Used u;
+    Sample s;
+    for (size_t i = 0; i < count && at(i, s) && s.upMin >= day.from; i++)  // newest first
+        if (const auto w = usedW(s); w && day.has(s.upMin)) wattMinutes += *w, u.minutes++;
+    u.wh = int((wattMinutes + (wattMinutes < 0 ? -30 : 30)) / 60);
+    return u;
+}
+
 /// The graphs, and today's figures.
 struct Day {
     Series battery, inside, solar, fridge, air, fan;  // %, heater's unit, W, °F × 10, CO2 ppm, speed × 10
     std::optional<int> solarWh;                       // collected today
+    Used used;                                        // today
     DaySpan today;
 };
 /// `today` unknown: the graphs alone.
@@ -161,6 +181,7 @@ Day dayOf(At at, size_t count, int32_t nowUpMin, const DaySpan& today) {
             daySeries(at, count, nowUpMin, today, &Sample::co2Ppm),
             daySeries(at, count, nowUpMin, today, &Sample::fanSpeed, 48, 10),
             solarIn(at, count, today),
+            usedIn(at, count, today),
             today};
 }
 

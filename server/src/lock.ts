@@ -13,7 +13,8 @@ export const TIMES = {
 };
 const START_S = 15 * 60; // how long a remote start runs
 
-export type Press = { id: string; do: Do; at: number; from: string };
+/// `tell`: the phone (its install id) to notify if it fails, as whoever pressed isn't looking. Missing for a tap.
+export type Press = { id: string; do: Do; at: number; from: string; tell?: string };
 export type State = "pending" | "done" | "failed" | "no-answer";
 export type Why = "late" | "ram-down" | "ram-sign-in" | "refused";
 export type Result = { state: State; why?: Why };
@@ -25,13 +26,32 @@ export const WORDS: Record<Why, string> = {
   refused: "The van refused",
 };
 
+const FAILED: Record<Do, string> = {
+  start: "The engine didn't start",
+  stop: "The engine didn't stop",
+  lock: "The van didn't lock",
+  unlock: "The van didn't unlock",
+};
+const UNSURE: Record<Do, string> = {
+  start: "The engine may have started",
+  stop: "The engine may have stopped",
+  lock: "It may have locked",
+  unlock: "It may have unlocked",
+};
+/// What the notification says of a press that didn't work.
+export const failureText = (what: Do, r: Result): string =>
+  r.state === "failed"
+    ? `${FAILED[what]}${r.why ? `: ${WORDS[r.why]}` : ""}`
+    : `No answer from the van. ${UNSURE[what]}`;
+
 /// The press in a message; null if it isn't one.
 export function pressIn(b: unknown): Press | null {
   const m = (b ?? {}) as Record<string, unknown>;
   if (typeof m.id !== "string" || !m.id || m.id.length > 64 || typeof m.at !== "number") return null;
   if (m.do !== "lock" && m.do !== "unlock" && m.do !== "start" && m.do !== "stop") return null;
-  const from = typeof m.from === "string" && /^(phone|watch)( [0-9a-z]{1,8})?$/i.test(m.from) ? m.from : "an app";
-  return { id: m.id, do: m.do, at: m.at, from };
+  const from = typeof m.from === "string" && /^(phone|watch|siri)( [0-9a-z]{1,8})?$/i.test(m.from) ? m.from : "an app";
+  const tell = typeof m.tell === "string" && m.tell && m.tell.length <= 64 ? { tell: m.tell } : {};
+  return { id: m.id, do: m.do, at: m.at, from, ...tell };
 }
 
 /// "Failed" means it didn't happen. If that isn't certain, it's `no-answer`.

@@ -73,7 +73,7 @@ public enum HubMessage {
 
     /// Snapshots every 5 s (foreground) or not (background, where only problems matter).
     public static func live(_ on: Bool) -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["t": "live", "on": on])) ?? Data()
+        (try? JSONSerialization.data(withJSONObject: ["t": "live", "on": on], options: .sortedKeys)) ?? Data()
     }
 
     /// The message type of a decoded JSON message, e.g. "welcome" or "settings".

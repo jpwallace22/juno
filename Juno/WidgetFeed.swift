@@ -8,7 +8,8 @@ import JunoKit
 /// minute's `day` in the background, and new ones for a tap on the widget. iOS decides when to draw them. Also its fan button.
 @MainActor
 final class WidgetFeed {
-    private let hub: HubBLE
+    private let link: HubLink
+    private var hub: HubBLE { link.bluetooth }
     private let remote: RemoteVan
     private var glances = 0
     /// The fan button's presses, until the hub's list has them.
@@ -20,10 +21,10 @@ final class WidgetFeed {
     /// iOS gives a widget's button about 30 s. The fan and its lid take a few seconds; later, the next reading shows it.
     private static let fanStopsWithin: Duration = .seconds(12)
 
-    init(hub: HubBLE, remote: RemoteVan) {
-        self.hub = hub
+    init(link: HubLink, remote: RemoteVan) {
+        self.link = link
         self.remote = remote
-        hub.onGlance = { [weak self] g in MainActor.assumeIsolated { self?.heard(g) } }
+        link.bluetooth.onGlance = { [weak self] g in MainActor.assumeIsolated { self?.heard(g) } }
     }
 
     /// A tap: the hub over Bluetooth, and the server at the same time in case it isn't in reach.
@@ -69,16 +70,13 @@ final class WidgetFeed {
     /// Whether the hub took it; nil if that isn't known.
     private func sendFanOff() async -> Bool? {
         let command = RemoteFanCommand(mode: .off), id = UUID().uuidString, made = Ticks.now()
-        hub.start()
-        await wait(Self.hubAnswersWithin) { self.hub.state == .signedIn }
+        _ = await link.findBluetooth()
         failed = false
         presses.ask(command, id: id, made: made)
-        if hub.send(command, id: id, made: made) {
-            Log.info(CommandLog.line(id, "\(command.logged) sent over Bluetooth, from the widget"))
+        let sent = await link.sendFromBackground(command, id: id, made: made, by: "the widget", viaServer: remote)
+        if let r = sent.refused { refused(r) }
+        if sent.overBluetooth {
             await wait(Self.hubAnswersWithin) { self.failed || self.presses.held.isEmpty }
-        } else {
-            Log.info(CommandLog.line(id, "\(command.logged) sent to the server, from the widget"))
-            if let r = await remote.route.press(command, id: id, made: made, answerWithin: 10) { refused(r) }
         }
         if failed { return false }
         return presses.held.isEmpty ? true : nil

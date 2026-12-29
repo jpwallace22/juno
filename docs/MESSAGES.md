@@ -68,7 +68,9 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `GET /hub` | The hub's WebSocket. A new one replaces the old |
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
 | `GET /snapshot` | As [`state`](#server-to-phone). For the watch, the complication and hub status. It counts as watching, so `live` goes on, and off 30 s after the last one. With `?once` it doesn't: for a reading in the background |
-| `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
+| `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth. Or with `at`, up to 100 minutes in order, separated by commas: the last row up to each, as far back as the one before it, or null |
+| `GET /history/spans` | One column (`col`, its number in a [row](#history-row)) between each two minutes of `at`, as above. `spans`: `n` (rows that had it), `lo`, `loAt`, `hi`, `hiAt`, `sum`; just `n` 0 if none did. For a past day's low, high and total |
+| `GET /day` | The hub's latest [`day`](#day), without `t` |
 | `POST /cmd` | A command (`heater` or `fan`). Answers `{"t":"sent"}` as soon as it's passed on, and how it went is in [`presses`](#presses); or with [`refused`](#server-to-phone). `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |
@@ -82,7 +84,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `POST /notify/test` | A test notification to every phone |
 
 **What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
-the hub's settings, and which phones were told about which problem, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
+the hub's settings, and which phones were told about which problem or press, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 
 ## Hub to server
@@ -341,7 +343,7 @@ One object per device, missing until the hub has heard it. The apps show the hub
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
+| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
 | `solar` | `w`, `state`, `yieldWh` collected since midnight (missing until the hub knows the time), `v`, `a`, `err`, `loadA`, `warn` |
 | `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
@@ -395,6 +397,7 @@ One array a minute, in this order. Null is unknown. New values go on the end, so
 | 13 | CO₂ | ppm |
 | 14 | Fan speed | 0–10 |
 | 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
+| 16 | Used by everything in the van | W. A little below 0 now and then ([`HUB.md`](HUB.md#history)) |
 
 ## Settings
 
@@ -457,7 +460,8 @@ same whichever way the app reaches the hub. Ram doesn't say whether this van is 
 | `id` | Made by the app for each tap. The same one again is never sent to Ram twice: it gets that press's answer |
 | `do` | `lock`, `unlock`, `start`, `stop` |
 | `at` | When it was tapped, Unix **milliseconds**, by the server's clock: the app corrects its own by `now` |
-| `from` | `phone` or `watch`, and the first 8 characters of its install id. For the logs |
+| `from` | `phone` or `watch`, and the first 8 characters of its install id; `siri 3fa9c1d2` for one Siri made on that phone. For the logs |
+| `tell` | An install id, as in `POST /devices`: if the press doesn't work, that phone gets [a notification](NOTIFICATIONS.md#a-press-siri-made). Siri's have it. Missing for a tap |
 
 The answer is two lines of JSON: `vanTaken` (`id`) at once, then `vanAck` (`id`, `ok`, `van`) when it's settled, within 90 s. A press that's settled
 already gets only the second. If the app leaves, the press goes on: it asks `GET /van?id=` later.

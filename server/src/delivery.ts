@@ -2,7 +2,7 @@
 // target. This keeps one delivery for each problem and phone: the latest thing that phone should be shown, until Apple has
 // taken it or it no longer matters.
 
-import type { Parts } from "./parts";
+import { cmd, type Parts } from "./parts";
 import type { Happened, ProblemChange, ProblemKind, ProblemOn } from "./protocol";
 import {
   type Notice,
@@ -147,12 +147,25 @@ export class Delivery {
     const listed = new Set(on.map((c) => c.id));
     for (const p of this.p.sql.exec<Problem>("SELECT * FROM problems WHERE over IS NULL").toArray())
       if (!listed.has(p.id)) this.endedWith(p.id, `${this.title(p)}: back to normal`);
-    for (const h of happened) {
-      if (this.problem(h.id)) continue;
-      this.add(h.id, h.key, wordsOf(h), h.at, 0);
-      this.p.sql.exec("UPDATE problems SET over = ? WHERE id = ?", Math.floor(this.p.now() / 1000), h.id);
-    }
+    for (const h of happened) this.once(h.id, h.key, wordsOf(h), h.at);
     return [...over, ...happened].map((x) => x.id);
+  }
+
+  /// Something that happened, rather than being on: over from the start, so the hub's list never ends it.
+  private once(id: string, key: string, words: Words, at: number, only?: string): void {
+    if (this.problem(id)) return;
+    this.add(id, key, words, at, 0, only);
+    this.p.sql.exec("UPDATE problems SET over = ? WHERE id = ?", Math.floor(this.p.now() / 1000), id);
+  }
+
+  /// A press on the van's buttons that didn't work, for the one phone that asked to be told. The server's own, as it carried
+  /// the press out: the hub's catalogue doesn't have it.
+  pressFailed(install: string, id: string, text: string): void {
+    const words: Words = { title: "Van", body: text, level: "timeSensitive", tap: "van" };
+    this.once(`van.${id}`, "van-press", words, Math.floor(this.p.now() / 1000), install);
+    if (!this.p.sql.exec("SELECT 1 FROM devices WHERE install = ?", install).toArray().length)
+      this.p.log("warn", `${cmd(id)}: "${text}" not sent: phone ${install.slice(0, 8)} isn't registered for push`);
+    this.next();
   }
 
   private endedWith(id: string, text: string): void {
@@ -186,7 +199,8 @@ export class Delivery {
     this.add(id, key, words, since, reminded);
   }
 
-  private add(id: string, key: string, words: Words, since: number, reminded: number): void {
+  /// `only`: for this phone alone, not every one.
+  private add(id: string, key: string, words: Words, since: number, reminded: number, only?: string): void {
     this.p.sql.exec(
       "INSERT INTO problems (id, key, collapse, notice, since, reminded) VALUES (?, ?, ?, ?, ?, ?)",
       id,
@@ -197,6 +211,7 @@ export class Delivery {
       reminded,
     );
     if (!this.isOn(key)) this.p.log("info", `problem ${key}: started (notifications off for it)`);
+    else if (only) this.want(id, words, "install = ?", only);
     else this.want(id, words, "install NOT IN (SELECT install FROM deliveries WHERE problem = ? AND shown = 1)", id);
   }
 

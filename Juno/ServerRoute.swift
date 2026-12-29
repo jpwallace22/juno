@@ -49,6 +49,17 @@ final class ServerRoute {
         return s
     }
 
+    /// Something else the server keeps, as it has it.
+    @MainActor
+    func get<Answer: Decodable>(_ path: String, as: Answer.Type = Answer.self) async throws -> Answer {
+        var r = Self.request(path)
+        r.timeoutInterval = 10
+        let (data, response) = try await session.data(for: r)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw Failure.status(status) }
+        return try JSONDecoder().decode(Answer.self, from: data)
+    }
+
     /// Nil if it's on its way, or may be: the hub's list will say how it went. `made`: by `Ticks`. The server is asked the time first if it isn't
     /// known; a press that can't be on its way within `Waits.reach` fails and was never sent.
     @MainActor

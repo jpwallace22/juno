@@ -125,6 +125,22 @@ sequenceDiagram
 The app asks the server, whichever way it reaches the hub. The server saves the press, sends it to Ram once, and says how it went. If nobody can tell, it says that.
 More in [`MESSAGES.md`](MESSAGES.md#the-van).
 
+### Siri
+
+Siri AI (iOS 27.3) is given the whole van, and works out herself what to use:
+
+| | Where | What it is |
+|---|---|---|
+| The skill | `Juno/Skills.skillsbundle` | What Juno is and how the van works, in plain English. She reads it when a request is about the van |
+| The tools | `Juno/SiriTools.swift` | What she can read (now, and the last 30 days) and do (engine, locks, fan, heater). She picks by their descriptions |
+| What they run | `Juno/SiriVan.swift` | The same `HubLink` and `VanLink` as the screens, with Juno in the background |
+
+- **She reasons, the hub decides.** She gets the hub's numbers, words and levels as they are, each with its time and whether it's old. A new figure for her is worked out on the hub.
+- **Nothing is asked first, and nothing is silent.** A tool returns what came of it. The fan's and heater's also return how it was before, so "cancel" can put it back, and how it is after: the hub leaves out what a mode doesn't have, and
+  still says "done".
+- **The engine and locks** return once the server has the press, since Ram can take 90 s. If it fails after that, the server tells the phone that asked ([`NOTIFICATIONS.md`](NOTIFICATIONS.md#a-press-siri-made)).
+- **History** comes from the server, so it needs the internet. Propane and Space Beam aren't in it.
+
 ### Settings
 
 Changed on the hub's screen or console, or by an app over Bluetooth, the hub saves them, raises their version and sends them to everyone. Changed through the server, the server
@@ -133,7 +149,7 @@ raises the version of its copy and sends that on, or keeps it until the hub is b
 
 ### A notification
 
-The hub decides something is wrong and words it. The server sends it to every phone once. With no internet, the hub gives it to a phone in range over Bluetooth, which shows it itself.
+The hub decides something is wrong and words it. The server sends it to every phone once. If an engine or lock press of Siri's fails, the server decides and words it, for the phone that asked. With no internet, the hub gives it to a phone in range over Bluetooth, which shows it itself.
 More in [`NOTIFICATIONS.md`](NOTIFICATIONS.md#how-one-gets-to-you).
 
 ### History and logs
@@ -165,8 +181,8 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 - **The hub** has a main loop and a few tasks, for work that would otherwise hold up a command ([`HUB.md`](HUB.md#how-the-code-is-laid-out)). They share `hub::state` under one lock. Reaching the server
   and the dish has its own, so a press never waits for the internet. It
   has one Bluetooth radio, which makes one connection at a time, for a press before a reading.
-- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view, and
-  notifications to try again. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
+- **The server** is one Durable Object, one event at a time. It has one alarm, set for the first of what's due (`jobs`): ending the live view,
+  notifications to try again, and presses a restart cut off. Anything it waits for (Apple, Ram) lets others in, so what matters is saved first. It can be put to sleep at any moment, and
   memory doesn't survive that.
 - **The apps** keep their state on the main thread.
 
@@ -209,6 +225,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | A notification | One entry in the hub's catalogue |
 | Work on the hub that waits | Its own task if it waits for the internet or a slow device, not the main loop |
 | A way for the apps to reach something | The connection code there is (`HubLink`, `RemoteVan`, `ServerRoute`, `WatchHub`), not a new one |
+| Something for Siri to know or do | A tool in `SiriTools.swift`, by the ways there are. The skill only if she needs it explained |
 | Something that needs protecting | Ask which key opens it. A new key only if none of these fits |
 | A cloud service | The server, and only if it can't be done in the van |
 
@@ -218,7 +235,7 @@ Known exceptions to what's above. Don't copy them.
 
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.
-- **Sending to the hub is written more than once:** for the phone, the watch and the widget.
+- **Sending to the hub is written more than once:** for the phone on screen, the phone in the background (the widget and Siri), and the watch.
 
 ## Why it's like this
 
