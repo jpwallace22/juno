@@ -68,7 +68,9 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `GET /hub` | The hub's WebSocket. A new one replaces the old |
 | `GET /app` | The phone's WebSocket. Opening it turns `live` on; 30 s after the last one closes it goes off |
 | `GET /snapshot` | As [`state`](#server-to-phone). For the watch, the complication and hub status. It counts as watching, so `live` goes on, and off 30 s after the last one. With `?once` it doesn't: for a reading in the background |
-| `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth |
+| `GET /history` | `rows` after `since` (a Unix minute), at most 7 days' worth. Or with `at`, up to 100 minutes in order, separated by commas: the last row up to each, as far back as the one before it, or null |
+| `GET /history/spans` | One column (`col`, its number in a [row](#history-row)) between each two minutes of `at`, as above. `spans`: `n` (rows that had it), `lo`, `loAt`, `hi`, `hiAt`, `sum`; just `n` 0 if none did. For a past day's low, high and total |
+| `GET /day` | The hub's latest [`day`](#day), without `t` |
 | `POST /cmd` | A command (`heater` or `fan`). Answers `{"t":"sent"}` as soon as it's passed on, and how it went is in [`presses`](#presses); or with [`refused`](#server-to-phone). `made` as in [a press's time](#a-presss-time). For the watch, which can't use WebSockets, and the iPhone's widget |
 | `PUT /settings` | Changes the fields given in the hub's settings and sends them on. Answers with the new `v`. `notifySet` changes [single switches](#two-copies-of-the-settings) |
 | `POST /van` | Works the locks or the engine ([The van](#the-van)) |

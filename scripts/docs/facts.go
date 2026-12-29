@@ -70,6 +70,7 @@ var facts = []fact{
 	{"framing's header", core + "framing.h", `kHeader = (\d+)`, plain, messages, `each with <N> bytes in front`},
 	{"history on the server", "server/src/copies.ts", `KEEP_HISTORY_MIN = ([^;]+);`, mins, messages, `<N> of history`},
 	{"history a request", "server/src/copies.ts", `MAX_HISTORY_ROWS = ([^;]+);`, mins, messages, `at most <N>' worth`},
+	{"minutes a request", "server/src/van.ts", `MAX_MINUTES = (\d+)`, plain, messages, "with `at`, up to <N> minutes"},
 	{"logs on the server", "server/src/copies.ts", `KEEP_LOGS_S = ([^;]+);`, secs, messages, `<N> of logs`},
 	{"log lines on the server", "server/src/copies.ts", `MAX_LOG_LINES = ([\d_]+)`, plain, messages, `at most <N> lines\)`},
 	{"log lines a request", "server/src/copies.ts", `MAX_LOG_READ = ([\d_]+)`, plain, messages, "`until`, at most <N> \\|"},

@@ -25,6 +25,13 @@ function commandIn(m: { heater?: unknown; fan?: unknown }): Command | null {
 /// When it was made; missing from an old app, whose presses are never late.
 const madeIn = (m: { made?: unknown }) => (typeof m.made === "number" ? { made: m.made } : {});
 
+/// The minutes asked for in `?at=`: up to 100, each after the one before. Null if they aren't that.
+const MAX_MINUTES = 100;
+function minutesIn(at: string): number[] | null {
+  const m = at.split(",").map((s) => (/^\d{1,10}$/.test(s) ? Number(s) : Number.NaN));
+  return m.length <= MAX_MINUTES && m.every((v, i) => v > (m[i - 1] ?? 0)) ? m : null;
+}
+
 /// For the log: `heater {"temp":70}` or `fan {"speed":6}`.
 const describe = (c: Command) => (c.fan ? `fan ${JSON.stringify(c.fan)}` : `heater ${JSON.stringify(c.heater)}`);
 
@@ -189,7 +196,22 @@ export class Van extends DurableObject<Env> {
       return Response.json(this.stateNow());
     }
 
+    if (path === "/day" && request.method === "GET") return Response.json(this.get("day") ?? {});
+
+    if (path === "/history/spans" && request.method === "GET") {
+      const at = minutesIn(url.searchParams.get("at") ?? "");
+      const col = url.searchParams.get("col") ?? "";
+      if (!at || at.length < 2 || !/^\d{1,2}$/.test(col)) return new Response("expected col, at", { status: 400 });
+      return Response.json({ spans: this.copies.spans(Number(col), at) });
+    }
+
     if (path === "/history" && request.method === "GET") {
+      const at = url.searchParams.get("at");
+      if (at !== null) {
+        const minutes = minutesIn(at);
+        if (!minutes) return new Response("expected at", { status: 400 });
+        return Response.json({ rows: this.copies.rowsAt(minutes) });
+      }
       const since = Number(url.searchParams.get("since") ?? 0) || 0;
       return Response.json({ rows: this.copies.readHistory(since) });
     }

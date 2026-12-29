@@ -2,7 +2,7 @@
 // and everyone's log lines. Nothing here is decided by them (docs/ARCHITECTURE.md, "Who owns which data").
 
 import type { Level, Parts } from "./parts";
-import type { HistoryRow, Snapshot } from "./protocol";
+import type { HistoryRow, HistorySpan, Snapshot } from "./protocol";
 
 const KEEP_HISTORY_MIN = 30 * 24 * 60;
 const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
@@ -136,6 +136,42 @@ export class Copies {
       )
       .toArray()
       .map((r) => JSON.parse(r.row) as HistoryRow);
+  }
+
+  /// The last row up to each of these minutes (in order), as far back as the one before it. Null where there's none.
+  rowsAt(at: number[]): (HistoryRow | null)[] {
+    return at.map((minute, i) => {
+      const r = this.p.sql
+        .exec<{ row: string }>(
+          "SELECT row FROM history WHERE minute > ? AND minute <= ? ORDER BY minute DESC LIMIT 1",
+          at[i - 1] ?? 0,
+          minute,
+        )
+        .toArray()[0];
+      return r ? (JSON.parse(r.row) as HistoryRow) : null;
+    });
+  }
+
+  /// One column between each two of these minutes: its lowest, highest and sum. What the column is, only the hub and the
+  /// apps know. One pass over the rows, as the free plan counts each one read.
+  spans(col: number, at: number[]): HistorySpan[] {
+    const out: HistorySpan[] = at.slice(1).map(() => ({ n: 0 }));
+    let i = 0;
+    for (const { minute, v } of this.p.sql.exec<{ minute: number; v: number | null }>(
+      "SELECT minute, json_extract(row, ?) AS v FROM history WHERE minute >= ? AND minute < ? ORDER BY minute",
+      `$[${col}]`,
+      at[0],
+      at[at.length - 1],
+    )) {
+      if (typeof v !== "number") continue;
+      while (minute >= at[i + 1]) i++;
+      const s = out[i];
+      if (s.lo === undefined || v < s.lo) [s.lo, s.loAt] = [v, minute];
+      if (s.hi === undefined || v > s.hi) [s.hi, s.hiAt] = [v, minute];
+      s.sum = (s.sum ?? 0) + v;
+      s.n++;
+    }
+    return out;
   }
 
   /// A page for a hub that lost its own.
