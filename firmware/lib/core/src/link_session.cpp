@@ -6,14 +6,6 @@
 
 namespace hub {
 
-namespace {
-bool sameToken(const std::string& a, const std::string& b) {
-    return !a.empty() && a.size() == b.size() &&
-           juno::sameBytes(reinterpret_cast<const uint8_t*>(a.data()), reinterpret_cast<const uint8_t*>(b.data()),
-                           a.size());
-}
-}  // namespace
-
 void LinkSession::signedIn(JsonDocument& hello) {
     authed_ = live_ = true;
     client_ = hello["client"] | "app";
@@ -25,23 +17,17 @@ LinkSession::Reply LinkSession::hello(const std::string& message, JsonDocument& 
     Reply r;
     authed_ = live_ = leveling_ = false;  // the app says again whether it's leveling
     proving_.reset(), seals_.reset();
-    if (d["n"].is<const char*>()) {
-        if (!key_) return r.letGo = true, r.note = "hello, but this hub has no Bluetooth key", r;
-        JsonDocument p;
-        p["t"] = "prove";
-        p["n"] = hub.n;
-        p["up"] = hub.up;
-        p["boot"] = hub.boot;
-        serializeJson(p, r.immediate);
-        proving_ = Proving{message, signin::transcript(message, r.immediate)};
-        const juno::Digest mine = signin::hubProof(*key_, proving_->transcript);
-        r.immediate.append(reinterpret_cast<const char*>(mine.data()), mine.size());
-        return r;
-    }
-    if (!sameToken(d["token"] | "", token_)) return r.note = "hello with a wrong token", r;
-    signedIn(d);
-    r.welcome = true;
-    r.note = "hello from " + client_ + ", an older version";
+    if (!d["n"].is<const char*>()) return r.letGo = true, r.note = "hello without its random number: letting go", r;
+    if (!key_) return r.letGo = true, r.note = "hello, but this hub has no Bluetooth key", r;
+    JsonDocument p;
+    p["t"] = "prove";
+    p["n"] = hub.n;
+    p["up"] = hub.up;
+    p["boot"] = hub.boot;
+    serializeJson(p, r.immediate);
+    proving_ = Proving{message, signin::transcript(message, r.immediate)};
+    const juno::Digest mine = signin::hubProof(*key_, proving_->transcript);
+    r.immediate.append(reinterpret_cast<const char*>(mine.data()), mine.size());
     return r;
 }
 
@@ -79,7 +65,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& message, const Hub&
 
     if (!sealed && t == "hello") return hello(message, d, hub);
     if (!sealed && t == "proof") return proof(d);
-    const bool allowed = authed_ && (sealed || !seals_);  // signed in with the key, only what's sealed counts
+    const bool allowed = authed_ && sealed;
 
     if (t == "cmd") {
         if (!allowed) {

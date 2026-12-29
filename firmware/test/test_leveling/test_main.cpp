@@ -7,6 +7,7 @@
 #include "leveling.h"
 #include "leveling_session.h"
 #include "link_session.h"
+#include "../signed_in.h"
 
 using namespace hub;
 
@@ -179,25 +180,28 @@ void test_leveling_messages() {
 
 void test_leveling_requests() {
     const JsonDocument ex = examples();
+    const std::string hello = R"({"t":"hello","n":"00","client":"phone"})";
+    App app;
     const auto say = [&](LinkSession& s, const char* which) {
         std::string json;
         serializeJson(ex["requests"][which], json);
-        return s.onMessage(json).leveling;
+        return s.onMessage(app.sealed(json)).leveling;
     };
-    LinkSession s("secret", std::nullopt);
+    LinkSession s(kKey);
     TEST_ASSERT_TRUE(say(s, "start").ask == LinkSession::Leveling::none);  // not before hello
     TEST_ASSERT_FALSE(s.leveling());
-    s.onMessage(R"({"t":"hello","token":"secret","client":"phone"})");
+    signIn(s, app, hello);
     auto r = say(s, "start");
     TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::start && r.id == "3fa9c1d2" && s.leveling());
     r = say(s, "stop");
     TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::stop && r.id == "3fa9c1d2" && !s.leveling());
     r = say(s, "resume");
     TEST_ASSERT_TRUE(r.ask == LinkSession::Leveling::resume && s.leveling());
-    s.onMessage(R"({"t":"hello","token":"secret","client":"phone"})");  // Juno started again: it will say
+    app = App();
+    signIn(s, app, hello, 'b');  // Juno started again: it will say
     TEST_ASSERT_FALSE(s.leveling());
     TEST_ASSERT_TRUE(say(s, "off").id.empty());
-    TEST_ASSERT_TRUE(s.onMessage(R"({"t":"leveling","on":true})").leveling.ask ==
+    TEST_ASSERT_TRUE(s.onMessage(app.sealed(R"({"t":"leveling","on":true})")).leveling.ask ==
                      LinkSession::Leveling::none);  // no id
 }
 

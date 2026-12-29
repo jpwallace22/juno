@@ -61,7 +61,7 @@ again, about 2 s.
 ## Server endpoints
 
 Each needs `Authorization: Bearer <token>`: the hub's token for `/hub`, the van's for `/van` and for reading `/logs`, the app's for the rest.
-An older app also sends the app's over Bluetooth, unencrypted, so it can't work the locks or read when they were worked. The van's goes only to the server.
+None is ever sent over Bluetooth, where anyone near could hear it. The van's is one of its own, so what shows the readings doesn't open the doors.
 
 | Endpoint | Does |
 |---|---|
@@ -267,7 +267,7 @@ slow to tell the hub's clock by, so it connects afresh.
 of an HMAC-SHA256 with the seal key of `app`, the count and the JSON, then the JSON. The hub ignores a message with a wrong seal
 or an old count. What the hub sends isn't sealed.
 
-An older app sends the app token in `hello`, as `token`, and seals nothing. The hub still takes it; Juno and the probe no longer do that.
+There's no other way in: a `hello` without `n` is disconnected.
 
 Every side's tests read the examples in `firmware/test/fixtures/sign-in.json`.
 

@@ -176,13 +176,13 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 |---|---|---|
 | `HUB_TOKEN` | Hub, server | The hub's WebSocket |
 | `BLUETOOTH_KEY` | Apps, hub | Bluetooth sign-in. Proved, never sent ([Signing in](MESSAGES.md#signing-in)) |
-| `APP_TOKEN` | Apps, hub, server | Everything on the server except the next one, and Bluetooth sign-in for an older app |
+| `APP_TOKEN` | Apps, server | Everything on the server except the next one |
 | `VAN_TOKEN` | Apps, server | The locks and engine, and reading the logs, which say when they were used |
 | `FAN_SECRET` | Hub, fan's board | The fan's board |
 | `OTA_PASSWORD` | Hub, the Mac | Updating the hub over the van's Wi-Fi |
 | `WIFI_PASSWORD` | Hub | The van's Wi-Fi |
 
-- **An older app sends its token over Bluetooth unencrypted.** That's why the locks have a token of their own, which never does.
+- **No token goes over Bluetooth,** where anyone near could hear it. The locks have one of their own, so what shows the readings doesn't open the doors.
 - The glance (battery, heater, room, fan) can be read over Bluetooth without signing in. It changes nothing.
 - The hub's console, on the van's Wi-Fi, has no password.
 - Where each one is kept: [README, "Setup"](../README.md#setup). None is ever in the repo, a message or a log.

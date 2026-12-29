@@ -27,8 +27,7 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
 
-/// Which token opens a path. The app token goes over Bluetooth, where it could be overheard: it must not work the van's
-/// locks, nor read the logs, which say when they were worked.
+/// Which token opens a path. The app token must not work the van's locks, nor read the logs, which say when they were worked.
 function tokenFor(path: string, method: string, env: Env): string {
   if (path === "/hub") return env.HUB_TOKEN;
   if (path === "/van" || (path === "/logs" && method !== "POST")) return env.VAN_TOKEN;

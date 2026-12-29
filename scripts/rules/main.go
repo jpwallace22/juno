@@ -53,6 +53,12 @@ var rules = []rule{
 		why:   "the van's token goes to the server only, from VanLink: over Bluetooth it could be overheard",
 	},
 	{
+		files: re(`\.swift$`),
+		but:   re(`^Juno/ServerRoute\.swift$`),
+		line:  re(`\bserverAppToken\b`),
+		why:   "the app's token goes to the server only, from ServerRoute: over Bluetooth it could be overheard",
+	},
+	{
 		files: re(`^server/src/.*\.ts$`),
 		line:  re(`\bAwsClient\b`),
 		why:   "its fetch sends again on an error, so one tap could unlock the van twice; sign with AwsV4Signer",

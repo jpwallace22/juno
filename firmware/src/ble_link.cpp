@@ -63,7 +63,7 @@ struct Client {
     uint32_t serial = 0;  // who it is to the loop: a handle is used again
     uint16_t handle{};
     Millis connectedAt = 0;
-    LinkSession session{APP_TOKEN, signin::keyFrom(BLUETOOTH_KEY)};
+    LinkSession session{signin::keyFrom(BLUETOOTH_KEY)};
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;

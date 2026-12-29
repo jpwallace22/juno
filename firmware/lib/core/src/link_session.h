@@ -14,8 +14,8 @@ namespace hub {
 
 class LinkSession {
 public:
-    /// `key`: what an app proves it has (sign_in.h). `appToken`: what an older app sends as it is.
-    LinkSession(std::string appToken, std::optional<signin::Key> key) : token_(std::move(appToken)), key_(key) {}
+    /// `key`: what an app proves it has (sign_in.h).
+    explicit LinkSession(std::optional<signin::Key> key) : key_(key) {}
 
     /// The hub's side of a sign-in.
     struct Hub {
@@ -60,7 +60,7 @@ private:
     Reply proof(JsonDocument& d);
     void signedIn(JsonDocument& hello);
 
-    std::string token_, client_, install_;
+    std::string client_, install_;
     std::optional<signin::Key> key_;
     /// Between `hello` and the app's proof: nothing in it is trusted yet.
     struct Proving {
@@ -68,7 +68,7 @@ private:
         juno::Digest transcript;
     };
     std::optional<Proving> proving_;
-    std::optional<signin::Opener> seals_;  // signed in with the key: everything it sends is sealed
+    std::optional<signin::Opener> seals_;  // signed in: everything it sends is sealed
     bool authed_ = false, live_ = false, leveling_ = false;
 };
 

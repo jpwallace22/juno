@@ -7,6 +7,7 @@
 #include "framing.h"
 #include "glance.h"
 #include "link_session.h"
+#include "../signed_in.h"
 
 using namespace hub;
 
@@ -172,60 +173,53 @@ void test_glance_unknowns() {
 // ---- Session
 
 void test_cmd_before_hello_is_refused() {
-    LinkSession s("secret", std::nullopt);
+    LinkSession s(kKey);
     const auto r = s.onMessage(R"({"t":"cmd","id":"c1","heater":{"on":true}})");
     TEST_ASSERT_FALSE(r.runCommand);
     TEST_ASSERT_EQUAL_STRING(R"({"t":"ack","id":"c1","ok":false,"why":"not-authorized"})", r.immediate.c_str());
     TEST_ASSERT_FALSE(s.authed());
 }
 
-void test_wrong_token_is_ignored() {
-    LinkSession s("secret", std::nullopt);
-    TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","token":"guess","client":"phone"})").welcome);
-    TEST_ASSERT_FALSE(s.onMessage(R"({"t":"hello","client":"phone"})").welcome);
-    TEST_ASSERT_FALSE(s.authed());
-    TEST_ASSERT_FALSE(LinkSession("", std::nullopt)
-                          .onMessage(R"({"t":"hello","token":""})")
-                          .welcome);  // no token set: nobody gets in
-}
-
 void test_hello_then_live_and_commands() {
-    LinkSession s("secret", std::nullopt);
-    TEST_ASSERT_TRUE(s.onMessage(R"({"t":"hello","token":"secret","client":"watch","app":"1.0"})").welcome);
+    LinkSession s(kKey);
+    App app;
+    signIn(s, app, R"({"t":"hello","n":"00","client":"watch","app":"1.0"})");
     TEST_ASSERT_TRUE(s.live());
     TEST_ASSERT_EQUAL_STRING("watch", s.client().c_str());
-    s.onMessage(R"({"t":"live","on":false})");
+    s.onMessage(app.sealed(R"({"t":"live","on":false})"));
     TEST_ASSERT_TRUE(s.authed());
     TEST_ASSERT_FALSE(s.live());
-    const auto r = s.onMessage(R"({"t":"cmd","id":"c2","heater":{"temp":70}})");
+    const auto r = s.onMessage(app.sealed(R"({"t":"cmd","id":"c2","heater":{"temp":70}})"));
     TEST_ASSERT_TRUE(r.runCommand);
     TEST_ASSERT_EQUAL_STRING("c2", r.commandId.c_str());
     TEST_ASSERT_EQUAL_STRING(R"({"temp":70})", r.heater.c_str());
 }
 
 void test_fan_commands_too() {
-    LinkSession s("secret", std::nullopt);
+    LinkSession s(kKey);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"cmd","id":"f0","fan":{"resync":true}})").runCommand);  // not before hello
-    s.onMessage(R"({"t":"hello","token":"secret"})");
-    auto r = s.onMessage(R"({"t":"cmd","id":"f1","fan":{"mode":"manual","speed":6}})");
+    App app;
+    signIn(s, app, R"({"t":"hello","n":"00"})");
+    auto r = s.onMessage(app.sealed(R"({"t":"cmd","id":"f1","fan":{"mode":"manual","speed":6}})"));
     TEST_ASSERT_TRUE(r.runCommand);
     TEST_ASSERT_EQUAL_STRING("f1", r.commandId.c_str());
     TEST_ASSERT_EQUAL_STRING(R"({"mode":"manual","speed":6})", r.fan.c_str());
     TEST_ASSERT_TRUE(r.heater.empty());
-    r = s.onMessage(R"({"t":"cmd","id":"h1","heater":{"temp":70}})");
+    r = s.onMessage(app.sealed(R"({"t":"cmd","id":"h1","heater":{"temp":70}})"));
     TEST_ASSERT_TRUE(r.fan.empty() && !r.heater.empty());
 }
 
 void test_settings_need_hello() {
-    LinkSession s("secret", std::nullopt);
+    LinkSession s(kKey);
     TEST_ASSERT_TRUE(s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.empty());
-    s.onMessage(R"({"t":"hello","token":"secret"})");
+    App app;
+    signIn(s, app, R"({"t":"hello","n":"00"})");
     TEST_ASSERT_EQUAL_STRING(R"({"t":"settings","propaneFullMM":230})",
-                             s.onMessage(R"({"t":"settings","propaneFullMM":230})").settings.c_str());
+                             s.onMessage(app.sealed(R"({"t":"settings","propaneFullMM":230})")).settings.c_str());
 }
 
 void test_garbage_is_harmless() {
-    LinkSession s("secret", std::nullopt);
+    LinkSession s(kKey);
     TEST_ASSERT_FALSE(s.onMessage("not json").welcome);
     TEST_ASSERT_FALSE(s.onMessage(R"({"t":"live","on":true})").welcome);
     TEST_ASSERT_FALSE(s.live());
@@ -233,12 +227,13 @@ void test_garbage_is_harmless() {
 
 // The Bluetooth backup: the phone names its install in hello, and reports the episodes it showed.
 void test_install_and_told() {
-    LinkSession s("tok", std::nullopt);
+    LinkSession s(kKey);
     TEST_ASSERT_EQUAL(-1, s.onMessage(R"({"t":"told","episode":3})").told);  // before hello: ignored
-    s.onMessage(R"({"t":"hello","token":"tok","client":"phone","install":"abc-123"})");
+    App app;
+    signIn(s, app, R"({"t":"hello","n":"00","client":"phone","install":"abc-123"})");
     TEST_ASSERT_EQUAL_STRING("abc-123", s.install().c_str());
-    TEST_ASSERT_EQUAL(3, s.onMessage(R"({"t":"told","episode":3})").told);
-    TEST_ASSERT_EQUAL(-1, s.onMessage(R"({"t":"told"})").told);
+    TEST_ASSERT_EQUAL(3, s.onMessage(app.sealed(R"({"t":"told","episode":3})")).told);
+    TEST_ASSERT_EQUAL(-1, s.onMessage(app.sealed(R"({"t":"told"})")).told);
 }
 
 int main(int, char**) {
@@ -253,7 +248,6 @@ int main(int, char**) {
     RUN_TEST(test_glance_unknowns);
     RUN_TEST(test_glance_fan);
     RUN_TEST(test_cmd_before_hello_is_refused);
-    RUN_TEST(test_wrong_token_is_ignored);
     RUN_TEST(test_hello_then_live_and_commands);
     RUN_TEST(test_fan_commands_too);
     RUN_TEST(test_settings_need_hello);

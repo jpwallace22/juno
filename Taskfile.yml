@@ -369,6 +369,8 @@ tasks:
     dir: server
     preconditions: *node22
     cmds:
+      # While the app token is being changed (README.md, "Setup"). First, so no app is locked out in between.
+      - if grep -q '^APP_TOKEN_OLD=' .dev.vars; then sed -n 's/^APP_TOKEN_OLD=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN_OLD; fi
       - sed -n 's/^HUB_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put HUB_TOKEN
       - sed -n 's/^APP_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put APP_TOKEN
       - sed -n 's/^VAN_TOKEN=//p' .dev.vars | {{.NPX}} wrangler secret put VAN_TOKEN
