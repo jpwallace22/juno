@@ -274,7 +274,7 @@ void apply(const HeaterPage& p, const ui::Status& s, Millis now) {
     if (p.known) c.state = heaterState(h, starting, failedNote.empty() ? p.warning : failedNote);
     c.heard = p.known, c.stale = p.inside.stale, c.age = p.inside.age;  // read together
     box.apply(c, p.supply);
-    inside.apply(p.inside, p.insideDay, p.inside.left, p.inside.stale);
+    inside.apply(p.inside, p.insideDay, p.inside.left, p.inside.right, p.inside.stale);
 
     // The button says what it does, in the app's words. "Cooling down" while the fan runs on after turning off:
     // a tap still turns it on.

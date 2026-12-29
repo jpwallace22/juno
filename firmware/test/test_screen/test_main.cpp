@@ -138,7 +138,8 @@ static void openHeater(bool on, bool thermostat = true) {
     target.drop();
     heater = {};
     heater.inside.value = "64°", heater.inside.heard = true;
-    if (heaterDay.known()) heater.inside.left = "low 58°, high 71° today", heater.insideDay = heaterDay;
+    if (heaterDay.known())
+        heater.inside.left = "low 58°, high 71°", heater.inside.right = "today", heater.insideDay = heaterDay;
     heater.known = true, heater.on = on, heater.thermostat = thermostat;
     heater.status.machineState = on ? 1 : 0, heater.status.thermostatMode = thermostat;
     heater.status.setTemp = 70, heater.status.gear = 3, heater.supply = "13.3 V";

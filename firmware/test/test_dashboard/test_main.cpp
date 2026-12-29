@@ -131,7 +131,8 @@ void test_inside_uses_the_heaters_room_sensor_and_its_day() {
     Day day;
     day.inside.lo = 61, day.inside.hi = 79;
     d = makeDashboard(v, kNow, {}, day);
-    TEST_ASSERT_EQUAL_STRING("low 61°, high 79° today", d.inside.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("low 61°, high 79°", d.inside.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("today", d.inside.right.c_str());
     TEST_ASSERT_EQUAL_STRING("high 79°\nlow 61°", d.inside.range.c_str());
 }
 

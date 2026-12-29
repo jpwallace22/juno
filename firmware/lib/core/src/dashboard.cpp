@@ -142,7 +142,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
     if (v.heaterSensors && v.heaterSensors->roomTemp) {
         Cell& c = d.inside = cell(Device::heater, v.heaterAt, now);
         c.value = fmt("%d°", *v.heaterSensors->roomTemp);
-        if (day.inside.known()) c.left = lowHigh(day.inside) + " today";
+        if (day.inside.known()) c.left = lowHigh(day.inside), c.right = "today";
         if (day.inside.known()) c.range = fmt("high %d°\nlow %d°", int(day.inside.hi), int(day.inside.lo));
     } else {
         d.inside = never();

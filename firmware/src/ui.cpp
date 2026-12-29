@@ -481,11 +481,12 @@ void InsideBlock::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t
     spark_.build(day_, l, 6, w - l - r, 60, chart, scale);
     under_ = label(day_, font::detail(), muted());
     onBaseline(under_, l, h - 160 - 11);
-    lv_obj_t* span = label(day_, font::detail(), muted(), "24 h");
-    endsAt(span, w - r, h - 160 - 11);
+    span_ = label(day_, font::detail(), muted());
+    endsAt(span_, w - r, h - 160 - 11);
 }
 
-void InsideBlock::apply(const Cell& c, const Series& day, const std::string& under, bool dayOld) {
+void InsideBlock::apply(const Cell& c, const Series& day, const std::string& under, const std::string& span,
+                        bool dayOld) {
     fresh_.apply(c.heard, c.stale, c.age);
     text(value_, c.value);
     textColour(value_, c.heard ? toneColour(c.tone) : muted());
@@ -493,6 +494,7 @@ void InsideBlock::apply(const Cell& c, const Series& day, const std::string& und
     shown(day_, !under.empty() || day.drawn());
     faded(day_, dayOld);
     text(under_, under);
+    text(span_, span);
     spark_.set(day);
 }
 
