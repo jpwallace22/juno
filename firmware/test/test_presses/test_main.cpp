@@ -1,6 +1,8 @@
 // The heater's target against a pretend heater, and the list of presses. Nothing here reaches a real one.
 #include <unity.h>
 
+#include <fstream>
+
 #include "fan.h"
 #include "heater_target.h"
 #include "press_list.h"
@@ -201,18 +203,20 @@ void test_the_last_twelve() {
     TEST_ASSERT_TRUE(l.from() == 2001);
 }
 
+/// The apps' tests read the same example.
 void test_as_sent() {
+    std::ifstream file(PRESSES_PATH);
+    JsonDocument ex;
+    TEST_ASSERT_TRUE(deserializeJson(ex, file) == DeserializationError::Ok);
     PressList l;
-    l.take("3FA9C1D2-0B7E-4A11-9C00-000000000000", Dev::heater, 1, 1, 4000);
-    l.refuse("x-1", Dev::fan, "late", 4100);
+    l.take(ex["ids"][0].as<std::string>(), Dev::heater, 1, 1, 4000);
+    l.refuse(ex["ids"][1].as<std::string>(), Dev::fan, "late", 4100);
     JsonDocument d;
     write(d.to<JsonObject>(), l, 5000, 1798480000123);
-    std::string s;
-    serializeJson(d, s);
-    TEST_ASSERT_EQUAL_STRING(R"({"up":5000,"at":1798480000123,"from":0,"list":[)"
-                             R"({"id":"3fa9c1d20b7e","dev":"heater","st":"working"},)"
-                             R"({"id":"x1","dev":"fan","st":"refused","why":"late"}]})",
-                             s.c_str());
+    std::string got, want;
+    serializeJson(d, got);
+    serializeJson(ex["presses"], want);
+    TEST_ASSERT_EQUAL_STRING(want.c_str(), got.c_str());
 }
 
 int main() {

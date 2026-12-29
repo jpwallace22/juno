@@ -81,6 +81,18 @@ public struct CommandLog: Sendable {
         return (a.ok ? .info : .warn, Self.line(a.id, "answered after \(after): \(a.ok ? "ok" : a.why ?? "failed")"))
     }
 
+    /// Presses this app is still waiting to hear about.
+    public var isWaiting: Bool { !sentAt.isEmpty }
+
+    /// The lines for those the hub's list says have ended.
+    public mutating func ended(_ r: PressReport, at: Date = .now) -> [(level: LogQueue.Level, text: String)] {
+        sentAt.keys.compactMap { id in
+            guard let p = r[id], p.ended, let from = sentAt.removeValue(forKey: id) else { return nil }
+            let after = String(format: "%.1f s", at.timeIntervalSince(from))
+            return (p.failed ? .warn : .info, Self.line(id, "\(p.st) after \(after)" + (p.why.map { ": \($0)" } ?? "")))
+        }
+    }
+
     /// The line if it's still unanswered; asked once, when waiting for it ends.
     public mutating func gaveUp(_ id: String, at: Date = .now) -> String? {
         guard let from = sentAt.removeValue(forKey: id) else { return nil }

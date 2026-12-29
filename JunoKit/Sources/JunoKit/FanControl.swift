@@ -6,16 +6,11 @@ public struct FanControl: Equatable, Sendable {
     public typealias Fan = VanSnapshot.Fan
 
     private var fan: Fan?
-    private var at: Date?
-    private var asked: [Asked] = []
+    private var order: SnapshotOrder?
+    private var presses = Presses<RemoteFanCommand>()
     /// The slider or −/+ while in use, not sent yet.
     private var draft: RemoteFanCommand?
     private var problem: String?
-
-    private struct Asked: Equatable, Sendable {
-        var id: String
-        var command: RemoteFanCommand
-    }
 
     public init() {}
 
@@ -23,7 +18,7 @@ public struct FanControl: Equatable, Sendable {
 
     public var shown: Fan? {
         guard var f = fan else { return nil }
-        for c in asked.map(\.command) + [draft].compactMap({ $0 }) {
+        for c in presses.held + [draft].compactMap({ $0 }) {
             if let v = c.speed {
                 if f.mode != .manual { f.lidOpen = true }  // Manual starts with it open
                 f.mode = .manual; f.speed = v; f.running = true
@@ -38,9 +33,9 @@ public struct FanControl: Equatable, Sendable {
     }
 
     /// The mode to show as chosen: the last one tapped, else the hub's.
-    public var mode: Fan.Mode? { draft?.mode ?? asked.last { $0.command.mode != nil }?.command.mode ?? fan?.mode }
+    public var mode: Fan.Mode? { draft?.mode ?? presses.held.last { $0.mode != nil }?.mode ?? fan?.mode }
     /// A tap hasn't had its answer yet.
-    public var waiting: Bool { !asked.isEmpty }
+    public var waiting: Bool { !presses.held.isEmpty }
     /// Why the last request didn't happen.
     public var notice: String? {
         guard !waiting, let n = problem ?? fan?.note, !n.isEmpty else { return nil }
@@ -51,38 +46,41 @@ public struct FanControl: Equatable, Sendable {
 
     /// The fan in a snapshot (none: the hub hasn't heard its board yet). False if a later snapshot is already in.
     @discardableResult
-    public mutating func apply(_ f: Fan?, at: Date) -> Bool {
-        if let shown = self.at, at <= shown { return false }
-        fan = f; self.at = at; problem = nil
+    public mutating func apply(
+        _ f: Fan?, _ report: PressReport? = nil, at: Date, written: Int64? = nil, now: Int64 = Ticks.now()
+    ) -> Bool {
+        let new = SnapshotOrder(at: at, up: report?.up)
+        guard new.isAfter(order) else { return false }
+        fan = f; order = new; problem = nil
+        // "No change" is in the fan's own note.
+        if let why = presses.apply(report, written: written, now: now).last, why != "no change" { problem = Self.lost }
         return true
     }
 
     /// The hub's answer to a command. False if it isn't about the fan (the server sends every answer to every app).
     public mutating func answer(_ a: ServerMessage.HeaterAck) -> Bool {
-        let mine = asked.contains { $0.id == a.id }
-        guard mine || a.fan != nil || a.why == "fan-not-responding" else { return false }
-        asked.removeAll { $0.id == a.id }
+        let how = presses.answer(a)
+        guard how != .notMine || a.fan != nil || a.why == "fan-not-responding" else { return false }
         if let f = a.fan { fan = f }
-        if mine, !a.ok { problem = a.why == "van-offline" ? "Van offline" : "Fan not responding" }
+        if case .failed(let why) = how { problem = why == "van-offline" ? "Van offline" : Self.lost }
         return true
     }
 
     /// Nothing answered in time.
     public mutating func giveUp(_ id: String) {
-        guard asked.contains(where: { $0.id == id }) else { return }
-        asked.removeAll { $0.id == id }
-        problem = "Fan not responding"
+        if presses.giveUp(id) { problem = Self.lost }
     }
+    private static let lost = "Fan not responding"
 
     // MARK: Taps
 
     /// Tapping the mode it's already in does nothing.
     public func wants(_ m: Fan.Mode) -> Bool { m != mode }
 
-    public mutating func ask(_ c: RemoteFanCommand, id: String) {
+    public mutating func ask(_ c: RemoteFanCommand, id: String, made: Int64 = Ticks.now()) {
         if c.mode != nil { draft = nil }
         problem = nil
-        asked.append(Asked(id: id, command: c))
+        presses.ask(c, id: id, made: made)
     }
 
     public mutating func drag(_ speed: Int) {

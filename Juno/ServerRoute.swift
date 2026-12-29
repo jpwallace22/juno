@@ -17,6 +17,11 @@ final class ServerRoute {
 
     /// The server's clock, from its answers.
     private(set) var clock = ClockOffset()
+    /// The hub lists its presses, so nobody has to wait for an answer.
+    private var lists = false
+
+    /// When the hub wrote this list of presses, by `Ticks`.
+    func written(_ r: PressReport?) -> Int64? { r?.at.flatMap { clock.ours($0) } }
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
@@ -43,15 +48,16 @@ final class ServerRoute {
         guard status == 200 else { throw Failure.status(status) }
         let s = try JSONDecoder().decode(ServerSnapshot.self, from: data)
         if let now = s.now { clock.answered(asked: asked, theirs: now) }
+        lists = s.snapshot?.presses != nil
         return s
     }
 
-    /// The hub's answer to a press, or that there was none. `made`: by `Ticks`. The server is asked the time first if it isn't
+    /// The answer to a press; nil if it's on its way, and the hub's list will say how it went. `made`: by `Ticks`. The server is asked the time first if it isn't
     /// known; a press that can't be on its way within `Waits.reach` fails and was never sent.
     @MainActor
     func press(
         _ command: any HubCommand, id: String, made: Int64, answerWithin: TimeInterval = Waits.answer
-    ) async -> ServerMessage.HeaterAck {
+    ) async -> ServerMessage.HeaterAck? {
         func failed(_ why: String, _ said: String) -> ServerMessage.HeaterAck {
             Log.warn(CommandLog.line(id, said))
             return .init(id: id, ok: false, why: why, heater: nil, lastSeen: nil)
@@ -61,11 +67,13 @@ final class ServerRoute {
             do {
                 _ = try await snapshot(watching: false, within: left)
             } catch {
-                return failed("no-answer", "not sent: the server can't be reached (\(error.localizedDescription))")
+                return failed("no-connection", "not sent: the server can't be reached (\(error.localizedDescription))")
             }
         }
-        guard left > 0, let theirs = clock.theirs(made), let body = try? command.message(id: id, made: theirs) else {
-            return failed("no-answer", "not sent: too slow to reach the server")
+        guard left > 0, let theirs = clock.theirs(made),
+            let body = try? command.message(id: id, made: theirs, wait: !lists)
+        else {
+            return failed("no-connection", "not sent: too slow to reach the server")
         }
         var r = Self.request("/cmd")
         r.httpMethod = "POST"
@@ -74,6 +82,7 @@ final class ServerRoute {
         do {
             let (data, response) = try await session.data(for: r)
             if case .ack(let a) = ServerMessage.decode(data) { return a }
+            if HubMessage.type(of: data) == "sent" { return nil }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             return failed("no-answer", "the server didn't take it: status \(status)")
         } catch {

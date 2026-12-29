@@ -49,6 +49,20 @@ final class FanOffButtonTests: XCTestCase {
         XCTAssertEqual(gaveUp.look(at: t + 20), .off)
     }
 
+    /// The answer was lost, or the server only passed it on: an old copy from before says nothing.
+    func testAPressNobodyAnswered() {
+        var b = fan(on: true)
+        b.pressed(at: t)
+        b.answered(ok: nil, at: t + 1)
+        b.heard(on: true, busy: false, at: t + 4, now: t + 9)
+        XCTAssertEqual(b.look(at: t + 9), .turningOff)
+        var worked = b
+        worked.heard(on: false, busy: false, at: t + 8, now: t + 10)
+        XCTAssertEqual(worked.look(at: t + 10), .off)
+        b.heard(on: true, busy: false, at: t + 8, now: t + 10)
+        XCTAssertEqual(b.look(at: t + 10), .didntStop)
+    }
+
     func testNothingHeardAfterAPress() {
         var b = fan(on: true)
         b.pressed(at: t)

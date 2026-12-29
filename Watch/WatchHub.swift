@@ -23,7 +23,8 @@ final class WatchHub {
     @ObservationIgnored private weak var van: Van?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    private static let askEvery: TimeInterval = 5
+    /// While a press from here is under way, each second: the hub's list says how it goes.
+    private var askEvery: TimeInterval { van?.waitsForPress == true ? 1 : 5 }
 
     private let route = ServerRoute()
 
@@ -75,7 +76,7 @@ final class WatchHub {
             asking = nil
             return
         }
-        if asking == nil, asked.map({ Date.now.timeIntervalSince($0) >= Self.askEvery }) ?? true { askServer() }
+        if asking == nil, asked.map({ Date.now.timeIntervalSince($0) >= askEvery }) ?? true { askServer() }
     }
 
     /// The server isn't being asked, so nothing is known of it.
@@ -102,7 +103,9 @@ final class WatchHub {
             asking = nil
             answers = answer != nil
             server = answer.map { $0.heard.way(online: $0.hubOnline) } ?? .init(.none)
-            if let s = answer?.snapshot, let at = answer?.at { van?.apply(s, at: Date(timeIntervalSince1970: at)) }
+            if let s = answer?.snapshot, let at = answer?.at {
+                van?.apply(s, at: Date(timeIntervalSince1970: at), written: route.written(s.presses))
+            }
             update()
         }
     }
@@ -128,7 +131,7 @@ final class WatchHub {
 
     private func handle(_ m: ServerMessage) {
         switch m {
-        case let .snap(at, snapshot, _): van?.apply(snapshot, at: at)
+        case let .snap(at, snapshot, _): van?.apply(snapshot, at: at, written: bluetooth.written(snapshot.presses))
         case .ack(let a): van?.ack(a)
         default: break
         }
@@ -145,7 +148,7 @@ final class WatchHub {
             Log.info(CommandLog.line(id, "\(what) sent to the server"))
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                van?.ack(await route.press(command, id: id, made: made))
+                if let a = await route.press(command, id: id, made: made) { van?.ack(a) }
             }
         case .bluetooth, nil:
             Log.warn(CommandLog.line(id, "\(what) not sent: the hub can't be reached"))

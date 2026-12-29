@@ -1,0 +1,12 @@
+{
+  "ids": ["3FA9C1D2-0B7E-4A11-9C00-000000000000", "x-1"],
+  "presses": {
+    "up": 5000,
+    "at": 1798480000123,
+    "from": 0,
+    "list": [
+      { "id": "3fa9c1d20b7e", "dev": "heater", "st": "working" },
+      { "id": "x1", "dev": "fan", "st": "refused", "why": "late" }
+    ]
+  }
+}

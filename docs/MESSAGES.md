@@ -55,7 +55,7 @@ Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet
   new one (`QuietCheck`).
 
 `task logs -- -src phone` shows how long the live view took to open. The watch can't use WebSockets: in place of the live
-view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up. It lets go of Bluetooth when it closes, so each opening signs in
+view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up, or each second while a press of its own is under way. It lets go of Bluetooth when it closes, so each opening signs in
 again, about 2 s.
 
 ## Server endpoints
@@ -215,6 +215,10 @@ How each press went is in the snapshot, for everyone: `presses`, the last 12 for
 | `refused` | Was never tried: `late`, `bad command`, `nothing to do`, or no way to the device |
 
 `want`, in the snapshot's `heater`, is what's asked of it and not there yet: `on`, `thermo`, `set`, `gear`. Missing: nothing.
+
+**An app shows its own press** over what the hub says until the list has it (JunoKit `Presses`). One that isn't there has failed only if the list
+was written after the press's 5 s were up and goes back past it: it never arrived, and can't any more. Both times are taken to the app's own
+clock, with 3 s allowed for error. Anything less certain isn't called a failure. After 20 s the app stops waiting and shows what the hub says. From a hub without `presses`, the `ack` decides.
 
 **When a press moves on** the hub sends everyone a snapshot at once, through the server with `keep`.
 

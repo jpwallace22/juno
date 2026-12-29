@@ -35,7 +35,7 @@ final class RemoteVan {
     /// Sends a settings edit to the hub, by whichever way is up (set by JunoApp).
     @ObservationIgnored var sendSettings: (([String: Any]) -> Void)?
 
-    @ObservationIgnored var onSnapshot: ((VanSnapshot, Date) -> Void)?
+    @ObservationIgnored var onSnapshot: ((VanSnapshot, Date, _ written: Int64?) -> Void)?
     @ObservationIgnored var onAck: ((ServerMessage.HeaterAck) -> Void)?
     /// The live view opened or closed (HubLink picks the way).
     @ObservationIgnored var onChange: (() -> Void)?
@@ -196,7 +196,7 @@ final class RemoteVan {
 
     /// A command with no live view to send it on, answered by the reply.
     func press(_ command: any HubCommand, id: String, made: Int64) {
-        Task { @MainActor in onAck?(await route.press(command, id: id, made: made)) }
+        Task { @MainActor in if let a = await route.press(command, id: id, made: made) { onAck?(a) } }
     }
 
     // MARK: Server
@@ -214,7 +214,9 @@ final class RemoteVan {
             if !live { hubOnline = s.hubOnline }
             lastSeen = s.lastSeen.map { Date(timeIntervalSince1970: $0) } ?? lastSeen
             if let h = s.health { health = h }
-            if let snap = s.snapshot, let at = s.at { onSnapshot?(snap, Date(timeIntervalSince1970: at)) }
+            if let snap = s.snapshot, let at = s.at {
+                onSnapshot?(snap, Date(timeIntervalSince1970: at), route.written(snap.presses))
+            }
             if problemKinds.isEmpty { await fetchProblemKinds() }
         } catch let error as ServerRoute.Failure {
             refreshFailed(error.localizedDescription)
@@ -311,19 +313,19 @@ final class RemoteVan {
     }
 
     /// A message from the hub: through the server's live view, or straight from the hub over
-    /// Bluetooth (HubBLE), which speaks the same messages.
-    func receive(_ m: ServerMessage) {
+    /// Bluetooth (`over`), which speaks the same messages.
+    func receive(_ m: ServerMessage, over: HubBLE? = nil) {
         switch m {
         case let .state(snapshot, at, lastSeen, hubOnline, health, _):
             self.hubOnline = hubOnline
             if let lastSeen { self.lastSeen = lastSeen }
             if let health { self.health = health }
-            if let snapshot, let at { onSnapshot?(snapshot, at) }
+            if let snapshot, let at { onSnapshot?(snapshot, at, route.written(snapshot.presses)) }
         case let .snap(at, snapshot, health):
             hubOnline = true
             lastSeen = at
             if let health { self.health = health }
-            onSnapshot?(snapshot, at)
+            onSnapshot?(snapshot, at, over.map { $0.written(snapshot.presses) } ?? route.written(snapshot.presses))
         case let .hub(online, lastSeen):
             hubOnline = online
             if let lastSeen { self.lastSeen = lastSeen }

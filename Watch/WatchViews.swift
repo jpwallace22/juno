@@ -240,7 +240,7 @@ private struct HeaterPage: View {
     /// Always sends: "Cooling down" only says what the heater is doing, and a tap still turns it on. Never orange, so it
     /// can't be taken for "on".
     private func powerButton(_ s: Velit.Status) -> some View {
-        let cooling = s.machineState == 2 && van.heaterPending.power == nil
+        let cooling = s.machineState == 2 && van.heaterControl.power == nil
         let plain = s.isOn || cooling
         return Button {
             van.heater(s.isOn ? .turnOff : .turnOn(thermostat: s.thermostatMode))

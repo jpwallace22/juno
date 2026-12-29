@@ -22,6 +22,9 @@ final class HubBLE: NSObject {
     /// The way to the hub over Bluetooth.
     var way: HubSession.Way { state == .signedIn ? .init(.up, heard: lastHeard, asked: askedSince) : .init(.none) }
 
+    /// When the hub wrote this list of presses, by `Ticks`.
+    func written(_ r: PressReport?) -> Int64? { r.flatMap { clock.ours($0.up) } }
+
     @ObservationIgnored var onMessage: ((ServerMessage) -> Void)?
     /// Connected, lost, or heard again after a silence (HubLink and WatchHub pick the way).
     @ObservationIgnored var onChange: (() -> Void)?

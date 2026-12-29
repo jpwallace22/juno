@@ -85,9 +85,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Notifications.shared.onShownLocally = { [hubLink] id, episode in
             hubLink.bluetooth.sendTold(id: id, episode: episode)
         }
-        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at in
-            van.apply(snapshot, at: at)
-            widget.heard(snapshot, at: at)
+        remote.onSnapshot = { [van, spaceBeam, widget] snapshot, at, written in
+            van.apply(snapshot, at: at, written: written)
+            widget.heard(snapshot, at: at, written: written)
             spaceBeam.apply(snapshot.usage, at: at)
             if let d = snapshot.starlink, let readAt = VanSnapshot.readingDate(at: at, age: d.age) {
                 spaceBeam.apply(d.summary, readAt: readAt, freshFor: d.freshS, warning: d.warn)
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         // The hub over Bluetooth speaks the server's messages: same handling.
         hubLink.bluetooth.onMessage = { [remote, bluetooth = hubLink.bluetooth] message in
-            remote.receive(message)
+            remote.receive(message, over: bluetooth)
             if case .day = message { _ = bluetooth.readGlance() }  // each minute, in the background too: for the widget
         }
         // Settings are the hub's (notification switches): edits go to it.

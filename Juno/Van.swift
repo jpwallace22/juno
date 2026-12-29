@@ -25,8 +25,7 @@ final class Van {
     private(set) var solarUpdated: Date?
     private(set) var solarWarning: String?
 
-    /// Last status the heater actually reported.
-    private(set) var rawHeaterStatus: Velit.Status?
+    private(set) var heaterControl = HeaterControl()
     private(set) var heaterSensors: Velit.Sensors?
     private(set) var heaterUpdated: Date?
     private(set) var heaterWarning: String?
@@ -74,7 +73,8 @@ final class Van {
 
     /// Takes the hub's reading for each card, unless the one on screen is newer (a snapshot by the
     /// other way can arrive late).
-    func apply(_ s: VanSnapshot, at: Date) {
+    /// `written`: when the hub wrote it, by `Ticks`, if that can be told: for its list of presses.
+    func apply(_ s: VanSnapshot, at: Date, written: Int64? = nil) {
         func newer(_ d: Date?, than shown: Date?) -> Date? {
             guard let d else { return nil }
             guard let shown else { return d }
@@ -89,9 +89,14 @@ final class Van {
         if let o = s.solar, let d = newer(VanSnapshot.readingDate(at: at, age: o.age), than: solarUpdated) {
             solar = o.reading; solarUpdated = d; solarWarning = o.warn
         }
-        if let h = s.heater, let d = newer(VanSnapshot.readingDate(at: at, age: h.age), than: heaterUpdated) {
-            rawHeaterStatus = h.status; heaterSensors = h.sensors; heaterUpdated = d; heaterWarning = h.warn
-            reconcileHeater()
+        // The heater and the fan are the hub's state, not only a reading: the latest snapshot's.
+        if let h = s.heater {
+            let r = heaterControl.apply(h, s.presses, at: at, written: written)
+            if r.taken {
+                heaterSensors = h.sensors; heaterWarning = h.warn
+                heaterUpdated = VanSnapshot.readingDate(at: at, age: h.age) ?? heaterUpdated
+            }
+            if let why = r.failed { notice(why) }
         }
         if let p = s.propane, let d = newer(VanSnapshot.readingDate(at: at, age: p.age), than: propaneUpdated) {
             propane = p.reading; propaneUpdated = d
@@ -108,10 +113,10 @@ final class Van {
         if let a = s.air, let d = newer(VanSnapshot.readingDate(at: at, age: a.age), than: airUpdated) {
             air = a; airUpdated = d
         }
-        // The fan is the hub's state, not only a reading: the latest snapshot's, whenever its board was last heard.
-        if fanControl.apply(s.fan, at: at) {
+        if fanControl.apply(s.fan, s.presses, at: at, written: written) {
             fanUpdated = s.fan.flatMap { VanSnapshot.readingDate(at: at, age: $0.age) }
         }
+        for line in s.presses.map({ commandLog.ended($0) }) ?? [] { Log.add(line.level, line.text) }
         let schedule: [(Device, Double?)] = [
             (.battery, s.battery?.freshS), (.solar, s.solar?.freshS),
             (.heater, s.heater?.freshS), (.propane, s.propane?.freshS),
@@ -137,7 +142,7 @@ final class Van {
         fanControl.ask(command, id: id)
         follow(id)
         if let remoteFan { remoteFan(command, id) } else { demoFanResponds(to: command, id: id) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerWithin) { [weak self] in
             self?.fanControl.giveUp(id)
         }
     }
@@ -161,15 +166,20 @@ final class Van {
     /// The hub's answer to a command: the fan's or the heater's.
     func ack(_ a: ServerMessage.HeaterAck) {
         if let line = commandLog.answered(a) { Log.add(line.level, line.text) }
-        guard fanControl.answer(a) else { return heaterAck(a) }
+        guard fanControl.answer(a) else {
+            if let why = heaterControl.answer(a) { notice(why) }
+            return
+        }
         if a.ok, a.fan != nil { fanUpdated = .now }
     }
 
     @ObservationIgnored private var commandLog = CommandLog()
+    /// A press from here hasn't ended, as far as anyone knows.
+    var waitsForPress: Bool { commandLog.isWaiting }
     /// Notes that a command is on its way, and says so in the log if nothing answers it.
     private func follow(_ id: String) {
         commandLog.sent(id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.heaterConfirmTimeout) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerWithin) { [weak self] in
             if let line = self?.commandLog.gaveUp(id) { Log.warn(line) }
         }
     }
@@ -180,105 +190,33 @@ final class Van {
     var remoteHeater: ((Velit.Command, String) -> Void)?
 
     /// Whether the heater can take commands right now.
-    var heaterControllable: Bool { rawHeaterStatus != nil && (remoteHeater != nil || demo) }
+    var heaterControllable: Bool { heaterStatus != nil && (remoteHeater != nil || demo) }
 
-    /// Optimistic overlay: what was asked for, shown until the heater confirms or it times out.
-    private(set) var heaterPending = HeaterPending()
     /// Short message when a command wasn't confirmed (cleared after a few seconds).
     private(set) var heaterNotice: String?
-    var heaterCommandPending: Bool { !heaterPending.isEmpty }
+    var heaterCommandPending: Bool { heaterControl.waiting }
+    /// Nothing said a press arrived by then.
+    private static let answerWithin: TimeInterval = 20
 
-    struct HeaterPending: Equatable {
-        var power: Bool?
-        var thermostat: Bool?
-        var setTemp: Int?
-        var gear: Int?
-        var since = Date.distantPast
-        var isEmpty: Bool { power == nil && thermostat == nil && setTemp == nil && gear == nil }
-    }
-    /// Last resort: a pending change is dropped if nothing confirms it in this long. The command's own
-    /// answer (`heaterAck`) decides sooner.
-    private static let heaterConfirmTimeout: TimeInterval = 20
-    /// Commands sent and not yet answered.
-    @ObservationIgnored private var outstanding = 0
-
-    /// Status as shown: the heater's report with any unconfirmed changes applied.
-    var heaterStatus: Velit.Status? {
-        guard var s = rawHeaterStatus else { return nil }
-        if let t = heaterPending.thermostat { s.thermostatMode = t }
-        if let v = heaterPending.setTemp { s.setTemp = v }
-        if let g = heaterPending.gear { s.gear = g }
-        if let on = heaterPending.power {
-            if on, !s.isOn { s.machineState = 1; s.isOn = true }
-            if !on, s.isOn { s.machineState = 2; s.isOn = false }
-        }
-        return s
-    }
+    /// The heater as shown: its report, with what's asked for on top.
+    var heaterStatus: Velit.Status? { heaterControl.shown }
 
     /// The heater and the fan as the tiles, the sheets and the watch's pages show them.
     var heaterState: DeviceState {
-        .heater(heaterStatus, starting: heaterPending.power, problem: heaterWarning ?? heaterNotice)
+        .heater(heaterStatus, starting: heaterControl.power, problem: heaterWarning ?? heaterNotice)
     }
     var fanState: DeviceState { .fan(fan, problem: fanControl.notice) }
 
     func heater(_ command: Velit.Command) {
-        guard let raw = rawHeaterStatus, remoteHeater != nil || demo else { return }
-        switch command {
-        case .turnOn(let t): heaterPending.power = true; heaterPending.thermostat = t
-        case .turnOff: heaterPending.power = false
-        case .setMode(let t): heaterPending.thermostat = t
-        case .setTemp(let v, _): heaterPending.setTemp = v
-        case .setGear(let g): heaterPending.gear = g
-        }
-        heaterPending.since = .now
+        guard heaterControllable else { return }
+        let id = UUID().uuidString
         heaterNotice = nil
-        reconcileHeater()
-        if let remoteHeater {
-            outstanding += 1
-            let id = UUID().uuidString
-            follow(id)
-            remoteHeater(command, id)
-        } else {
-            demoHeaterResponds(to: command, from: raw)
+        heaterControl.ask(command.remote, id: id)
+        follow(id)
+        if let remoteHeater { remoteHeater(command, id) } else { demoHeaterResponds(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerWithin) { [weak self] in
+            if let why = self?.heaterControl.giveUp(id) { self?.notice(why) }
         }
-    }
-
-    /// The hub's answer to a heater command: the heater's state read back, or why it failed.
-    private func heaterAck(_ a: ServerMessage.HeaterAck) {
-        outstanding = max(0, outstanding - 1)
-        if a.ok, let h = a.heater, var s = rawHeaterStatus {
-            s.machineState = h.state; s.isOn = h.on; s.thermostatMode = h.thermo; s.setTemp = h.set; s.gear = h.gear;
-            s.fault = h.fault
-            rawHeaterStatus = s
-            heaterUpdated = .now
-            reconcileHeater()
-            // Every command has its answer and the heater still doesn't show something: it didn't take.
-            if outstanding == 0, !heaterPending.isEmpty {
-                heaterPending = HeaterPending()
-                notice("Heater didn't change")
-            }
-        } else if !a.ok {
-            heaterPending = HeaterPending()
-            notice(a.why == "van-offline" ? "Van offline" : "Heater didn't respond")
-        }
-    }
-
-    /// Drops pending fields the heater has confirmed; reverts everything if it never confirms.
-    private func reconcileHeater() {
-        guard let s = rawHeaterStatus, !heaterPending.isEmpty else { return }
-        // Hold the last tap until every command has its answer, so the heater passing through earlier
-        // ones never shows (heaterAck then confirms or rolls back).
-        if outstanding > 0, Date.now.timeIntervalSince(heaterPending.since) <= Self.heaterConfirmTimeout { return }
-        var p = heaterPending
-        if p.thermostat == s.thermostatMode { p.thermostat = nil }
-        if p.setTemp == s.setTemp { p.setTemp = nil }
-        if p.gear == s.gear { p.gear = nil }
-        if let on = p.power, on == s.isOn || (!on && s.machineState == 2) { p.power = nil }
-        if !p.isEmpty, Date.now.timeIntervalSince(p.since) > Self.heaterConfirmTimeout {
-            p = HeaterPending()
-            notice("Heater didn't respond")
-        }
-        if p != heaterPending { heaterPending = p }
     }
 
     private func notice(_ text: String) {
@@ -348,24 +286,21 @@ final class Van {
         }
     }
 
-    /// Simulator stand-in for the hub: the "heater" confirms after a realistic delay.
-    private func demoHeaterResponds(to command: Velit.Command, from raw: Velit.Status) {
+    /// Simulator stand-in for the hub: the "heater" does as asked after a realistic delay.
+    private func demoHeaterResponds(_ id: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            guard let self, var s = rawHeaterStatus else { return }
-            switch command {
-            case .turnOn(let t): s.machineState = 1; s.isOn = true; s.thermostatMode = t
-            case .turnOff:
-                s.machineState = 2; s.isOn = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-                    self?.rawHeaterStatus?.machineState = 0
-                }
-            case .setMode(let t): s.thermostatMode = t
-            case .setTemp(let v, _): s.setTemp = v
-            case .setGear(let g): s.gear = g
+            guard let self, let s = heaterStatus else { return }
+            func reads(_ state: Int) -> ServerMessage.AckedHeater {
+                .init(
+                    state: state, on: s.isOn, thermo: s.thermostatMode, set: s.setTemp, gear: s.gear, fault: s.fault)
             }
-            rawHeaterStatus = s
+            ack(.init(id: id, ok: true, why: nil, heater: reads(s.machineState), lastSeen: nil))
             heaterUpdated = .now
-            reconcileHeater()
+            guard s.machineState == 2 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in  // it has cooled down
+                guard let self, heaterStatus?.machineState == 2 else { return }
+                ack(.init(id: "", ok: true, why: nil, heater: reads(0), lastSeen: nil))
+            }
         }
     }
 }

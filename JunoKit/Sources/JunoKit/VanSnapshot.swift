@@ -17,6 +17,8 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
     public var air: Air?
     /// The roof fan, once the hub is told the van has one.
     public var fan: Fan?
+    /// How the last presses went. Missing from an older hub.
+    public var presses: PressReport?
 
     /// All of it the hub's, dates included ("Dec 4": Starlink's days, whatever the phone's timezone).
     public struct Usage: Codable, Equatable, Sendable {
@@ -174,6 +176,11 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         public var freshS: Double?
         /// A fault the device reports, worded by the hub (firmware readings.h): every screen shows it as is.
         public var warn: String?
+        /// Asked of it, by anyone, and not there yet.
+        public var want: Want?
+        public struct Want: Codable, Equatable, Sendable {
+            public var on: Bool?, thermo: Bool?, set: Int?, gear: Int?
+        }
 
         public var status: Velit.Status {
             Velit.Status(
@@ -433,8 +440,13 @@ public struct HubHeard: Equatable, Sendable {
 /// Something to ask of the heater or the fan, through the hub. `made`: when, by the clock of whoever checks it (docs/MESSAGES.md,
 /// "A press's time").
 public protocol HubCommand {
-    func message(id: String, made: Int64) throws -> Data
+    /// `wait`: false for `POST /cmd` to answer without the hub's `ack`.
+    func message(id: String, made: Int64, wait: Bool) throws -> Data
     var logged: String { get }
+}
+
+extension HubCommand {
+    public func message(id: String, made: Int64) throws -> Data { try message(id: id, made: made, wait: true) }
 }
 
 extension Velit.Command {
@@ -464,9 +476,11 @@ public struct RemoteHeaterCommand: HubCommand, Codable, Equatable, Sendable {
     }
 
     /// `{"t":"cmd","id":…,"made":…,"heater":{…}}`
-    public func message(id: String, made: Int64) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var made: Int64; var heater: RemoteHeaterCommand }
-        return try JSONEncoder().encode(Cmd(id: id, made: made, heater: self))
+    public func message(id: String, made: Int64, wait: Bool) throws -> Data {
+        struct Cmd: Encodable {
+            var t = "cmd"; var id: String; var made: Int64; var wait: Bool?; var heater: RemoteHeaterCommand
+        }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, wait: wait ? nil : false, heater: self))
     }
 }
 
@@ -489,9 +503,11 @@ public struct RemoteFanCommand: HubCommand, Codable, Equatable, Sendable {
     }
 
     /// `{"t":"cmd","id":…,"made":…,"fan":{…}}`
-    public func message(id: String, made: Int64) throws -> Data {
-        struct Cmd: Encodable { var t = "cmd"; var id: String; var made: Int64; var fan: RemoteFanCommand }
-        return try JSONEncoder().encode(Cmd(id: id, made: made, fan: self))
+    public func message(id: String, made: Int64, wait: Bool) throws -> Data {
+        struct Cmd: Encodable {
+            var t = "cmd"; var id: String; var made: Int64; var wait: Bool?; var fan: RemoteFanCommand
+        }
+        return try JSONEncoder().encode(Cmd(id: id, made: made, wait: wait ? nil : false, fan: self))
     }
 }
 

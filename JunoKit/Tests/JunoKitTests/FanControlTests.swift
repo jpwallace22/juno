@@ -127,6 +127,25 @@ final class FanControlTests: XCTestCase {
         XCTAssertEqual(c.mode, .off); XCTAssertEqual(c.notice, "Fan not responding")
     }
 
+    /// With the hub's list: it decides, not a lost connection.
+    func testTheHubsListDecides() {
+        func list(_ st: String?, _ up: Int64) -> PressReport {
+            .init(
+                up: up, at: nil, from: 0,
+                list: st.map { [.init(id: "a", dev: "fan", st: $0, why: "fan-not-responding")] } ?? [])
+        }
+        var c = FanControl()
+        c.apply(fan(.off), list(nil, 1000), at: t0, written: 1000, now: 1000)
+        c.ask(.init(mode: .vent), id: "a", made: 2000)
+        XCTAssertTrue(c.answer(ack("a", false, why: "link-lost")))
+        XCTAssertEqual(c.mode, .vent); XCTAssertTrue(c.waiting)
+        var failed = c
+        c.apply(fan(.vent, lid: true), list("working", 3000), at: t0 + 2, written: 3000, now: 3000)
+        XCTAssertEqual(c.mode, .vent); XCTAssertFalse(c.waiting); XCTAssertNil(c.notice)
+        failed.apply(fan(.off), list("failed", 3000), at: t0 + 2, written: 3000, now: 3000)
+        XCTAssertEqual(failed.mode, .off); XCTAssertEqual(failed.notice, "Fan not responding")
+    }
+
     // MARK: Slider and -/+
 
     func testDraggingTheSliderInVentShowsManual() {

@@ -11,7 +11,9 @@ final class WidgetFeed {
     private let hub: HubBLE
     private let remote: RemoteVan
     private var glances = 0
-    /// The fan button's command, and the hub's answer to it.
+    /// The fan button's presses, until the hub's list has them.
+    private var presses = Presses<RemoteFanCommand>()
+    /// Its command, and the hub's answer to it.
     private var asked: (id: String, answer: ServerMessage.HeaterAck?)?
 
     private static let hubAnswersWithin: Duration = .seconds(3)
@@ -56,7 +58,7 @@ final class WidgetFeed {
         }
         let ok = await sendFanOff()
         change { $0.fan.answered(ok: ok, at: .now) }
-        guard ok else { return }
+        guard ok != false else { return }
         let deadline = ContinuousClock.now + Self.fanStopsWithin
         while WidgetState.load().fan.look(at: .now) == .turningOff, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .seconds(1))
@@ -64,11 +66,13 @@ final class WidgetFeed {
         }
     }
 
-    private func sendFanOff() async -> Bool {
+    /// Whether the hub took it; nil if that isn't known.
+    private func sendFanOff() async -> Bool? {
         let command = RemoteFanCommand(mode: .off), id = UUID().uuidString, made = Ticks.now()
         hub.start()
         await wait(Self.hubAnswersWithin) { self.hub.state == .signedIn }
         asked = (id, nil)
+        presses.ask(command, id: id, made: made)
         defer { asked = nil }
         let answer: ServerMessage.HeaterAck?
         if hub.send(command, id: id, made: made) {
@@ -79,10 +83,10 @@ final class WidgetFeed {
             Log.info(CommandLog.line(id, "\(command.logged) sent to the server, from the widget"))
             answer = await remote.route.press(command, id: id, made: made, answerWithin: 10)
         }
-        let ok = answer?.ok ?? false
-        let line = CommandLog.line(id, "answered: " + (ok ? "ok" : answer?.why ?? "nothing"))
-        if ok { Log.info(line) } else { Log.warn(line) }
-        return ok
+        let line = CommandLog.line(id, "answered: " + (answer?.ok == true ? "ok" : answer?.why ?? "nothing yet"))
+        if answer?.ok ?? true { Log.info(line) } else { Log.warn(line) }
+        guard let answer, answer.why != "link-lost", answer.why != "no-answer" else { return nil }
+        return answer.ok
     }
 
     func answered(_ a: ServerMessage.HeaterAck) {
@@ -114,7 +118,9 @@ final class WidgetFeed {
             solar: g.solarW.map { .init(value: Double($0), at: now - (g.solarAge ?? 0)) })
     }
 
-    func heard(_ s: VanSnapshot, at: Date) {
+    /// `written`: when the hub wrote it, by `Ticks`, if that can be told.
+    func heard(_ s: VanSnapshot, at: Date, written: Int64?) {
+        if !presses.apply(s.presses, written: written).isEmpty { change { $0.fan.answered(ok: false, at: .now) } }
         if let f = s.fan, let read = VanSnapshot.readingDate(at: at, age: f.age) {
             change { $0.fan.heard(on: f.mode != .off, busy: f.busy, at: read, now: .now) }
         }

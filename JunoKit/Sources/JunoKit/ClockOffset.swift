@@ -17,6 +17,9 @@ public struct ClockOffset: Equatable, Sendable {
         if last.count > 4 { last.removeFirst() }
     }
 
-    /// A time by our clock, in theirs; nil if it isn't known.
-    public func theirs(_ ours: Int64) -> Int64? { last.min { $0.took < $1.took }.map { ours + $0.offset } }
+    private var offset: Int64? { last.min { $0.took < $1.took }?.offset }
+
+    /// A time by our clock, in theirs, and the other way; nil if it isn't known.
+    public func theirs(_ ours: Int64) -> Int64? { offset.map { ours + $0 } }
+    public func ours(_ theirs: Int64) -> Int64? { offset.map { theirs - $0 } }
 }
