@@ -76,24 +76,79 @@ void test_fresh_follows_the_schedule() {
     TEST_ASSERT_TRUE(fresh(Device::fridge, now - 2 * kMinute, now));
 }
 
-void test_fridge_extremes_over_24_hours() {
+DaySpan span(int32_t from) {
+    DaySpan d;
+    d.from = from, d.minutes = 24 * 60;
+    return d;
+}
+
+void test_fridge_extremes_today() {
     // Newest first: minute 3000 down to 1000, the fridge between 36 and 44 °F.
     std::vector<Sample> h;
-    for (uint32_t m = 3000; m >= 1000; m--) {
+    for (int32_t m = 3000; m >= 1000; m--) {
         Sample s{};
         s.upMin = m;
         s.fridgeDeciF = int16_t(400 + (m % 40) * 2 - 40);  // 36.0 … 43.8 °F
-        if (m == 2500) s.fridgeDeciF = 330;                // a cold spike, 500 min ago
-        if (m == 1500) s.fridgeDeciF = 500;                // a warm spike, but 25 h ago: outside
+        if (m == 2500) s.fridgeDeciF = 330;                // a cold spike today
+        if (m == 1999) s.fridgeDeciF = 500;                // a warm spike a minute before midnight
         if (m == 2999) s.fridgeDeciF = kUnknown;           // a gap: skipped
         h.push_back(s);
     }
     auto at = [&](size_t i, Sample& out) { return i < h.size() ? (out = h[i], true) : false; };
-    const FridgeExtremes e = fridgeExtremes(at, h.size(), 3000);
+    const FridgeExtremes e = fridgeExtremes(at, h.size(), span(2000));
     TEST_ASSERT_EQUAL(330, e.low.deciF);
     TEST_ASSERT_EQUAL(2500, e.low.upMin);
-    TEST_ASSERT_EQUAL(438, e.high.deciF);  // the 50 °F spike is older than 24 h
-    TEST_ASSERT_FALSE(fridgeExtremes(at, 0, 3000).low.known());
+    TEST_ASSERT_EQUAL(438, e.high.deciF);
+    TEST_ASSERT_FALSE(fridgeExtremes(at, 0, span(2000)).low.known());
+    TEST_ASSERT_FALSE(fridgeExtremes(at, h.size(), DaySpan{}).low.known());
+}
+
+void test_today_is_midnight_to_midnight() {
+    setenv("TZ", "PST8PDT,M3.2.0,M11.1.0", 1), tzset();
+    // 2026-12-28 21:30:20 in California, up 100 minutes and 5 seconds.
+    DaySpan d = today(1798522220, 6005);
+    TEST_ASSERT_EQUAL_INT64(1798444800, d.startsAt);
+    TEST_ASSERT_EQUAL_INT64(1798531200, d.endsAt);
+    TEST_ASSERT_EQUAL(1440, d.minutes);
+    TEST_ASSERT_EQUAL(100 - (21 * 60 + 30), d.from);  // before this boot
+    TEST_ASSERT_TRUE(d.has(100) && d.has(d.from) && !d.has(d.from - 1));
+    // A minute after midnight, up since long before it.
+    d = today(1798531260, 600030);
+    TEST_ASSERT_EQUAL_INT64(1798531200, d.startsAt);
+    TEST_ASSERT_EQUAL(10000, d.from);
+    TEST_ASSERT_TRUE(!d.has(9999) && d.has(10000));
+    // The days the clocks change: 23 and 25 hours.
+    TEST_ASSERT_EQUAL(23 * 60, today(1772996400, 60).minutes);
+    TEST_ASSERT_EQUAL(25 * 60, today(1793563200, 60).minutes);
+}
+
+// The charger's count for a day (Wh ÷ 10), as `steps` of (minutes after midnight, count); before midnight is negative.
+std::optional<int> solarOf(std::vector<std::pair<int, int>> steps) {
+    std::vector<Sample> h;
+    for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
+        Sample s{};
+        s.upMin = 5000 + it->first, s.solarYieldDaWh = int16_t(it->second);
+        h.push_back(s);
+    }
+    return solarIn([&](size_t i, Sample& out) { return i < h.size() ? (out = h[i], true) : false; }, h.size(),
+                   span(5000));
+}
+
+void test_solar_total_is_the_days() {
+    // As on 2026-12-28: 0 since the evening before, 370 Wh by the last sun, and the charger starts again at 21:14.
+    TEST_ASSERT_EQUAL(370, *solarOf({{-60, 0}, {0, 0}, {600, 12}, {1004, 37}, {1273, 37}, {1274, 0}, {1439, 0}}));
+    // In summer it starts again after midnight: yesterday's count isn't today's.
+    TEST_ASSERT_EQUAL(0, *solarOf({{-1, 90}, {0, 90}, {20, 90}}));
+    TEST_ASSERT_EQUAL(50, *solarOf({{-1, 90}, {0, 90}, {30, 0}, {600, 5}}));
+    // It wavers by a step, which isn't a new start.
+    TEST_ASSERT_EQUAL(730, *solarOf({{-1, 0}, {600, 72}, {601, 71}, {602, 72}, {603, 73}}));
+    // The hub was off overnight, or has nothing from before: the charger's count is today's.
+    TEST_ASSERT_EQUAL(600, *solarOf({{-300, 50}, {780, 60}}));
+    TEST_ASSERT_EQUAL(400, *solarOf({{720, 40}}));
+    // Off for a while in the day.
+    TEST_ASSERT_EQUAL(500, *solarOf({{-1, 0}, {600, 20}, {800, 50}}));
+    TEST_ASSERT_EQUAL(500, *solarOf({{-1, 0}, {500, 20}, {1000, 50}}));  // most of it
+    TEST_ASSERT_FALSE(solarOf({{-1, 90}}).has_value());                  // nothing yet today
 }
 
 // Warnings: a fault the device reports, worded once for every screen; none for a healthy device.
@@ -141,7 +196,9 @@ int main(int, char**) {
     RUN_TEST(test_battery_eta);
     RUN_TEST(test_fridge_states);
     RUN_TEST(test_fresh_follows_the_schedule);
-    RUN_TEST(test_fridge_extremes_over_24_hours);
+    RUN_TEST(test_fridge_extremes_today);
+    RUN_TEST(test_today_is_midnight_to_midnight);
+    RUN_TEST(test_solar_total_is_the_days);
     RUN_TEST(test_warnings);
     RUN_TEST(test_lean_from_level);
     return UNITY_END();

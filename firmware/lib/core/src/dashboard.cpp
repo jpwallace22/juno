@@ -142,9 +142,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
     if (v.heaterSensors && v.heaterSensors->roomTemp) {
         Cell& c = d.inside = cell(Device::heater, v.heaterAt, now);
         c.value = fmt("%d°", *v.heaterSensors->roomTemp);
-        c.left = lowHigh(day.inside);
-        if (day.inside.known())
-            c.right = "24 h", c.range = fmt("high %d°\nlow %d°", int(day.inside.hi), int(day.inside.lo));
+        if (day.inside.known()) c.left = lowHigh(day.inside) + " today";
+        if (day.inside.known()) c.range = fmt("high %d°\nlow %d°", int(day.inside.hi), int(day.inside.lo));
     } else {
         d.inside = never();
     }
@@ -154,8 +153,8 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         Cell& c = d.solar = cell(Device::solar, v.solarAt, now);
         c.value = fmt("%d", *s.pvW), c.unit = "W";
         c.left = s.chargeState ? victron::chargeStateName(*s.chargeState) : "";
-        const double wh = s.yieldWh.value_or(0);
-        c.right = wh < 1000 ? fmt("%.0f Wh today", wh) : fmt("%.1f kWh today", wh / 1000);
+        if (const auto wh = day.solarWh)
+            c.right = *wh < 1000 ? fmt("%d Wh today", *wh) : fmt("%.1f kWh today", *wh / 1000.0);
         c.warning = readings::solarWarning(s);
     } else {
         d.solar = never();
@@ -174,7 +173,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
                  : st == readings::FridgeState::freezing ? Tone::warn
                                                          : Tone::normal;
         c.left = lowHigh(day.fridge, true, "  ");
-        if (day.fridge.known()) c.right = "24 h";
+        if (day.fridge.known()) c.right = "today";
     } else {
         d.fridge = never();
     }

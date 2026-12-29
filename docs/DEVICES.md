@@ -60,6 +60,9 @@ The counter increments as a little-endian 128-bit integer.
 | 64–79 | PV power | 1 W | 0xFFFF |
 | 80–88 | Load current (9 bits) | ÷10 A | 0x1FF |
 
+**Yield today isn't midnight to midnight:** the charger starts it again about 4.5 h after the last sun (21:11 to 21:15 every night
+from 2026-12-22 to 28). The hub adds up its own total from how much it rises (`SolarDay`).
+
 **The key:** VictronConnect → device → ⚙ → ⋮ → Product Info → enable "Instant Readout via Bluetooth" →
 "Instant Readout Details" → Show. It stays fixed unless the controller's Bluetooth settings are reset.
 Kept in the gitignored secrets files, never in the repo.

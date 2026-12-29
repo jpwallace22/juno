@@ -43,8 +43,8 @@ final class Van {
     private(set) var fridgeUpdated: Date?
     /// The hub's state: "cold", "warm" (above 40 °F) or "freezing" (below 33 °F).
     private(set) var fridgeState: String?
-    /// The last 24 hours' low and high, from the hub's history.
-    private(set) var fridge24: (low: Extreme, high: Extreme)?
+    /// Today's low and high, from the hub's history.
+    private(set) var fridgeToday: (low: Extreme, high: Extreme)?
     struct Extreme: Equatable {
         var tempF: Double
         var date: Date
@@ -108,7 +108,7 @@ final class Van {
             fridge = f.reading; fridgeUpdated = d
             fridgeState = f.state
             let date = { (x: VanSnapshot.Fridge.Extreme) in Extreme(tempF: x.f, date: at - x.agoS) }
-            fridge24 = f.lo.flatMap { lo in f.hi.map { hi in (date(lo), date(hi)) } }
+            fridgeToday = f.lo.flatMap { lo in f.hi.map { hi in (date(lo), date(hi)) } }
         }
         if let a = s.air, let d = newer(VanSnapshot.readingDate(at: at, age: a.age), than: airUpdated) {
             air = a; airUpdated = d

@@ -138,7 +138,7 @@ static void openHeater(bool on, bool thermostat = true) {
     target.drop();
     heater = {};
     heater.inside.value = "64°", heater.inside.heard = true;
-    if (heaterDay.known()) heater.inside.left = "low 58°, high 71°", heater.insideDay = heaterDay;
+    if (heaterDay.known()) heater.inside.left = "low 58°, high 71° today", heater.insideDay = heaterDay;
     heater.known = true, heater.on = on, heater.thermostat = thermostat;
     heater.status.machineState = on ? 1 : 0, heater.status.thermostatMode = thermostat;
     heater.status.setTemp = 70, heater.status.gear = 3, heater.supply = "13.3 V";
@@ -711,7 +711,7 @@ void test_dashboard_pictures() {
     Dashboard d = van();
     page::apply(d, s), run(50);
     TEST_ASSERT_TRUE(says("Heating") && says("to 70°") && says("Running") && says("Auto 72°") && says("64°"));
-    TEST_ASSERT_EQUAL(1, labels("24 h").size());
+    TEST_ASSERT_EQUAL(1, labels("today").size());
     shot("dashboard");
     // The low and high sit beside the temperature, and still fit beside three digits.
     auto beside = [](const char* temperature, const char* range) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 
 namespace hub {
 
@@ -54,6 +55,34 @@ Sample takeSample(const VanState& v, Millis now) {
         if (v.dish->latencyMs) s.dishLatencyMs = clamp16(*v.dish->latencyMs);
     }
     return s;
+}
+
+DaySpan today(int64_t now, int64_t upS) {
+    const time_t t = time_t(now);
+    struct tm local;
+    localtime_r(&t, &local);
+    auto midnight = [&](int days) {
+        struct tm m = {};
+        m.tm_year = local.tm_year, m.tm_mon = local.tm_mon, m.tm_mday = local.tm_mday + days, m.tm_isdst = -1;
+        return int64_t(mktime(&m));
+    };
+    DaySpan d;
+    d.startsAt = midnight(0), d.endsAt = midnight(1);
+    d.minutes = int32_t((d.endsAt - d.startsAt) / 60);
+    // The first whole minute since boot that isn't before midnight (often before boot: negative).
+    const int64_t upAtMidnight = upS - (now - d.startsAt);
+    d.from = int32_t(upAtMidnight > 0 ? (upAtMidnight + 59) / 60 : upAtMidnight / 60);
+    return d;
+}
+
+void SolarDay::during(int32_t upMin, int16_t daWh) {
+    const bool nightBetween = !any_ && (last_ == kUnknown || upMin - lastMin_ >= kSolarNightMin);
+    any_ = true;
+    // It wavers down by a step now and then: only a real drop is a new start.
+    const bool startedAgain = nightBetween || daWh == 0 || daWh < last_ - 2;
+    if (startedAgain) sum_ += daWh;
+    else if (daWh > last_) sum_ += daWh - last_;
+    if (startedAgain || daWh > last_) last_ = daWh;
 }
 
 size_t restoreOlder(Ring<Sample>& ring, const Sample* older, size_t n, Sample* scratch) {

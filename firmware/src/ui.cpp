@@ -490,7 +490,7 @@ void InsideBlock::apply(const Cell& c, const Series& day, const std::string& und
     text(value_, c.value);
     textColour(value_, c.heard ? toneColour(c.tone) : muted());
     faded(value_, c.stale);
-    shown(day_, !under.empty());
+    shown(day_, !under.empty() || day.drawn());
     faded(day_, dayOld);
     text(under_, under);
     spark_.set(day);

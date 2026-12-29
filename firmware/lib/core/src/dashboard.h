@@ -21,7 +21,7 @@ struct Cell {
     std::string value;        // "99", "Standby"; "–" never heard
     std::string unit;         // "%", "W"; empty if none
     std::string left, right;  // the detail line
-    std::string range;        // 24 h, beside the value. Battery: "62% to 99%"; inside: "high 71°\nlow 58°"
+    std::string range;        // today's, beside the value. Battery: "62% to 99%"; inside: "high 71°\nlow 58°"
     std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
     std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
@@ -73,7 +73,7 @@ std::string limitText(const usage::Month& m);
 /// most people find a room stuffy, and above ~2000 it brings headaches and drowsiness.
 const char* airWord(int co2Ppm);
 
-/// `day`: the last 24 hours (sample.h dayOf), for the sparklines and the lows and highs.
+/// `day` (sample.h dayOf): the last 24 hours for the sparklines; the lows, highs and solar's total since midnight.
 Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank = {}, const Day& day = {});
 
 /// The heater page (tap the heater tile): readings on the left, controls on the right.

@@ -513,7 +513,7 @@ public struct RemoteFanCommand: HubCommand, Codable, Equatable, Sendable {
 
 /// The last 24 hours, as the hub works it out (its screen draws the same): one series per card,
 /// `bucketMin`-minute points oldest first (nil where unknown), and the lowest and highest single
-/// reading. Battery %, inside in the heater's unit, solar W, fridge °F, air CO2 ppm, fan speed. Juno draws it; it
+/// reading since midnight. Battery %, inside in the heater's unit, solar W, fridge °F, air CO2 ppm, fan speed. Juno draws it; it
 /// computes nothing.
 public struct HubDay: Codable, Equatable, Sendable {
     public struct Series: Codable, Equatable, Sendable {
@@ -525,6 +525,9 @@ public struct HubDay: Codable, Equatable, Sendable {
         public var drawable: Bool { p.compactMap { $0 }.count >= 2 }
     }
     public var bucketMin: Int
+    /// When the day the lows, highs and solar's total are for starts and ends, Unix seconds.
+    public var from: Double?
+    public var to: Double?
     public var battery: Series?
     public var inside: Series?
     public var solar: Series?
@@ -540,12 +543,24 @@ public struct HubDay: Codable, Equatable, Sendable {
     }
     public var usage: Usage?
     public init(
-        bucketMin: Int = 30, battery: Series? = nil, inside: Series? = nil, solar: Series? = nil, fridge: Series? = nil,
+        bucketMin: Int = 30, from: Double? = nil, to: Double? = nil, battery: Series? = nil, inside: Series? = nil,
+        solar: Series? = nil, fridge: Series? = nil,
         air: Series? = nil, fan: Series? = nil, usage: Usage? = nil
     ) {
-        self.bucketMin = bucketMin; self.battery = battery; self.inside = inside; self.solar = solar;
+        self.bucketMin = bucketMin; self.from = from; self.to = to; self.battery = battery; self.inside = inside;
+        self.solar = solar;
         self.fridge = fridge
         self.air = air; self.fan = fan; self.usage = usage
+    }
+}
+
+extension HubDay {
+    /// The day its lows, highs and total are for: "today"; or "Sunday", then "Dec 20", when the hub hasn't been heard since.
+    public func name(now: Date = .now) -> String {
+        guard let from, let to, now.timeIntervalSince1970 >= to else { return "today" }
+        let day = Date(timeIntervalSince1970: (from + to) / 2)
+        let recent = now.timeIntervalSince1970 - to < 6 * 86400
+        return day.formatted(recent ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day())
     }
 }
 

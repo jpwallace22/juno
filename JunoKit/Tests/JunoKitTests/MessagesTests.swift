@@ -68,6 +68,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
     }
 
+    /// Yesterday's low isn't "today" when the hub hasn't been heard since.
+    func testADayIsNamedForWhatItIs() {
+        let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12))!
+        let from = noon.timeIntervalSince1970 - 12 * 3600
+        let day = HubDay(from: from, to: from + 86400)
+        XCTAssertEqual(day.name(now: noon), "today")
+        XCTAssertEqual(day.name(now: noon + 11.9 * 3600), "today")
+        XCTAssertEqual(day.name(now: noon + 12 * 3600), noon.formatted(.dateTime.weekday(.wide)))
+        XCTAssertEqual(day.name(now: noon + 9 * 86400), noon.formatted(.dateTime.month(.abbreviated).day()))
+        XCTAssertEqual(HubDay().name(), "today")
+    }
+
     /// Warnings come worded from the hub, on each card that has one; the dish keeps its schedule too.
     func testWarnings() throws {
         let json =

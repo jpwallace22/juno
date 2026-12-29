@@ -94,7 +94,7 @@ are saved at most once a minute.
 | `snap` | The same | Every 5 s while `live`. Whenever a [press](#presses) moves on too, then with `keep`: the server saves that one at once |
 | `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
 | `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
-| `day` | [The 24-hour graphs](#day) | When they change, about once a minute |
+| `day` | [The 24-hour graphs, today's lows and highs](#day) | When they change, about once a minute |
 | `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
 | `problems` | `changes`: `id`, `episode`, `type`, `key`, `title`, `tap`, `level`, `text`, `at`, `late` | From a hub without `problemsNow`: as they happen, or when back online |
 | `problemsNow` | In place of `problems`, from a hub that `can`. `on`, every problem that's on: `id`, `key`, `title`, `tap`, `level`, `text`, `since`, `reminded` (how often), `late`. `over`, those that ended since the server last had the list: `id`, `text`. `happened`, what was over at once, such as a crash: as `on`, with `at` | After `welcome`, and when one starts, ends or reminds |
@@ -343,10 +343,10 @@ One object per device, missing until the hub has heard it. The apps show the hub
 | Card | Fields |
 |---|---|
 | `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
-| `solar` | `w`, `state`, `yieldWh` today, `v`, `a`, `err`, `loadA`, `warn` |
+| `solar` | `w`, `state`, `yieldWh` collected since midnight (missing until the hub knows the time), `v`, `a`, `err`, `loadA`, `warn` |
 | `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
-| `fridge` | `f` °F, `state` (`cold`, `warm`, `freezing`), `lo` and `hi` over 24 h (`f`, `agoS`), `rh` %, `bat` % |
+| `fridge` | `f` °F, `state` (`cold`, `warm`, `freezing`), `lo` and `hi` since midnight (`f`, `agoS`), `rh` %, `bat` % |
 | `starlink` | `state` (`online`, `obstructed`, `noSignal`, `offline`, `accountIssue`), `latencyMs`, `upFraction`, `dishUptimeS`, `obstructedFraction`, `packetLoss`, `downlinkBps`, `powerNowW`, `powerAvgW`, `powerMinW`, `powerMaxW`, `dropouts` (`cause`, `count`, `seconds`), `alert`, `warn`. Shown to people as Space Beam |
 | `usage` | Space Beam's data this billing month, by Starlink's count: `gb`, `limitGB` (missing: no limit), `pct` of it, `from` and `to` ("Dec 4", "Jan 4"), `ended` (true: Starlink no longer takes the hub's sign-in). With no figure yet, only `ended` and a null `age` |
 | `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left, `timerSteps` min, `w`, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen) |
@@ -369,8 +369,9 @@ Sent beside the snapshot as `h`.
 
 ### Day
 
-`bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p` (48 half-hour points, oldest first, null for
-unknown), `lo` and `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `length` (days in the month) and
+`bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p`, the last 24 hours (48 half-hour points, oldest
+first, null for unknown), and `lo` and `hi`, since midnight. `from` and `to` are that day's start and end, Unix seconds, so an app that
+hasn't heard the hub since can name the day. Until the hub knows the time there's no `from`, `to`, `lo` or `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `length` (days in the month) and
 `hi` (the most in a day).
 
 ### History row

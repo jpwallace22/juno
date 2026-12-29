@@ -1,6 +1,7 @@
 #pragma once
 #include <climits>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "core_time.h"
@@ -20,7 +21,7 @@ struct Sample {
     int16_t batteryCentiV;  // V × 100
     int16_t batteryDeciA;   // A × 10, + charging
     int16_t solarW;
-    int16_t solarYieldDaWh;  // Wh ÷ 10
+    int16_t solarYieldDaWh;  // the charger's own count, Wh ÷ 10
     int16_t fridgeDeciF;     // °F × 10
     int16_t propaneMM;       // trusted level only
     int16_t heaterRoom;      // heater's unit
@@ -38,9 +39,18 @@ constexpr size_t kHistoryCapacity = 7 * 24 * 60;  // 7 days
 
 Sample takeSample(const VanState& v, Millis now);
 
-/// The fridge's lowest and highest over the last `windowMin` minutes of history (the fridge card's
-/// 24-hour low and high: the hub's, so every screen shows the same). `at(i, out)` reads the i-th
-/// newest sample. Each extreme: °F × 10 and the minute (since boot) it happened. Unknown if no reading.
+/// The day the lows, highs and totals are for: local midnight to midnight. `from`: its first minute, counted as in Sample.
+struct DaySpan {
+    int32_t from = 0, minutes = 0;              // 23 or 25 hours long when the clocks change
+    int64_t startsAt = 0, endsAt = 0;           // Unix seconds
+    bool known() const { return minutes > 0; }  // not until the hub knows the time
+    bool has(int32_t upMin) const { return upMin >= from && upMin - from < minutes; }
+};
+/// Today, by the time zone set (TZ). `now`: Unix seconds; `upS`: seconds since boot.
+DaySpan today(int64_t now, int64_t upS);
+
+/// The fridge's lowest and highest in a day: the hub's, so every screen shows the same. `at(i, out)` reads the i-th newest
+/// sample. Each extreme: °F × 10 and the minute (since boot) it happened. Unknown if no reading.
 struct FridgeExtreme {
     int16_t deciF = kUnknown;
     int32_t upMin = 0;
@@ -50,41 +60,48 @@ struct FridgeExtremes {
     FridgeExtreme low, high;
 };
 template <typename At>
-FridgeExtremes fridgeExtremes(At at, size_t count, int32_t nowUpMin, int32_t windowMin = 24 * 60) {
+FridgeExtremes fridgeExtremes(At at, size_t count, const DaySpan& day) {
     FridgeExtremes e;
     Sample s;
-    for (size_t i = 0; i < count && at(i, s); i++) {
-        if (nowUpMin - s.upMin >= windowMin) break;  // newest first: everything after is older
-        if (s.fridgeDeciF == kUnknown) continue;
+    for (size_t i = 0; i < count && at(i, s) && s.upMin >= day.from; i++) {  // newest first
+        if (!day.has(s.upMin) || s.fridgeDeciF == kUnknown) continue;
         if (!e.low.known() || s.fridgeDeciF < e.low.deciF) e.low = {s.fridgeDeciF, s.upMin};
         if (!e.high.known() || s.fridgeDeciF > e.high.deciF) e.high = {s.fridgeDeciF, s.upMin};
     }
     return e;
 }
 
-/// One reading over the last day, for a card's sparkline: `points` buckets oldest first, each the average
-/// of the known samples in it (kUnknown if none, e.g. before the hub booted: history isn't kept across
-/// restarts), and the lowest and highest single sample. Bucketed by time, so gaps stay gaps.
+/// One reading for a card: `points`, its last 24 hours for the sparkline, in buckets oldest first, each the average of the
+/// known samples in it (kUnknown if none), by time, so gaps stay gaps; and the lowest and highest single sample today.
 /// `scale`: everything times this, for readings too small to average as whole numbers.
 struct Series {
     std::vector<int16_t> points;
     int16_t lo = kUnknown, hi = kUnknown;
     bool known() const { return lo != kUnknown; }
+    bool drawn() const {
+        for (int16_t p : points)
+            if (p != kUnknown) return true;
+        return false;
+    }
 };
 template <typename At>
-Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::* field, size_t points = 48,
-                 int32_t windowMin = 24 * 60, int scale = 1) {
+Series daySeries(At at, size_t count, int32_t nowUpMin, const DaySpan& today, int16_t Sample::* field,
+                 size_t points = 48, int scale = 1) {
+    constexpr int32_t kWindow = 24 * 60;
     std::vector<int32_t> sum(points, 0), n(points, 0);
     Series out;
     Sample s;
-    for (size_t i = 0; i < count && at(i, s); i++) {
+    for (size_t i = 0; i < count && at(i, s); i++) {  // newest first
         const int32_t ago = nowUpMin - s.upMin;
-        if (ago >= windowMin) break;  // newest first: everything after is older
-        if (ago < 0) continue;
+        const bool isToday = today.has(s.upMin);
+        if (ago >= kWindow && !isToday) break;  // the day the clocks go back is longer than the graph
         const int16_t v = s.*field;
-        if (v == kUnknown) continue;
-        const size_t b = points - 1 - size_t(uint64_t(ago) * points / windowMin);
-        sum[b] += v, n[b]++;
+        if (ago < 0 || v == kUnknown) continue;
+        if (ago < kWindow) {
+            const size_t b = points - 1 - size_t(uint64_t(ago) * points / kWindow);
+            sum[b] += v, n[b]++;
+        }
+        if (!isToday) continue;
         if (out.lo == kUnknown || v < out.lo) out.lo = v;
         if (out.hi == kUnknown || v > out.hi) out.hi = v;
     }
@@ -95,18 +112,56 @@ Series daySeries(At at, size_t count, int32_t nowUpMin, int16_t Sample::* field,
     return out;
 }
 
-/// The day series the screens draw.
+/// What solar collected in a day, from the charger's own count. The charger starts that again some hours after the last sun
+/// (docs/DEVICES.md), not at midnight, so this adds up how much it rose. Fed oldest first, from before the day.
+class SolarDay {
+public:
+    void before(int32_t upMin, int16_t daWh) { last_ = daWh, lastMin_ = upMin; }
+    void during(int32_t upMin, int16_t daWh);
+    std::optional<int> wh() const { return any_ ? std::optional<int>(sum_ * 10) : std::nullopt; }
+
+private:
+    int32_t sum_ = 0, lastMin_ = 0;
+    int16_t last_ = kUnknown;
+    bool any_ = false;
+};
+/// A night without readings this long: the charger has started again.
+constexpr int32_t kSolarNightMin = 6 * 60;
+template <typename At>
+std::optional<int> solarIn(At at, size_t count, const DaySpan& day) {
+    if (!day.known()) return std::nullopt;
+    size_t i = 0;
+    Sample s;
+    // Back to midnight, then to the last reading of the night before it.
+    while (i < count && at(i, s) && s.upMin >= day.from) i++;
+    SolarDay sum;
+    for (size_t b = i; b < count && at(b, s) && day.from - s.upMin < kSolarNightMin; b++)
+        if (s.solarYieldDaWh != kUnknown) {
+            sum.before(s.upMin, s.solarYieldDaWh);
+            break;
+        }
+    while (i-- > 0)
+        if (at(i, s) && day.has(s.upMin) && s.solarYieldDaWh != kUnknown) sum.during(s.upMin, s.solarYieldDaWh);
+    return sum.wh();
+}
+
+/// The graphs, and today's figures.
 struct Day {
     Series battery, inside, solar, fridge, air, fan;  // %, heater's unit, W, °F × 10, CO2 ppm, speed × 10
+    std::optional<int> solarWh;                       // collected today
+    DaySpan today;
 };
+/// `today` unknown: the graphs alone.
 template <typename At>
-Day dayOf(At at, size_t count, int32_t nowUpMin) {
-    return {daySeries(at, count, nowUpMin, &Sample::batterySoc),
-            daySeries(at, count, nowUpMin, &Sample::heaterRoom),
-            daySeries(at, count, nowUpMin, &Sample::solarW),
-            daySeries(at, count, nowUpMin, &Sample::fridgeDeciF),
-            daySeries(at, count, nowUpMin, &Sample::co2Ppm),
-            daySeries(at, count, nowUpMin, &Sample::fanSpeed, 48, 24 * 60, 10)};
+Day dayOf(At at, size_t count, int32_t nowUpMin, const DaySpan& today) {
+    return {daySeries(at, count, nowUpMin, today, &Sample::batterySoc),
+            daySeries(at, count, nowUpMin, today, &Sample::heaterRoom),
+            daySeries(at, count, nowUpMin, today, &Sample::solarW),
+            daySeries(at, count, nowUpMin, today, &Sample::fridgeDeciF),
+            daySeries(at, count, nowUpMin, today, &Sample::co2Ppm),
+            daySeries(at, count, nowUpMin, today, &Sample::fanSpeed, 48, 10),
+            solarIn(at, count, today),
+            today};
 }
 
 /// Restoring history after a restart (from the server, which keeps every minute the hub sent): puts

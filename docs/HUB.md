@@ -173,7 +173,8 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 ## History
 
 - One row a minute for 7 days: the columns are in [`MESSAGES.md`](MESSAGES.md#history-row). A reading that was old is stored as unknown.
-- The 24-hour graphs, lows and highs are worked out here and sent, so every screen draws the same.
+- The graphs are the last 24 hours; the lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
+  and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - History, the log and the clock **survive a restart** (not a power cut) in memory the start-up leaves alone. They're checked on
   the way back, and dropped if anything doesn't add up. After a power cut the hub asks the server for its history.
 - If two unplanned restarts in a row restored kept data, the hub starts fresh, in case the data is the cause. Console

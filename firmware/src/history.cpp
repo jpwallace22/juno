@@ -17,10 +17,10 @@ namespace hub::history {
 namespace {
 Ring<Sample> ring;
 MinuteClock minute;
-Day day24;
+Day dayNow;
 uint32_t dayV = 0;
 std::mutex mu;
-FridgeExtremes fridge24;  // recomputed with each new minute
+FridgeExtremes fridgeToday;  // recomputed with each new minute
 
 // Kept through a restart (kept.h): the samples, and where the ring stands.
 constexpr uint32_t kHistoryMagic = 0x48495331;  // "HIS1"
@@ -38,8 +38,10 @@ void recompute() {  // under mu
     Sample newest;
     if (!ring.at(0, newest)) return;
     auto at = [](size_t i, Sample& out) { return ring.at(i, out); };
-    fridge24 = hub::fridgeExtremes(at, ring.count(), newest.upMin);
-    day24 = hub::dayOf(at, ring.count(), newest.upMin);
+    // Without the time there's no telling when midnight was: only the graphs.
+    const DaySpan span = clock::synced() ? today(int64_t(time(nullptr)), int64_t(nowMs() / kSecond)) : DaySpan{};
+    fridgeToday = hub::fridgeExtremes(at, ring.count(), span);
+    dayNow = hub::dayOf(at, ring.count(), newest.upMin, span);
     dayV++;
 }
 
@@ -96,7 +98,7 @@ size_t restoreOlder(const Sample* older, size_t n) {
     const size_t added = hub::restoreOlder(ring, older, n, scratch);
     free(scratch);
     keepPosition();
-    if (added) recompute();  // the lows and highs and sparklines include it now
+    if (added) recompute();  // today's figures include it now
     return added;
 }
 
@@ -107,12 +109,12 @@ uint32_t dayVersion() {
 
 Day day() {
     std::lock_guard<std::mutex> lock(mu);
-    return day24;
+    return dayNow;
 }
 
 FridgeExtremes fridgeExtremes() {
     std::lock_guard<std::mutex> lock(mu);
-    return fridge24;
+    return fridgeToday;
 }
 
 size_t count() {

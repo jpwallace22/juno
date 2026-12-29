@@ -64,7 +64,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Settings | Hub | Flash | `kv` on the server, where they can be edited too ([below](#settings)) |
 | History, 7 days | Hub | Memory that survives a restart, not a power cut | `history` on the server |
 | History, 8 to 30 days | Server | `history` | None |
-| 24-hour graphs, the notification catalogue | Hub | Worked out | `kv` |
+| 24-hour graphs, today's lows, highs and solar total, the notification catalogue | Hub | Worked out | `kv` |
 | What's wrong now | Hub | Flash, when it changes | `problems` |
 | Who's been told, and what's still to be sent | Server | `deliveries`, until 30 days after the problem | None |
 | Phones and badges | Server | `devices` | None |
