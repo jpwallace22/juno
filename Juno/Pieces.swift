@@ -184,6 +184,33 @@ struct Sparkline: View {
     }
 }
 
+/// A day's graph as the sheets show it: its title, the line, and its times under it. A finger on it swaps the title for the reading.
+struct DayGraph: View {
+    /// Also what tells the sheet's graphs apart.
+    let title: String
+    var trailing: String? = nil
+    let series: HubDay.Series?
+    let color: Color
+    let minSpan: Double
+    var fromZero = false
+    var steps = false
+    var height: CGFloat = 56
+    let fresh: Freshness
+    let value: (Double) -> String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: title, trailing: trailing).givesWay(to: title)
+            if series?.drawable == true {
+                Sparkline(
+                    series: series, color: color, minSpan: minSpan, fromZero: fromZero, steps: steps, height: height,
+                    reads: .init(graph: title, end: fresh.graphEnd, value: value))
+                DayAxis(fresh: fresh)
+            }
+        }
+    }
+}
+
 /// The data used each day of the billing month: a bar a day, with room for the days still to come.
 struct DayBars: View {
     static let graph = "data"

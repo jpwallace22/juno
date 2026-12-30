@@ -26,10 +26,10 @@ private struct GraphTouches: ViewModifier {
 
 /// Hidden while its graph is touched: the pill takes its place.
 private struct GivesWay: ViewModifier {
-    let graph: String?
+    let graph: String
     @Environment(\.graphTouch) private var touch
     func body(content: Content) -> some View {
-        content.opacity(graph != nil && touch.wrappedValue?.graph == graph ? 0 : 1)
+        content.opacity(touch.wrappedValue?.graph == graph ? 0 : 1)
     }
 }
 
@@ -56,7 +56,7 @@ private struct Touchable: ViewModifier {
 extension View {
     /// On a sheet with graphs.
     func graphTouches() -> some View { contentShape(Rectangle()).modifier(GraphTouches()) }
-    func givesWay(to graph: String?) -> some View { modifier(GivesWay(graph: graph)) }
+    func givesWay(to graph: String) -> some View { modifier(GivesWay(graph: graph)) }
     /// `pick`: the point at 0 (the left edge) to 1.
     func touchable(_ graph: String, pick: @escaping (Double) -> Int?) -> some View {
         modifier(Touchable(graph: graph, pick: pick))
