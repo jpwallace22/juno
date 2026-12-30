@@ -38,6 +38,8 @@ jobs:
           restore-keys: pio-test-${{ runner.os }}-
       - run: task setup
       - run: task lint
+      - name: iOS 27.3 simulator # Siri's tools need it, and GitHub's image has Xcode 27.3 without it
+        run: xcrun simctl list runtimes | grep 'iOS 27.3' || xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64
       - run: task test
   build:
     runs-on: xcode-27
