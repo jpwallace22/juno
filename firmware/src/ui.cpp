@@ -306,7 +306,13 @@ void GraphTouch::clear() {
 
 // ---- The graphs
 
+/// The line being drawn, for every graph: they're drawn one at a time, and LVGL copies the points before lv_draw_line returns
+/// (test_graphs_drawn_together_keep_their_own_lines). In LVGL's memory, so PSRAM. A step takes two points.
+static constexpr size_t kLinePoints = 2 * 48;
+static lv_point_precise_t* linePoints = nullptr;
+
 void Sparkline::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale) {
+    if (!linePoints) linePoints = static_cast<lv_point_precise_t*>(lv_malloc(kLinePoints * sizeof *linePoints));
     colour_ = colour, scale_ = scale;
     obj_ = plain(parent);
     lv_obj_set_pos(obj_, x, y);
@@ -392,9 +398,9 @@ void Sparkline::draw(lv_event_t* e) {
         }
         const size_t start = used;
         auto to = [&](lv_point_precise_t p) {
-            self->line_[used++] = p;
+            linePoints[used++] = p;
             if (used - start < 2) return;
-            const lv_point_precise_t p0 = self->line_[used - 2], p1 = self->line_[used - 1];
+            const lv_point_precise_t p0 = linePoints[used - 2], p1 = linePoints[used - 1];
             if (p0.x == p1.x) return;  // a step straight up or down: no area
             area.p[0] = p0, area.p[1] = p1, area.p[2] = {p1.x, a.y2};
             lv_draw_triangle(layer, &area);
@@ -403,12 +409,11 @@ void Sparkline::draw(lv_event_t* e) {
         };
         for (; i < n && self->points_[i] != kUnknown; i++) {
             const int32_t y = py(self->points_[i]);
-            if (self->scale_.steps && used > start && self->line_[used - 1].y != y)
-                to({px(i), self->line_[used - 1].y});
+            if (self->scale_.steps && used > start && linePoints[used - 1].y != y) to({px(i), linePoints[used - 1].y});
             to({px(i), y});
         }
         if (used - start >= 2) {
-            line.points = &self->line_[start];
+            line.points = &linePoints[start];
             line.point_cnt = int32_t(used - start);
             lv_draw_line(layer, &line);
         }

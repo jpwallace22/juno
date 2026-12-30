@@ -277,7 +277,8 @@ The console can also cause things on demand, so nothing has to be waited for: `p
   isn't limited by either.
 
 **Memory and the screen**
-- Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too.
+- Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too, and a screen's: LVGL's own
+  memory (`lv_malloc`) already is. The panel's two bounce buffers stay internal, so that it never waits on PSRAM.
 - Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once.
 - Stop the screen before writing an update or restarting. Left running, the panel can hang the restart.
 - Moving an LVGL object to the front redraws its whole parent, and a whole screen takes about a quarter of a second. What has to stay

@@ -934,6 +934,23 @@ void test_a_finger_on_a_graph_redraws_only_around_it() {
     for (const auto& [name, px] : worst) TEST_ASSERT_LESS_THAN_MESSAGE(384000 / 10, px, name);
 }
 
+/// They share one buffer for their points (ui.cpp, linePoints), which is only right while LVGL copies them.
+void test_graphs_drawn_together_keep_their_own_lines() {
+    showDashboard(), run(100);
+    lv_obj_invalidate(lv_screen_active()), run(100);
+    const std::vector<uint16_t> together(std::begin(pixels), std::end(pixels));
+    // Then each card by itself, in the other order: in the same one, each could draw the line before its own both times.
+    const std::pair<const char*, lv_area_t> cards[] = {{"Fridge", {560, 191, 787, 324}},
+                                                       {"Solar", {322, 191, 549, 324}},
+                                                       {"Battery", {12, 288, 311, 469}},
+                                                       {"Inside", {12, 46, 311, 277}}};
+    for (const auto& [name, card] : cards) {
+        for (int y = card.y1; y <= card.y2; y++) std::fill_n(pixels + y * 800 + card.x1, lv_area_get_width(&card), 0);
+        lv_obj_invalidate_area(lv_screen_active(), &card), run(100);
+        TEST_ASSERT_TRUE_MESSAGE(std::equal(together.begin(), together.end(), std::begin(pixels)), name);
+    }
+}
+
 /// LVGL's pool is 256 KB on the hub; every page is built at startup and stays. Half of it is this Mac's wider pointers.
 void test_the_pages_fit_in_lvgls_pool() {
     lv_mem_monitor_t m;
@@ -1036,6 +1053,7 @@ int main() {
     RUN_TEST(test_a_card_without_readings_ignores_the_finger);
     RUN_TEST(test_a_finger_on_the_pages_graphs);
     RUN_TEST(test_a_finger_on_a_graph_redraws_only_around_it);
+    RUN_TEST(test_graphs_drawn_together_keep_their_own_lines);
     RUN_TEST(test_the_reason_goes_once_the_heater_does_something_else);
     RUN_TEST(test_the_box_says_starting_until_the_heater_does);
     RUN_TEST(test_the_pages_fit_in_lvgls_pool);

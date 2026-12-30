@@ -114,7 +114,6 @@ private:
     Scale scale_{};
     std::array<int16_t, 48> points_{};
     size_t count_ = 0;
-    std::array<lv_point_precise_t, 96> line_{};  // kept here: LVGL draws from it after the event returns
 };
 
 /// A bar for each day of the billing month, with room for the days still to come. A finger picks out one.
