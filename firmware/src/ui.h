@@ -129,6 +129,8 @@ private:
         int x1, x2, height;
     };
     Bar bar(size_t i) const;
+    void invalidate(int i);
+    int lit_ = -1;  // the bar last picked out
     lv_obj_t* obj_ = nullptr;
     lv_color_t colour_{};
     std::vector<float> days_;

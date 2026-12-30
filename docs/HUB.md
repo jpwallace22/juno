@@ -280,6 +280,8 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 - Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too.
 - Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once.
 - Stop the screen before writing an update or restarting. Left running, the panel can hang the restart.
+- Moving an LVGL object to the front redraws its whole parent, and a whole screen takes about a quarter of a second. What has to stay
+  above a page goes on `lv_layer_top()`.
 
 **Sensors and USB**
 - Check that an I2C device answers before reading its registers. A failed read breaks the transfers after it.

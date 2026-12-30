@@ -187,7 +187,8 @@ lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::
 
 // ---- A finger on a graph
 
-/// The line, dot and pill: one set for the whole screen, moved to the page of the graph that's touched.
+/// The line, dot and pill: one set for every page, on LVGL's top layer. In the page itself they'd need bringing to the front, and
+/// that redraws the whole screen.
 struct Mark {
     static constexpr int kPillH = 28, kAbove = 4, kDot = 12, kPad = 13, kGap = 7;
     static constexpr uint32_t kStaysMs = 5000;
@@ -196,8 +197,9 @@ struct Mark {
     lv_obj_t *rule = nullptr, *dot = nullptr, *pill = nullptr, *value = nullptr, *when = nullptr;
     lv_timer_t* gone = nullptr;
 
-    void build(lv_obj_t* screen) {
+    void build() {
         if (pill) return;
+        lv_obj_t* screen = lv_layer_top();
         rule = rect(screen, 0, 0, 2, 0, ink(), 1);
         dot = rect(screen, 0, 0, kDot, kDot, ink(), LV_RADIUS_CIRCLE);
         lv_obj_set_style_border_color(dot, ink(), 0);
@@ -225,7 +227,7 @@ Mark mark;
 
 void GraphTouch::build(lv_obj_t* area, Graph g) {
     area_ = area, graph_ = std::move(g);
-    mark.build(lv_obj_get_screen(area));
+    mark.build();
     lv_obj_add_flag(area, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(
         area,
@@ -262,12 +264,7 @@ void GraphTouch::follow() {
 }
 
 void GraphTouch::place(int i) {
-    lv_obj_t* screen = lv_obj_get_screen(area_);
-    for (lv_obj_t* o : {mark.rule, mark.dot, mark.pill}) {
-        if (lv_obj_get_parent(o) != screen) lv_obj_set_parent(o, screen);
-        lv_obj_move_foreground(o);
-    }
-    lv_obj_update_layout(screen);
+    lv_obj_update_layout(graph_.obj);
     lv_area_t a;
     lv_obj_get_coords(graph_.obj, &a);
     const Point p = graph_.point(i);
@@ -428,7 +425,8 @@ void DayBars::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t col
     touch_.build(obj_,
                  {obj_, colour, [this](double across) { return graph::dayAt(across, length_, days_.size()); },
                   [this, h](int i) {
-                      lv_obj_invalidate(obj_);  // the others fade
+                      // Only the two bars that change: the rest fade when the finger comes down.
+                      invalidate(lit_), invalidate(lit_ = i);
                       const Bar b = bar(i);
                       return GraphTouch::Point{
                           (b.x1 + b.x2 + 1) / 2, h - b.height, {}, graph::data(days_[i]), graph::dayOf(i, startsAt_)};
@@ -445,6 +443,15 @@ void DayBars::set(const std::vector<float>& days, int length, double high, int64
     lv_obj_invalidate(obj_);
     if (touch_.at() >= int(days_.size())) GraphTouch::clear();  // a new month
     else touch_.refresh();
+}
+
+void DayBars::invalidate(int i) {
+    if (i < 0 || i >= int(days_.size())) return;
+    const Bar b = bar(i);
+    lv_area_t a;
+    lv_obj_get_coords(obj_, &a);
+    a.x2 = a.x1 + b.x2, a.x1 += b.x1, a.y1 = a.y2 - b.height + 1;
+    if (b.height) lv_obj_invalidate_area(obj_, &a);
 }
 
 DayBars::Bar DayBars::bar(size_t i) const {

@@ -5,6 +5,8 @@
 #include <lvgl.h>
 #include <unity.h>
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -52,10 +54,13 @@ static void each(lv_obj_t* o, const std::function<void(lv_obj_t*)>& f) {
     f(o);
     for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) each(lv_obj_get_child(o, i), f);
 }
+static std::vector<bool> redrawn(800 * 480);  // the pixels LVGL has been asked to redraw
+/// The page's, then what's over it (a graph's pill).
+static void eachShown(const std::function<void(lv_obj_t*)>& f) { each(lv_screen_active(), f), each(lv_layer_top(), f); }
 /// The visible labels that say exactly this, in the order they were made.
 static std::vector<lv_obj_t*> labels(const string& s) {
     std::vector<lv_obj_t*> found;
-    each(lv_screen_active(), [&](lv_obj_t* o) {
+    eachShown([&](lv_obj_t* o) {
         if (lv_obj_check_type(o, &lv_label_class) && s == lv_label_get_text(o)) found.push_back(o);
     });
     return found;
@@ -783,7 +788,7 @@ static void fingerAt(int x, int y) { finger = {x, y}, down = true, run(40); }
 /// The visible labels that end like this: a pill's time or day.
 static bool someEnds(const string& tail) {
     bool found = false;
-    each(lv_screen_active(), [&](lv_obj_t* o) {
+    eachShown([&](lv_obj_t* o) {
         if (!lv_obj_check_type(o, &lv_label_class)) return;
         const string s = lv_label_get_text(o);
         found |= s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
@@ -813,10 +818,6 @@ void test_a_card_turns_into_its_graph_and_back() {
         TEST_ASSERT_TRUE_MESSAGE(says("Now"), "its times show");
         TEST_ASSERT_TRUE_MESSAGE(someEnds(" AM") || someEnds(" PM"), "and the reading's");
         shot(c.shot);
-        // Nothing drawn after the pill can cover it.
-        lv_obj_t* pill = lv_screen_active();
-        pill = lv_obj_get_child(pill, -1);
-        TEST_ASSERT_TRUE_MESSAGE(someEnds(lv_label_get_text(lv_obj_get_child(pill, 1))), "the pill is on top");
         fingerAt(c.right + 60, c.y);  // past its end, off the card: still its last reading
         TEST_ASSERT_TRUE_MESSAGE(says("1:52 PM"), c.name);
         TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(c.right, area(labels("1:52 PM").at(0)).x2, "the pill stays on the card");
@@ -894,6 +895,45 @@ void test_a_finger_on_the_pages_graphs() {
     fanDay = {};
 }
 
+/// The most of the screen a step of a finger across a graph redraws, in pixels.
+static long worstStep(int x0, int x1, int y) {
+    fingerAt(x0, y);
+    long worst = 0;
+    for (int x = x0; x <= x1; x += 9) {
+        redrawn.assign(redrawn.size(), false);
+        fingerAt(x, y);
+        worst = std::max(worst, long(std::count(redrawn.begin(), redrawn.end(), true)));
+    }
+    lift(), run(5200);
+    return worst;
+}
+/// The hub takes about 0.24 s to redraw the whole screen (384,000 pixels), so a step has to stay near the finger.
+void test_a_finger_on_a_graph_redraws_only_around_it() {
+    std::vector<std::pair<const char*, long>> worst;
+    showDashboard(), run(100);
+    worst.push_back({"Inside", worstStep(25, 290, 150)});
+    worst.push_back({"Battery", worstStep(35, 290, 380)});
+    worst.push_back({"Solar", worstStep(345, 530, 260)});
+    worst.push_back({"Fridge", worstStep(580, 770, 260)});
+    openHeater(true), run(100);
+    worst.push_back({"heater page", worstStep(25, 290, 380)});
+    fanDay = heaterDay;
+    openFan(fan::Mode::manual, 6), run(100);
+    worst.push_back({"fan page", worstStep(25, 290, 380)});
+    fanDay = {};
+    lv_screen_load(beamScreen);
+    VanState v;
+    spaceBeam(v, juno::starlink::State::online);
+    beampage::apply(makeSpaceBeamPage(v, clockMs, kNow), {}), run(100);
+    worst.push_back({"Space Beam", worstStep(345, 630, 260)});
+    for (const auto& [name, px] : worst) {
+        const string said = string(name) + ": " + std::to_string(px) + " pixels";
+        TEST_MESSAGE(said.c_str());
+        TEST_ASSERT_GREATER_THAN_MESSAGE(0, px, name);  // it followed the finger
+    }
+    for (const auto& [name, px] : worst) TEST_ASSERT_LESS_THAN_MESSAGE(384000 / 10, px, name);
+}
+
 /// LVGL's pool is 256 KB on the hub; every page is built at startup and stays. Half of it is this Mac's wider pointers.
 void test_the_pages_fit_in_lvgls_pool() {
     lv_mem_monitor_t m;
@@ -923,6 +963,14 @@ int main() {
     lv_display_t* d = lv_display_create(800, 480);
     lv_display_set_buffers(d, pixels, nullptr, sizeof pixels, LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(d, [](lv_display_t* disp, const lv_area_t*, uint8_t*) { lv_display_flush_ready(disp); });
+    lv_display_add_event_cb(
+        d,
+        [](lv_event_t* e) {
+            const auto* a = static_cast<const lv_area_t*>(lv_event_get_param(e));
+            for (int y = a->y1; y <= a->y2; y++)
+                for (int x = a->x1; x <= a->x2; x++) redrawn[y * 800 + x] = true;
+        },
+        LV_EVENT_INVALIDATE_AREA, nullptr);
     lv_indev_t* in = lv_indev_create();
     lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(in, [](lv_indev_t*, lv_indev_data_t* data) {
@@ -987,6 +1035,7 @@ int main() {
     RUN_TEST(test_a_touch_elsewhere_clears_the_graph_and_still_works);
     RUN_TEST(test_a_card_without_readings_ignores_the_finger);
     RUN_TEST(test_a_finger_on_the_pages_graphs);
+    RUN_TEST(test_a_finger_on_a_graph_redraws_only_around_it);
     RUN_TEST(test_the_reason_goes_once_the_heater_does_something_else);
     RUN_TEST(test_the_box_says_starting_until_the_heater_does);
     RUN_TEST(test_the_pages_fit_in_lvgls_pool);
