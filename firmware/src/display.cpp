@@ -85,6 +85,7 @@ void showSlot(int slot) {
 
 void showPage(Page p) {
     if (p == current) return;
+    ui::GraphTouch::clear();
     if (current == kHeater) heaterpage::reset();
     if (current == kFan) fanpage::reset();
     if (current == kSettings) settingspage::reset();

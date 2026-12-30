@@ -26,6 +26,7 @@ struct SpaceBeamPage {
     std::vector<float> days;  // GB; `length` is the whole month
     int length = 0;
     double high = 0;
+    int64_t startsAt = 0;               // Unix time of the first day
     std::string from, highest, resets;  // "Dec 4", "high 10.1 GB", "Resets Jan 4"
     bool usageOld = false;
     std::string usageAge;  // once old: "2h ago"

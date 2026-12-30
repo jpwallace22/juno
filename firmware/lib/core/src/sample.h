@@ -81,6 +81,7 @@ FridgeExtremes fridgeExtremes(At at, size_t count, const DaySpan& day) {
 struct Series {
     std::vector<int16_t> points;
     int16_t lo = kUnknown, hi = kUnknown;
+    int64_t endsAt = 0;  // Unix time of the graph's right edge; 0 until the hub knows the time
     bool known() const { return lo != kUnknown; }
     bool drawn() const {
         for (int16_t p : points)
@@ -170,6 +171,9 @@ struct Day {
     std::optional<int> solarWh;                       // collected today
     Used used;                                        // today
     DaySpan today;
+    void endsAt(int64_t t) {
+        for (Series* s : {&battery, &inside, &solar, &fridge, &air, &fan}) s->endsAt = t;
+    }
 };
 /// `today` unknown: the graphs alone.
 template <typename At>

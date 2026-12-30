@@ -36,37 +36,13 @@ struct Stat {
 } on, speed, up, obstructed;
 
 lv_obj_t* arrow;  // before the speed: this is what's coming down
-lv_obj_t *dataBody, *used, *limit, *usageAge, *ended, *meter, *chart, *from, *highest, *resets;
+lv_obj_t *dataBody, *used, *limit, *usageAge, *ended, *meterTrack, *meter, *from, *highest, *resets;
 lv_obj_t *watts, *wattsUnit, *wattsAvg, *wattsRange, *since;
 struct Row {
     lv_obj_t *cause, *how;
 };
 std::array<Row, 3> drops;
-
-// ---- The data used each day: a bar a day, with room for the days still to come
-
-std::vector<float> days;
-int length = 0;
-double high = 0;
-
-void drawDays(lv_event_t* e) {
-    if (days.empty() || high <= 0 || length <= 0) return;
-    lv_obj_t* o = lv_event_get_target_obj(e);
-    lv_area_t a;
-    lv_obj_get_coords(o, &a);
-    const int w = lv_area_get_width(&a), h = lv_area_get_height(&a);
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = dusk();
-    d.bg_opa = lv_obj_get_style_opa_recursive(o, LV_PART_MAIN);  // faded with its card
-    for (size_t i = 0; i < days.size() && int(i) < length; i++) {
-        if (days[i] <= 0) continue;
-        const int bh = std::max(2, int(days[i] / high * h + 0.5));
-        const int x = a.x1 + int(i) * w / length + 1, next = a.x1 + int(i + 1) * w / length;
-        const lv_area_t r{x, a.y2 - bh + 1, next - 3, a.y2};
-        lv_draw_rect(lv_event_get_layer(e), &d, &r);
-    }
-}
+ui::DayBars chart;
 
 /// Puts `after` just right of `first`, on its baseline.
 void beside(lv_obj_t* first, lv_obj_t* after, int gap, int baseline) {
@@ -101,16 +77,15 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     onBaseline(label(ended, font::icon(), rust(), icon::warning), 0, kTitle + 3);
     onBaseline(label(ended, font::detail(), rust(), "Sign-in expired"), 23, kTitle);
     usageAge = rightEnd(data, font::detail(), kPad + kDataW, kTitle);
-    ui::rect(data, kPad, 108, kDataW, size::meterHeight, track(), size::meterHeight / 2);
+    meterTrack = ui::rect(data, kPad, 108, kDataW, size::meterHeight, track(), size::meterHeight / 2);
     dataBody = ui::plain(data);
     lv_obj_set_size(dataBody, kRightW - 2, kDataH - 2);
     onBaseline(used = label(dataBody, font::value(), ink(), "–"), kPad - 1, 85);
     limit = label(dataBody, font::heading(), muted());
     meter = ui::rect(dataBody, kPad, 108, 0, size::meterHeight, dusk(), size::meterHeight / 2);
-    chart = ui::plain(dataBody);
-    lv_obj_set_pos(chart, kPad, 134);
-    lv_obj_set_size(chart, kDataW, 91);
-    lv_obj_add_event_cb(chart, drawDays, LV_EVENT_DRAW_MAIN, nullptr);
+    // The meter gives way to the pill.
+    chart.build(dataBody, kPad, 134, kDataW, 91, dusk(),
+                [](bool on) { ui::shown(meterTrack, !on), ui::shown(meter, !on); });
     onBaseline(from = label(dataBody, font::detail(), muted()), kPad, 248);
     highest = label(dataBody, font::detail(), muted());
     lv_obj_set_width(highest, kDataW);
@@ -153,12 +128,9 @@ void apply(const SpaceBeamPage& p, const ui::Status& s) {
     beside(used, limit, 8, 85);
     if (const int w = kDataW * p.pct / 100; lv_obj_get_style_width(meter, LV_PART_MAIN) != w)
         lv_obj_set_width(meter, w);
-    for (lv_obj_t* o : {chart, from, highest, resets}) ui::shown(o, known);
+    for (lv_obj_t* o : {from, highest, resets}) ui::shown(o, known);
     text(from, p.from), text(highest, p.highest), text(resets, p.resets);
-    if (p.days != days || p.length != length) {
-        days = p.days, length = p.length, high = p.high;
-        lv_obj_invalidate(chart);
-    }
+    chart.set(p.days, p.length, p.high, p.startsAt);
 
     text(watts, p.watts), text(wattsUnit, p.wattsUnit);
     beside(watts, wattsUnit, 5, 82);

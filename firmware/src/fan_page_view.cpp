@@ -292,7 +292,7 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
 
     box.build(scr, kM, kTop, kLeftW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack(), true});
     inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, teal(),
-                 {100, true, true});
+                 {100, true, true}, graph::Shows::tenthsOfSpeed);
 
     modes.build(ui::panel(scr, kRightX, kTop, kRightW, kModeH), kRightW, kModeH, font::heading(),
                 {"Off", "Vent", "Auto", "Manual"}, onMode);

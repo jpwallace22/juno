@@ -82,12 +82,18 @@ has only its start ("Fault 14"); the device's page has all of it.
 
 ## A finger on a graph
 
-A tap or a sideways drag on any graph in the phone's sheets puts a line at the nearest reading, with a dot where it meets the graph and
-its value and time in a pill above. The pill takes the place of the section's title and never moves anything. On Space Beam's days it's a day and its
-data, and the other bars fade.
+Touching a graph, in the phone's sheets or on the hub's screen, puts a line at the nearest reading, with a dot where it meets the graph and its
+value and time in a pill above ([phone](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneGraphTouch),
+[hub](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubGraphTouchHome)). On Space Beam's days it's a day and its data, and the other bars fade.
 
-- It stays when the finger lifts, until a tap anywhere else. One at a time on a sheet.
-- A point is the average of its half hour, so it can differ from the day's low or high. Where there's no reading: a dash and the time.
+- One at a time. A touch anywhere else clears it. On the phone it stays until then; the hub's goes 5 s after the finger lifts, so the wall never
+  keeps hiding a reading.
+- **Phone:** a tap or a sideways drag. The pill takes the place of the graph's title and never moves anything.
+- **Hub's dashboard:** the graphs on Inside, Battery, Solar and Fridge are too small for a finger, so touching the card anywhere turns all of it into its
+  graph, with times under it. On the Heater, Fan and Space Beam pages the graph keeps its size; Space Beam's meter gives way to the pill.
+- A point is the average of its half hour, so it can differ from the day's low or high. Where there's no reading: a dash and the time. Until the hub
+  knows the time, its pill has the value alone.
+- Drawn in one place each: `TouchGraph` on the canvas, `GraphTouch.swift` and `DayGraph` on the phone, `GraphTouch` and `CardGraph` in the hub's `ui.h`.
 
 ## The van's buttons
 

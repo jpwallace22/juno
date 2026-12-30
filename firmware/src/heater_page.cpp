@@ -171,7 +171,7 @@ void build(lv_obj_t* scr, std::function<void()> onBackTap) {
     // Left: what it's doing, then inside and its day.
     box.build(scr, kM, kTop, kLeftW, {icon::heater, "Heater", apricot(), apricotPressed(), apricotTrack(), true});
     inside.build(scr, kM, kTop + ui::StateBox::kPageH, kLeftW, kBottom - kTop - ui::StateBox::kPageH, muted(),
-                 {6, false});
+                 {6, false}, graph::Shows::degrees);
 
     // Right: the power button, the mode switch, then the set temperature (thermostat) or gear (manual).
     power = button(scr, kRightX, kTop, kRightW, kPowerH, size::cardRadius, "", font::word(), onPower);

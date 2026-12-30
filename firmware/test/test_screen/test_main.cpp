@@ -191,7 +191,8 @@ fan::View requests::fan(const fan::Request& q) {
     if (q.timerMin) fanNow.timerLeftS = *q.timerMin * 60;
     return fanNow;
 }
-static void refreshFan() { fanpage::apply(fanNow, clockMs, {}, heater.inside, {}, clockMs); }
+static Series fanDay;
+static void refreshFan() { fanpage::apply(fanNow, clockMs, fanDay, heater.inside, {}, clockMs); }
 static void openFan(fan::Mode m, int speed = 0) {
     fanNow = {};
     fanNow.known = fanNow.reachable = true, fanNow.mode = m, fanNow.speed = speed, fanNow.running = speed > 0;
@@ -659,6 +660,7 @@ void test_level_page() {
 
 // ---- What the dashboard shows
 
+constexpr int64_t kNow = 1797285120;  // Dec 14 2026, 21:52 UTC
 static void spaceBeam(VanState& v, juno::starlink::State state) {
     juno::starlink::Summary s;
     s.state = state;
@@ -668,6 +670,7 @@ static void spaceBeam(VanState& v, juno::starlink::State state) {
     v.dish = s, v.dishAt = clockMs, v.dishLost = false;
     usage::Month m;
     m.gb = 37.6, m.limitGB = 300, m.pct = 13, m.length = 31, m.high = 10.1, m.from = "Dec 4", m.to = "Jan 4";
+    m.startsAt = 1796342400;
     m.days = {0.5, 0, 2.2, 0.8, 0, 0, 0, 0, 0, 1, 3.7, 2.9, 10.1, 2.2, 1.9, 0.3, 3.9, 1.2, 0.3, 3.4, 2.4, 1.2};
     v.usage = m, v.usageAt = clockMs;
 }
@@ -689,6 +692,7 @@ static Dashboard van() {
     juno::bthome::Reading f;
     f.temperatureC = 2.7;
     v.fridge = f, v.fridgeAt = t;
+    v.solar.emplace(), v.solar->pvW = 148, v.solarAt = t;
     v.propaneTrustedMM = 150, v.propaneAt = t;
     fan::View w;
     w.known = w.reachable = w.running = w.lidOpen = true, w.mode = fan::Mode::automatic, w.speed = 3, w.setTemp = 72,
@@ -704,6 +708,7 @@ static Dashboard van() {
     day.solar.lo = 0, day.solar.hi = 180;
     day.inside.lo = 58, day.inside.hi = 71, day.battery.lo = 71, day.battery.hi = 88, day.fridge.lo = 351,
     day.fridge.hi = 392;
+    day.endsAt(kNow);
     return makeDashboard(v, t, {}, day);
 }
 void test_dashboard_pictures() {
@@ -769,6 +774,124 @@ void test_space_beam_page() {
     TEST_ASSERT_TRUE(!says("Resets Jan 4") && !says("/ 300 GB"));
     backs = 0, tap("Space Beam");
     TEST_ASSERT_EQUAL(1, backs);
+}
+
+// ---- A finger on a graph
+
+/// Puts the finger at a place on the screen, or moves it there.
+static void fingerAt(int x, int y) { finger = {x, y}, down = true, run(40); }
+/// The visible labels that end like this: a pill's time or day.
+static bool someEnds(const string& tail) {
+    bool found = false;
+    each(lv_screen_active(), [&](lv_obj_t* o) {
+        if (!lv_obj_check_type(o, &lv_label_class)) return;
+        const string s = lv_label_get_text(o);
+        found |= s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+    });
+    return found;
+}
+static void showDashboard() {
+    ui::GraphTouch::clear();
+    lv_screen_load(dashboardScreen);
+    page::apply(van(), {}), run(50);
+}
+
+void test_a_card_turns_into_its_graph_and_back() {
+    setenv("TZ", "PST8", 1), tzset();
+    showDashboard();
+    struct {
+        const char *name, *shot;
+        int x, y, right;
+    } cards[] = {{"Inside", "touch-inside", 160, 150, 298},
+                 {"Battery", "touch-battery", 160, 380, 295},
+                 {"Solar", "touch-solar", 430, 260, 534},
+                 {"Fridge", "touch-fridge", 670, 260, 772}};
+    for (const auto& c : cards) {
+        opened = 0;
+        TEST_ASSERT_FALSE_MESSAGE(says("Now"), c.name);
+        fingerAt(c.x, c.y);
+        TEST_ASSERT_TRUE_MESSAGE(says("Now"), "its times show");
+        TEST_ASSERT_TRUE_MESSAGE(someEnds(" AM") || someEnds(" PM"), "and the reading's");
+        shot(c.shot);
+        // Nothing drawn after the pill can cover it.
+        lv_obj_t* pill = lv_screen_active();
+        pill = lv_obj_get_child(pill, -1);
+        TEST_ASSERT_TRUE_MESSAGE(someEnds(lv_label_get_text(lv_obj_get_child(pill, 1))), "the pill is on top");
+        fingerAt(c.right + 60, c.y);  // past its end, off the card: still its last reading
+        TEST_ASSERT_TRUE_MESSAGE(says("1:52 PM"), c.name);
+        TEST_ASSERT_LESS_OR_EQUAL_MESSAGE(c.right, area(labels("1:52 PM").at(0)).x2, "the pill stays on the card");
+        lift(), run(4000);
+        TEST_ASSERT_TRUE_MESSAGE(says("1:52 PM"), "stays a while");
+        run(1500);
+        TEST_ASSERT_FALSE_MESSAGE(says("1:52 PM") || says("Now"), "gone after 5 s");
+        TEST_ASSERT_EQUAL(0, opened);
+    }
+    // Held still, it stays; the 5 s start when the finger lifts.
+    fingerAt(670, 260), run(8000);
+    TEST_ASSERT_TRUE(says("Now"));
+    lift();
+}
+
+void test_a_touch_elsewhere_clears_the_graph_and_still_works() {
+    showDashboard();
+    fingerAt(670, 260), lift();
+    TEST_ASSERT_TRUE(says("Now"));
+    fingerAt(430, 260), lift();  // Solar instead: one at a time
+    TEST_ASSERT_EQUAL(1, labels("Now").size());
+    TEST_ASSERT_TRUE(says("Fridge") && area(labels("Now").at(0)).x2 < 560);
+    opened = 0, tap("Heater");
+    TEST_ASSERT_FALSE(says("Now"));
+    TEST_ASSERT_EQUAL_MESSAGE(1, opened, "the tap that clears it isn't lost");
+    fingerAt(430, 420), lift();  // Propane has no graph
+    TEST_ASSERT_FALSE(says("Now"));
+}
+
+void test_a_card_without_readings_ignores_the_finger() {
+    showDashboard();
+    page::apply(makeDashboard(VanState{}, clockMs), {}), run(50);
+    for (int x : {160, 430, 670}) {
+        fingerAt(x, 260), lift();
+        TEST_ASSERT_FALSE(says("Now"));
+    }
+    // The readings go while a finger is on them.
+    page::apply(van(), {}), run(50), fingerAt(670, 260);
+    TEST_ASSERT_TRUE(says("Now"));
+    page::apply(makeDashboard(VanState{}, clockMs), {}), run(50);
+    TEST_ASSERT_FALSE(says("Now"));
+    lift(), showDashboard();
+}
+
+void test_a_finger_on_the_pages_graphs() {
+    fanDay = {};
+    for (int i = 0; i < 48; i++)
+        fanDay.points.push_back(i > 25 && i < 31 ? kUnknown : i < 13 ? 0 : i < 17 ? 40 : i < 34 ? 80 : 60);
+    fanDay.endsAt = heaterDay.endsAt = kNow;
+    openFan(fan::Mode::manual, 6);
+    fingerAt(20 + 278 * 32 / 47, 380);
+    TEST_ASSERT_TRUE(says("Speed 8"));
+    fingerAt(20 + 278 * 28 / 47, 380), shot("touch-fan");  // slides, into a gap
+    TEST_ASSERT_TRUE(says("–") && !says("Speed 8") && someEnds(" AM"));
+    lift(), run(5100);
+    TEST_ASSERT_FALSE(someEnds(" AM"));
+
+    openHeater(true);
+    fingerAt(20 + 278 * 30 / 47, 380), shot("touch-heater");
+    TEST_ASSERT_TRUE(someEnds(" AM"));
+    lift(), expectSent({});
+
+    lv_screen_load(beamScreen);
+    VanState v;
+    spaceBeam(v, juno::starlink::State::online);
+    beampage::apply(makeSpaceBeamPage(v, clockMs, kNow), {}), run(50);
+    const int from = area(labels("Dec 4").at(0)).x1, across = 428;
+    fingerAt(from + across * 25 / 62, 260), shot("touch-beam");
+    TEST_ASSERT_TRUE(says("10.1 GB") && says("Dec 16"));
+    fingerAt(790, 260);
+    TEST_ASSERT_TRUE_MESSAGE(says("1.2 GB") && says("Dec 25"), "the days to come: the latest one");
+    v.usage.reset(), beampage::apply(makeSpaceBeamPage(v, clockMs, kNow), {}), run(50);
+    TEST_ASSERT_FALSE(says("Dec 25"));
+    lift();
+    fanDay = {};
 }
 
 /// LVGL's pool is 256 KB on the hub; every page is built at startup and stays. Half of it is this Mac's wider pointers.
@@ -860,6 +983,10 @@ int main() {
     RUN_TEST(test_level_page);
     RUN_TEST(test_dashboard_pictures);
     RUN_TEST(test_space_beam_page);
+    RUN_TEST(test_a_card_turns_into_its_graph_and_back);
+    RUN_TEST(test_a_touch_elsewhere_clears_the_graph_and_still_works);
+    RUN_TEST(test_a_card_without_readings_ignores_the_finger);
+    RUN_TEST(test_a_finger_on_the_pages_graphs);
     RUN_TEST(test_the_reason_goes_once_the_heater_does_something_else);
     RUN_TEST(test_the_box_says_starting_until_the_heater_does);
     RUN_TEST(test_the_pages_fit_in_lvgls_pool);

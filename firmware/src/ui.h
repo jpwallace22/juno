@@ -5,9 +5,13 @@
 #include <lvgl.h>
 
 #include <array>
+#include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "dashboard.h"
+#include "graph_touch.h"
 #include "hold.h"
 
 namespace hub::ui {
@@ -50,6 +54,37 @@ lv_color_t deviceColour(const std::string& id);
 /// The colour of a value in `tone` (normal and good: ink).
 lv_color_t toneColour(Tone t);
 
+/// A finger on a graph: a line at the reading nearest to it, a dot where that meets the graph, and the value and time in a
+/// pill above. Any graph can have it: it says where its readings are and what to write (lib/core graph_touch). One at a time
+/// on the whole screen, gone 5 s after the finger lifts or at a touch anywhere else.
+class GraphTouch {
+public:
+    struct Point {
+        int x = 0, foot = 0;     // where the line stands and ends, in the graph's own pixels
+        std::optional<int> dot;  // none: no reading there, or a bar
+        std::string value, when;
+    };
+    struct Graph {
+        lv_obj_t* obj = nullptr;
+        lv_color_t colour{};
+        std::function<int(double across)> at;  // the reading there (0 left, 1 right); -1: nothing to show
+        std::function<Point(int)> point;
+        std::function<void(bool on)> marked;  // may be empty: what gives way to the pill
+    };
+    /// `area`: where a finger counts. It may be larger than the graph.
+    void build(lv_obj_t* area, Graph g);
+    int at() const;  // the reading marked, or -1
+    void refresh();  // the graph's readings changed
+    static void clear();
+
+private:
+    void follow();
+    void place(int at);
+    friend struct Mark;
+    lv_obj_t* area_ = nullptr;
+    Graph graph_;
+};
+
 /// A 24-hour line with a faint area under it. Unknown points (no history yet) leave a gap.
 class Sparkline {
 public:
@@ -59,16 +94,67 @@ public:
         bool steps = false;  // each value held until the next (the fan's speed), not joined by slopes
     };
     void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale);
+    /// Says what's under a finger on `area` (GraphTouch).
+    void touchable(lv_obj_t* area, graph::Shows shows, std::function<void(bool)> marked = {});
     void set(const Series& s);  // redraws only if the points changed
 
 private:
     static void draw(lv_event_t* e);
+    /// Where the points go in the object; nothing to draw without two of them and a reading.
+    struct Plot {
+        int lo, hi, w, h, last;
+        int x(size_t i) const { return int(i) * w / last; }
+        int y(int v) const { return h + 1 - (v - lo) * h / (hi - lo); }
+    };
+    std::optional<Plot> plot() const;
+    GraphTouch touch_;
+    int64_t endsAt_ = 0;
     lv_obj_t* obj_ = nullptr;
     lv_color_t colour_{};
     Scale scale_{};
     std::array<int16_t, 48> points_{};
     size_t count_ = 0;
     std::array<lv_point_precise_t, 96> line_{};  // kept here: LVGL draws from it after the event returns
+};
+
+/// A bar for each day of the billing month, with room for the days still to come. A finger picks out one.
+class DayBars {
+public:
+    void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, std::function<void(bool)> marked);
+    void set(const std::vector<float>& days, int length, double high, int64_t startsAt);
+
+private:
+    static void draw(lv_event_t* e);
+    struct Bar {
+        int x1, x2, height;
+    };
+    Bar bar(size_t i) const;
+    lv_obj_t* obj_ = nullptr;
+    lv_color_t colour_{};
+    std::vector<float> days_;
+    int length_ = 0;
+    double high_ = 0;
+    int64_t startsAt_ = 0;
+    GraphTouch touch_;
+};
+
+/// A dashboard card that turns into its graph while a finger is on it: the graph as wide as the card, with its times under
+/// it. The card's own is too small for a finger. Build it last: it covers the rest.
+class CardGraph {
+public:
+    struct Frame {
+        int w = 0, h = 0, left = 0, right = 0, top = 0, height = 0,
+            foot = 0;   // inside the card's edge; `foot`: the times' baseline
+        int times = 0;  // how many
+        lv_color_t ground{};
+        int radius = 0;
+    };
+    void build(lv_obj_t* box, const Frame& f, lv_color_t colour, Sparkline::Scale scale, graph::Shows shows);
+    void apply(const Series& s, bool stale);
+
+private:
+    lv_obj_t* cover_ = nullptr;
+    Sparkline spark_;
 };
 
 /// The right end of a title: a reading's dot and, once it's old, its age; before them a small note, after them a
@@ -96,6 +182,7 @@ public:
         bool meter = false;
         int chart = 0;  // its width; 0: none
         Sparkline::Scale scale{};
+        graph::Shows shows{};
     };
     static constexpr int kH = 134;
     void build(lv_obj_t* parent, int x, int y, int w, const Spec& spec);
@@ -108,6 +195,7 @@ private:
     int meterW_ = 0, w_ = 0;
     Freshness fresh_;
     Sparkline spark_;
+    CardGraph graph_;
 };
 
 /// The heater's, the fan's or Space Beam's state, readable from across the van: solid in its colour while it runs, outlined while
@@ -141,7 +229,8 @@ private:
 /// The inside temperature with 24 hours of something under it, below a page's state box.
 class InsideBlock {
 public:
-    void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale);
+    void build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale,
+               graph::Shows shows);
     void apply(const Cell& inside, const Series& day, const std::string& under, const std::string& span, bool dayOld);
 
 private:

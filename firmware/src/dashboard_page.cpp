@@ -40,6 +40,7 @@ void opens(ui::StateBox& c, std::function<void()>& tap) {
 struct Inside {
     ui::Freshness fresh;
     ui::Sparkline spark;
+    ui::CardGraph graph;
     lv_obj_t *value{}, *day{}, *range{}, *air{}, *word{}, *left{}, *right{};
     static constexpr int l = 8, r = kLeftW - 14;
 
@@ -65,6 +66,8 @@ struct Inside {
         word = label(air, font::title(), ink());
         left = label(air, font::detail(), muted());
         right = label(air, font::detail(), muted());
+        graph.build(box, {kLeftW, kInsideH, l, kLeftW - r, 48, 142, 217, 5, background(), 0}, muted(), {6, false},
+                    graph::Shows::degrees);
     }
     void apply(const Cell& c, const Cell& a, const Series& s) {
         fresh.apply(c.heard, c.stale, c.age);
@@ -79,7 +82,7 @@ struct Inside {
         textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
         ui::faded(value, c.stale), ui::faded(range, c.stale), ui::faded(day, c.stale);
         text(range, c.range);
-        spark.set(s);
+        spark.set(s), graph.apply(s, c.stale);
         std::string w = a.value;
         if (a.heard) w[0] = char(std::tolower(w[0]));
         text(word, "Air " + w);
@@ -92,6 +95,7 @@ struct Inside {
 struct Battery {
     ui::Freshness fresh;
     ui::Sparkline spark;
+    ui::CardGraph graph;
     lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *fill{}, *left{}, *right{};
     static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l;
 
@@ -116,6 +120,8 @@ struct Battery {
         onBaseline(left, l, 162);
         right = label(body, font::body(), muted());
         ui::endsAt(right, r, 162);
+        graph.build(box, {kLeftW - 2, kBatteryH - 2, l, l, 48, 90, 163, 5, card(), size::cardRadius - 1}, forest(),
+                    {10, false}, graph::Shows::percent);
     }
     void apply(const Cell& c, const Series& s) {
         const bool warned = !c.warning.empty();
@@ -130,7 +136,8 @@ struct Battery {
         }
         text(unit, c.unit);
         text(range, c.range);
-        spark.set(c.heard ? s : Series{});
+        const Series& day = c.heard ? s : Series{};
+        spark.set(day), graph.apply(day, c.stale);
         const int fw = w * std::clamp(c.meter, 0, 100) / 100;
         if (lv_obj_get_style_width(fill, LV_PART_MAIN) != fw) lv_obj_set_width(fill, fw);
         ui::bgColour(fill, c.tone == Tone::warn || c.tone == Tone::bad ? ui::toneColour(c.tone) : forest());
@@ -160,8 +167,9 @@ void build(lv_obj_t* scr, Taps t) {
     auto y = [](int row) { return kTop + row * (ui::Card::kH + rowGap); };
     heater.build(scr, x0, y(0), kColW, {icon::heater, "Heater", apricot(), apricotPressed(), apricotTrack()});
     fan.build(scr, x1, y(0), kColW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack()});
-    solar.build(scr, x0, y(1), kColW, {icon::solar, "Solar", mustard(), false, 84, {50, true}});
-    fridge.build(scr, x1, y(1), kColW, {icon::fridge, "Fridge", glacier(), false, 66, {40, false}});
+    solar.build(scr, x0, y(1), kColW, {icon::solar, "Solar", mustard(), false, 84, {50, true}, graph::Shows::watts});
+    fridge.build(scr, x1, y(1), kColW,
+                 {icon::fridge, "Fridge", glacier(), false, 66, {40, false}, graph::Shows::tenthsOfDegrees});
     propane.build(scr, x0, y(2), kColW, {icon::propane, "Propane", teak(), true});
     spaceBeam.build(scr, x1, y(2), kColW, {icon::starlink, "Space Beam", dusk(), duskPressed(), dusk(), false, true});
     opens(heater, taps.heater);
