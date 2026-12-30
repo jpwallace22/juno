@@ -30,6 +30,8 @@ A gap that's rare and has an easy way out isn't a reason to build.
 
 ## 4. Say what you found, before any code
 
+In plan mode, as the plan:
+
 - What's needed, in the one sentence, and what good means for it.
 - What you checked, where, and what happened when you tried it.
 - The choice: the first of the five that works. If it's new code, what exactly the others lack, and the least code that fills it.
