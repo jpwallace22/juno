@@ -176,7 +176,7 @@ struct InsideDetailView: View {
                     graph: "inside"
                 ) {
                     Sparkline(
-                        series: day?.inside, color: Theme.muted, minSpan: 6, height: 56,
+                        series: day?.inside, color: Theme.apricot, minSpan: 6, height: 56,
                         reads: .init(graph: "inside", end: fresh.graphEnd) { String(format: "%.0f°", $0) })
                     DayAxis(fresh: fresh)
                 }
