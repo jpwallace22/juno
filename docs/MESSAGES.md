@@ -363,6 +363,7 @@ Sent beside the snapshot as `h`.
 
 | Field | Meaning |
 |---|---|
+| `build` | The first 8 characters of its build's name in `firmware/builds` |
 | `fw`, `up`, `reset` | Version, uptime in seconds, why it last restarted |
 | `heapKB`, `heapLowKB`, `psramKB` | Free internal RAM now and at its lowest, and free PSRAM |
 | `chipC` | The chip's temperature |

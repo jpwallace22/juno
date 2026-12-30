@@ -59,10 +59,21 @@ void test_since_online() {
     TEST_ASSERT_EQUAL(0, memorySinceOnline(r).size());
 }
 
+// Said once a start, however long it stays low or comes and goes.
+void test_the_floor_is_said_once() {
+    MemoryFloor f;
+    TEST_ASSERT_FALSE(f.passed(kMemoryFloorKB + 20));
+    TEST_ASSERT_FALSE(f.passed(kMemoryFloorKB));
+    TEST_ASSERT_TRUE(f.passed(kMemoryFloorKB - 1));
+    TEST_ASSERT_FALSE(f.passed(kMemoryFloorKB - 1));
+    TEST_ASSERT_FALSE(f.passed(3));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_sound_or_not);
     RUN_TEST(test_ring_wraps);
     RUN_TEST(test_since_online);
+    RUN_TEST(test_the_floor_is_said_once);
     return UNITY_END();
 }

@@ -17,8 +17,10 @@ namespace hub::memwatch {
 namespace {
 constexpr uint32_t kMagic = 0x4D454D31;  // "MEM1"
 constexpr Millis kEvery = 15 * kMinute;
+constexpr Millis kFloorEvery = 10 * kSecond;
 RTC_NOINIT_ATTR MemoryRecord record;  // survives a restart, not a power cut
-Millis lastSample = 0;
+Millis lastSample = 0, lastFloor = 0;
+MemoryFloor memoryFloor;
 
 uint16_t kb(size_t bytes) { return uint16_t(bytes / 1024); }
 
@@ -67,6 +69,11 @@ void begin(bool unplanned) {
 
 void poll() {
     const Millis now = nowMs();
+    if (now - lastFloor >= kFloorEvery) {  // the lowest is kept by the heap, so nothing is missed in between
+        lastFloor = now;
+        if (memoryFloor.passed(kb(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL))))
+            log::warn("memory: internal RAM has been under %u KB free: %s", kMemoryFloorKB, figures(take()).c_str());
+    }
     if (lastSample ? now - lastSample < kEvery : now < kMinute) return;
     lastSample = now;
     const MemorySample s = take();

@@ -12,11 +12,11 @@
 namespace hub::settings {
 
 void begin();  // loads from flash and applies
-void poll();   // call from loop(): dates the edits made before the hub knew the time
+void poll();   // call from loop(): saves what changed, and dates the edits made before the hub knew the time
 /// The server's copy (a `settings` message). `timed`: it keeps the times, so the two are combined (hub_settings.h); if not,
 /// a newer one replaces ours. True if ours changed.
 bool fromServer(const std::string& json, bool timed);
-/// An edit: the fields given replace ours, the version goes up. `by` is for the console log.
+/// An edit, from any task: the fields given replace ours, the version goes up, and poll() saves it. `by` is for the console log.
 bool edit(const std::string& json, const char* by);
 
 uint32_t version();

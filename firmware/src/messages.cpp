@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <esp_app_desc.h>
 
 #include <cmath>
 #include <mutex>
@@ -230,8 +231,19 @@ void buildSnapshot(JsonObject s) {
     }
 }
 
+/// The start of the name this build has in firmware/builds.
+static const char* build() {
+    static char id[9] = "";
+    if (!id[0]) {
+        const uint8_t* sha = esp_app_get_description()->app_elf_sha256;
+        snprintf(id, sizeof id, "%02x%02x%02x%02x", sha[0], sha[1], sha[2], sha[3]);
+    }
+    return id;
+}
+
 void buildHealth(JsonObject h) {
     h["fw"] = kFirmware;
+    h["build"] = build();
     h["up"] = nowMs() / kSecond;
     h["reset"] = reset;
     h["heapKB"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024;
