@@ -4,6 +4,7 @@
 #include <string>
 
 #include "dashboard.h"
+#include "graph_touch.h"
 #include "sample.h"
 
 using namespace hub;
@@ -343,6 +344,47 @@ void test_holding_the_heaters_temperature_stops_at_its_range() {
     TEST_ASSERT_FALSE(p.goesOn(4, -1) || p.goesOn(37, 1));
 }
 
+// ---- A finger on a graph (graph_touch.h)
+
+void test_the_reading_under_a_finger() {
+    using namespace graph;
+    TEST_ASSERT_EQUAL(0, pointAt(-0.2, 48));
+    TEST_ASSERT_EQUAL(24, pointAt(0.5, 48));
+    TEST_ASSERT_EQUAL(47, pointAt(1.3, 48));
+    TEST_ASSERT_EQUAL(-1, pointAt(0.5, 0));
+    TEST_ASSERT_EQUAL(12, dayAt(12.5 / 31, 31, 22));
+    TEST_ASSERT_EQUAL_MESSAGE(21, dayAt(0.95, 31, 22), "the days to come: the latest one");
+    TEST_ASSERT_EQUAL(-1, dayAt(0.5, 31, 0));
+}
+
+void test_what_the_pill_says() {
+    using namespace graph;
+    TEST_ASSERT_EQUAL_STRING("58°", reading(Shows::degrees, 58).c_str());
+    TEST_ASSERT_EQUAL_STRING("38°", reading(Shows::tenthsOfDegrees, 377).c_str());
+    TEST_ASSERT_EQUAL_STRING("86%", reading(Shows::percent, 86).c_str());
+    TEST_ASSERT_EQUAL_STRING("148 W", reading(Shows::watts, 148).c_str());
+    TEST_ASSERT_EQUAL_STRING("Speed 8", reading(Shows::tenthsOfSpeed, 80).c_str());
+    TEST_ASSERT_EQUAL_STRING("–", reading(Shows::watts, kUnknown).c_str());
+    TEST_ASSERT_EQUAL_STRING("10.1 GB", data(10.1).c_str());
+
+    const char* tz = getenv("TZ");
+    const std::string before = tz ? tz : "";
+    setenv("TZ", "PST8", 1), tzset();
+    constexpr int64_t end = 1797285120;  // Dec 14 2026, 1:52 PM there
+    TEST_ASSERT_EQUAL_STRING("1:52 PM", timeOf(47, 48, end).c_str());
+    TEST_ASSERT_EQUAL_STRING("1:52 PM", timeOf(0, 48, end).c_str());
+    TEST_ASSERT_EQUAL_STRING("5:11 AM", timeOf(30, 48, end).c_str());
+    TEST_ASSERT_EQUAL_STRING("7 PM", hourAgo(18, end).c_str());
+    TEST_ASSERT_EQUAL_STRING("Now", hourAgo(0, end).c_str());
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("", timeOf(30, 48, 0).c_str(), "no clock, no time");
+    TEST_ASSERT_EQUAL_STRING("", hourAgo(18, 0).c_str());
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("Dec 4", dayOf(0, 1796342400).c_str(), "Starlink's day, not the van's");
+    TEST_ASSERT_EQUAL_STRING("Jan 3", dayOf(30, 1796342400).c_str());
+    TEST_ASSERT_EQUAL_STRING("", dayOf(3, 0).c_str());
+    before.empty() ? unsetenv("TZ") : setenv("TZ", before.c_str(), 1);
+    tzset();
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
@@ -362,5 +404,7 @@ int main(int, char**) {
     RUN_TEST(test_propane_uses_the_hubs_full_mark);
     RUN_TEST(test_heater_page);
     RUN_TEST(test_holding_the_heaters_temperature_stops_at_its_range);
+    RUN_TEST(test_the_reading_under_a_finger);
+    RUN_TEST(test_what_the_pill_says);
     return UNITY_END();
 }

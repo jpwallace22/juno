@@ -16,6 +16,7 @@ struct Month {
     int length = 0;              // days in the month
     double high = 0;             // the most in a day
     std::string from, to;        // "Dec 4", "Jan 4": Starlink's own days (UTC), whatever the hub's timezone
+    int64_t startsAt = 0;        // Unix time of its first day
     int64_t endsAt = 0;          // Unix time: from then on it's last month's
 };
 /// When to ask. Refused twice in a row: the sign-in has ended, and it asks only now and then until there's a new one.

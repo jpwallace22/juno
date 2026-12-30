@@ -202,6 +202,8 @@ in [`DESIGN.md`](DESIGN.md).
 - **Leveling started from the phone** wakes it on the Level page, once. At the end it goes back to the dashboard, unless someone changed page, it went
   dark, or the page was open already.
 - Only change a label when its text differs: LVGL redraws it even for the same value.
+- **A finger on a graph** ([`DESIGN.md`](DESIGN.md#a-finger-on-a-graph)) is `ui.h`'s `GraphTouch`: a new graph says where its readings are and what to write
+  (`lib/core/src/graph_touch.h`), and gets the rest.
 
 ## Updates
 
@@ -275,9 +277,13 @@ The console can also cause things on demand, so nothing has to be waited for: `p
   isn't limited by either.
 
 **Memory and the screen**
-- Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too.
-- Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once.
+- Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too, and a screen's: LVGL's own
+  memory (`lv_malloc`) already is. The panel's two bounce buffers stay internal, so that it never waits on PSRAM.
+- Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once. PlatformIO knows it's built by `firmware/sdkconfig.defaults`,
+  which it writes (git ignores it): without that file, as in a new checkout, it rebuilds. CI caches the two together (`check.yml`).
 - Stop the screen before writing an update or restarting. Left running, the panel can hang the restart.
+- Moving an LVGL object to the front redraws its whole parent, and a whole screen takes about a quarter of a second. What has to stay
+  above a page goes on `lv_layer_top()`.
 
 **Sensors and USB**
 - Check that an I2C device answers before reading its registers. A failed read breaks the transfers after it.

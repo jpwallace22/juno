@@ -185,7 +185,134 @@ lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::
 
 // ---- Sparkline
 
+// ---- A finger on a graph
+
+/// The line, dot and pill: one set for every page, on LVGL's top layer. In the page itself they'd need bringing to the front, and
+/// that redraws the whole screen.
+struct Mark {
+    static constexpr int kPillH = 28, kAbove = 4, kDot = 12, kPad = 13, kGap = 7;
+    static constexpr uint32_t kStaysMs = 5000;
+    GraphTouch* on = nullptr;
+    int at = -1;
+    lv_obj_t *rule = nullptr, *dot = nullptr, *pill = nullptr, *value = nullptr, *when = nullptr;
+    lv_timer_t* gone = nullptr;
+
+    void build() {
+        if (pill) return;
+        lv_obj_t* screen = lv_layer_top();
+        rule = rect(screen, 0, 0, 2, 0, ink(), 1);
+        dot = rect(screen, 0, 0, kDot, kDot, ink(), LV_RADIUS_CIRCLE);
+        lv_obj_set_style_border_color(dot, ink(), 0);
+        lv_obj_set_style_border_width(dot, 2, 0);
+        pill = rect(screen, 0, 0, 0, kPillH, cardEdge(), kPillH / 2);
+        onBaseline(value = label(pill, font::body(), ink()), kPad, 20);
+        when = label(pill, font::detail(), muted());
+        for (lv_obj_t* o : {rule, dot, pill}) shown(o, false);
+        gone = lv_timer_create([](lv_timer_t*) { GraphTouch::clear(); }, kStaysMs, nullptr);
+        lv_timer_pause(gone);
+        // A touch on anything but the marked graph: LVGL tells the input device about each one first.
+        if (lv_indev_t* finger = lv_indev_get_next(nullptr))
+            lv_indev_add_event_cb(
+                finger,
+                [](lv_event_t* e) {
+                    auto* m = static_cast<Mark*>(lv_event_get_user_data(e));
+                    if (m->on && lv_event_get_param(e) != m->on->area_) GraphTouch::clear();
+                },
+                LV_EVENT_PRESSED, this);
+    }
+};
+namespace {
+Mark mark;
+}
+
+void GraphTouch::build(lv_obj_t* area, Graph g) {
+    area_ = area, graph_ = std::move(g);
+    mark.build();
+    lv_obj_add_flag(area, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(
+        area,
+        [](lv_event_t* e) {
+            auto* self = static_cast<GraphTouch*>(lv_event_get_user_data(e));
+            switch (lv_event_get_code(e)) {
+                case LV_EVENT_PRESSED: lv_timer_pause(mark.gone), self->follow(); break;
+                case LV_EVENT_PRESSING:
+                    if (mark.on == self) self->follow();
+                    break;
+                case LV_EVENT_RELEASED:
+                case LV_EVENT_PRESS_LOST:
+                    if (mark.on == self) lv_timer_reset(mark.gone), lv_timer_resume(mark.gone);
+                    break;
+                default: break;
+            }
+        },
+        LV_EVENT_ALL, this);
+}
+
+int GraphTouch::at() const { return mark.on == this ? mark.at : -1; }
+
+void GraphTouch::follow() {
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    lv_area_t a;
+    lv_obj_get_coords(graph_.obj, &a);
+    const int i = graph_.at(double(p.x - a.x1) / std::max<int>(1, lv_area_get_width(&a) - 1));
+    if (i < 0 || i == at()) return;
+    const bool first = mark.on != this;
+    mark.on = this, mark.at = i;
+    if (first && graph_.marked) graph_.marked(true);
+    place(i);
+}
+
+void GraphTouch::place(int i) {
+    lv_obj_update_layout(graph_.obj);
+    lv_area_t a;
+    lv_obj_get_coords(graph_.obj, &a);
+    const Point p = graph_.point(i);
+    lv_obj_set_pos(mark.rule, a.x1 + p.x - 1, a.y1 - Mark::kAbove);
+    lv_obj_set_height(mark.rule, p.foot + Mark::kAbove);
+    shown(mark.rule, true);
+    shown(mark.dot, p.dot.has_value());
+    if (p.dot) {
+        bgColour(mark.dot, graph_.colour);
+        lv_obj_set_pos(mark.dot, a.x1 + p.x - Mark::kDot / 2, a.y1 + *p.dot - Mark::kDot / 2);
+    }
+    text(mark.value, p.value), text(mark.when, p.when);
+    lv_obj_update_layout(mark.pill);
+    int w = Mark::kPad + lv_obj_get_width(mark.value) + Mark::kPad;
+    if (!p.when.empty()) {
+        onBaseline(mark.when, w - Mark::kPad + Mark::kGap, 20);
+        w += Mark::kGap + lv_obj_get_width(mark.when);
+    }
+    lv_obj_set_width(mark.pill, w);
+    lv_obj_set_pos(mark.pill, std::clamp<int>(a.x1 + p.x - w / 2, a.x1, std::max<int>(a.x1, a.x2 + 1 - w)),
+                   a.y1 - Mark::kAbove - Mark::kPillH);
+    shown(mark.pill, true);
+}
+
+void GraphTouch::refresh() {
+    if (at() < 0) return;
+    if (graph_.at(0) < 0) clear();
+    else place(at());
+}
+
+void GraphTouch::clear() {
+    if (!mark.on) return;
+    GraphTouch* was = mark.on;
+    mark.on = nullptr, mark.at = -1;
+    lv_timer_pause(mark.gone);
+    for (lv_obj_t* o : {mark.rule, mark.dot, mark.pill}) shown(o, false);
+    if (was->graph_.marked) was->graph_.marked(false);
+}
+
+// ---- The graphs
+
+/// The line being drawn, for every graph: they're drawn one at a time, and LVGL copies the points before lv_draw_line returns
+/// (test_graphs_drawn_together_keep_their_own_lines). In LVGL's memory, so PSRAM. A step takes two points.
+static constexpr size_t kLinePoints = 2 * 48;
+static lv_point_precise_t* linePoints = nullptr;
+
 void Sparkline::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, Scale scale) {
+    if (!linePoints) linePoints = static_cast<lv_point_precise_t*>(lv_malloc(kLinePoints * sizeof *linePoints));
     colour_ = colour, scale_ = scale;
     obj_ = plain(parent);
     lv_obj_set_pos(obj_, x, y);
@@ -193,33 +320,60 @@ void Sparkline::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t c
     lv_obj_add_event_cb(obj_, draw, LV_EVENT_DRAW_MAIN, this);
 }
 
+void Sparkline::touchable(lv_obj_t* area, graph::Shows shows, std::function<void(bool)> marked) {
+    touch_.build(
+        area,
+        {obj_, colour_, [this](double across) { return plot() ? graph::pointAt(across, count_) : -1; },
+         [this, shows](int i) {
+             const auto p = plot();
+             const int16_t v = points_[i];
+             GraphTouch::Point at{
+                 0, int(lv_obj_get_height(obj_)), {}, graph::reading(shows, v), graph::timeOf(i, count_, endsAt_)};
+             if (p) at.x = p->x(i);
+             if (p && v != kUnknown) at.dot = p->y(v);
+             return at;
+         },
+         std::move(marked)});
+}
+
 void Sparkline::set(const Series& s) {
     const size_t n = std::min(s.points.size(), points_.size());
-    if (n == count_ && std::equal(s.points.begin(), s.points.begin() + n, points_.begin())) return;
-    std::copy(s.points.begin(), s.points.begin() + n, points_.begin());
-    count_ = n;
-    lv_obj_invalidate(obj_);
+    const bool later = s.endsAt != endsAt_;
+    endsAt_ = s.endsAt;
+    if (n != count_ || !std::equal(s.points.begin(), s.points.begin() + n, points_.begin())) {
+        std::copy(s.points.begin(), s.points.begin() + n, points_.begin());
+        count_ = n;
+        lv_obj_invalidate(obj_);
+        touch_.refresh();
+    } else if (later) {
+        touch_.refresh();
+    }
+}
+
+std::optional<Sparkline::Plot> Sparkline::plot() const {
+    int lo = INT32_MAX, hi = INT32_MIN;
+    for (size_t i = 0; i < count_; i++)
+        if (points_[i] != kUnknown) lo = std::min<int>(lo, points_[i]), hi = std::max<int>(hi, points_[i]);
+    if (count_ < 2 || lo > hi) return std::nullopt;
+    if (scale_.fromZero) lo = std::min(lo, 0);
+    if (hi - lo < scale_.minSpan) {  // widen around the middle (from zero: upwards)
+        const int extra = scale_.minSpan - (hi - lo);
+        if (!scale_.fromZero) lo -= extra / 2;
+        hi = lo + scale_.minSpan;
+    }
+    // The height leaves room for the line's width.
+    return Plot{lo, hi, int(lv_obj_get_width(obj_)) - 1, int(lv_obj_get_height(obj_)) - 3, int(count_) - 1};
 }
 
 void Sparkline::draw(lv_event_t* e) {
     auto* self = static_cast<Sparkline*>(lv_event_get_user_data(e));
+    const auto p = self->plot();
+    if (!p) return;
     const size_t n = self->count_;
-    int lo = INT32_MAX, hi = INT32_MIN;
-    for (size_t i = 0; i < n; i++)
-        if (self->points_[i] != kUnknown)
-            lo = std::min<int>(lo, self->points_[i]), hi = std::max<int>(hi, self->points_[i]);
-    if (n < 2 || lo > hi) return;
-    if (self->scale_.fromZero) lo = std::min(lo, 0);
-    if (hi - lo < self->scale_.minSpan) {  // widen around the middle (from zero: upwards)
-        const int extra = self->scale_.minSpan - (hi - lo);
-        if (!self->scale_.fromZero) lo -= extra / 2;
-        hi = lo + self->scale_.minSpan;
-    }
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_target_obj(e), &a);
-    const int w = lv_area_get_width(&a) - 1, h = lv_area_get_height(&a) - 3;  // room for the line's width
-    auto px = [&](size_t i) { return int32_t(a.x1 + int(i) * w / int(n - 1)); };
-    auto py = [&](int v) { return int32_t(a.y2 - 1 - (v - lo) * h / (hi - lo)); };
+    auto px = [&](size_t i) { return int32_t(a.x1 + p->x(i)); };
+    auto py = [&](int v) { return int32_t(a.y1 + p->y(v)); };
 
     lv_layer_t* layer = lv_event_get_layer(e);
     const lv_opa_t opa =
@@ -244,9 +398,9 @@ void Sparkline::draw(lv_event_t* e) {
         }
         const size_t start = used;
         auto to = [&](lv_point_precise_t p) {
-            self->line_[used++] = p;
+            linePoints[used++] = p;
             if (used - start < 2) return;
-            const lv_point_precise_t p0 = self->line_[used - 2], p1 = self->line_[used - 1];
+            const lv_point_precise_t p0 = linePoints[used - 2], p1 = linePoints[used - 1];
             if (p0.x == p1.x) return;  // a step straight up or down: no area
             area.p[0] = p0, area.p[1] = p1, area.p[2] = {p1.x, a.y2};
             lv_draw_triangle(layer, &area);
@@ -255,16 +409,110 @@ void Sparkline::draw(lv_event_t* e) {
         };
         for (; i < n && self->points_[i] != kUnknown; i++) {
             const int32_t y = py(self->points_[i]);
-            if (self->scale_.steps && used > start && self->line_[used - 1].y != y)
-                to({px(i), self->line_[used - 1].y});
+            if (self->scale_.steps && used > start && linePoints[used - 1].y != y) to({px(i), linePoints[used - 1].y});
             to({px(i), y});
         }
         if (used - start >= 2) {
-            line.points = &self->line_[start];
+            line.points = &linePoints[start];
             line.point_cnt = int32_t(used - start);
             lv_draw_line(layer, &line);
         }
     }
+}
+
+void DayBars::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, std::function<void(bool)> marked) {
+    colour_ = colour;
+    obj_ = plain(parent);
+    lv_obj_set_pos(obj_, x, y);
+    lv_obj_set_size(obj_, w, h);
+    lv_obj_set_ext_click_area(obj_, 24);
+    lv_obj_add_event_cb(obj_, draw, LV_EVENT_DRAW_MAIN, this);
+    touch_.build(obj_,
+                 {obj_, colour, [this](double across) { return graph::dayAt(across, length_, days_.size()); },
+                  [this, h](int i) {
+                      // Only the two bars that change: the rest fade when the finger comes down.
+                      invalidate(lit_), invalidate(lit_ = i);
+                      const Bar b = bar(i);
+                      return GraphTouch::Point{
+                          (b.x1 + b.x2 + 1) / 2, h - b.height, {}, graph::data(days_[i]), graph::dayOf(i, startsAt_)};
+                  },
+                  [this, marked = std::move(marked)](bool on) {
+                      lv_obj_invalidate(obj_);
+                      if (marked) marked(on);
+                  }});
+}
+
+void DayBars::set(const std::vector<float>& days, int length, double high, int64_t startsAt) {
+    if (days == days_ && length == length_ && startsAt == startsAt_) return;
+    days_ = days, length_ = length, high_ = high, startsAt_ = startsAt;
+    lv_obj_invalidate(obj_);
+    if (touch_.at() >= int(days_.size())) GraphTouch::clear();  // a new month
+    else touch_.refresh();
+}
+
+void DayBars::invalidate(int i) {
+    if (i < 0 || i >= int(days_.size())) return;
+    const Bar b = bar(i);
+    lv_area_t a;
+    lv_obj_get_coords(obj_, &a);
+    a.x2 = a.x1 + b.x2, a.x1 += b.x1, a.y1 = a.y2 - b.height + 1;
+    if (b.height) lv_obj_invalidate_area(obj_, &a);
+}
+
+DayBars::Bar DayBars::bar(size_t i) const {
+    const int w = lv_obj_get_width(obj_), h = lv_obj_get_height(obj_);
+    const int height = days_[i] <= 0 || high_ <= 0 ? 0 : std::max(2, int(days_[i] / high_ * h + 0.5));
+    return {int(i) * w / length_ + 1, int(i + 1) * w / length_ - 3, height};
+}
+
+void DayBars::draw(lv_event_t* e) {
+    auto* self = static_cast<DayBars*>(lv_event_get_user_data(e));
+    lv_obj_t* o = lv_event_get_target_obj(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = self->colour_;
+    const lv_opa_t opa = lv_obj_get_style_opa_recursive(o, LV_PART_MAIN);  // faded with its card
+    const int marked = self->touch_.at();
+    for (int i = 0; i < int(self->days_.size()) && i < self->length_; i++) {
+        const Bar b = self->bar(i);
+        if (!b.height) continue;
+        d.bg_opa = marked < 0 || marked == i ? opa : opa * LV_OPA_40 / 255;
+        const lv_area_t r{a.x1 + b.x1, a.y2 - b.height + 1, a.x1 + b.x2, a.y2};
+        lv_draw_rect(lv_event_get_layer(e), &d, &r);
+    }
+}
+
+void CardGraph::build(lv_obj_t* box, const Frame& f, lv_color_t colour, Sparkline::Scale scale, graph::Shows shows) {
+    cover_ = rect(box, 0, 0, f.w, f.h, f.ground, f.radius);
+    const int w = f.w - f.left - f.right;
+    spark_.build(cover_, f.left, f.top, w, f.height, colour, scale);
+    constexpr int kTimeW = 60;
+    for (int i = 0; i < f.times; i++) {
+        lv_obj_t* t = label(cover_, font::detail(), muted());
+        lv_obj_set_width(t, kTimeW);
+        lv_obj_set_style_text_align(t,
+                                    i == 0             ? LV_TEXT_ALIGN_LEFT
+                                    : i == f.times - 1 ? LV_TEXT_ALIGN_RIGHT
+                                                       : LV_TEXT_ALIGN_CENTER,
+                                    0);
+        // Under its own hour; the first and last keep inside the graph.
+        onBaseline(t, f.left + std::clamp(w * i / (f.times - 1) - kTimeW / 2, 0, w - kTimeW), f.foot);
+    }
+    spark_.touchable(box, shows, [this](bool on) { shown(cover_, on); });
+    shown(cover_, false);
+}
+
+void CardGraph::apply(const Series& s, bool stale) {
+    const int n = int(lv_obj_get_child_count(cover_));  // the graph, then its times
+    faded(lv_obj_get_child(cover_, 0), stale);
+    for (int i = 1; i < n; i++) {
+        lv_obj_t* t = lv_obj_get_child(cover_, i);
+        text(t, graph::hourAgo(24 - 24 * (i - 1) / (n - 2), s.endsAt));
+        faded(t, stale);
+    }
+    spark_.set(s);
 }
 
 // ---- The dot and age
@@ -326,7 +574,9 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
         meterFill_ = rect(body_, pad, 106, 0, size::meterHeight, spec.tint, size::meterHeight / 2);
     }
     if (spec.chart)
-        spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale);
+        spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale),
+            graph_.build(box_, {w - 2, kH - 2, pad, pad, 42, 52, 117, 3, card(), size::cardRadius - 1}, spec.tint,
+                         spec.scale, spec.shows);
 }
 
 void Card::apply(const Cell& c, const Series* day) {
@@ -359,7 +609,10 @@ void Card::apply(const Cell& c, const Series* day) {
         if (lv_obj_get_style_width(meterFill_, LV_PART_MAIN) != fw) lv_obj_set_width(meterFill_, fw);
         bgColour(meterFill_, c.tone == Tone::warn || c.tone == Tone::bad ? toneColour(c.tone) : spec_.tint);
     }
-    if (spec_.chart && day) spark_.set(c.heard ? *day : Series{});
+    if (spec_.chart && day) {
+        const Series& s = c.heard ? *day : Series{};
+        spark_.set(s), graph_.apply(s, c.stale);
+    }
 }
 
 // ---- The heater's, the fan's and Space Beam's state
@@ -466,7 +719,8 @@ void StateBox::apply(const SpaceBeamCard& c) {
 
 // ---- Inside, on a page
 
-void InsideBlock::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale) {
+void InsideBlock::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t chart, Sparkline::Scale scale,
+                        graph::Shows shows) {
     lv_obj_t* box = plain(parent);
     lv_obj_set_pos(box, x, y);
     lv_obj_set_size(box, w, h);
@@ -479,6 +733,7 @@ void InsideBlock::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t
     lv_obj_set_pos(day_, 0, 160);
     lv_obj_set_size(day_, w, h - 160);
     spark_.build(day_, l, 6, w - l - r, 60, chart, scale);
+    spark_.touchable(day_, shows);
     under_ = label(day_, font::detail(), muted());
     onBaseline(under_, l, h - 160 - 11);
     span_ = label(day_, font::detail(), muted());

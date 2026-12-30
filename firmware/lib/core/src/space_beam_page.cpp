@@ -60,7 +60,7 @@ SpaceBeamPage makeSpaceBeamPage(const VanState& v, Millis now, int64_t epoch) {
     if (v.usage) {
         const auto& m = *v.usage;
         p.used = fmt("%.1f", m.gb), p.limit = limitText(m), p.pct = m.pct;
-        p.days = m.days, p.length = m.length, p.high = m.high;
+        p.days = m.days, p.length = m.length, p.high = m.high, p.startsAt = m.startsAt;
         p.from = m.from, p.highest = fmt("high %.1f GB", m.high), p.resets = "Resets " + m.to;
         p.usageOld = !readings::fresh(readings::Device::usage, v.usageAt, now);
         if (p.usageOld) p.usageAge = ageText(ageS(v.usageAt, now)) + " ago";

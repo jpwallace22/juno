@@ -82,7 +82,7 @@ final class SpaceBeam {
     static let demoDays = HubDay.Usage(
         days: [
             0.5, 0, 2.2, 0.8, 0, 0, 0, 0, 0, 1, 3.7, 2.9, 10.1, 2.2, 1.9, 0.3, 3.9, 1.2, 0.3, 3.4, 2.4, 0.8,
-        ], length: 31, hi: 10.1)
+        ], length: 31, hi: 10.1, start: 1_796_342_400)
 
     static let demoSummary = Starlink.Summary(
         state: .online, latencyMs: 29, upFraction: 0.997, dishUptimeS: 7200, obstructedFraction: 0.0015,

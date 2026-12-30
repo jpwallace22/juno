@@ -4,7 +4,21 @@ One set of design tokens for every screen Juno has: the iPhone app, the watch an
 touchscreen, with the same theming within reason. Nobody picks colours or sizes on the fly in a screen's
 code.
 
-**Approved mockups:** [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk):
+## The design canvas
+
+[The canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk) is the source of truth for how every screen looks. If the app
+differs from it, the app is wrong.
+
+| Page | Holds |
+|---|---|
+| `<screen>`: Phone, Hub, Watch, CarPlay | What the app must look like now, in every state. Nothing unfinished |
+| `<screen>::<feature>`, such as `Phone::Graph touch` | Work in progress on that screen, from the first sketch until it's done. One page for each screen a feature touches |
+| Design system | The tokens |
+
+When the work is done, its page is merged into `<screen>`: the screen's own artboards change to show it, and the `::` page is deleted. The
+canvas means what it draws, not the markup behind it. How to work with it: `/new-ui`.
+
+**Where to find each screen:** [the design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk):
 [hub dashboard](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubHome),
 [hub heater page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubHeaterNext),
 [phone home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome) and its
@@ -12,8 +26,7 @@ code.
 the watch's [home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchHome), [fan](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchFan) and
 [heater](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-WatchHeater) pages,
 [token sheet](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-Tokens).
-New UI is mocked up there and approved before it's built; a thing already designed on one screen is
-copied exactly to the others.
+A thing already designed on one screen is copied exactly to the others.
 
 ## Tokens
 
@@ -66,6 +79,21 @@ in the tokens file, never in a generated file.
 **On the watch** there are four pages: home, the van's buttons, the fan and the heater. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
 pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
 has only its start ("Fault 14"); the device's page has all of it.
+
+## A finger on a graph
+
+Touching a graph, in the phone's sheets or on the hub's screen, puts a line at the nearest reading, with a dot where it meets the graph and its
+value and time in a pill above ([phone](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneGraphTouch),
+[hub](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-HubGraphTouchHome)). On Space Beam's days it's a day and its data, and the other bars fade.
+
+- One at a time. A touch anywhere else clears it. On the phone it stays until then; the hub's goes 5 s after the finger lifts, so the wall never
+  keeps hiding a reading.
+- **Phone:** a tap or a sideways drag. The pill takes the place of the graph's title and never moves anything.
+- **Hub's dashboard:** the graphs on Inside, Battery, Solar and Fridge are too small for a finger, so touching the card anywhere turns all of it into its
+  graph, with times under it. On the Heater, Fan and Space Beam pages the graph keeps its size; Space Beam's meter gives way to the pill.
+- A point is the average of its half hour, so it can differ from the day's low or high. Where there's no reading: a dash and the time. Until the hub
+  knows the time, its pill has the value alone.
+- Drawn in one place each: `TouchGraph` on the canvas, `GraphTouch.swift` and `DayGraph` on the phone, `GraphTouch` and `CardGraph` in the hub's `ui.h`.
 
 ## The van's buttons
 

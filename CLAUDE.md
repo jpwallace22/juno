@@ -15,6 +15,27 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
   heater, or could work the locks or engine. It misses plenty, so its silence isn't permission. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
 
+## What done means
+
+**The whole thing is good, not only the part that was asked about or is easy to see.** Work out what good means for this piece of work on every line
+here before designing it, choose the design by the answers, and prove each one at the end.
+
+| | What you have to be able to answer |
+|---|---|
+| **Works** | Does it do the job in real use, with old data, no data, offline and after a restart? |
+| **Performs** | How fast does it need to be, and how fast is it on the real device? |
+| **Resources** | What does it cost in memory, battery, data and storage, and how much is left? |
+| **Scales** | What happens with ten more of these, or a year more data? |
+| **Composable** | Is it one piece that others can use, or a one-off? |
+| **Observable** | If it goes wrong in the van, do the logs show it without the owner having to say? |
+| **Maintainable** | Is it documented, tested and simple enough to change safely? |
+| **Looks and feels right** | Does it match the canvas, and respond the way a hand expects? |
+
+- **Before the design.** The answers are part of the proposal. Checked only at the end, they find mistakes that are already built in.
+- **With evidence:** a measurement where there's something to measure, on the real device where it matters. "Should be fine" is a no.
+- **An unknown means it isn't done.** Find out, or say it isn't finished and why. "Done" comes with the same list and what proved each line.
+- **It's your job.** The owner shouldn't have to ask for any of it, or find what's missing by using it.
+
 ## The rules
 
 1. **The hub is the source.** It reads the devices, decides what a reading means and owns settings, history and thresholds.
@@ -24,9 +45,11 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
 2. **Software never limits a device.** No guards, run limits, preconditions or rate limits. Commands go straight through.
 3. **A press works now or fails now.** Show it at once and carry it out, even while the lid or another change is under way. If it can't
    get there, say so straight away. Never drop one silently, and never keep one to carry out later.
-4. **No unapproved UI.** Everything on a screen comes from an approved mockup or copies an existing screen exactly
-   (`/new-ui`, before drawing a mockup too). Colours, type and spacing come from `design/tokens.json`, mockups included.
-   **The mockups always match the code.** Whatever changes on a screen, down to one word, changes on the design canvas in the same piece of work.
+4. **The [design canvas](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk) is the source of truth for every screen.** What's drawn on a
+   screen's page (Phone, Hub, Watch, CarPlay) is what the app must look like. If the code differs, the code is wrong.
+   **Work in progress goes on a page of its own, `<screen>::<feature>`** (`Phone::Graph touch`), never on the screen's page. When the
+   work is done it's merged into `<screen>` and its page is deleted. No UI code without the owner's yes to that page (`/new-ui`, before
+   drawing a mockup too). Colours, type and spacing come from `design/tokens.json`, mockups included.
 5. **Screens show data only.** No advice, hints or filler. The dish is **Space Beam** wherever a person reads it; "Starlink" is
    for code and logs. The heater burns gasoline, never "diesel".
 6. **Offline is normal.** The hub usually has no internet.
@@ -50,7 +73,9 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
   or location.
 - **Read the owner's edits first.** If they say they changed a file, `git diff` it before touching it.
 
-## Before you say it's done
+## Checks
+
+What to run. Passing them isn't being done: that's "What done means".
 
 `task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs it all on each
 push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be. The
@@ -60,7 +85,7 @@ same goes for a file or folder that goes into an install, and its deploy task.
 |---|---|
 | Hub hardware code (`firmware/src`) | `task hub:deploy`, then check the live hub (`/hub-hardware`) |
 | How the app or watch looks | Look at it: `task app:sim`, `task app:sim:watch` (demo data) |
-| Anything a person sees, on any screen | Its mockups on the design canvas, every state it shows in, before the commit (`/new-ui`, "Make the mockups match") |
+| Anything a person sees, on any screen | It looks like its `<screen>::<feature>` page in every state, and that page is merged into `<screen>`, before the commit (`/new-ui`, "Merge it") |
 
 - A commit runs the linters and tests for the parts it touches (`.githooks`). One that adds a source file needs a `Checked:` line
   (`/before-building`), and one that leaves a doc about its files alone needs a `Docs:` line (`/docs`). Never skip it with `--no-verify`. If it isn't on,
@@ -73,6 +98,8 @@ Say what you checked and what you didn't.
 ## Installing and committing
 
 - **The owner installs the apps.** Never `deploy.sh`, `task app:deploy` or `task deploy` (everything); say it's ready.
+- **Never say a build is ready to install with example secrets in it.** A worktree uses the main checkout's real files
+  (`README.md`, "Setup"); if one is missing, copy it from there, never from the example.
 - Updating the hub over Wi-Fi is fine without asking. Checks after it only read.
 - Commit finished work without asking, one topic each. Don't push unless asked, and don't offer to. This repo is public: no secrets, addresses
   or location.

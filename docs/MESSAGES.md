@@ -372,8 +372,8 @@ Sent beside the snapshot as `h`.
 
 `bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p`, the last 24 hours (48 half-hour points, oldest
 first, null for unknown), and `lo` and `hi`, since midnight. `from` and `to` are that day's start and end, Unix seconds, so an app that
-hasn't heard the hub since can name the day. Until the hub knows the time there's no `from`, `to`, `lo` or `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `length` (days in the month) and
-`hi` (the most in a day).
+hasn't heard the hub since can name the day. Until the hub knows the time there's no `from`, `to`, `lo` or `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `start` (when
+the first one began, Unix seconds: midnight UTC, as Starlink counts days), `length` (days in the month) and `hi` (the most in a day).
 
 ### History row
 

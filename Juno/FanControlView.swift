@@ -45,14 +45,23 @@ struct FanControlView: View {
                         timer(f)
                     }
                     .disabled(!van.fanControllable)
-                    PanelSection(title: "Speed, last 24 hours") {
-                        Sparkline(series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true, height: 64)
+                    PanelSection {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            let fresh = Freshness(
+                                updated: van.fanUpdated, staleAfter: van.staleAfter(.fan), now: ctx.date)
+                            DayGraph(
+                                title: "Speed, last 24 hours",
+                                series: day, color: Theme.teal, minSpan: 10, fromZero: true, steps: true, height: 64,
+                                fresh: fresh
+                            ) { String(format: "Speed %.0f", $0) }
+                        }
                     }
                     resync(f)
                 }
             }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .graphTouches()
         .panelStyle(full: true)
         .tint(Theme.teal)
         .alert("Resync the fan?", isPresented: $askResync) {

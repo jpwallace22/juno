@@ -38,7 +38,7 @@ tasks:
     desc: Once per clone. The linters and server tools, and the checks on commit
     cmds:
       - python3 -m venv .tools && .tools/bin/pip install -q --disable-pip-version-check -r scripts/lint/requirements.txt
-      - command -v golangci-lint >/dev/null || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+      - command -v golangci-lint >/dev/null || curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.11.4
       - task: server:install
       - git config core.hooksPath .githooks
       - git config blame.ignoreRevsFile .git-blame-ignore-revs
@@ -218,6 +218,17 @@ tasks:
     dir: firmware
     deps: [hub:test:native, hub:test:screen]
 
+  hub:secrets:
+    # First in each install on a board. The builds make a missing secrets.h from the example, so they work in CI; that must never
+    # reach a board. A command and not a precondition: --force skips those.
+    internal: true
+    silent: true
+    dir: firmware
+    cmds:
+      - >-
+        if ! test -f include/secrets.h || grep -qF '"…"' include/secrets.h; then
+        echo "Not installed: firmware/include/secrets.h is missing or still has the example's values. Copy the real one from the main checkout." >&2; exit 1; fi
+
   hub:deploy:
     desc: Install the firmware on the hub, over the van's Wi-Fi
     dir: firmware
@@ -230,6 +241,7 @@ tasks:
       - "src/**/*"
       - "include/**/*"
     cmds:
+      - task: hub:secrets
       - pio run -e waveshare-ota -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare-ota/firmware.elf }
@@ -239,6 +251,7 @@ tasks:
     desc: The same over USB, for a hub that can't be reached
     dir: firmware
     cmds:
+      - task: hub:secrets
       - pio run -e waveshare -t upload
       - task: hub:archive
         vars: { ELF: .pio/build/waveshare/firmware.elf }
@@ -311,7 +324,6 @@ tasks:
       - "../firmware/lib/**/*"
       - "../firmware/test/test_advert/**/*"
     cmds:
-      - test -d .pio/libdeps/board/NimBLE-Arduino || pio pkg install -e board  # test_broadcast builds its source
       - pio test -e native
 
   fan:deploy:
@@ -325,6 +337,7 @@ tasks:
       - "../firmware/include/secrets.h"
       - "../firmware/patches/nimble-connection-tables.patch"  # the other patch is the hub's
     cmds:
+      - task: hub:secrets
       - pio run -e board
       - (sleep 1; printf 'fan release\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null   # the hub lets go of it for ten minutes
       - defer: (sleep 1; printf 'fan take\r\n'; sleep 2) | nc -G 5 -w 5 junohub.local 23 >/dev/null
@@ -336,6 +349,7 @@ tasks:
     desc: The same over the 3.3 V serial adapter (hold CALIBRATE while powering up)
     dir: fan-board
     cmds:
+      - task: hub:secrets
       - FAN_SERIAL=1 pio run -e board -t upload
 
   # ---- Server (Cloudflare Worker)
@@ -507,7 +521,6 @@ tasks:
   hub:test:native:
     dir: firmware
     internal: true
-    deps: [hub:nimble]
     sources:
       - "../Taskfile.yml"
       - "{{.XCODE}}"
@@ -533,14 +546,6 @@ tasks:
       - "test/test_screen/**/*"
     cmds:
       - pio test -e screen
-
-  hub:nimble:
-    desc: The Bluetooth library's source, which test_advert builds
-    dir: firmware
-    internal: true
-    run: once
-    cmds:
-      - test -d .pio/libdeps/waveshare/NimBLE-Arduino || pio pkg install -e waveshare
 
   hub:wait:
     # Until the hub is back after an update: it lets go of the fan's board for fan:deploy

@@ -504,7 +504,11 @@ public struct HubDay: Codable, Equatable, Sendable {
         public var days: [Double]  // GB, so far
         public var length: Int  // days in the month
         public var hi: Double
-        public init(days: [Double], length: Int, hi: Double) { self.days = days; self.length = length; self.hi = hi }
+        /// When the first day began, Unix seconds: midnight UTC, as Starlink counts days. Nil from an older hub.
+        public var start: Double?
+        public init(days: [Double], length: Int, hi: Double, start: Double? = nil) {
+            self.days = days; self.length = length; self.hi = hi; self.start = start
+        }
     }
     public var usage: Usage?
     public init(
@@ -526,6 +530,32 @@ extension HubDay {
         let day = Date(timeIntervalSince1970: (from + to) / 2)
         let recent = now.timeIntervalSince1970 - to < 6 * 86400
         return day.formatted(recent ? .dateTime.weekday(.wide) : .dateTime.month(.abbreviated).day())
+    }
+}
+
+// A finger on a graph: which of the hub's points is under it, and when that was.
+extension HubDay {
+    /// The point nearest `across` (0 the graph's left edge, 1 its right).
+    public static func point(at across: Double, of count: Int) -> Int {
+        max(0, min(count - 1, Int((across * Double(count - 1)).rounded())))
+    }
+    /// When a point was: the graph is 24 hours wide and ends at `end`.
+    public static func time(of point: Int, of count: Int, endingAt end: Date) -> Date {
+        end - 86400 * (1 - Double(point) / Double(max(1, count - 1)))
+    }
+}
+
+extension HubDay.Usage {
+    /// The day under `across` (0 to 1), or the latest one past it; nil with none yet.
+    public func day(at across: Double) -> Int? {
+        days.isEmpty ? nil : max(0, min(days.count - 1, Int(across * Double(length))))
+    }
+    /// "Dec 16"; nil from a hub that doesn't send when the month began.
+    public func name(of day: Int) -> String? {
+        guard let start else { return nil }
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.timeZone = .gmt
+        return Date(timeIntervalSince1970: start + Double(day) * 86400).formatted(style)
     }
 }
 

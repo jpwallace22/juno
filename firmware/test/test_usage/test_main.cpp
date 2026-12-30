@@ -37,7 +37,7 @@ void test_this_month() {
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.75f, m.days[8]);
     TEST_ASSERT_EQUAL_STRING("Dec 4", m.from.c_str());
     TEST_ASSERT_EQUAL_STRING("Jan 4", m.to.c_str());
-    TEST_ASSERT_TRUE(m.endsAt == kDec4 + 31 * kDay_);
+    TEST_ASSERT_TRUE(m.startsAt == kDec4 && m.endsAt == kDec4 + 31 * kDay_);
 }
 
 void test_months_start_at_midnight_utc() {

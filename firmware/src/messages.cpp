@@ -279,6 +279,7 @@ void buildDay(JsonObject d) {
     JsonObject o = d["usage"].to<JsonObject>();
     JsonArray days = o["days"].to<JsonArray>();
     for (float gb : month->days) days.add(std::round(gb * 10) / 10);
+    o["start"] = month->startsAt;
     o["length"] = month->length;
     o["hi"] = std::round(month->high * 10) / 10;
 }

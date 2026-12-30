@@ -42,6 +42,7 @@ void recompute() {  // under mu
     const DaySpan span = clock::synced() ? today(int64_t(time(nullptr)), int64_t(nowMs() / kSecond)) : DaySpan{};
     fridgeToday = hub::fridgeExtremes(at, ring.count(), span);
     dayNow = hub::dayOf(at, ring.count(), newest.upMin, span);
+    if (span.known()) dayNow.endsAt(time(nullptr));
     dayV++;
 }
 
