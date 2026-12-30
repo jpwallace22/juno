@@ -62,6 +62,7 @@ var facts = []fact{
 	{"fan board's events", "fan-board/lib/board/src/notes.h", `kKept = (\d+)`, plain, hubDoc, `keeps its last <N> events`},
 	{"memory samples", "firmware/src/memory_watch.cpp", `kEvery = ([^;]+);`, secs, hubDoc, `is noted every <N>`},
 	{"memory's floor", core + "memory_record.h", `kMemoryFloorKB = (\d+)`, plain, hubDoc, `The first time less than <N> KB`},
+	{"background refresh", "JunoKit/Sources/JunoKit/RefreshTime.swift", `all: TimeInterval = (\d+)`, secs, hubDoc, `gives up after <N> in all`},
 	{"waits worth a line", core + "longest_waits.h", `kWorthALine = (\d+)`, plain, hubDoc, `if any passed <N> ms`},
 	{"watchdog", "firmware/src/ota.cpp", `kWatchdogMs = ([\d']+)`, ms, hubDoc, `hangs for <N>`},
 	{"time to prove itself", "firmware/src/ota.cpp", `HUB_PROVE_WITHIN_MIN (\d+)`, mins, hubDoc, `On Wi-Fi for <N> without`},

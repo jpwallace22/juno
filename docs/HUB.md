@@ -243,6 +243,8 @@ keeps running and the next restart goes back.
   `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
 - **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines. The first time less than 40 KB of internal
   RAM is free, there's a warning. After installing a build, compare its lowest with the one before's, once it has been up as long.
+- **The watch's background refresh**, for its complication, gives up after 12 s in all: watchOS kills an app that takes 15. Ordinary ones are logged only on
+  the watch. `background refresh didn't end` is one cut off, by watchOS, a restart or an install; `watchOS ended it` is one it warned about in time.
 - **The longest waits** of the hour go to the log if any passed 250 ms: one pass of the main loop, with its slowest part; getting the radio, for a
   press and for a reading; one turn with it; and a command, from arriving to its first write to the device.
 - **A watchdog** restarts the hub if the main loop, the `devices` or `internet` task or the screen hangs for 60 s.

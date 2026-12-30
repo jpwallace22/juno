@@ -18,27 +18,38 @@ import JunoKit
 final class GlanceBackground: NSObject {
     static let shared = GlanceBackground()
     static let refreshInterval: TimeInterval = 15 * 60
-    private static let readTimeout: TimeInterval = 8
     private static let hubKey = "hubPeripheralID"
+    private static let underWayKey = "refreshUnderWay"
     private let service = CBUUID(string: HubService.service)
     private let glanceID = CBUUID(string: HubService.glance)
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var completion: (() -> Void)?
-    private var timeout: DispatchWorkItem?
+    private var time: RefreshTime?
+    private var timer: DispatchWorkItem?
+    private var asking: URLSessionDataTask?
     private var waitingForPower = false
     private var armed = false
     private var attempt = 0
 
     private override init() {
         super.init()
+        if let was = UserDefaults.standard.string(forKey: Self.underWayKey) {
+            Log.warn("background refresh didn't end: \(was)")  // killed, or the watch restarted, or Juno was installed
+            underWay(nil)
+        }
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
     private var hubID: UUID? {
         get { UserDefaults.standard.string(forKey: Self.hubKey).flatMap(UUID.init) }
         set { UserDefaults.standard.set(newValue?.uuidString, forKey: Self.hubKey) }
+    }
+
+    /// Kept while a refresh is under way, so that one cut off is told of at the next launch.
+    private func underWay(_ what: String?) {
+        UserDefaults.standard.set(what, forKey: Self.underWayKey)
     }
 
     static func scheduleRefresh(after interval: TimeInterval = refreshInterval) {
@@ -66,21 +77,57 @@ final class GlanceBackground: NSObject {
     // MARK: Read once
 
     /// Reads the hub's glance (or the server's snapshot), records it for the complication, and calls
-    /// `done` within about `readTimeout` + the server's answer.
+    /// `done` in time (`RefreshTime`), with a reading or without.
     func readOnce(done: @escaping () -> Void) {
         guard !Van.isSimulator, WKApplication.shared().applicationState != .active else { return done() }
         finish()
         completion = done
         attempt += 1
-        let mine = attempt
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, attempt == mine, completion != nil else { return }
-            Log.note("hub not reached over Bluetooth; asking the server")
-            fromServer()
-        }
-        timeout = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readTimeout, execute: work)
+        time = RefreshTime()
+        goOn()
         if central.state == .poweredOn { begin() } else { waitingForPower = true }
+    }
+
+    /// Does what's next, and comes back when that has had its time.
+    private func goOn() {
+        guard let step = time?.next() else { return }
+        timer?.cancel()
+        switch step {
+        case .wait(let seconds):
+            let started = (Date.now - (time?.spent() ?? 0)).formatted(date: .abbreviated, time: .standard)
+            underWay("started \(started), waiting for \(time?.waitingFor ?? "nothing")")
+            let work = DispatchWorkItem { [weak self] in self?.goOn() }
+            timer = work
+            // By the wall clock, as watchOS counts: the other one stands still while the watch sleeps.
+            DispatchQueue.main.asyncAfter(wallDeadline: .now() + seconds, execute: work)
+        case .askServer(let seconds):
+            Log.note("hub not reached over Bluetooth; asking the server")
+            fromServer(within: seconds)
+            goOn()
+        case .giveUp:
+            Log.note("neither the hub nor the server answered in time")
+            missed()
+        }
+    }
+
+    private func hubFailed() {
+        time?.hubFailed()
+        goOn()
+    }
+
+    private func missed() {
+        SnapshotStore.recordMiss()
+        arm()
+        finish()
+    }
+
+    /// watchOS is about to end the refresh: its own limit, in case ours didn't hold.
+    func outOfTime() {
+        guard completion != nil, let time else { return }
+        Log.warn(
+            String(format: "background refresh: watchOS ended it after %.1f s, ", time.spent())
+                + "waiting for \(time.waitingFor)")
+        missed()
     }
 
     private func begin() {
@@ -111,17 +158,17 @@ final class GlanceBackground: NSObject {
         } else {
             Log.warn("complication: read the hub, but \(why)")
         }
-        fromServer()
+        hubFailed()
     }
 
     /// Away from the hub: the server's copy of the latest snapshot.
-    private func fromServer() {
+    private func fromServer(within seconds: TimeInterval) {
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         central.stopScan()
         var r = ServerRoute.request("/snapshot?once")
-        r.timeoutInterval = 10
+        r.timeoutInterval = seconds
         let mine = attempt
-        URLSession.shared.dataTask(with: r) { [weak self] data, response, _ in
+        asking = URLSession.shared.dataTask(with: r) { [weak self] data, response, _ in
             DispatchQueue.main.async {
                 guard let self, self.attempt == mine, self.completion != nil else { return }
                 if let data, let s = try? JSONDecoder().decode(ServerSnapshot.self, from: data),
@@ -130,22 +177,26 @@ final class GlanceBackground: NSObject {
                     let readAt = VanSnapshot.readingDate(at: Date(timeIntervalSince1970: at), age: b.age) ?? .now
                     SnapshotStore.record(percent: b.soc, amps: b.a, level: b.level, at: readAt)
                     Log.note("server: battery \(b.soc)%")
+                    self.arm()
+                    self.finish()
                 } else {
-                    SnapshotStore.recordMiss()
                     if let status = (response as? HTTPURLResponse)?.statusCode {
                         Log.warn("complication: the server's answer is no use (status \(status))")
                     } else {
                         Log.note("neither the hub nor the server answered")
                     }
+                    self.missed()
                 }
-                self.arm()
-                self.finish()
             }
-        }.resume()
+        }
+        asking?.resume()
     }
 
     private func finish() {
-        timeout?.cancel(); timeout = nil
+        timer?.cancel(); timer = nil
+        asking?.cancel(); asking = nil
+        time = nil
+        underWay(nil)
         waitingForPower = false
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         peripheral = nil
@@ -197,7 +248,7 @@ extension GlanceBackground: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        if p == peripheral, completion != nil { fromServer() }
+        if p == peripheral, completion != nil { hubFailed() }
     }
 }
 
