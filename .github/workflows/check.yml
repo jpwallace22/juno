@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer # the Mac's version: swift-format comes with it
+  PLATFORMIO_BUILD_CACHE_DIR: ~/.pio-objects # compiled C++, kept between runs. Not on the Mac: nothing ever empties it
 jobs:
   lint-and-test:
     runs-on: xcode-27
@@ -18,11 +19,10 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@v5
-      - &go
-        uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: scripts/go.mod
-          cache-dependency-path: scripts/go.sum
+          cache-dependency-path: scripts/go.*
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -30,12 +30,11 @@ jobs:
         name: Tools
         run: |
           brew install go-task xcodegen platformio bun
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v6
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v6 # the compiler is in the key: PlatformIO doesn't notice a new one
         with:
-          path: ~/.platformio
-          key: pio-test-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
-          restore-keys: pio-test-${{ runner.os }}-
+          path: ~/.pio-objects
+          key: pio-test-objects-${{ env.DEVELOPER_DIR }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
       - run: task setup
       - run: task lint
       - name: iOS 27.3 simulator # Siri's tools need it, and GitHub's image has Xcode 27.3 without it
@@ -46,13 +45,28 @@ jobs:
     timeout-minutes: 60
     steps:
       - *checkout
-      - *go
       - *tools
-      - uses: actions/cache@v6 # its own: this job rebuilds the hub's framework, and the fan's board has a folder of its own
+      - id: framework
+        name: What the hub's framework is built from
+        shell: bash # stops if any part of the pipe fails
+        run: |
+          key=$(pio project config -d firmware --json-output |
+            jq -ec '.[] | select(.[0] == "env:waveshare")[1] | map(select(.[0] | test("^(platform$|board|framework|custom_)")))' |
+            shasum -a 256 | cut -c1-16)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      # The framework takes 11 minutes to build. PlatformIO builds it again unless sdkconfig.defaults, which it writes then, is there
+      # and matches. They're one cache with no restore-keys, so that file never comes with another version's framework.
+      - id: built
+        uses: actions/cache@v6
         with:
           path: |
             ~/.platformio
             ~/.platformio-fan
-          key: pio-build-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
-          restore-keys: pio-build-${{ runner.os }}-
+            firmware/sdkconfig.defaults
+          key: pio-framework-${{ runner.os }}-${{ steps.framework.outputs.key }}
+      - if: steps.built.outputs.cache-hit == 'true' # later builds can't use what's compiled along with the framework
+        uses: actions/cache@v6
+        with:
+          path: ~/.pio-objects
+          key: pio-build-objects-${{ steps.framework.outputs.key }}-${{ hashFiles('firmware/platformio.ini', 'fan-board/platformio.ini') }}
       - run: task build
