@@ -87,6 +87,7 @@ var facts = []fact{
 	{"hub heard", "JunoKit/Sources/JunoKit/Waits.swift", `heardLately: TimeInterval = (\d+)`, secs, messages, `heard under <N> ago`},
 	{"late press, hub", "firmware/lib/core/src/waits.h", `kPressReach = ([^;]+);`, secs, messages, `Made over <N>\s`},
 	{"late press, apps", "JunoKit/Sources/JunoKit/Waits.swift", `reach: TimeInterval = (\d+)`, secs, messages, `can't be sent within <N>`},
+	{"late press, unsent", "JunoKit/Sources/JunoKit/Waits.swift", `reach: TimeInterval = (\d+)`, secs, messages, `suspended first and it's over <N> old`},
 	{"Bluetooth sign-in", "Juno/HubBLE.swift", `signInWithin: TimeInterval = (\d+)`, secs, messages, `Not signed in <N> after`},
 	{"live view's ping", "JunoKit/Sources/JunoKit/LinkChoice.swift", `askAfter: TimeInterval = (\d+)`, secs, messages, `after <N> with nothing heard`},
 	{"ping's answer", "JunoKit/Sources/JunoKit/LinkChoice.swift", `static let answerWithin: TimeInterval = (4)\b`, secs, messages, `With no answer in <N> it opens`},

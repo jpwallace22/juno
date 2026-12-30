@@ -37,6 +37,31 @@ final class HeaterControlTests: XCTestCase {
         XCTAssertFalse(c.waiting); XCTAssertEqual(c.shown?.setTemp, 71)
     }
 
+    /// −/+ shows at once, isn't waiting for the hub yet, and goes out once, as made at the last tap.
+    func testStepsShowUntilTheyAreSent() {
+        var c = HeaterControl()
+        _ = hear(&c, 0, set: 65)
+        c.set(temp: 66)
+        let last = Ticks.now()
+        c.set(temp: 67)
+        let after = Ticks.now()
+        XCTAssertEqual(c.shown?.setTemp, 67); XCTAssertFalse(c.waiting)
+        _ = hear(&c, 1, set: 65)
+        XCTAssertEqual(c.shown?.setTemp, 67)  // a snapshot in between changes nothing
+        let d = c.takeDraft()
+        XCTAssertEqual(d?.command, .init(temp: 67))
+        XCTAssertTrue((last...after).contains(d?.made ?? 0))
+        XCTAssertNil(c.takeDraft()); XCTAssertEqual(c.shown?.setTemp, 65)
+        c.set(gear: 3)
+        XCTAssertEqual(c.shown?.gear, 3); XCTAssertEqual(c.takeDraft()?.command, .init(gear: 3))
+    }
+
+    /// Suspended between the tap and sending it: too late, by the rule the hub and the server go by.
+    func testAPressSentTooLate() {
+        XCTAssertFalse(Waits.isLate(ms, now: ms)); XCTAssertFalse(Waits.isLate(ms, now: ms + 5000))
+        XCTAssertTrue(Waits.isLate(ms, now: ms + 5001)); XCTAssertTrue(Waits.isLate(ms, now: ms + 3_600_000))
+    }
+
     func testSomeoneElsesPressShowsToo() {
         var c = HeaterControl()
         _ = hear(&c, 0, on: true, want: #"{"on":false}"#, [("theirs", "working")])

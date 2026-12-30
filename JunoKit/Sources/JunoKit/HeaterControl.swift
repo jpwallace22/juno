@@ -7,6 +7,8 @@ public struct HeaterControl: Equatable, Sendable {
     private var want: VanSnapshot.Heater.Want?
     private var presses = Presses<RemoteHeaterCommand>()
     private var order: SnapshotOrder?
+    /// −/+ or the crown while in use, not sent yet.
+    private var draft: Draft<RemoteHeaterCommand>?
 
     public init() {}
 
@@ -25,8 +27,8 @@ public struct HeaterControl: Equatable, Sendable {
         guard var s = reported else { return nil }
         let c = asked
         if let v = c.thermostat { s.thermostatMode = v }
-        if let v = c.temp { s.setTemp = v }
-        if let v = c.gear { s.gear = v }
+        if let v = draft?.command.temp ?? c.temp { s.setTemp = v }
+        if let v = draft?.command.gear ?? c.gear { s.gear = v }
         if let on = c.on, on != s.isOn { s.machineState = on ? 1 : 2; s.isOn = on }
         return s
     }
@@ -38,6 +40,15 @@ public struct HeaterControl: Equatable, Sendable {
 
     public mutating func ask(_ c: RemoteHeaterCommand, id: String, made: Int64 = Ticks.now()) {
         presses.ask(c, id: id, made: made)
+    }
+
+    public mutating func set(temp: Int) { draft = .init(command: .init(temp: temp), made: Ticks.now()) }
+    public mutating func set(gear: Int) { draft = .init(command: .init(gear: gear), made: Ticks.now()) }
+
+    /// What −/+ or the crown came to, to send now.
+    public mutating func takeDraft() -> Draft<RemoteHeaterCommand>? {
+        defer { draft = nil }
+        return draft
     }
 
     /// The heater in a snapshot. False if a later one is already in. `failed`: what to say, if a press didn't happen.

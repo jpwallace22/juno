@@ -9,7 +9,7 @@ public struct FanControl: Equatable, Sendable {
     private var order: SnapshotOrder?
     private var presses = Presses<RemoteFanCommand>()
     /// The slider or −/+ while in use, not sent yet.
-    private var draft: RemoteFanCommand?
+    private var draft: Draft<RemoteFanCommand>?
     private var problem: String?
 
     public init() {}
@@ -18,7 +18,7 @@ public struct FanControl: Equatable, Sendable {
 
     public var shown: Fan? {
         guard var f = fan else { return nil }
-        for c in presses.held + [draft].compactMap({ $0 }) {
+        for c in presses.held + [draft?.command].compactMap({ $0 }) {
             if let v = c.speed {
                 if f.mode != .manual { f.lidOpen = true }  // Manual starts with it open
                 f.mode = .manual; f.speed = v; f.running = true
@@ -33,7 +33,7 @@ public struct FanControl: Equatable, Sendable {
     }
 
     /// The mode to show as chosen: the last one tapped, else the hub's.
-    public var mode: Fan.Mode? { draft?.mode ?? presses.held.last { $0.mode != nil }?.mode ?? fan?.mode }
+    public var mode: Fan.Mode? { draft?.command.mode ?? presses.held.last { $0.mode != nil }?.mode ?? fan?.mode }
     /// A tap hasn't had its answer yet.
     public var waiting: Bool { !presses.held.isEmpty }
     /// Why the last request didn't happen.
@@ -106,15 +106,15 @@ public struct FanControl: Equatable, Sendable {
     }
 
     /// What the slider or −/+ came to, to send now.
-    public mutating func takeDraft() -> RemoteFanCommand? {
+    public mutating func takeDraft() -> Draft<RemoteFanCommand>? {
         defer { draft = nil }
         return draft
     }
 
     private mutating func edit(_ change: (inout RemoteFanCommand) -> Void) {
-        var c = draft ?? RemoteFanCommand()
+        var c = draft?.command ?? RemoteFanCommand()
         change(&c)
-        draft = c
+        draft = .init(command: c, made: Ticks.now())
     }
 }
 

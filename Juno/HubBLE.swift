@@ -66,6 +66,8 @@ final class HubBLE: NSObject {
 
     /// From connecting to being welcomed; then it's connected but useless, so it starts over. A weak signal can take 10 s.
     private static let signInWithin: TimeInterval = 20
+    /// Juno closed with a press on its way.
+    private static let pressLeavesWithin: TimeInterval = 2
 
     init(client: String = "phone") {
         self.client = client
@@ -88,6 +90,12 @@ final class HubBLE: NSObject {
     func stop() {
         wanted = false
         central?.stopScan()
+        guard writes.hasCommand else { return letGo() }
+        // iOS may drop what's still on its way over a connection that's cancelled. The hub's answer to it lets go, or this.
+        onThisConnection(after: Self.pressLeavesWithin) { if !$0.wanted { $0.letGo() } }
+    }
+
+    private func letGo() {
         if let hub { central?.cancelPeripheralConnection(hub) }
         writes.lost()
         forget()
@@ -338,6 +346,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             Log.warn("hub over Bluetooth: a message didn't get there (\(error.localizedDescription))")
         }
         self.refused(writes.result(refused: refused))
+        if !wanted, !writes.hasCommand { letGo() }
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {

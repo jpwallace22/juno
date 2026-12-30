@@ -4,6 +4,8 @@ import Foundation
 public enum Waits {
     /// A press may take this long to reach whoever carries it out. Later than that, it's refused.
     public static let reach: TimeInterval = 5
+    /// `made` and `now`: by `Ticks`.
+    public static func isLate(_ made: Int64, now: Int64 = Ticks.now()) -> Bool { now - made > Int64(reach * 1000) }
     /// The hub speaks every 5 s while asked to. Two missed, and a little over.
     static let heardLately: TimeInterval = 12
     /// `POST /cmd` is answered within 20 s.

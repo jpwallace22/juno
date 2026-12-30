@@ -47,8 +47,9 @@ final class HubLink {
     }
 
     /// A command, by the one way that's up: never both, and never later. If the hub is lost it fails at once.
-    func send(_ command: any HubCommand, id: String, viaServer remote: RemoteVan) {
-        let made = Ticks.now(), what = command.logged
+    /// `made`: when it was tapped, by `Ticks`.
+    func send(_ command: any HubCommand, id: String, made: Int64, viaServer remote: RemoteVan) {
+        let what = command.logged
         update(remote)
         switch hub.route() {
         case .bluetooth where bluetooth.send(command, id: id, made: made):
@@ -129,7 +130,7 @@ final class HubLink {
         defer { watched[id] = nil }
         if active {
             Log.info(CommandLog.line(id, "asked by Siri"))
-            send(command, id: id, viaServer: remote)
+            send(command, id: id, made: made, viaServer: remote)
         } else if let r = await sendFromBackground(command, id: id, made: made, by: "Siri", viaServer: remote).refused {
             refused(r)
         }

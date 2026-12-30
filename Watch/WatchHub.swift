@@ -40,8 +40,8 @@ final class WatchHub {
         self.van = van
         bluetooth.onMessage = { [weak self] m in self?.handle(m) }
         bluetooth.onChange = { [weak self] in self?.update() }
-        van.remoteHeater = { [weak self] command, id in self?.send(command.remote, id: id) }
-        van.remoteFan = { [weak self] command, id in self?.send(command, id: id) }
+        van.remoteHeater = { [weak self] in self?.send($0, id: $1, made: $2) }
+        van.remoteFan = { [weak self] in self?.send($0, id: $1, made: $2) }
         hub = HubSession()
         notAsked()
         task = Task { @MainActor [weak self] in
@@ -138,8 +138,9 @@ final class WatchHub {
     }
 
     /// A command, by the one way that's up: never both, and never later. If the hub is lost it fails at once.
-    private func send(_ command: any HubCommand, id: String) {
-        let made = Ticks.now(), what = command.logged
+    /// `made`: when it was tapped, by `Ticks`.
+    private func send(_ command: any HubCommand, id: String, made: Int64) {
+        let what = command.logged
         update()
         switch hub.route() {
         case .bluetooth where bluetooth.send(command, id: id, made: made):
