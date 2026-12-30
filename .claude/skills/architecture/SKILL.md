@@ -26,7 +26,7 @@ read that too: it says what's planned, and `docs/ARCHITECTURE.md` says what's th
 
 ## 3. Say how it fits
 
-In the proposal, before code: the owner, the path, what happens offline, and anything in the design that changes. **If it doesn't fit,
+In the proposal, before code, with the answers to "What done means" (`CLAUDE.md`): the owner, the path, what happens offline, and anything in the design that changes. **If it doesn't fit,
 stop and say so:** which decision it goes against, why the change needs it, and the closest thing that does fit. The owner decides.
 
 ## 4. Keep the doc true

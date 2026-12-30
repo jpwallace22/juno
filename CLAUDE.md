@@ -15,6 +15,27 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
   heater, or could work the locks or engine. It misses plenty, so its silence isn't permission. If it asks, don't look for a way round.
 - Before a new kind of test, show it can't reach the real hub or server.
 
+## What done means
+
+**The whole thing is good, not only the part that was asked about or is easy to see.** Work out what good means for this piece of work on every line
+here before designing it, choose the design by the answers, and prove each one at the end.
+
+| | What you have to be able to answer |
+|---|---|
+| **Works** | Does it do the job in real use, with old data, no data, offline and after a restart? |
+| **Performs** | How fast does it need to be, and how fast is it on the real device? |
+| **Resources** | What does it cost in memory, battery, data and storage, and how much is left? |
+| **Scales** | What happens with ten more of these, or a year more data? |
+| **Composable** | Is it one piece that others can use, or a one-off? |
+| **Observable** | If it goes wrong in the van, do the logs show it without the owner having to say? |
+| **Maintainable** | Is it documented, tested and simple enough to change safely? |
+| **Looks and feels right** | Does it match the canvas, and respond the way a hand expects? |
+
+- **Before the design.** The answers are part of the proposal. Checked only at the end, they find mistakes that are already built in.
+- **With evidence:** a measurement where there's something to measure, on the real device where it matters. "Should be fine" is a no.
+- **An unknown means it isn't done.** Find out, or say it isn't finished and why. "Done" comes with the same list and what proved each line.
+- **It's your job.** The owner shouldn't have to ask for any of it, or find what's missing by using it.
+
 ## The rules
 
 1. **The hub is the source.** It reads the devices, decides what a reading means and owns settings, history and thresholds.
@@ -52,7 +73,9 @@ unlocked with nobody near. A yes to a plan, or an earlier yes, doesn't count.
   or location.
 - **Read the owner's edits first.** If they say they changed a file, `git diff` it before touching it.
 
-## Before you say it's done
+## Checks
+
+What to run. Passing them isn't being done: that's "What done means".
 
 `task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs it all on each
 push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be. The

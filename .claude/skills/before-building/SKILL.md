@@ -10,6 +10,9 @@ Most of what got overbuilt here already existed in a tool the repo uses. Find th
 
 One sentence, about the result and not the mechanism: "a failed deploy doesn't reinstall what's done", not "a record of what was installed".
 
+Then what good means for it: every line of the table in `CLAUDE.md`, "What done means", with numbers where there are any ("keeps up with a moving finger:
+under 50 ms a step"). They decide between designs, so they come before one.
+
 ## 2. Look for what already does it
 
 1. **Nothing.** Does it happen, and does it matter? Check the logs. Can deleting something fix it?
@@ -27,7 +30,7 @@ A gap that's rare and has an easy way out isn't a reason to build.
 
 ## 4. Say what you found, before any code
 
-- What's needed, in the one sentence.
+- What's needed, in the one sentence, and what good means for it.
 - What you checked, where, and what happened when you tried it.
 - The choice: the first of the five that works. If it's new code, what exactly the others lack, and the least code that fills it.
 

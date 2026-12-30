@@ -35,5 +35,5 @@ Only read. Trying the fan or heater needs the owner's yes for that action.
 
 ## Report
 
-Say what you saw on the live hub, with numbers, and what you couldn't check. If you aren't on the van's Wi-Fi, say it isn't
+Go by `CLAUDE.md`, "What done means". Say what you saw on the live hub, with numbers, and what you couldn't check. If you aren't on the van's Wi-Fi, say it isn't
 verified yet. If a fact in `docs/HUB.md` changed, or this taught you something, update it in the same commit.

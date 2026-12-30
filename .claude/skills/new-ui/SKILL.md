@@ -51,6 +51,9 @@ design system, and why, so they approve that knowingly. If nothing is, say so.
 
 ## 5. Look at it
 
+Matching the canvas is one line of `CLAUDE.md`, "What done means". A picture can't show the others: how fast it answers a finger, what it costs, or
+whether anyone would know it broke.
+
 | Screen | How |
 |---|---|
 | iPhone | `task app:sim`, with `-demoStale`, `-demoEmpty`, `-demoWarnings`, `-demoHeater …`, `-demoFan …`, `-demoBeam …`, `-demoLeveling` |
