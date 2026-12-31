@@ -302,8 +302,16 @@ struct BatteryNow: TransientAppEntity {
     @Property(title: "Voltage", description: "Volts") var volts: Double
     @Property(title: "Hours to full", description: "At this rate. Missing unless it's charging") var hoursToFull:
         Double?
-    @Property(title: "Hours to empty", description: "At this rate. Missing unless it's draining")
-    var hoursToEmpty: Double?
+    @Property(
+        title: "Runs out",
+        description:
+            "When it will, by the weather to come and the van's usual use. Missing if it won't in 10 days, or that isn't known"
+    )
+    var runsOutAt: Date?
+    @Property(title: "Runs out at", description: "The percent that counts as run out: 10, or 0 once it's under that")
+    var runsOutPercent: Int?
+    @Property(title: "Doesn't run out", description: "True if it lasts the next 10 days. Missing if that isn't known")
+    var lasts: Bool?
     @Property(title: "Level", description: "The van's own judgement: good, low or critical") var level: String?
     @Property(title: "Low today", description: "Percent") var lowToday: Int?
     @Property(title: "High today", description: "Percent") var highToday: Int?
@@ -322,7 +330,9 @@ struct BatteryNow: TransientAppEntity {
         watts = Int((b.v * b.a).rounded())
         volts = b.v
         if b.eta?.k == "toFull" { hoursToFull = b.eta?.h }
-        if b.eta?.k == "toEmpty" { hoursToEmpty = b.eta?.h }
+        runsOutAt = b.runsOut?.at.map { Date(timeIntervalSince1970: $0) }
+        runsOutPercent = b.runsOut?.to
+        lasts = b.runsOut?.never
         level = b.level
         lowToday = day?.lo.map { Int($0) }
         highToday = day?.hi.map { Int($0) }

@@ -63,7 +63,11 @@ struct HomePage: View {
     private func battery(_ fresh: Freshness) -> some View {
         big(van.battery.map { "\($0.socPercent)%" }, Theme.level(van.batteryLevel, good: Theme.ink), fresh) {
             Image(systemName: Theme.Icon.battery).foregroundStyle(Theme.forest).accessibilityLabel("Battery")
-            Text(fresh.old ? shortAge(fresh.age) : van.batteryEstimate?.left ?? "")
+            if fresh.old {
+                Text(shortAge(fresh.age))
+            } else if van.battery != nil {
+                RunsOutText(runsOut: van.batteryRunsOut, color: Theme.muted, signWidth: 18)
+            }
         }
     }
 

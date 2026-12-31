@@ -18,12 +18,14 @@ enum class Tone { normal, good, warn, bad };
 /// One card, in the design system's shape (docs/DESIGN.md): a value (big) with its unit (small, muted),
 /// a detail line with two ends, the reading's age by a status dot, and a meter where the reading has one.
 struct Cell {
-    std::string value;        // "99", "Standby"; "–" never heard
-    std::string unit;         // "%", "W"; empty if none
-    std::string left, right;  // the detail line
-    std::string range;        // today's, beside the value. Battery: "62% to 99%"; inside: "high 71°\nlow 58°"
-    std::string warning;      // a fault the device reports (readings.h): takes the detail line's place
-    std::string age;          // only once stale: "4m", "3h", "2d"; empty while live or never heard
+    std::string value;              // "99", "Standby"; "–" never heard
+    std::string unit;               // "%", "W"; empty if none
+    std::string left, right;        // the detail line
+    Tone rightTone = Tone::normal;  // the battery's: when it runs out
+    bool endless = false;           // it doesn't: the endless sign, in `right`'s place
+    std::string range;              // today's, beside the value. Battery: "62% to 99%"; inside: "high 71°\nlow 58°"
+    std::string warning;            // a fault the device reports (readings.h): takes the detail line's place
+    std::string age;                // only once stale: "4m", "3h", "2d"; empty while live or never heard
     Tone tone = Tone::normal;
     bool heard = false;
     bool stale = false;  // missed its schedule (readings::fresh): greyed, outlined dot, its age
@@ -63,7 +65,6 @@ std::string ageText(int64_t s);
 std::string onFor(double seconds);
 
 /// Time to full or to empty, whichever way the amps go: "22m", "3h", "2d"; or "Full", "Steady".
-std::string etaText(const readings::BatteryEta& e);
 /// Space Beam's state, for its card and its page.
 StateCard spaceBeam(const VanState& v, Millis now);
 /// "/ 300 GB", or "GB" on a plan with no limit.

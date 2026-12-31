@@ -103,6 +103,7 @@ private struct ReadingSheet<Content: View>: View {
     let tint: Color
     var subtitle: String? = nil
     let value: String?
+    var valueColor = Theme.ink
     var unit = ""
     var beside: String? = nil
     let updated: Date?
@@ -123,7 +124,7 @@ private struct ReadingSheet<Content: View>: View {
                         HStack(alignment: .firstTextBaseline) {
                             HStack(alignment: .firstTextBaseline, spacing: 0) {
                                 Text(value ?? "—").text(.sheetValue, .black).foregroundStyle(
-                                    value == nil ? Theme.muted : Theme.ink)
+                                    value == nil ? Theme.muted : valueColor)
                                 if value != nil { Text(unit).text(.sheetUnit, .heavy).foregroundStyle(Theme.muted) }
                             }
                             Spacer()
@@ -215,11 +216,22 @@ struct BatteryDetailView: View {
     let van: Van
     let day: HubDay?
 
+    /// Apple asks for this link, and the words with it, wherever something worked out from its weather is shown.
+    private static let weatherSource = URL(string: "https://weatherkit.apple.com/legal-attribution.html")!
+
+    /// Under when it runs out: only what there is to say.
+    private var more: [(String, String)] {
+        [
+            van.batteryFullIn.map { ("Full in", onForText($0)) },
+            van.batteryRunsOut?.forecastAge.map { ("Forecast", "\(shortAge($0)) old") },
+        ].compactMap { $0 }
+    }
+
     var body: some View {
         let r = van.battery
         ReadingSheet(
             title: "Battery", icon: Theme.Icon.battery, tint: Theme.forest, value: r.map { "\($0.socPercent)" },
-            unit: "%",
+            valueColor: Theme.level(van.batteryLevel, good: Theme.ink), unit: "%",
             beside: r.map { String(format: "%.0f / %d Ah", $0.remainingAh, $0.capacityAh) },
             updated: van.batteryUpdated, staleAfter: van.staleAfter(.battery), full: true
         ) { fresh in
@@ -233,9 +245,13 @@ struct BatteryDetailView: View {
                     ) { String(format: "%.0f%%", $0) }
                     StatGrid(items: [("Voltage", String(format: "%.2f V", r.volts)), ("Current", signedAmps(r.amps))])
                 }
-                PanelSection(title: "Time") {
-                    Text(van.batteryEstimate?.label ?? "—").text(.value, .heavy).oneLine()
-                    Text("at \(signedAmps(r.amps))").text(.age).foregroundStyle(Theme.muted)
+                PanelSection(title: "Runs out", trailing: "at \(van.batteryRunsOut?.to ?? 10)%") {
+                    RunsOutText(runsOut: van.batteryRunsOut, color: Theme.ink, signWidth: 62)
+                        .text(.value, .heavy).oneLine().frame(height: 44)
+                    if !more.isEmpty { StatRow(items: more) }
+                    Link(destination: Self.weatherSource) {
+                        Text("Source: \u{F8FF} Weather, modified").text(.label).foregroundStyle(Theme.muted)
+                    }
                 }
                 if !r.cellMillivolts.isEmpty {
                     PanelSection(title: "Cells") {

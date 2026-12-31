@@ -102,22 +102,29 @@ public struct VanSnapshot: Codable, Equatable, Sendable {
         /// Used since midnight by everything in the van, Wh, and the minutes of the day it was measured for.
         public var usedWh: Int?
         public var usedMin: Int?
-        /// The hub's answers (firmware readings.h): "good" / "low" / "critical", and time to full or empty.
+        /// The hub's answers (firmware readings.h): "good" / "low" / "critical", and time to full or empty at the present current.
         public var level: String?
         public var eta: Eta?
 
         public struct Eta: Codable, Equatable, Sendable {
             public var k: String  // "full", "steady", "toFull", "toEmpty"
             public var h: Double?  // hours, for toFull / toEmpty
-            public var estimate: Redodo.Reading.Estimate? {
-                switch k {
-                case "full": .full
-                case "steady": .steady
-                case "toFull": h.map { .toFull(hours: $0) }
-                case "toEmpty": h.map { .toEmpty(hours: $0) }
-                default: nil
-                }
-            }
+        }
+        /// Seconds until it's full, at the present current. Only while it's charging.
+        public var fullIn: TimeInterval? { eta?.k == "toFull" ? eta?.h.map { $0 * 3600 } : nil }
+
+        /// When it runs out, by the forecast and the van's usual use. Missing: the hub can't say.
+        public var runsOut: RunsOut?
+
+        /// The words and the colour are the hub's too.
+        public struct RunsOut: Codable, Equatable, Sendable {
+            public var k: String  // "never", "at"
+            public var at: Double?  // Unix seconds
+            public var text: String?  // "Thu 3 AM", "Jan 8"
+            public var to: Int?  // %: what it counts down to
+            public var level: String?  // "good", "low", "critical"
+            public var forecastAge: Double?  // seconds, only once the forecast is old
+            public var never: Bool { k == "never" }
         }
         public var age: Double?
         /// How long this reading stays fresh, on the hub's schedule (s). Older: shown as old.

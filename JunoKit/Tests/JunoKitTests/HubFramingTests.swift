@@ -194,12 +194,25 @@ final class HubMeaningTests: XCTestCase {
             """#.utf8)
         let s = try JSONDecoder().decode(VanSnapshot.self, from: json)
         XCTAssertEqual(s.battery?.level, "good")
-        XCTAssertEqual(s.battery?.eta?.estimate, .toEmpty(hours: 49.5))
+        XCTAssertNil(s.battery?.fullIn)  // it's draining
+        XCTAssertNil(s.battery?.runsOut)  // a hub from before it
         XCTAssertEqual(s.battery?.freshS, 660)
         XCTAssertEqual(s.fridge?.state, "warm")
         XCTAssertEqual(s.propane?.level, "good")
-        XCTAssertEqual(VanSnapshot.Battery.Eta(k: "full", h: nil).estimate, .full)
-        XCTAssertNil(VanSnapshot.Battery.Eta(k: "toFull", h: nil).estimate)  // hours missing: no estimate
+    }
+
+    func testBatteryRunsOutAndFills() throws {
+        func battery(_ more: String) throws -> VanSnapshot.Battery {
+            try JSONDecoder().decode(
+                VanSnapshot.Battery.self,
+                from: Data(#"{"soc":78,"v":13.2,"a":9,"ah":218,"cap":280,"tC":15,\#(more)}"#.utf8))
+        }
+        let b = try battery(#""eta":{"k":"toFull","h":7.3},"runsOut":{"k":"never","to":10,"level":"good"}"#)
+        XCTAssertEqual(try XCTUnwrap(b.fullIn), 7.3 * 3600, accuracy: 0.1)
+        XCTAssertEqual(b.runsOut?.never, true)
+        XCTAssertNil(b.runsOut?.text)
+        XCTAssertNil(try battery(#""eta":{"k":"full"}"#).fullIn)
+        XCTAssertNil(try battery(#""eta":{"k":"toFull"}"#).fullIn)  // hours missing
     }
 
     func testOlderHubSendsNone() throws {

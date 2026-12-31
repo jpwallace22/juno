@@ -74,7 +74,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | The fan's state, timer and calibration | Hub | Memory, and flash for what a power cut would lose | The snapshot |
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
 | The coming days' weather | Hub | Memory, and flash when a new one comes. It runs out after 10 days | None. Never in a snapshot, a log or the server: it gives away where the van is |
-| When the battery runs out, and what's learned for it | Hub | Memory, and flash once an hour | None. Learned again from new hours |
+| When the battery runs out, and what's learned for it | Hub | Memory; what's learned, in flash once an hour | The answer: the snapshot. What's learned: none, it's learned again from new hours |
 | Ram's sign-in | Server | Cloudflare's secrets | None |
 
 `kv` holds single values by name. The names in the server's column are its tables, made in `server/src/van.ts`.

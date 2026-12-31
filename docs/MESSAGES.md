@@ -393,7 +393,7 @@ One object per device, missing until the hub has heard it. The apps show the hub
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
+| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` at the present current (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours), `runsOut` ([below](#when-it-runs-out)) |
 | `solar` | `w`, `state`, `yieldWh` collected since midnight (missing until the hub knows the time), `v`, `a`, `err`, `loadA`, `warn` |
 | `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
@@ -403,6 +403,18 @@ One object per device, missing until the hub has heard it. The apps show the hub
 | `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left, `timerSteps` min, `w`, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen) |
 | `air` | `co2` ppm, `word` ("Fresh" to "Bad"), `level`, `tC` (warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: gravity in g, on the board's axes |
+
+### When it runs out
+
+`battery.runsOut`, [worked out by the hub](HUB.md#when-the-battery-runs-out) once a minute. Missing: it can't say, or the hub is from before it, and screens show a dash.
+
+| Field | What it is |
+|---|---|
+| `k` | `never`: not in the next 10 days, shown as ∞. `at`: at a time |
+| `at`, `text` | With `at` only: Unix seconds, and the words every screen shows: "Thu 3 AM", or "Jan 8" from 6 days on. In the van's timezone |
+| `to` | The % it counts down to: 10, or 0 once it's at 10 |
+| `level` | `good`; `low` at 72 h or less; `critical` at 24 h or less |
+| `forecastAge` | s, only once the weather it rests on is 24 h old |
 
 ### Health
 

@@ -120,6 +120,9 @@ void refresh() {
     state.usage = month, state.usageAt = now;
     state.solar = solar, state.solarAt = now;
     state.battery = battery, state.batteryAt = now;
+    readings::RunsOut out;
+    out.at = time(nullptr) + 61 * 3600, out.text = "Thu 3 AM", out.level = readings::Level::low;
+    state.runsOut = out;
     state.heater = heaterStatus, state.heaterSensors = heaterSensors, state.heaterAt = now;
     state.propane = propane, state.propaneAt = now;
     state.propaneTrustedMM = propane.levelMM, state.propaneTrustedAt = now;

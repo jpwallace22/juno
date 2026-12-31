@@ -7,6 +7,7 @@
 #include "fan.h"
 #include "heater_target.h"
 #include "mopeka.h"
+#include "readings.h"
 #include "redodo.h"
 #include "starlink.h"
 #include "usage.h"
@@ -40,6 +41,7 @@ bool plausible(const Tilt& t);
 struct VanState {
     std::optional<juno::redodo::Reading> battery;
     Millis batteryAt = 0;
+    std::optional<readings::RunsOut> runsOut;  // insights.cpp, once a minute; empty: it can't say
 
     std::optional<juno::victron::Solar> solar;
     Millis solarAt = 0;

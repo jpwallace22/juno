@@ -96,7 +96,7 @@ struct Battery {
     ui::Freshness fresh;
     ui::Sparkline spark;
     ui::CardGraph graph;
-    lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *fill{}, *left{}, *right{};
+    lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *fill{}, *left{}, *right{}, *endless{};
     static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l;
 
     void build(lv_obj_t* scr) {
@@ -120,6 +120,11 @@ struct Battery {
         onBaseline(left, l, 162);
         right = label(body, font::body(), muted());
         ui::endsAt(right, r, 162);
+        endless = label(body, font::iconEndless(), muted(), icon::endless);
+        lv_obj_update_layout(endless);
+        // In the middle of the words' capitals. The icon has 1 px of its own at its right.
+        lv_obj_set_pos(endless, r + 1 - lv_obj_get_width(endless), 156 - lv_obj_get_height(endless) / 2);
+        ui::shown(endless, false);
         graph.build(box, {kLeftW - 2, kBatteryH - 2, l, l, 48, 90, 163, 5, card(), size::cardRadius - 1}, forest(),
                     {10, false}, graph::Shows::percent);
     }
@@ -144,6 +149,8 @@ struct Battery {
         text(left, warned ? c.warning : c.left);
         textColour(left, warned ? rust() : ink());
         text(right, warned ? "" : c.right);
+        textColour(right, c.rightTone == Tone::normal ? muted() : ui::toneColour(c.rightTone));
+        ui::shown(endless, c.endless && !warned);
     }
 } battery;
 }  // namespace

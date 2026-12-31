@@ -59,6 +59,7 @@ LV_FONT_DECLARE(font_age);
 LV_FONT_DECLARE(font_icon);
 LV_FONT_DECLARE(font_iconMedium);
 LV_FONT_DECLARE(font_iconLarge);
+LV_FONT_DECLARE(font_iconEndless);
 
 namespace hub::theme::font {
 inline const lv_font_t* display() { return &font_display; }  // 128 px, 900: inside, on the dashboard (digits)
@@ -74,6 +75,7 @@ inline const lv_font_t* age() { return &font_age; }  // 13 px, 700: ages (text)
 inline const lv_font_t* icon() { return &font_icon; }  // 18 px: card titles, status bar
 inline const lv_font_t* iconMedium() { return &font_iconMedium; }  // 24 px: settings rows
 inline const lv_font_t* iconLarge() { return &font_iconLarge; }  // 36 px: buttons
+inline const lv_font_t* iconEndless() { return &font_iconEndless; }  // 32 px: a battery that doesn't run out
 }  // namespace hub::theme::font
 
 /// Icons: UTF-8 text in an icon font.
@@ -104,4 +106,5 @@ constexpr const char minus[] = "\xEE\x84\x9C";  // Lucide minus
 constexpr const char plus[] = "\xEE\x84\xBD";  // Lucide plus
 constexpr const char warning[] = "\xEE\x86\x93";  // Lucide triangle-alert
 constexpr const char notifications[] = "\xEE\x81\x99";  // Lucide bell
+constexpr const char endless[] = "\xEE\x87\xA7";  // Lucide infinity
 }  // namespace hub::theme::icon

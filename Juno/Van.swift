@@ -16,7 +16,8 @@ final class Van {
     private(set) var battery: Redodo.Reading?
     private(set) var batteryUpdated: Date?
     /// The hub's answers (firmware readings.h): time to full or empty, and green / amber / red.
-    private(set) var batteryEstimate: Redodo.Reading.Estimate?
+    private(set) var batteryRunsOut: VanSnapshot.Battery.RunsOut?
+    private(set) var batteryFullIn: TimeInterval?
     private(set) var batteryLevel: HubLevel?
     /// Each card's warning: a fault the device reports, worded by the hub (nil: none).
     private(set) var batteryWarning: String?
@@ -83,7 +84,7 @@ final class Van {
         if let b = s.battery, let d = newer(VanSnapshot.readingDate(at: at, age: b.age), than: batteryUpdated) {
             battery = b.reading; batteryUpdated = d
             batteryLevel = b.level.flatMap(HubLevel.init)
-            batteryEstimate = b.eta?.estimate
+            batteryRunsOut = b.runsOut; batteryFullIn = b.fullIn
             batteryWarning = b.warn
         }
         if let o = s.solar, let d = newer(VanSnapshot.readingDate(at: at, age: o.age), than: solarUpdated) {

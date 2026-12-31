@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "readings.h"
+#include "run_out.h"
 #include "van_state.h"
 #include "sample.h"
 
@@ -55,6 +56,45 @@ void test_battery_eta() {
     TEST_ASSERT_TRUE(batteryEta(battery(70, -0.29, 196)).kind == BatteryEta::Kind::steady);
     // Remaining over capacity (a full battery reads a little high): time to empty uses capacity.
     TEST_ASSERT_DOUBLE_WITHIN(0.01, 28.6, batteryEta(battery(100, -10.0, 290, 286)).hours);
+}
+
+/// Hours from Dec 31 2026, 2 PM in the van.
+static std::optional<RunsOut> outIn(double hours, int to = 10, int64_t weatherAgeS = 0) {
+    constexpr int64_t now = 1798754400;
+    return runsOut({hub::RunOut::Kind::at, to, now + int64_t(hours * 3600)}, now, now - weatherAgeS);
+}
+
+void test_run_out_level() {
+    TEST_ASSERT_TRUE(outIn(200)->level == Level::good);
+    TEST_ASSERT_TRUE(outIn(72 + 1 / 60.0)->level == Level::good);
+    TEST_ASSERT_TRUE(outIn(72)->level == Level::low);
+    TEST_ASSERT_TRUE(outIn(24 + 1 / 60.0)->level == Level::low);
+    TEST_ASSERT_TRUE(outIn(24)->level == Level::critical);
+    TEST_ASSERT_TRUE_MESSAGE(outIn(-0.4)->level == Level::critical, "shown to the hour, so it can be just past");
+    TEST_ASSERT_TRUE_MESSAGE(outIn(5, 0)->level == Level::critical, "the same hours when it counts to 0 %");
+    TEST_ASSERT_EQUAL(0, outIn(5, 0)->to);
+}
+
+void test_run_out_words() {
+    const char* tz = getenv("TZ");
+    const std::string before = tz ? tz : "";
+    setenv("TZ", "PST8", 1), tzset();
+    TEST_ASSERT_EQUAL_STRING("Sun 3 AM", outIn(61)->text.c_str());
+    TEST_ASSERT_EQUAL_STRING("Fri 12 AM", outIn(10)->text.c_str());
+    TEST_ASSERT_EQUAL_STRING("Fri 12 PM", outIn(22)->text.c_str());
+    TEST_ASSERT_EQUAL_STRING("Wed 1 PM", outIn(6 * 24 - 1)->text.c_str());
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("Jan 6", outIn(6 * 24)->text.c_str(), "from 6 days on, the date alone");
+    before.empty() ? unsetenv("TZ") : setenv("TZ", before.c_str(), 1);
+    tzset();
+}
+
+void test_run_out_never_and_unknown() {
+    constexpr int64_t now = 1798754400;
+    TEST_ASSERT_FALSE(runsOut({}, now, now).has_value());
+    const auto never = runsOut({hub::RunOut::Kind::never, 10, 0}, now, now);
+    TEST_ASSERT_TRUE(never && never->never && never->level == Level::good && never->text.empty());
+    TEST_ASSERT_EQUAL_MESSAGE(0, outIn(50, 10, 86399)->forecastAgeS, "said only once it's a day old");
+    TEST_ASSERT_EQUAL(86400, outIn(50, 10, 86400)->forecastAgeS);
 }
 
 void test_fridge_states() {
@@ -254,6 +294,9 @@ int main(int, char**) {
     RUN_TEST(test_battery_levels);
     RUN_TEST(test_propane_levels);
     RUN_TEST(test_battery_eta);
+    RUN_TEST(test_run_out_level);
+    RUN_TEST(test_run_out_words);
+    RUN_TEST(test_run_out_never_and_unknown);
     RUN_TEST(test_fridge_states);
     RUN_TEST(test_fresh_follows_the_schedule);
     RUN_TEST(test_fridge_extremes_today);

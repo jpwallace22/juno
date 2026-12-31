@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -35,6 +36,7 @@ type tokens struct {
 		Name string
 		Size int
 		Role string
+		Only []string // the icons in it; empty: all of them
 	}
 	// The app's alone: the hub's theme and fonts leave them out.
 	PhoneColours []struct{ Name, Light, Dark, Role string }
@@ -214,11 +216,16 @@ func makeFonts(root string, t tokens, codepoints map[string]int) error {
 		jobs = append(jobs, job{f.Name, fmt.Sprintf("Nunito-%d.ttf", f.Weight), r,
 			fmt.Sprintf("Nunito %d, %d px, %s glyphs: %s", f.Weight, f.Size, f.HubGlyphs, f.Role), f.Size})
 	}
-	var icons []string
-	for _, i := range t.HubIcons {
-		icons = append(icons, fmt.Sprintf("0x%X", codepoints[i.Lucide]))
-	}
 	for _, f := range t.IconSizes {
+		var icons []string
+		for _, i := range t.HubIcons {
+			if len(f.Only) == 0 || slices.Contains(f.Only, i.Name) {
+				icons = append(icons, fmt.Sprintf("0x%X", codepoints[i.Lucide]))
+			}
+		}
+		if len(icons) == 0 {
+			return fmt.Errorf("icon size %q: none of its icons exist: %q", f.Name, f.Only)
+		}
 		jobs = append(jobs, job{f.Name, "lucide.ttf", strings.Join(icons, ","),
 			fmt.Sprintf("Lucide icons, %d px: %s", f.Size, f.Role), f.Size})
 	}

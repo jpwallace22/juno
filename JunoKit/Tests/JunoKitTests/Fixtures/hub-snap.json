@@ -26,6 +26,14 @@
     "k": "toEmpty",
     "h": 65.7
    },
+   "runsOut": {
+    "k": "at",
+    "at": 1798455600,
+    "text": "Mon 3 AM",
+    "to": 10,
+    "level": "low",
+    "forecastAge": 90000
+   },
    "freshS": 300
   },
   "solar": {

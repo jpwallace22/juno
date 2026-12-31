@@ -18,7 +18,7 @@ How it fits with the rest is in [`ARCHITECTURE.md`](ARCHITECTURE.md), what it sa
 | Space Beam's data usage | Starlink's account service, over the internet | Every 15 min while Space Beam is online | 35 min |
 | Air (CO₂), tilt | On its own I2C bus | Every 5 s; every second | 15 s; 5 s |
 
-What a reading means (levels, "warm", time left, fault wording, how long it stays fresh) is all in
+What a reading means (levels, "warm", the words for when the battery runs out, fault wording, how long it stays fresh) is all in
 `firmware/lib/core/src/readings.h`. Nothing else may decide it.
 
 ## Hardware
@@ -201,7 +201,7 @@ The next 10 days' cloud and sun by the hour, which the iPhone brings ([`MESSAGES
 ## When the battery runs out
 
 Once a minute the hub plays the next 240 hours forward, what the panels should make less what the van should use, from what's in the battery now. The answer is that it doesn't run out, or a day and hour, or that
-it can't say. **For now it's in the log and on the console `insights` only.** The code: `panel_model.h`, `use_model.h` and `run_out.h` in `firmware/lib/core/src`, tested on invented days; `insights.cpp` brings them together.
+it can't say: ∞, "Thu 3 AM" or a dash on every screen, amber from 72 h away and red from 24 h ([`MESSAGES.md`](MESSAGES.md#when-it-runs-out)). The code: `panel_model.h`, `use_model.h` and `run_out.h` in `firmware/lib/core/src`, tested on invented days; `insights.cpp` brings them together.
 
 **It counts down to 10 %,** which is empty for this battery. At 10 % or less it counts down to 0 %, until the battery is over 12 % again.
 

@@ -20,6 +20,8 @@ std::string reading(Shows shows, int16_t value);
 /// "10.1 GB".
 std::string data(double gb);
 
+/// strftime's `f` of a time (Unix seconds), in the van's timezone or UTC, without a leading zero.
+std::string timeText(const char* f, int64_t at, bool utc = false);
 /// When a reading was, "5:11 AM": the graph is 24 hours wide and ends at `endsAt` (Unix time). Empty if that's 0: no clock.
 std::string timeOf(int point, size_t count, int64_t endsAt);
 /// Under the graph: "8 PM", or "Now" for 0 hours ago.

@@ -76,7 +76,7 @@ tm localAt(int64_t epoch) {
 std::string dayAndHour(int64_t epoch) {
     char buf[32];
     const tm l = localAt(epoch);
-    strftime(buf, sizeof buf, epoch - time(nullptr) < 6 * 86400 ? "%a %H:%M" : "%a %b %-d %H:%M", &l);
+    strftime(buf, sizeof buf, epoch - time(nullptr) < 6 * 86400 ? "%a %H:%M" : "%a %b %e %H:%M", &l);
     return buf;
 }
 
@@ -223,6 +223,11 @@ void work(int64_t now) {
     if (k->answer.feed(o.runOut, now))
         log::info("insights: battery %s (%.0f %% now; next 24 h: use %.0f Wh, panels %.0f; weather %.0f h old)",
                   words(k->answer.shown()).c_str(), b.percent, o.usedWh, o.madeWh, weatherH);
+    {
+        const auto shown = readings::runsOut(k->answer.shown(), now, k->hasForecast ? k->forecast.got() : 0);
+        std::lock_guard<std::mutex> lock(stateMu);
+        state.runsOut = shown;
+    }
     morning(now, b.percent);
     if (o.percentThen[0]) {
         l.expectedPct = *o.percentThen[0], l.expectedAt = uint32_t(mornings[0]), useUnsaved = true;
@@ -310,6 +315,12 @@ std::string describe() {
         out += buf;
     };
     out = "battery " + words(k->answer.shown());
+    {
+        std::lock_guard<std::mutex> lock(stateMu);
+        if (const auto& r = state.runsOut)
+            out += "; screens show " + (r->never ? "the endless sign" : r->text) + ", " + readings::levelName(r->level);
+        else out += "; screens show a dash";
+    }
     if (!clock::synced()) return out + ", and the hub doesn't know the time";
     const int64_t now = time(nullptr);
     if (k->hasForecast)

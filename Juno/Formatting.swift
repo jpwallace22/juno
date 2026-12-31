@@ -8,34 +8,23 @@ import JunoKit
 
 func fahrenheit(_ c: Int) -> Int { Int((Double(c) * 9 / 5 + 32).rounded()) }
 
-extension Redodo.Reading.Estimate {
-    var label: String {
-        switch self {
-        case .full: "Full"
-        case .steady: "Holding steady"
-        case .toFull(let h): "Full in \(formatHours(h))"
-        case .toEmpty(let h): "\(formatHours(h)) left"
-        }
-    }
-}
+/// When the battery runs out: an endless sign if it doesn't, a dash if the hub can't say. The words and the colour are the hub's.
+struct RunsOutText: View {
+    let runsOut: VanSnapshot.Battery.RunsOut?
+    /// While it's further off than the hub's first warning.
+    let color: Color
+    let signWidth: CGFloat
 
-extension Redodo.Reading.Estimate {
-    /// For a card: "Full", "Steady", "7h to full", "3 days".
-    var short: String {
-        let time = { (h: Double) in
-            h < 1
-                ? "\(max(1, Int((h * 60).rounded())))m"
-                : h < 48 ? "\(Int(h.rounded()))h" : "\(Int((h / 24).rounded())) days"
-        }
-        switch self {
-        case .full: return "Full"
-        case .steady: return "Steady"
-        case .toFull(let h): return "\(time(h)) to full"
-        case .toEmpty(let h): return time(h)
+    var body: some View {
+        if runsOut?.never == true {
+            Image(systemName: Theme.Icon.endless).resizable().scaledToFit().fontWeight(.bold).frame(width: signWidth)
+                .foregroundStyle(color).accessibilityLabel("Doesn't run out")
+        } else {
+            Text(runsOut?.text ?? "–")
+                .foregroundStyle(
+                    runsOut == nil ? Theme.muted : Theme.level(runsOut?.level.flatMap(HubLevel.init), good: color))
         }
     }
-    /// The same, saying what the time is until it's empty: "3 days left".
-    var left: String { if case .toEmpty = self { "\(short) left" } else { short } }
 }
 
 /// "+3.9 A", "−3.9 A", "0.0 A".
@@ -46,14 +35,7 @@ func signedAmps(_ a: Double) -> String {
 
 func wattHours(_ wh: Int) -> String { wh >= 1000 ? String(format: "%.2f kWh", Double(wh) / 1000) : "\(wh) Wh" }
 
-func formatHours(_ h: Double) -> String {
-    if h < 1 { return "~\(max(1, Int((h * 60).rounded()))) min" }
-    if h < 10 { return String(format: "~%dh %02dm", Int(h), Int((h - h.rounded(.down)) * 60)) }
-    if h < 48 { return "~\(Int(h.rounded())) h" }
-    return "~\(Int((h / 24).rounded())) days"
-}
-
-/// How long something has been on, as the hub screen says it: "12m", "6h 12m", "2d 3h".
+/// How long something has been on, or will take, as the hub screen says it: "12m", "6h 12m", "2d 3h".
 func onForText(_ t: TimeInterval) -> String {
     let m = Int(max(0, t) / 60)
     if m < 60 { return "\(m)m" }
