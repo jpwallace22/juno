@@ -83,7 +83,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `POST /devices/seen` | Juno was opened on that phone: its badge goes to zero |
 | `POST /notify/test` | A test notification to every phone |
 
-**What the server keeps:** the latest snapshot, 45 days of history, 45 days of logs (at most 100,000 lines) and health samples,
+**What the server keeps:** the latest snapshot, 100 days of history, 100 days of logs (at most 250,000 lines) and health samples,
 the hub's settings, and which phones were told about which problem or press, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 

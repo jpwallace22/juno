@@ -277,7 +277,7 @@ keeps running and the next restart goes back.
 
 | Question | Where |
 |---|---|
-| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 45 days |
+| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 100 days |
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min, then the lowest memory of each build |
 | Why it crashed | `task crash`: the crash report as source lines |

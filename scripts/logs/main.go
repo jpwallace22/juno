@@ -1,5 +1,5 @@
 // Command logs reads the hub's and the server's log lines, and the hub's health over time, from the
-// server (which keeps 45 days):
+// server (which keeps 100 days):
 //
 //	go run ./logs                         the last hour
 //	go run ./logs -since 2:49pm           since a time today (yesterday if that's still to come)
