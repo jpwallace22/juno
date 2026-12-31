@@ -74,13 +74,21 @@ void buildSnapshot(JsonObject s) {
         b["health"] = v.battery->healthPercent;
         if (const Used used = history::day().used; used.minutes) b["usedWh"] = used.wh, b["usedMin"] = used.minutes;
         addAge(b, v.batteryAt, now);
-        // What every screen shows (readings.h): its colour and its time to full or empty.
+        // What every screen shows (readings.h): its colour, its time to full, and when it runs out.
         b["level"] = readings::levelName(readings::batteryLevel(v.battery->socPercent));
         const readings::BatteryEta e = readings::batteryEta(*v.battery);
         JsonObject eta = b["eta"].to<JsonObject>();
         eta["k"] = readings::etaName(e.kind);
         if (e.kind == readings::BatteryEta::Kind::toFull || e.kind == readings::BatteryEta::Kind::toEmpty)
             eta["h"] = std::round(e.hours * 10) / 10;
+        if (const auto& out = v.runsOut) {
+            JsonObject r = b["runsOut"].to<JsonObject>();
+            r["k"] = out->never ? "never" : "at";
+            if (!out->never) r["at"] = out->at, r["text"] = out->text;
+            r["to"] = out->to;
+            r["level"] = readings::levelName(out->level);
+            if (out->forecastAgeS) r["forecastAge"] = out->forecastAgeS;
+        }
         addFresh(b, Device::battery, v.batteryAt, now);
         addWarning(b, readings::batteryWarning(*v.battery));
     }

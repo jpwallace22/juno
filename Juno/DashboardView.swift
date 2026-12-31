@@ -189,7 +189,7 @@ struct DashboardView: View {
                 HStack {
                     Text(r.map { signedAmps($0.amps) } ?? " ")
                     Spacer(minLength: 4)
-                    Text(van.batteryEstimate?.short ?? "")
+                    if r != nil { RunsOutText(runsOut: van.batteryRunsOut, color: Theme.muted, signWidth: 22) }
                 }
                 .text(.detail).foregroundStyle(Theme.muted).oneLine().opacity(fresh.fade)
             }

@@ -18,7 +18,7 @@ How it fits with the rest is in [`ARCHITECTURE.md`](ARCHITECTURE.md), what it sa
 | Space Beam's data usage | Starlink's account service, over the internet | Every 15 min while Space Beam is online | 35 min |
 | Air (CO₂), tilt | On its own I2C bus | Every 5 s; every second | 15 s; 5 s |
 
-What a reading means (levels, "warm", time left, fault wording, how long it stays fresh) is all in
+What a reading means (levels, "warm", the words for when the battery runs out, fault wording, how long it stays fresh) is all in
 `firmware/lib/core/src/readings.h`. Nothing else may decide it.
 
 ## Hardware
@@ -54,6 +54,8 @@ flowchart LR
   DISH[Dish] --> STATE
   SENS[CO₂ and tilt] --> STATE
   STATE --> HIST[(7-day history)]
+  PHONE[iPhone, over Bluetooth] -->|weather| INS["Insights: when the battery<br/>runs out (kept in flash)"]
+  HIST --> INS
   STATE --> PROB[Problems]
   STATE --> MSG[Snapshot]
   STATE --> SCREEN[Screen]
@@ -66,7 +68,7 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
+| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, the weather, console, and what goes in flash |
 | `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
 | `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. A heater command goes before the next connection and the next reading. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL. Its stack is in PSRAM, so it must not write flash: a setting changed on it is saved by the main loop |
@@ -176,11 +178,64 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
   and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - **Energy used** is solar's watts less those going into the battery, each minute, added up since midnight. That holds because only solar charges the battery. The two aren't read
   at the same instant, so a minute can come out a little below 0. It's kept that way, or every day would come out high. It counts the charger's own losses, and can't say which device used it.
+- **Space Beam's watts** are the average of the last 15 minutes the hub read from it, kept in each row until the next read. So the energy
+  adds up, but up to 15 minutes late. Unknown once that read is over 20 min old.
 - History, the log and the clock **survive a restart** (not a power cut) in memory the start-up leaves alone. They're checked on
   the way back, and dropped if anything doesn't add up. After a power cut the hub asks the server for its history.
 - If two unplanned restarts in a row restored kept data, the hub starts fresh, in case the data is the cause. Console
   `keep off` turns keeping off.
-- Changing the shape of a row or a log line means raising `kKeptLayout` in `lib/core/src/kept.h`.
+- Changing the shape of a row or a log line means raising `kKeptLayout` in `lib/core/src/kept.h`. The first start
+  after that drops all three, and any row or line the server hasn't had is lost: install it while the server is up to date.
+
+## Weather
+
+The next 10 days' cloud and sun by the hour, which the iPhone brings ([`MESSAGES.md`](MESSAGES.md#weather)), for working out [when the battery runs out](#when-the-battery-runs-out).
+
+- **Held** in PSRAM, about 500 bytes. A new one replaces the old one whole. Past its last hour the hub knows nothing, and doesn't guess.
+- **Saved** to flash by the main loop, so it survives a restart and a power cut. Never in the same pass it arrived in, nor while a press for the heater or fan is under way. The log says how long
+  each save took.
+- **The settings come first.** They, the problems and the fan's state share 20 KB of flash (`nvs`) with it, so it's saved only if 4 KB stays free. Otherwise it's kept in memory, with a warning.
+- Taking one in uses under 5 KB of internal RAM for a moment. The JSON of everything an app sends is taken apart in PSRAM.
+- Console `insights` shows its age and the hours left, and never the sun's height, which gives away where the van is.
+
+## When the battery runs out
+
+Once a minute the hub plays the next 240 hours forward, what the panels should make less what the van should use, from what's in the battery now. The answer is that it doesn't run out, or a day and hour, or that
+it can't say: ∞, "Thu 3 AM" or a dash on every screen, amber from 72 h away and red from 24 h ([`MESSAGES.md`](MESSAGES.md#when-it-runs-out)). The code: `panel_model.h`, `use_model.h` and `run_out.h` in `firmware/lib/core/src`, tested on invented days; `insights.cpp` brings them together.
+
+**It counts down to 10 %,** which is empty for this battery. At 10 % or less it counts down to 0 %, until the battery is over 12 % again.
+
+**The panels** lie flat, so their watts follow the sine of the sun's height, but fall away faster than it when the sun is low. The watts are the sine, times a figure for how high the sun is (10 steps), times one for
+how cloudy it is (4 steps). The cloud is Apple's total: low and middle cloud alone predicted no better.
+
+- They're measured only by hours when the charger was in bulk throughout, so the battery took all they gave. Rows from before the history kept the charger's state count at 98 % or less.
+- An hour counts by how high its sun was, as a few watts either way mean little in a dim one. The newest always counts at least a tenth, so it never stops learning.
+- A height never measured uses the nearest that was, and a cloud never measured the worst that was. With no hour measured at all there's no answer.
+- After two such hours, the rest of today is scaled by how today compares with what was expected.
+- **A head start:** the hub asks the phone for the weather of the days before its first measured hour, as far back as the history goes, and measures the panels by those hours too. The use needs no weather.
+
+**The use** is a rolling average of the total, whatever is using it, from hours with at least 50 good minutes. The battery and the charger are read a moment apart, so a minute can be off either way; it evens out over the hour. Two figures are learned:
+
+- **The usual for each hour of the day.** The newest day counts 30 % (the first few, more), so about two thirds of it is the last 3 days.
+- **How far above or below that the last 24 hours were.** It's added to the hours ahead, fading over 48 hours. All 24 count alike, so a quiet night isn't taken for leaving, nor a busy evening for a heavier life.
+
+Every hour moves both in proportion, once it's over: an odd one a little, several heavy days a lot. Nothing changes the moment something is switched on. Moving in, leaving or a new habit is mostly there after a day.
+An hour of the day never seen counts as the average of the others, and with less than a day seen there's no answer. After a new start it learns from the 7 days of history.
+
+**The answer holds steady.** Going between "doesn't run out" and a time has to last 10 min. To say it doesn't run out takes at least 5 days of forecast.
+
+**What's learned** is two records of under 500 bytes together, the panels and the use, each with its own version: changing how one works must not cost the other, as the panels take a week of sun to measure. They're held in PSRAM and saved to flash after an hour that changed them, by the same rules as the weather. A record that's damaged, or from another version, is dropped with a warning and learned again.
+
+**In the log,** all starting `insights:`, enough to judge it by a month later:
+
+| When | Line |
+|---|---|
+| The hub starts | The versions of the rules it goes by, and whether the panels are measured |
+| The answer changes | The answer, with the battery's level, the use and the panels' energy expected over the next 24 hours, and the weather's age |
+| 8 PM | What the battery should be at 8 AM the next morning, and two and four mornings after that; and the same totals |
+| 8 AM | What it was, with how far off the panels and the use had been, an hour ahead |
+
+The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
 
 ## Settings
 
@@ -222,7 +277,7 @@ keeps running and the next restart goes back.
 
 | Question | Where |
 |---|---|
-| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 14 days |
+| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 100 days |
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min, then the lowest memory of each build |
 | Why it crashed | `task crash`: the crash report as source lines |
@@ -254,6 +309,9 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 `fan calibrate` commands, and `touch hold` on a control, work the real devices.**
 
 ## Things that have bitten us
+
+**Code tested on the Mac**
+- Fast there isn't fast here. A loop counting back to 1970 took a Mac a moment and kept the hub from starting. Test how long a fresh start takes, not only what it answers.
 
 **Bluetooth**
 - Register the app service before scanning starts, or NimBLE stops the hub at boot.

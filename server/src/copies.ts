@@ -4,12 +4,12 @@
 import type { Level, Parts } from "./parts";
 import type { HistoryRow, HistorySpan, Snapshot } from "./protocol";
 
-const KEEP_HISTORY_MIN = 30 * 24 * 60;
+const KEEP_HISTORY_MIN = 100 * 24 * 60;
 const SAVE_SNAPSHOT_EVERY_MS = 60_000; // live snaps arrive every 5 s; persist at most once a minute
 const MAX_HISTORY_ROWS = 7 * 24 * 60;
 const MAX_RESTORE_PAGE = 240; // rows per history page to the hub (it parses each in a few KB)
-const KEEP_LOGS_S = 14 * 24 * 3600; // log lines and health samples: 14 days ...
-const MAX_LOG_LINES = 50_000; // ... and at most this many lines
+const KEEP_LOGS_S = 100 * 24 * 3600; // log lines and health samples: 100 days ...
+const MAX_LOG_LINES = 250_000; // ... and at most this many lines
 const HEALTH_EVERY_S = 5 * 60;
 const MAX_LOG_TEXT = 500; // characters
 const MAX_LOG_READ = 5000; // lines per GET /logs

@@ -21,7 +21,14 @@ final class VanSnapshotTests: XCTestCase {
         XCTAssertEqual(b.cellMillivolts, [3319, 3319, 3319, 3319])
         XCTAssertEqual([battery.usedWh, battery.usedMin], [412, 1057])
         XCTAssertEqual(battery.level, "good")
-        XCTAssertEqual(battery.eta?.estimate, .toEmpty(hours: 65.7))
+        XCTAssertEqual(battery.eta, .init(k: "toEmpty", h: 65.7))
+        XCTAssertNil(battery.fullIn)
+        let out = try XCTUnwrap(battery.runsOut)
+        XCTAssertFalse(out.never)
+        XCTAssertEqual(out.at, 1_798_455_600)
+        XCTAssertEqual([out.text, out.level], ["Mon 3 AM", "low"])
+        XCTAssertEqual(out.to, 10)
+        XCTAssertEqual(out.forecastAge, 90_000)
         XCTAssertEqual(VanSnapshot.readingDate(at: at, age: battery.age)?.timeIntervalSince1970, 1_798_244_928)
 
         let solar = try XCTUnwrap(s.solar).reading

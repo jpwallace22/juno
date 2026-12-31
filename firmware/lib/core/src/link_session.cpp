@@ -52,14 +52,15 @@ LinkSession::Reply LinkSession::proof(JsonDocument& d) {
 
 LinkSession::Reply LinkSession::onMessage(const std::string& message, const Hub& hub) {
     Reply r;
-    std::string json = message;
+    std::string opened;  // no copy of one that came plain: this is internal RAM
     const bool sealed = !message.empty() && message[0] == signin::kSealed;
     if (sealed) {
-        auto opened = seals_ ? seals_->open(message) : std::nullopt;
-        if (!opened) return r.note = "a message with a wrong seal: ignored", r;
-        json = std::move(*opened);
+        auto inside = seals_ ? seals_->open(message) : std::nullopt;
+        if (!inside) return r.note = "a message with a wrong seal: ignored", r;
+        opened = std::move(*inside);
     }
-    JsonDocument d;
+    const std::string& json = sealed ? opened : message;
+    JsonDocument d = memory_ ? JsonDocument(memory_) : JsonDocument();
     if (deserializeJson(d, json)) return r.note = "unreadable message", r;
     const std::string t = d["t"] | "";
 
@@ -95,6 +96,13 @@ LinkSession::Reply LinkSession::onMessage(const std::string& message, const Hub&
     }
     if (t == "settings") {
         r.settings = json;
+        return r;
+    }
+    if (t == "weather") {
+        std::string why;
+        r.weather = Forecast::read(d.as<JsonObjectConst>(), why);
+        if (!r.weather) r.note = "weather refused: " + why;
+        r.weatherPast = d["past"] | false;
         return r;
     }
     if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS.md)

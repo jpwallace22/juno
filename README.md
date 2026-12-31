@@ -14,28 +14,38 @@ flowchart LR
   subgraph VAN["In the van"]
     BAT[Redodo battery]
     HEAT[Velit gasoline heater]
-    FAN["MaxxAir roof fan<br/>+ its own ESP32 board"]
+    FAN[MaxxAir roof fan]
+    BOARD["Fan's board: ESP32<br/>presses its buttons, measures its power"]
     SOL[Victron solar charger]
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
     DISH[Starlink Mini]
-    HUB["Hub: ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
+    subgraph BOX["The hub"]
+      AIR["SCD41 air sensor<br/>CO₂, temperature, humidity"]
+      TILT[MPU-6050 tilt sensor]
+      HUB["ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
+    end
     NEAR["Juno on iPhone<br/>and Apple Watch"]
   end
   SRV["Cloudflare server<br/>Worker + Durable Object"]
   APNS[Apple push]
+  WX[Apple Weather]
   AWAY["Juno away<br/>from the van"]
   RAM["Ram's cloud"]
   LOCK["The van's locks<br/>and engine"]
 
   BAT <-->|Bluetooth| HUB
   HEAT <-->|Bluetooth| HUB
-  FAN <-->|Bluetooth| HUB
+  FAN <-->|"cable to its<br/>wall-panel port"| BOARD
+  BOARD <-->|Bluetooth| HUB
   SOL -->|broadcast| HUB
   PRO -->|broadcast| HUB
   FRI -->|broadcast| HUB
+  AIR -->|I2C| HUB
+  TILT -->|I2C| HUB
   DISH -->|Wi-Fi| HUB
   HUB <-->|Bluetooth| NEAR
+  WX -->|"10 days of cloud,<br/>iPhone only"| NEAR
   HUB <==>|"only while Starlink is on"| SRV
   SRV <--> AWAY
   SRV --> APNS --> AWAY
@@ -44,6 +54,9 @@ flowchart LR
 
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
 - **Away**, Starlink on: the hub connects to the server, which relays it to Juno.
+- **The weather** reaches the hub through the iPhone, which knows where the van is and usually has internet. With Juno open beside the van, it asks Apple when the hub's
+  forecast is 3 hours old and hands over the next 10 days over Bluetooth, never the place itself. From it the hub works out when the battery will run out
+  ([how](docs/HUB.md#when-the-battery-runs-out)); no screen shows that yet.
 - **Offline** is normal: the hub keeps history, notifications and logs, and catches the server up later.
 
 ## Devices
@@ -95,6 +108,9 @@ and the Apple Developer Program (for push notifications).
 | `firmware/ota.ini` | `firmware/ota.example.ini` |
 | `.env` | `.env.example` |
 | `server/.dev.vars` | `server/.dev.vars.example` |
+
+**The weather** comes from Apple's WeatherKit, which needs no key. At developer.apple.com, under Identifiers, tick WeatherKit for the iPhone app's ID in both
+the Capabilities and the App Services tab. It can take half an hour to work. Without it the phone logs `weather: nothing from Apple`.
 
 **A new worktree** made by Claude Code gets these from the main checkout (`.worktreeinclude`); after a plain `git worktree add`, copy them.
 The builds fall back to the examples, but the hub, fan and app installs refuse them.

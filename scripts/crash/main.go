@@ -32,8 +32,8 @@ func main() {
 		l := sc.Text()
 		if m := headRe.FindStringSubmatch(l); m != nil { // a newer report replaces an older one
 			head, pc, firmware, calls = m[1], m[2], m[3], nil
-			if len(l) > 14 {
-				when = strings.TrimSpace(l[:14])
+			if len(l) > 21 { // "Thu Dec 31 12:42:36  ", as scripts/logs prints it
+				when = strings.TrimSpace(l[:21])
 			}
 		} else if m := callsRe.FindStringSubmatch(l); m != nil && head != "" {
 			calls = append(calls, addrRe.FindAllString(m[1], -1)...)

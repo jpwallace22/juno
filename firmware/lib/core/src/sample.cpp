@@ -10,6 +10,7 @@ namespace {
 constexpr int64_t kStaleBatteryS = 5 * 60, kStaleSolarS = 2 * 60, kStaleHeaterS = 5 * 60;
 constexpr int64_t kStaleFridgeS = 3 * 60, kStalePropaneS = 15 * 60, kStaleDishS = 3 * 60, kStaleAirS = 2 * 60;
 constexpr int64_t kStaleFanS = 3 * 60;
+constexpr int64_t kStaleDishWattsS = 20 * 60;  // read every 15 min
 
 int16_t clamp16(double v) {
     if (std::isnan(v)) return kUnknown;
@@ -27,8 +28,8 @@ Sample takeSample(const VanState& v, Millis now) {
     s.upMin = int32_t(now / kMinute);
     s.batterySoc = s.batteryCentiV = s.batteryDeciA = kUnknown;
     s.solarW = s.solarYieldDaWh = s.fridgeDeciF = s.propaneMM = s.heaterRoom = s.dishLatencyMs = s.co2Ppm = s.fanSpeed =
-        kUnknown;
-    s.heaterState = s.heaterFlags = s.dishState = s.fanMode = 0xFF;
+        s.dishDeciW = s.fanDeciW = kUnknown;
+    s.heaterState = s.heaterFlags = s.dishState = s.fanMode = s.chargerState = 0xFF;
 
     if (v.battery && fresh(v.batteryAt, kStaleBatteryS, now)) {
         s.batterySoc = int16_t(v.battery->socPercent);
@@ -37,6 +38,7 @@ Sample takeSample(const VanState& v, Millis now) {
     }
     if (v.solar && fresh(v.solarAt, kStaleSolarS, now)) {
         if (v.solar->pvW) s.solarW = clamp16(*v.solar->pvW);
+        if (v.solar->chargeState) s.chargerState = uint8_t(*v.solar->chargeState);
         if (v.solar->yieldWh) s.solarYieldDaWh = clamp16(*v.solar->yieldWh / 10.0);
     }
     if (v.fridge && v.fridge->temperatureC && fresh(v.fridgeAt, kStaleFridgeS, now))
@@ -49,10 +51,15 @@ Sample takeSample(const VanState& v, Millis now) {
         if (v.heaterSensors && v.heaterSensors->roomTemp) s.heaterRoom = clamp16(*v.heaterSensors->roomTemp);
     }
     if (v.air && fresh(v.airAt, kStaleAirS, now)) s.co2Ppm = clamp16(v.air->co2Ppm);
-    if (v.fan && fresh(v.fanAt, kStaleFanS, now)) s.fanSpeed = int16_t(v.fan->speed), s.fanMode = uint8_t(v.fan->mode);
+    if (v.fan && fresh(v.fanAt, kStaleFanS, now)) {
+        s.fanSpeed = int16_t(v.fan->speed), s.fanMode = uint8_t(v.fan->mode);
+        s.fanDeciW = clamp16(v.fan->watts * 10);
+    }
     if (v.dish && fresh(v.dishAt, kStaleDishS, now)) {
         s.dishState = uint8_t(v.dish->state);
         if (v.dish->latencyMs) s.dishLatencyMs = clamp16(*v.dish->latencyMs);
+        if (v.dish->powerAvgW && fresh(v.dishWattsAt, kStaleDishWattsS, now))
+            s.dishDeciW = clamp16(*v.dish->powerAvgW * 10);
     }
     return s;
 }

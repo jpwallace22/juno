@@ -63,6 +63,9 @@ in the tokens file, never in a generated file.
   fault, the dish's own alert), a warning triangle and the hub's words, in rust, take the detail line's
   place on the hub (cut short with "…"); on the phone it's a line at the bottom of the card. The hub words
   it (`readings.h`); no screen decides one. No fault lines for the sensors' own state.
+- **When the battery runs out** ([home](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHomeRunsOutSoon),
+  [battery page](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneBatteryRunsOutFull)) is at the right end of its detail line, on the watch under its percentage: ∞, a time or a dash. Its colour is its own, amber then
+  red as it gets near, whatever the percentage's. The phone's battery page has it big, with "at 10%", the time to full while it's charging, and the forecast's age once that's old.
 - **Data only:** no advice, no filler.
 
 **States:**

@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <NimBLEDevice.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 
 #include <atomic>
@@ -19,6 +20,7 @@
 #include "console.h"
 #include "framing.h"
 #include "glance.h"
+#include "insights.h"
 #include "leveling_session.h"
 #include "link_session.h"
 #include "messages.h"
@@ -59,11 +61,18 @@ constexpr Millis kSignalEvery = 2 * kSecond;
 constexpr Millis kStuckAfter = 10 * kSecond;
 constexpr int kKeepFree = 8;  // of NimBLE's buffers, for its own messages and what the phones write
 
+/// What an app says is taken apart in PSRAM: ten days of weather would take 4 KB and more of internal RAM.
+struct Psram : ArduinoJson::Allocator {
+    void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM); }
+    void deallocate(void* p) override { heap_caps_free(p); }
+    void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM); }
+} psram;
+
 struct Client {
     uint32_t serial = 0;  // who it is to the loop: a handle is used again
     uint16_t handle{};
     Millis connectedAt = 0;
-    LinkSession session{signin::keyFrom(BLUETOOTH_KEY)};
+    LinkSession session{signin::keyFrom(BLUETOOTH_KEY), &psram};
     framing::Reassembler rx;
     uint8_t nextNumber = 0;
     Millis lastSnap = 0;
@@ -254,6 +263,9 @@ std::string welcomeJson() {
     d["fw"] = messages::kFirmware;
     d["boot"] = uplink::bootId();
     d["cfg"] = uplink::settingsVersion();
+    d["can"].add("weather");
+    if (const uint32_t got = insights::weatherGot()) d["weatherGot"] = got;
+    if (const uint32_t since = insights::weatherSince()) d["weatherSince"] = since;
     std::string out;
     serializeJson(d, out);
     return out;
@@ -556,6 +568,15 @@ void poll() {
                 if (Client* c = find(serial)) by += c->session.client();
             }
             settings::edit(r.settings, (by + ")").c_str());  // everyone gets the result below
+        }
+        if (r.weather) {
+            std::string who = "an app";
+            {
+                std::lock_guard<std::mutex> lock(mu);
+                if (Client* c = find(serial)) who = "the " + c->session.client();
+            }
+            if (r.weatherPast) insights::pastWeather(*r.weather, who.c_str());
+            else insights::weather(*r.weather, who.c_str());
         }
         if (r.leveling.ask != LinkSession::Leveling::none) {
             std::string who = "an app";

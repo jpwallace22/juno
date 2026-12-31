@@ -7,6 +7,7 @@
 #include "fan.h"
 #include "heater_target.h"
 #include "mopeka.h"
+#include "readings.h"
 #include "redodo.h"
 #include "starlink.h"
 #include "usage.h"
@@ -40,6 +41,7 @@ bool plausible(const Tilt& t);
 struct VanState {
     std::optional<juno::redodo::Reading> battery;
     Millis batteryAt = 0;
+    std::optional<readings::RunsOut> runsOut;  // insights.cpp, once a minute; empty: it can't say
 
     std::optional<juno::victron::Solar> solar;
     Millis solarAt = 0;
@@ -59,6 +61,7 @@ struct VanState {
 
     std::optional<juno::starlink::Summary> dish;
     Millis dishAt = 0;
+    Millis dishWattsAt = 0;  // its watts, dropouts and packet loss are read less often than the rest
     /// The hub can't reach the dish (`dish` is then empty): shown as "Offline". Not a dish state, because a known
     /// state in the history means the dish was on (the "on for 24 h" notification).
     bool dishLost = false;

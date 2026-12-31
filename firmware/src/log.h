@@ -4,7 +4,7 @@
 
 /// The hub's log: lines worth keeping (connections, visits that fail, commands, restarts, updates,
 /// warnings). Each goes to the console as before and into a queue in PSRAM that the uplink sends to
-/// the server, which keeps 14 days (`task logs`). The 10-second report and console replies stay
+/// the server, which keeps them far longer (`task logs`). The 10-second report and console replies stay
 /// console-only. Thread-safe.
 namespace hub::log {
 

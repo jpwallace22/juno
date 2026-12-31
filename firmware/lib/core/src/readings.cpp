@@ -1,4 +1,6 @@
 #include "readings.h"
+#include "graph_touch.h"
+#include "run_out.h"
 #include "van_state.h"
 
 #include <algorithm>
@@ -49,6 +51,23 @@ BatteryEta batteryEta(const juno::redodo::Reading& r) {
     }
     e.kind = r.socPercent >= 100 ? BatteryEta::Kind::full : BatteryEta::Kind::steady;
     return e;
+}
+
+std::optional<RunsOut> runsOut(const RunOut& r, int64_t now, int64_t forecastGot) {
+    if (r.kind == RunOut::Kind::unknown) return {};
+    RunsOut o;
+    o.to = r.to;
+    if (now - forecastGot >= kForecastOldS) o.forecastAgeS = now - forecastGot;
+    if (r.kind == RunOut::Kind::never) return o.never = true, o;
+    o.at = r.at;
+    const int64_t left = r.at - now;
+    o.level = left <= kRunOutCriticalHours * 3600 ? Level::critical
+              : left <= kRunOutLowHours * 3600    ? Level::low
+                                                  : Level::good;
+    using graph::timeText;
+    o.text = left < kRunOutDateHours * 3600 ? timeText("%a ", r.at) + timeText("%I %p", r.at)
+                                            : timeText("%b ", r.at) + timeText("%d", r.at);
+    return o;
 }
 
 const char* etaName(BatteryEta::Kind k) {

@@ -126,6 +126,38 @@ void test_history_marks_stale_readings_unknown() {
     TEST_ASSERT_EQUAL(0xFF, much.heaterState);
 }
 
+void test_history_records_the_chargers_state() {
+    VanState v;
+    v.solar = juno::victron::Solar{};
+    v.solarAt = kMinute;
+    TEST_ASSERT_EQUAL(0xFF, takeSample(v, 2 * kMinute).chargerState);  // heard, but it didn't say
+    v.solar->chargeState = 3;
+    TEST_ASSERT_EQUAL(3, takeSample(v, 2 * kMinute).chargerState);
+    v.solar->chargeState = 0;  // off is a reading, not a gap
+    TEST_ASSERT_EQUAL(0, takeSample(v, 2 * kMinute).chargerState);
+    TEST_ASSERT_EQUAL(0xFF, takeSample(v, 4 * kMinute).chargerState);  // stale after 2 min
+}
+
+void test_history_records_space_beams_watts() {
+    VanState v;
+    v.dish = juno::starlink::Summary{};
+    v.dishAt = v.dishWattsAt = kMinute;
+    TEST_ASSERT_EQUAL(kUnknown, takeSample(v, 2 * kMinute).dishDeciW);  // heard, with no watts
+    v.dish->powerNowW = 31, v.dish->powerAvgW = 24.34;
+    TEST_ASSERT_EQUAL(243, takeSample(v, 2 * kMinute).dishDeciW);  // the average, not the last few seconds
+    // It answers every minute, but its watts can't be read any more: the old ones don't go on forever.
+    v.dishAt = 21 * kMinute;
+    TEST_ASSERT_EQUAL(243, takeSample(v, 21 * kMinute).dishDeciW);
+    v.dishAt = 22 * kMinute;
+    const Sample s = takeSample(v, 22 * kMinute);
+    TEST_ASSERT_EQUAL(kUnknown, s.dishDeciW);
+    TEST_ASSERT_NOT_EQUAL(0xFF, s.dishState);
+    // Off: nothing at once.
+    v.dishWattsAt = 22 * kMinute;
+    v.dish.reset(), v.dishAt = 0;
+    TEST_ASSERT_EQUAL(kUnknown, takeSample(v, 22 * kMinute).dishDeciW);
+}
+
 // ---- 5. Wi-Fi: checks once a minute while Starlink is off, rejoins within a minute of it coming back.
 void test_wifi_starlink_off_for_a_week_then_on() {
     WifiMachine w;
@@ -305,6 +337,8 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_history_keeps_last_seven_days);
     RUN_TEST(test_history_marks_stale_readings_unknown);
+    RUN_TEST(test_history_records_the_chargers_state);
+    RUN_TEST(test_history_records_space_beams_watts);
     RUN_TEST(test_wifi_starlink_off_for_a_week_then_on);
     RUN_TEST(test_wifi_search_takes_a_while);
     RUN_TEST(test_wifi_has_no_answer_until_the_first_search_ends);

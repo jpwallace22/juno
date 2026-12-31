@@ -18,12 +18,6 @@ public enum Redodo {
 
         public var watts: Double { volts * amps }
 
-        public enum Estimate: Equatable, Sendable {
-            case full, steady
-            case toFull(hours: Double)
-            case toEmpty(hours: Double)
-        }
-
         public var cellDeltaMillivolts: Int { (cellMillivolts.max() ?? 0) - (cellMillivolts.min() ?? 0) }
     }
 }

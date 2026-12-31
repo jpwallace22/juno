@@ -18,8 +18,9 @@ std::string fmt(const char* f, double v) {
     return buf;
 }
 
-/// `f` of a time, without strftime's leading zero.
-std::string timeText(const char* f, int64_t at, bool utc = false) {
+}  // namespace
+
+std::string timeText(const char* f, int64_t at, bool utc) {
     const time_t t = time_t(at);
     struct tm parts;
     utc ? gmtime_r(&t, &parts) : localtime_r(&t, &parts);
@@ -27,7 +28,6 @@ std::string timeText(const char* f, int64_t at, bool utc = false) {
     strftime(buf, sizeof buf, f, &parts);
     return buf[0] == '0' ? buf + 1 : buf;
 }
-}  // namespace
 
 int pointAt(double across, size_t count) {
     if (!count) return -1;

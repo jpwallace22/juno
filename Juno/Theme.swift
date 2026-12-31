@@ -56,6 +56,7 @@ enum Theme {
         static let plus = "plus"
         static let warning = "exclamationmark.triangle.fill"
         static let notifications = "bell"
+        static let endless = "infinity"
     }
 
     /// The iPhone app's own.

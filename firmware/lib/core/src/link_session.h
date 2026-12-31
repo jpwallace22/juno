@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 
 #include "core_time.h"
+#include "forecast.h"
 #include "sign_in.h"
 
 /// One app client on the hub's Bluetooth link (docs/MESSAGES.md, "Over Bluetooth"): decides what each incoming
@@ -14,8 +15,9 @@ namespace hub {
 
 class LinkSession {
 public:
-    /// `key`: what an app proves it has (sign_in.h).
-    explicit LinkSession(std::optional<signin::Key> key) : key_(key) {}
+    /// `key`: what an app proves it has (sign_in.h). `memory`: where messages are taken apart, if not in ordinary memory.
+    explicit LinkSession(std::optional<signin::Key> key, ArduinoJson::Allocator* memory = nullptr)
+        : key_(key), memory_(memory) {}
 
     /// The hub's side of a sign-in.
     struct Hub {
@@ -40,6 +42,8 @@ public:
         std::string settings;                // a settings edit to apply (the message as sent), or empty
         std::string immediate;               // a message to send now (`prove`), or empty
         std::string note;                    // for the console: what happened, or empty
+        std::shared_ptr<Forecast> weather;   // the coming days' (Insights), or nothing
+        bool weatherPast = false;            // it's days gone by instead
         Leveling leveling;                   // answer it at once, whatever it asks
         long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1
         std::string toldId;                  // the same by its id, or empty from an older app
@@ -62,6 +66,7 @@ private:
 
     std::string client_, install_;
     std::optional<signin::Key> key_;
+    ArduinoJson::Allocator* memory_ = nullptr;
     /// Between `hello` and the app's proof: nothing in it is trusted yet.
     struct Proving {
         std::string hello;

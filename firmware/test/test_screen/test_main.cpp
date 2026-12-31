@@ -734,18 +734,30 @@ void test_dashboard_pictures() {
     hot.inside.value = "102°", hot.inside.range = "high 104°\nlow 88°";
     page::apply(hot, s), run(50), beside("102°", "high 104°\nlow 88°"), shot("dashboard-hot");
     page::apply(d, s), run(50), beside("64°", "high 71°\nlow 58°");
-    // The battery's volts and amps end before its time to full or empty starts.
+    // When the battery runs out, in each state of the design (docs/DESIGN.md).
+    const auto runsOut = [&](const char* name, const char* words, Tone tone) {
+        Dashboard x = d;
+        x.battery.right = words, x.battery.rightTone = tone, x.battery.endless = !*words;
+        page::apply(x, s), run(50), shot(name);
+        if (*words) TEST_ASSERT_TRUE(says(words));
+        TEST_ASSERT_EQUAL(!*words, says(theme::icon::endless));
+    };
+    runsOut("dashboard-endless", "", Tone::normal);
+    runsOut("dashboard-runs-out", "Fri 3 PM", Tone::normal);
+    runsOut("dashboard-runs-out-72h", "Thu 3 AM", Tone::warn);
+    runsOut("dashboard-runs-out-24h", "Tue 3 AM", Tone::bad);
+    runsOut("dashboard-runs-out-unknown", "–", Tone::normal);
+    // The battery's volts and amps end before it starts, at the widest either gets.
     Dashboard charging = d;
-    charging.battery.left = "13.63 V    +113.1 A",
-    charging.battery.right = etaText({readings::BatteryEta::Kind::toFull, 0.37});
+    charging.battery.left = "13.63 V    +113 A", charging.battery.right = "Wed 12 AM";
     page::apply(charging, s), run(50), shot("dashboard-charging");
     auto drawn = [](lv_obj_t* l) {
         lv_point_t size;
         lv_text_get_size(&size, lv_label_get_text(l), theme::font::body(), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         return size.x;
     };
-    lv_obj_t *amps = labels(charging.battery.left.c_str()).at(0), *eta = labels(charging.battery.right.c_str()).at(0);
-    const int gap = area(eta).x2 + 1 - drawn(eta) - (area(amps).x1 + drawn(amps));
+    lv_obj_t *amps = labels(charging.battery.left.c_str()).at(0), *out = labels(charging.battery.right.c_str()).at(0);
+    const int gap = area(out).x2 + 1 - drawn(out) - (area(amps).x1 + drawn(amps));
     TEST_ASSERT_GREATER_THAN(8, gap);
     page::apply(d, s), run(50);
     d.heater.state.fault = true, d.heater.state.look = DeviceState::Look::off, d.heater.state.word = "Off";

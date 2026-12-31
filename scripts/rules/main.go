@@ -83,6 +83,18 @@ var rules = []rule{
 		why:   `apps don't keep hub data (docs/ARCHITECTURE.md, "Who owns which data")`,
 	},
 	{
+		files: re(`^(Juno|PhoneWidgets|Watch|WatchWidgets|Shared|JunoKit/Sources)/.*\.swift$`),
+		but:   re(`^Juno/VanWeather\.swift$`),
+		line:  re(`\bimport (CoreLocation|WeatherKit)\b`),
+		why:   `where the van is goes to Apple only, from VanWeather, and never in a log (docs/MESSAGES.md, "Weather")`,
+	},
+	{
+		files: re(`^firmware/(src|lib/core/src)/.*\.(h|cpp)$`),
+		but:   re(`^firmware/(lib/core/src/(forecast|link_session|run_out)|src/insights)\.(h|cpp)$`),
+		line:  re(`"forecast\.h"|\bForecast\b|(\.|->)sun\b`),
+		why:   `the sun's height gives away where the van is: only what works out the battery may see it (docs/MESSAGES.md, "Weather")`,
+	},
+	{
 		files: re(`^firmware/src/.*\.(h|cpp)$`),
 		but:   re(`^firmware/src/(uplink|dish|data_usage|console)\.cpp$`),
 		line:  re(`#include <(HTTPClient|WebSocketsClient|NetworkClient\w*|WiFiClient\w*|esp_http_client|esp_websocket_client)\.h>|\b(WiFi|Network)(Server|Client|UDP)\b`),
@@ -96,7 +108,7 @@ var rules = []rule{
 	},
 	{
 		files: re(`^firmware/src/.*\.(h|cpp)$`),
-		but:   re(`^firmware/src/(settings|roof_fan|data_usage|problem_watch)\.cpp$`),
+		but:   re(`^firmware/src/(settings|roof_fan|data_usage|problem_watch|insights)\.cpp$`),
 		line:  re(`\bPreferences\b|\bnvs_set_|\besp_partition_write\(`),
 		why:   `a new place in flash; a setting goes in settings.cpp (docs/ARCHITECTURE.md, "Who owns which data")`,
 	},

@@ -69,15 +69,6 @@ std::string onFor(double seconds) {
     return fmt("%ldd %ldh", m / (24 * 60), m / 60 % 24);
 }
 
-std::string etaText(const readings::BatteryEta& e) {
-    using K = readings::BatteryEta::Kind;
-    if (e.kind == K::full) return "Full";
-    if (e.kind == K::steady) return "Steady";
-    return e.hours < 1    ? fmt("%.0fm", std::max(1.0, e.hours * 60))
-           : e.hours < 48 ? fmt("%.0fh", e.hours)
-                          : fmt("%.0fd", e.hours / 24);
-}
-
 const char* airWord(int ppm) {
     if (ppm < 800) return "Fresh";
     if (ppm < 1000) return "Good";
@@ -130,9 +121,14 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.value = fmt("%d", b.socPercent), c.unit = "%";
         c.tone = levelTone(readings::batteryLevel(b.socPercent));
         c.meter = std::max(0, std::min(100, b.socPercent));
-        const std::string amps = fmt("%.1f A", std::fabs(b.amps));
+        const double flow = std::fabs(b.amps);
+        const std::string amps = fmt(flow < 99.95 ? "%.1f A" : "%.0f A", flow);  // or it runs into the right end
         c.left = fmt("%.2f V    ", b.volts) + (amps == "0.0 A" ? "" : b.amps > 0 ? "+" : "−") + amps;
-        c.right = etaText(readings::batteryEta(b));
+        c.right = "–";
+        if (const auto& out = v.runsOut) {
+            c.right = out->text, c.endless = out->never;
+            if (out->level != readings::Level::good) c.rightTone = levelTone(out->level);
+        }
         c.warning = readings::batteryWarning(b);
         if (day.battery.known()) c.range = fmt("%d%% to %d%%", int(day.battery.lo), int(day.battery.hi));
     } else {

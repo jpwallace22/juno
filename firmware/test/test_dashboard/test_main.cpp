@@ -50,16 +50,30 @@ void test_battery_card() {
     TEST_ASSERT_EQUAL(78, d.battery.meter);
     TEST_ASSERT_TRUE(d.battery.tone == Tone::good);
     TEST_ASSERT_EQUAL_STRING("13.21 V    −4.0 A", d.battery.left.c_str());
-    TEST_ASSERT_EQUAL_STRING("2d", d.battery.right.c_str());  // 218.4 Ah / 4 A
-    TEST_ASSERT_TRUE(d.battery.age.empty());                  // live: no age (the filled dot says so)
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("–", d.battery.right.c_str(), "no answer yet to when it runs out");
+    TEST_ASSERT_TRUE(d.battery.age.empty());  // live: no age (the filled dot says so)
     TEST_ASSERT_TRUE(d.battery.heard && !d.battery.stale);
 
+    TEST_ASSERT_EQUAL_STRING("13.21 V    +99.9 A", makeDashboard(withBattery(50, 99.9), kNow).battery.left.c_str());
+    TEST_ASSERT_EQUAL_STRING("13.21 V    +113 A", makeDashboard(withBattery(50, 113.1), kNow).battery.left.c_str());
     TEST_ASSERT_TRUE(makeDashboard(withBattery(35, 0), kNow).battery.tone == Tone::warn);
     TEST_ASSERT_TRUE(makeDashboard(withBattery(10, 0), kNow).battery.tone == Tone::bad);
-    // The shared estimate (readings::batteryEta): 140 Ah to go at 12 A.
-    TEST_ASSERT_EQUAL_STRING("12h", makeDashboard(withBattery(50, 12), kNow).battery.right.c_str());
-    TEST_ASSERT_EQUAL_STRING("22m", etaText({readings::BatteryEta::Kind::toFull, 0.37}).c_str());
-    TEST_ASSERT_EQUAL_STRING("Steady", makeDashboard(withBattery(50, 0.1), kNow).battery.right.c_str());
+}
+
+// When it runs out (readings::runsOut), at the card's right end. Its colour is its own: 86 % can be running out tonight.
+void test_battery_card_says_when_it_runs_out() {
+    VanState v = withBattery(86, -4.0);
+    const auto card = [&](readings::RunsOut r) { return v.runsOut = r, makeDashboard(v, kNow).battery; };
+    Cell c = card({true});
+    TEST_ASSERT_TRUE(c.endless && c.right.empty() && c.rightTone == Tone::normal);
+    readings::RunsOut at;
+    at.text = "Fri 3 PM", c = card(at);
+    TEST_ASSERT_EQUAL_STRING("Fri 3 PM", c.right.c_str());
+    TEST_ASSERT_TRUE(!c.endless && c.rightTone == Tone::normal && c.tone == Tone::good);
+    at.level = readings::Level::low, c = card(at);
+    TEST_ASSERT_TRUE(c.rightTone == Tone::warn && c.tone == Tone::good);
+    at.level = readings::Level::critical, c = card(at);
+    TEST_ASSERT_TRUE(c.rightTone == Tone::bad && c.tone == Tone::good);
 }
 
 // A reading that missed its schedule keeps its value and is marked stale, with its age.
@@ -389,6 +403,7 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_heard_shows_dashes);
     RUN_TEST(test_battery_card);
+    RUN_TEST(test_battery_card_says_when_it_runs_out);
     RUN_TEST(test_battery_day_low_and_high);
     RUN_TEST(test_waking_the_screen_keeps_space_beam_online);
     RUN_TEST(test_dish_on_for);

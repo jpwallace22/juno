@@ -83,7 +83,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `POST /devices/seen` | Juno was opened on that phone: its badge goes to zero |
 | `POST /notify/test` | A test notification to every phone |
 
-**What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
+**What the server keeps:** the latest snapshot, 100 days of history, 100 days of logs (at most 250,000 lines) and health samples,
 the hub's settings, and which phones were told about which problem or press, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 
@@ -94,7 +94,7 @@ are saved at most once a minute.
 | `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `can` ([below](#what-each-side-understands)), `h` ([health](#health)) | On connecting |
 | `beat` | `at`, `s` ([snapshot](#snapshot)), `h` | Every 15 min |
 | `snap` | The same | Every 5 s while `live`. Whenever a [press](#presses) moves on too, then with `keep`: the server saves that one at once |
-| `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
+| `hist` | `rows` ([history](#history-row)), up to 50 | What the server lacks, then each new minute |
 | `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
 | `day` | [The 24-hour graphs, today's lows and highs](#day) | When they change, about once a minute |
 | `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
@@ -122,6 +122,7 @@ of `at` is dropped whole.
 |---|---|
 | `settingsAt` | [Settings with times](#two-copies-of-the-settings) |
 | `problemsNow` | `problemsNow` and `problemsHad` |
+| `weather` | [Weather](#weather). In the hub's `welcome` over Bluetooth |
 
 ### Two copies of the settings
 
@@ -246,8 +247,9 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `settings` | The fields to change |
 | `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
+| `weather` | [Weather](#weather), from the phone: `from`, `got`, `cloud`, `sun`, `past` |
 
-The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
+The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`, [`can`](#what-each-side-understands), [`weatherGot`, `weatherSince`](#weather)), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
 
 ### Signing in
@@ -307,6 +309,51 @@ For the phone's Live Activity, in CarPlay and on its Lock Screen. Over Bluetooth
 
 Every side's tests read the examples from `firmware/test/fixtures/leveling.json`.
 
+### Weather
+
+The next 10 days' sun, from the iPhone to the hub, to work out when the battery will run out. The hub usually has no internet and doesn't know where it is; the
+phone beside it has both. What the hub does with it: [`HUB.md`](HUB.md#when-the-battery-runs-out).
+
+```mermaid
+sequenceDiagram
+  participant A as Apple
+  participant P as iPhone, Juno open
+  participant H as Hub
+  P->>H: signs in over Bluetooth
+  H->>P: welcome: can weather, weatherGot
+  alt the hub's is under 3 h old
+    P->>P: nothing to do
+  else older, or none
+    P->>A: the hours ahead, for an approximate place
+    A->>P: each hour's cloud
+    Note over P: adds the sun's height, leaves out the place
+    P->>H: weather, sealed, once no press is on its way
+    H->>H: checks it, and uses it from now on
+    H->>H: saves it to flash, once no press is under way
+  end
+```
+
+| Field | Is |
+|---|---|
+| `from` | When the first hour starts, Unix seconds |
+| `got` | When Apple gave it, Unix seconds, by the phone's clock |
+| `cloud` | One number an hour, 0 to 100 %. At most 240 hours; fewer is fine |
+| `sun` | As many: the sine of the sun's height × 100, averaged over the hour. 0 at night |
+| `past` | `true`: these are days gone by, not the forecast. Missing otherwise |
+
+`weatherGot` in `welcome` is the `got` of the one the hub has; missing if it has none. `weatherSince`, Unix seconds, asks for the days gone by from then until now, which the hub measures the panels by;
+missing once it has them. The phone sends them after the forecast, as a second `weather`. It sends them each time the hub asks at sign-in. If Apple has none it tries again after 3 h, and the hub does without meanwhile.
+
+- **When.** Only with Juno on screen and signed in over Bluetooth, and only if the hub's is 3 h old. The hub says how old its is, so two phones don't both ask, and
+  one that has lost it gets another at once. After a failure the phone waits 15 min. One the hub didn't get is sent again without asking Apple again.
+- **A press goes first,** on both sides. A message is about 1.5 KB, in 4 writes.
+- **Refused whole** if the two lists differ in length, a value is outside 0 to 100, there are none or over 240 hours, or a time is missing. The hub logs why and keeps the one it has.
+- **The place never leaves the phone,** except to Apple. The sun's height by the hour gives a place away too, so it goes over Bluetooth only, and the hub keeps it out of every
+  log, snapshot, history row and message to the server (`scripts/rules`). Someone near enough to overhear it is beside the van already.
+- **Older ones.** An older hub doesn't say it `can`, and gets none. An older phone sends none.
+
+The message is made in JunoKit (`WeatherMessage`; `WeatherAsk` says when) and read in `firmware/lib/core/src/forecast.h`. Both sides' tests read `firmware/test/fixtures/insights.json`.
+
 ### Glance
 
 For the watch's complication and the iPhone's widget. Little-endian; an age of `0xFFFF` means unknown.
@@ -346,7 +393,7 @@ One object per device, missing until the hub has heard it. The apps show the hub
 
 | Card | Fields |
 |---|---|
-| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours) |
+| `battery` | `soc` %, `v`, `a` (+ charging), `ah` left, `cap` Ah, `tC`, `cells` mV, `fault`, `cycles`, `health` %, `usedWh` used since midnight by everything in the van, measured for `usedMin` minutes of it (both missing until the hub knows the time), `level`, `warn`, `eta` at the present current (`k`: `full`, `steady`, `toFull`, `toEmpty`; `h` hours), `runsOut` ([below](#when-it-runs-out)) |
 | `solar` | `w`, `state`, `yieldWh` collected since midnight (missing until the hub knows the time), `v`, `a`, `err`, `loadA`, `warn` |
 | `heater` | `state`, `on`, `thermo`, `set`, `f` (true: °F), `setLo` and `setHi` (where holding − or + stops), `gear`, `fault`, `room`, `v`, `alt` m, `warn` |
 | `propane` | `pct`, `lb` left, `level`, `mm` (trusted readings only) and its `mmAge`, `q` quality, `tC`, `batV`, `tx`, `ty`, `id` |
@@ -356,6 +403,18 @@ One object per device, missing until the hub has heard it. The apps show the hub
 | `fan` | `mode` (`off`, `vent`, `auto`, `manual`), `running` (false in Auto: standby), `speed` 0–10, `lidOpen`, `airOut`, `set` °F, `timerS` left, `timerSteps` min, `w`, `busy` (still getting there), `resyncing`, `note` (why the last request didn't happen) |
 | `air` | `co2` ppm, `word` ("Fresh" to "Bad"), `level`, `tC` (warmed by the board), `rh` % |
 | `tilt` | `x`, `y`, `z`: gravity in g, on the board's axes |
+
+### When it runs out
+
+`battery.runsOut`, [worked out by the hub](HUB.md#when-the-battery-runs-out) once a minute. Missing: it can't say, or the hub is from before it, and screens show a dash.
+
+| Field | What it is |
+|---|---|
+| `k` | `never`: not in the next 10 days, shown as ∞. `at`: at a time |
+| `at`, `text` | With `at` only: Unix seconds, and the words every screen shows: "Thu 3 AM", or "Jan 8" from 6 days on. In the van's timezone |
+| `to` | The % it counts down to: 10, or 0 once it's at 10 |
+| `level` | `good`; `low` at 72 h or less; `critical` at 24 h or less |
+| `forecastAge` | s, only once the weather it rests on is 24 h old |
 
 ### Health
 
@@ -402,6 +461,9 @@ One array a minute, in this order. Null is unknown. New values go on the end, so
 | 14 | Fan speed | 0–10 |
 | 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
 | 16 | Used by everything in the van | W. A little below 0 now and then ([`HUB.md`](HUB.md#history)) |
+| 17 | Solar charger's state | Victron's number: 0 off, 3 bulk, 4 absorption, 5 float |
+| 18 | Space Beam's watts | W × 10, an average ([`HUB.md`](HUB.md#history)) |
+| 19 | The fan's watts | W × 10, approximate ([`DEVICES.md`](DEVICES.md#maxxfan-and-its-board)) |
 
 ## Settings
 

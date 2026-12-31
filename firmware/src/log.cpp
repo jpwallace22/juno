@@ -15,7 +15,7 @@
 namespace hub::log {
 
 namespace {
-constexpr size_t kCapacity = 2000;  // ~1.5 days of a busy hub; the server keeps 14 days
+constexpr size_t kCapacity = 2000;  // ~1.5 days of a busy hub; the server keeps them far longer
 Ring<Line> queue;
 std::mutex mu;
 uint32_t nextId = 1;

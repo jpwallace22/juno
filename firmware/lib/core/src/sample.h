@@ -29,9 +29,12 @@ struct Sample {
     uint8_t heaterFlags;     // bit 0 thermostat, bit 1 on
     uint8_t dishState;       // starlink::State; 0xFF unknown / off
     int16_t dishLatencyMs;
-    int16_t co2Ppm;    // the hub's CO2 sensor (new hub)
-    int16_t fanSpeed;  // 0 stopped, 1-10
-    uint8_t fanMode;   // fan::Mode; 0xFF unknown
+    int16_t co2Ppm;        // the hub's CO2 sensor (new hub)
+    int16_t fanSpeed;      // 0 stopped, 1-10
+    uint8_t fanMode;       // fan::Mode; 0xFF unknown
+    uint8_t chargerState;  // Victron's number, 3 bulk; 0xFF unknown
+    int16_t dishDeciW;     // W × 10, the average of its latest 15 minutes read
+    int16_t fanDeciW;      // W × 10
 };
 #pragma pack(pop)
 

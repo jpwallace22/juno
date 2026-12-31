@@ -34,7 +34,7 @@ extension Van {
 
     private static let demoJSON = """
         {"battery":{"soc":100,"v":14.08,"a":0,"ah":286.7,"cap":286,"tC":17,"cells":[3525,3524,3511,3522],
-                    "cycles":18,"health":100,"usedWh":310,"usedMin":680,"level":"good","eta":{"k":"full"},"age":0,"freshS":30},
+                    "cycles":18,"health":100,"usedWh":310,"usedMin":680,"level":"good","eta":{"k":"full"},"runsOut":{"k":"never","to":10,"level":"good"},"age":0,"freshS":30},
          "solar":{"w":36,"state":4,"yieldWh":500,"v":14.2,"a":2.5,"err":0,"age":0,"freshS":30},
          "heater":{"state":0,"on":false,"thermo":true,"set":68,"f":true,"setLo":40,"setHi":99,"gear":3,"fault":0,"room":64,"v":12.9,
                    "alt":120,"age":0,"freshS":30},
@@ -53,11 +53,7 @@ extension Van {
         let args = ProcessInfo.processInfo.arguments
         let amps = Double.random(in: -3.5...2.5)
         s.battery?.a = amps
-        // Time left as the hub would send it for this current (firmware readings.cpp).
-        s.battery?.eta = try? JSONDecoder().decode(
-            VanSnapshot.Battery.Eta.self,
-            from: Data(
-                (amps < -0.3 ? #"{"k":"toEmpty","h":\#(286.7 / -amps)}"# : #"{"k":"full"}"#).utf8))
+        demoRunsOut(&s, args)
         s.battery?.v += Double.random(in: -0.01...0.01)
         s.solar?.w = 36 + Int.random(in: -1...1)
         s.heater?.room? += Int.random(in: -1...1)
@@ -85,6 +81,35 @@ extension Van {
             s.propane?.pct = 12; s.propane?.lb = 1.3; s.propane?.level = "low"
         }
         return s
+    }
+
+    /// `-demoRunsOut days|soon|today|far|full|old|low|none`: when the battery runs out, in the hub's words. Without it, it doesn't.
+    /// `full`: charging too; `old`: from an old forecast; `none`: the hub can't say.
+    private static func demoRunsOut(_ s: inout VanSnapshot, _ args: [String]) {
+        guard let i = args.firstIndex(of: "-demoRunsOut"), i + 1 < args.count, args[i + 1] != "never" else { return }
+        let state = args[i + 1]
+        s.battery?.runsOut = nil
+        guard state != "none" else { return }
+        let (text, hours, level) =
+            switch state {
+            case "days": ("Fri 3 PM", 97.0, "good")
+            case "far": ("Jan 8", 180.0, "good")
+            case "today", "low": ("Tue 3 AM", 13.0, "critical")
+            default: ("Thu 3 AM", 61.0, "low")
+            }
+        let at = Date().timeIntervalSince1970 + hours * 3600, age = state == "old" ? #","forecastAge":172800"# : ""
+        s.battery?.runsOut = try? JSONDecoder().decode(
+            VanSnapshot.Battery.RunsOut.self,
+            from: Data(
+                #"{"k":"at","at":\#(at),"text":"\#(text)","to":\#(state == "low" ? 0 : 10),"level":"\#(level)"\#(age)}"#
+                    .utf8))
+        s.battery?.soc = state == "low" ? 8 : 86
+        s.battery?.ah = state == "low" ? 23 : 246
+        s.battery?.level = state == "low" ? "critical" : "good"
+        s.battery?.a = state == "full" ? 3.9 : -3.9
+        s.battery?.eta = try? JSONDecoder().decode(
+            VanSnapshot.Battery.Eta.self,
+            from: Data((state == "full" ? #"{"k":"toFull","h":7.34}"# : #"{"k":"toEmpty","h":60}"#).utf8))
     }
 
     // What the watch's fan and heater pages are laid out from until those are heard; they show dashes.

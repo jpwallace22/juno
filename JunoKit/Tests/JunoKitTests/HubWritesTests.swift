@@ -29,6 +29,13 @@ final class HubWritesTests: XCTestCase {
         }
     }
 
+    func testWeatherIsLeftToItsOwnRule() {
+        w.wrote(.weather, chunks: 3)
+        XCTAssertFalse(w.hasCommand)
+        XCTAssertEqual(w.result(refused: true), .givenUp(.weather))
+        XCTAssertEqual(w.result(refused: true), .nothing)
+    }
+
     func testGettingThroughStartsTheCountAgain() {
         for _ in 1...3 { w.wrote(.live, chunks: 1); _ = w.result(refused: true) }
         w.wrote(.live, chunks: 1); XCTAssertEqual(w.result(refused: false), .nothing)

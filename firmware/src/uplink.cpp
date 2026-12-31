@@ -37,7 +37,7 @@ namespace hub::uplink {
 namespace {
 constexpr Millis kBeatEvery = 15 * kMinute;
 constexpr Millis kSnapEvery = 5 * kSecond;
-constexpr size_t kRowsPerMessage = 60;
+constexpr size_t kRowsPerMessage = 50;
 
 // The certificates built into the framework (CONFIG_MBEDTLS_CERTIFICATE_BUNDLE).
 extern const uint8_t kRootsStart[] asm("_binary_x509_crt_bundle_start");
@@ -82,7 +82,7 @@ bool backfillingHistory = false;
 
 // Restoring history after a restart: the server keeps every minute the hub sent, so once a boot the
 // hub asks for what's older than its own oldest row, a page at a time, then puts it ahead (history.h).
-constexpr size_t kRestorePage = 60;  // ~13 KB parsed: internal RAM is the tight one
+constexpr size_t kRestorePage = 50;  // ~13 KB parsed: internal RAM is the tight one
 bool restored = false;               // done this boot (or nothing to ask for)
 Sample* restoring = nullptr;         // rows so far (PSRAM), oldest first; null when not restoring
 size_t restoringCount = 0;
