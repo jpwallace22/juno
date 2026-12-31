@@ -251,6 +251,8 @@ func (c *checker) described(doc, what string, names []string) {
 func (c *checker) coverage() {
 	c.described(messages, "message", c.all(`\bt: "(\w+)"`, "server/src/protocol.ts"))
 	c.described(messages, "field", c.all(`\w\["(\w+)"\]`, "firmware/src/messages.cpp", core+"fan_messages.cpp"))
+	c.described(messages, "weather field", c.all(`\bm\["(\w+)"\]`, core+"forecast.cpp"))
+	c.described(messages, "Bluetooth message", c.all(`\bt == "(\w+)"`, core+"link_session.cpp"))
 	c.described(messages, "command field", c.all(`read\(o, "(\w+)"`, core+"fan_messages.cpp"))
 	c.described(messages, "setting", c.all(`\bd\["(\w+)"\]`, core+"hub_settings.cpp"))
 	endpoints := c.all(`"(/[a-z/]+)"`, "server/src/index.ts")

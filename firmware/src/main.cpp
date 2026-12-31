@@ -31,6 +31,7 @@
 #include "uplink.h"
 #include "dish.h"
 #include "history.h"
+#include "insights.h"
 #include "internet.h"
 #include "log.h"
 #include "longest_waits.h"
@@ -555,6 +556,7 @@ void printHelp() {
         "  problems                  active problems (problem kinds: the catalogue)\n"
         "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
         "\n  clients                   Juno apps connected over Bluetooth"
+        "\n  insights                  the weather for the battery: its age, hours left, flash free"
         "\n  screen [reset|stress <s>] screen measurements"
         "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan, settings, beam)"
         "\n  touch log on|off          print where each touch lands");
@@ -607,6 +609,7 @@ void handleCommand(const std::string& input) {
         hub::settings::edit(line == "keep on" ? R"({"keep":true})" : R"({"keep":false})", "console");
         return void(hub::console.printf("keep: %s from the next restart\n", line == "keep on" ? "on" : "off"));
     }
+    if (line == "insights") return void(hub::console.printf("insights: %s\n", hub::insights::describe().c_str()));
     if (line == "memory") return void(hub::console.printf("memory: %s\n", hub::memwatch::describe().c_str()));
     if (line == "waits") return void(hub::console.printf("waits: %s\n", hub::longestWaits.describe().c_str()));
     if (line == "crash") return void(hub::console.printf("crash: %s\n", hub::crashreport::describe().c_str()));
@@ -776,6 +779,7 @@ void setup() {
     hub::history::begin(lastBootS);
     hub::problems::begin(resetReason(), crash.c_str());
     hub::rooffan::begin();
+    hub::insights::begin();
 #ifndef HUB_BENCH
     if (xTaskCreatePinnedToCoreWithCaps(devicesTask, "devices", kDevicesStack, nullptr, 1, &devicesHandle, 1,
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
@@ -888,6 +892,8 @@ void loop() {
     hub::uplink::poll();
     part("sensors");
     hub::sensors::poll();
+    part("insights");  // before the phones: what they bring now is saved in a later pass
+    hub::insights::poll();
     part("phones");
     hub::ble::poll();
     part("commands");

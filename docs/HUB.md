@@ -54,6 +54,7 @@ flowchart LR
   DISH[Dish] --> STATE
   SENS[CO₂ and tilt] --> STATE
   STATE --> HIST[(7-day history)]
+  PHONE[iPhone, over Bluetooth] -->|weather| INS["Insights<br/>(kept in flash)"]
   STATE --> PROB[Problems]
   STATE --> MSG[Snapshot]
   STATE --> SCREEN[Screen]
@@ -66,7 +67,7 @@ flowchart LR
 
 | Task | Does |
 |---|---|
-| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
+| Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, the weather, console, and what goes in flash |
 | `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
 | `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. A heater command goes before the next connection and the next reading. Its stack is in PSRAM, so it must not write flash |
 | `screen` | The only code that may touch LVGL. Its stack is in PSRAM, so it must not write flash: a setting changed on it is saved by the main loop |
@@ -184,6 +185,17 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
   `keep off` turns keeping off.
 - Changing the shape of a row or a log line means raising `kKeptLayout` in `lib/core/src/kept.h`. The first start
   after that drops all three, and any row or line the server hasn't had is lost: install it while the server is up to date.
+
+## Weather
+
+The next 10 days' cloud and sun by the hour, which the iPhone brings ([`MESSAGES.md`](MESSAGES.md#weather)). Nothing uses it yet.
+
+- **Held** in PSRAM, about 500 bytes. A new one replaces the old one whole. Past its last hour the hub knows nothing, and doesn't guess.
+- **Saved** to flash by the main loop, so it survives a restart and a power cut. Never in the same pass it arrived in, nor while a press for the heater or fan is under way. The log says how long
+  each save took.
+- **The settings come first.** They, the problems and the fan's state share 20 KB of flash (`nvs`) with it, so it's saved only if 4 KB stays free. Otherwise it's kept in memory, with a warning.
+- Taking one in uses under 5 KB of internal RAM for a moment. The JSON of everything an app sends is taken apart in PSRAM.
+- Console `insights`: its age, the hours left, how long the last save took and how much of that flash is free. Never the sun's height, which gives away where the van is.
 
 ## Settings
 

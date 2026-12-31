@@ -24,6 +24,7 @@ flowchart LR
   end
   SRV["Cloudflare server<br/>Worker + Durable Object"]
   APNS[Apple push]
+  WX[Apple Weather]
   AWAY["Juno away<br/>from the van"]
   RAM["Ram's cloud"]
   LOCK["The van's locks<br/>and engine"]
@@ -36,6 +37,7 @@ flowchart LR
   FRI -->|broadcast| HUB
   DISH -->|Wi-Fi| HUB
   HUB <-->|Bluetooth| NEAR
+  WX -->|"10 days of cloud,<br/>iPhone only"| NEAR
   HUB <==>|"only while Starlink is on"| SRV
   SRV <--> AWAY
   SRV --> APNS --> AWAY
@@ -44,6 +46,9 @@ flowchart LR
 
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
 - **Away**, Starlink on: the hub connects to the server, which relays it to Juno.
+- **The weather** reaches the hub through the iPhone, which knows where the van is and usually has internet. With Juno open beside the van, it asks Apple when the hub's
+  forecast is 3 hours old and hands over the next 10 days over Bluetooth, never the place itself. It's for working out when the battery will run out; nothing shows it yet
+  ([the handoff](docs/MESSAGES.md#weather)).
 - **Offline** is normal: the hub keeps history, notifications and logs, and catches the server up later.
 
 ## Devices
@@ -95,6 +100,9 @@ and the Apple Developer Program (for push notifications).
 | `firmware/ota.ini` | `firmware/ota.example.ini` |
 | `.env` | `.env.example` |
 | `server/.dev.vars` | `server/.dev.vars.example` |
+
+**The weather** comes from Apple's WeatherKit, which needs no key. At developer.apple.com, under Identifiers, tick WeatherKit for the iPhone app's ID in both
+the Capabilities and the App Services tab. It can take half an hour to work. Without it the phone logs `weather: nothing from Apple`.
 
 **A new worktree** made by Claude Code gets these from the main checkout (`.worktreeinclude`); after a plain `git worktree add`, copy them.
 The builds fall back to the examples, but the hub, fan and app installs refuse them.

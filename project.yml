@@ -31,6 +31,8 @@ targets:
       properties:
         CFBundleDisplayName: Juno
         NSBluetoothAlwaysUsageDescription: Juno talks to your van's hub over Bluetooth.
+        NSLocationWhenInUseUsageDescription: Juno gets the weather where your van is, to work out how long its battery will last.
+        NSLocationDefaultAccuracyReduced: true   # a few kilometers is plenty
         UILaunchScreen: {}
         NSSupportsLiveActivities: true           # leveling, in CarPlay and on the Lock Screen
         UIRequiresFullScreen: true
@@ -42,6 +44,7 @@ targets:
         aps-environment: development                                # push; Xcode installs use Apple's sandbox
         com.apple.developer.usernotifications.time-sensitive: true  # "Time Sensitive" level (PRD)
         com.apple.security.application-groups: [group.com.justinwallace.juno]  # shared with its widgets
+        com.apple.developer.weatherkit: true                        # README, "Setup"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.justinwallace.juno

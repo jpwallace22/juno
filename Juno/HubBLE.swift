@@ -33,6 +33,9 @@ final class HubBLE: NSObject {
     @ObservationIgnored var levelingNow: (() -> Data)?
     /// The hub's short summary (docs/MESSAGES.md, "Glance"), after `readGlance`.
     @ObservationIgnored var onGlance: ((HubGlance) -> Void)?
+    /// The coming days' weather, for the hub (VanWeather.swift): what it says at each sign-in, and that it had no room for one.
+    @ObservationIgnored var onWelcome: ((HubWelcome) -> Void)?
+    @ObservationIgnored var onWeatherRefused: (() -> Void)?
     /// This phone's install of Juno (Notifications), sent in hello so the hub can tell the server which
     /// phone showed a problem itself.
     @ObservationIgnored var install: String?
@@ -125,6 +128,13 @@ final class HubBLE: NSObject {
         write(message, .leveling)
     }
 
+    /// False if not signed in, or a press is on its way: that goes first.
+    func sendWeather(_ message: Data) -> Bool {
+        guard state == .signedIn, !writes.hasCommand else { return false }
+        write(message, .weather)
+        return true
+    }
+
     /// False if not signed in.
     func readGlance() -> Bool {
         guard state == .signedIn, let hub, let glance else { return false }
@@ -193,6 +203,9 @@ final class HubBLE: NSObject {
         case .nothing: break
         case .failed(let id): onMessage?(.refused(.init(id: id, why: "hub-busy")))
         case .givenUp(.hello): startOver("the hub kept refusing the sign-in")
+        case .givenUp(.weather):
+            Log.warn("hub over Bluetooth: the hub was too busy for the weather")
+            onWeatherRefused?()
         case .givenUp(let what): Log.warn("hub over Bluetooth: the hub was too busy for a message (\(what))")
         case .again(let what):
             Log.info("hub over Bluetooth: the hub was too busy for a message (\(what)), trying again")
@@ -202,7 +215,7 @@ final class HubBLE: NSObject {
                 case .live: if let message = ble.live.current { ble.write(message, .live) }
                 case .leveling: if let now = ble.levelingNow { ble.sendLeveling(now()) }
                 case .told(let id, let episode): ble.sendTold(id: id, episode: episode)
-                case .settings, .command: break
+                case .settings, .command, .weather: break
                 }
             }
         }
@@ -369,6 +382,7 @@ extension HubBLE: CBCentralManagerDelegate, CBPeripheralDelegate {
             Log.info("hub over Bluetooth: signed in")
             if let off = live.welcomed() { write(off, .live) } else { askedSince = .now }
             if let levelingNow { sendLeveling(levelingNow()) }
+            if let welcome = HubWelcome.decode(message) { onWelcome?(welcome) }
         }
         onMessage?(ServerMessage.decode(message))
         onChange?()

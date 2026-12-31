@@ -31,6 +31,7 @@ struct JunoApp: App {
                 } else if phase == .background {
                     // Keep the hub's Bluetooth link (the notification backup); everything else stops.
                     van.stop()
+                    appDelegate.weather.stop()
                     hubLink.background()  // first: with Juno on screen, the server would be opened again
                     remote.stop()
                     appDelegate.vanLink.stop()
@@ -42,6 +43,7 @@ struct JunoApp: App {
                 while !Task.isCancelled {
                     remote.check()
                     hubLink.update(remote)
+                    if !RemoteVan.useDemo { appDelegate.weather.check() }
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
@@ -57,6 +59,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let remote = RemoteVan()
     let hubLink = HubLink()
     let vanLink = VanLink(from: "phone \(Notifications.shared.install.prefix(8))")
+    private(set) lazy var weather = VanWeather(hub: hubLink.bluetooth)
     private(set) lazy var widget = WidgetFeed(link: hubLink, remote: remote)
     private(set) lazy var leveling = Leveling(hub: hubLink.bluetooth, widget: widget)
 
@@ -78,6 +81,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if RemoteVan.useDemo, ProcessInfo.processInfo.arguments.contains("-demoLeveling") {
             Task { await level.set(true) }
         }
+        _ = weather  // hears the hub's first welcome
         hubLink.launched()
         return true
     }

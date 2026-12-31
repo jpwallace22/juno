@@ -73,6 +73,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Hub health | Hub | Memory | `health`, a sample every 5 min for 14 days |
 | The fan's state, timer and calibration | Hub | Memory, and flash for what a power cut would lose | The snapshot |
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
+| The coming days' weather | Hub | Memory, and flash when a new one comes. It runs out after 10 days | None. Never in a snapshot, a log or the server: it gives away where the van is |
 | Ram's sign-in | Server | Cloudflare's secrets | None |
 
 `kv` holds single values by name. The names in the server's column are its tables, made in `server/src/van.ts`.
@@ -147,6 +148,17 @@ Changed on the hub's screen or console, or by an app over Bluetooth, the hub sav
 raises the version of its copy and sends that on, or keeps it until the hub is back. Then the two copies are combined: for each setting the later change stands
 ([`MESSAGES.md`](MESSAGES.md#two-copies-of-the-settings)).
 
+### The weather
+
+```mermaid
+flowchart LR
+  AP[Apple Weather] -->|each hour's cloud| PH["iPhone, open beside the van<br/>adds the sun's height"]
+  PH -->|"Bluetooth, sealed"| HU["Hub<br/>memory and flash"]
+```
+
+The iPhone brings it because it knows where the van is, and the hub usually has no internet. The hub says how old its own is, so the phone asks Apple only when that's 3 h. It goes no further than the hub.
+Fields, limits and failures: [`MESSAGES.md`](MESSAGES.md#weather). How the hub keeps it: [`HUB.md`](HUB.md#weather).
+
 ### A notification
 
 The hub decides something is wrong and words it. The server sends it to every phone once. If an engine or lock press of Siri's fails, the server decides and words it, for the phone that asked. With no internet, the hub gives it to a phone in range over Bluetooth, which shows it itself.
@@ -169,6 +181,7 @@ last 7 days.
 | Phone and server | WebSocket while open, and HTTPS | App |
 | Watch, widget and server | HTTPS. The watch can't use WebSockets | App |
 | Server and Apple, server and Ram | HTTPS | Server |
+| iPhone and Apple's weather | WeatherKit, with Juno open beside the van and at most every 3 h | App |
 
 **Design for two iPhones and a watch.** That's one more than the hub takes over Bluetooth at once, so any of them may have to go through the server.
 
@@ -210,6 +223,7 @@ Which way an app takes, and when it gives one up: [`MESSAGES.md`](MESSAGES.md#bl
 | Internet in the van (normal) | Everything in the van. Notifications over Bluetooth, to a phone in range | Anything from away. The locks and engine, unless the phone has internet |
 | Bluetooth to the hub | Everything, through the server | Leveling on the phone |
 | The server | Everything in the van | From away, pushes, the locks and engine |
+| The iPhone, or its weather | Everything. The hub keeps the last one until its hours run out | A newer forecast |
 | The hub | The locks and engine. The last snapshot, shown as old | Readings and commands |
 | The fan's board, or any device | The others. Its card gets old, and after 30 min it's a problem | That device |
 
@@ -235,6 +249,8 @@ Known exceptions to what's above. Don't copy them.
 
 - **A fan tap on the hub's screen** goes to the fan directly, not through the handler the others share. The heater page's does.
 - **The heater's and fan's words** are written in `lib/core` and again in JunoKit, because the apps word a tap before the hub has heard of it. `firmware/test/fixtures/device_states.json` keeps them the same.
+- **The weather is a cloud service the iPhone asks, not the server.** Only the phone knows where the van is, and it can hand it over in the van with no internet there. The place isn't
+  sent to the server, which would then have to keep it.
 - **Sending to the hub is written more than once:** for the phone on screen, the phone in the background (the widget and Siri), and the watch.
 
 ## Why it's like this

@@ -122,6 +122,7 @@ of `at` is dropped whole.
 |---|---|
 | `settingsAt` | [Settings with times](#two-copies-of-the-settings) |
 | `problemsNow` | `problemsNow` and `problemsHad` |
+| `weather` | [Weather](#weather). In the hub's `welcome` over Bluetooth |
 
 ### Two copies of the settings
 
@@ -246,8 +247,9 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `settings` | The fields to change |
 | `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
+| `weather` | [Weather](#weather), from the phone: `from`, `got`, `cloud`, `sun` |
 
-The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
+The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`, [`can`](#what-each-side-understands), [`weatherGot`](#weather)), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
 
 ### Signing in
@@ -306,6 +308,49 @@ For the phone's Live Activity, in CarPlay and on its Lock Screen. Over Bluetooth
 - An older hub doesn't answer. With no answer in 5 s the app gives up and takes the start back.
 
 Every side's tests read the examples from `firmware/test/fixtures/leveling.json`.
+
+### Weather
+
+The next 10 days' sun, from the iPhone to the hub, to work out when the battery will run out. The hub usually has no internet and doesn't know where it is; the
+phone beside it has both. Nothing is shown from it yet.
+
+```mermaid
+sequenceDiagram
+  participant A as Apple
+  participant P as iPhone, Juno open
+  participant H as Hub
+  P->>H: signs in over Bluetooth
+  H->>P: welcome: can weather, weatherGot
+  alt the hub's is under 3 h old
+    P->>P: nothing to do
+  else older, or none
+    P->>A: the hours ahead, for an approximate place
+    A->>P: each hour's cloud
+    Note over P: adds the sun's height, leaves out the place
+    P->>H: weather, sealed, once no press is on its way
+    H->>H: checks it, and uses it from now on
+    H->>H: saves it to flash, once no press is under way
+  end
+```
+
+| Field | Is |
+|---|---|
+| `from` | When the first hour starts, Unix seconds |
+| `got` | When Apple gave it, Unix seconds, by the phone's clock |
+| `cloud` | One number an hour, 0 to 100 %. At most 240 hours; fewer is fine |
+| `sun` | As many: the sine of the sun's height × 100, averaged over the hour. 0 at night |
+
+`weatherGot` in `welcome` is the `got` of the one the hub has; missing if it has none.
+
+- **When.** Only with Juno on screen and signed in over Bluetooth, and only if the hub's is 3 h old. The hub says how old its is, so two phones don't both ask, and
+  one that has lost it gets another at once. After a failure the phone waits 15 min. One the hub didn't get is sent again without asking Apple again.
+- **A press goes first,** on both sides. A message is about 1.5 KB, in 4 writes.
+- **Refused whole** if the two lists differ in length, a value is outside 0 to 100, there are none or over 240 hours, or a time is missing. The hub logs why and keeps the one it has.
+- **The place never leaves the phone,** except to Apple. The sun's height by the hour gives a place away too, so it goes over Bluetooth only, and the hub keeps it out of every
+  log, snapshot, history row and message to the server (`scripts/rules`). Someone near enough to overhear it is beside the van already.
+- **Older ones.** An older hub doesn't say it `can`, and gets none. An older phone sends none.
+
+The message is made in JunoKit (`WeatherMessage`; `WeatherAsk` says when) and read in `firmware/lib/core/src/forecast.h`. Both sides' tests read `firmware/test/fixtures/insights.json`.
 
 ### Glance
 

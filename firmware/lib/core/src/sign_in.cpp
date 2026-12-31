@@ -1,5 +1,7 @@
 #include "sign_in.h"
 
+#include <string_view>
+
 namespace hub::signin {
 
 namespace {
@@ -18,8 +20,9 @@ int digit(char c) {
     return -1;
 }
 
+constexpr std::string_view kSealedAs = "app";
 juno::Digest sealOf(const Key& key, const std::string& count, const std::string& json) {
-    return juno::hmacSha256(key, "app" + count + json);
+    return juno::hmacSha256(key, std::string(kSealedAs) + count + json);
 }
 }  // namespace
 
@@ -56,9 +59,13 @@ std::string seal(const Key& sealKey, uint32_t count, const std::string& json) {
 std::optional<std::string> Opener::open(const std::string& sealed) {
     if (sealed.size() < kSealBytes || sealed[0] != kSealed) return std::nullopt;
     const std::string n = sealed.substr(1, 4);
-    std::string json = sealed.substr(kSealBytes);
-    if (!juno::sameBytes(sealOf(key_, n, json).data(), reinterpret_cast<const uint8_t*>(&sealed[5]), 16))
+    // What sealOf makes, in one piece that then becomes the answer: on the hub, a copy more is internal RAM.
+    std::string json;
+    json.reserve(kSealedAs.size() + n.size() + sealed.size() - kSealBytes);
+    json.append(kSealedAs).append(n).append(sealed, kSealBytes);
+    if (!juno::sameBytes(juno::hmacSha256(key_, json).data(), reinterpret_cast<const uint8_t*>(&sealed[5]), 16))
         return std::nullopt;
+    json.erase(0, kSealedAs.size() + n.size());
     uint32_t count = 0;
     for (int i = 3; i >= 0; i--) count = count << 8 | uint8_t(n[size_t(i)]);
     if (count <= last_) return std::nullopt;
