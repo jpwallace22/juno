@@ -43,6 +43,7 @@ public:
         std::string immediate;               // a message to send now (`prove`), or empty
         std::string note;                    // for the console: what happened, or empty
         std::shared_ptr<Forecast> weather;   // the coming days' (Insights), or nothing
+        bool weatherPast = false;            // it's days gone by instead
         Leveling leveling;                   // answer it at once, whatever it asks
         long told = -1;                      // the phone showed this problem episode itself (Bluetooth backup), or -1
         std::string toldId;                  // the same by its id, or empty from an older app

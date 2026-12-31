@@ -57,11 +57,11 @@ int Forecast::hoursLeft(int64_t now) const {
     return s <= 0 ? 0 : int(std::min<int64_t>(s / kHour, hours_));
 }
 
-SaveForecast saveForecast(bool pressUnderWay, size_t freeEntries) {
-    if (pressUnderWay) return SaveForecast::wait;
+Saving saving(bool pressUnderWay, size_t freeEntries, size_t bytes) {
+    if (pressUnderWay) return Saving::wait;
     // The new one goes in before the old one goes, with two entries of nvs's own.
-    constexpr size_t needs = (sizeof(Forecast) + kFlashEntry - 1) / kFlashEntry + 2;
-    return freeEntries >= needs + kFlashKeepFree / kFlashEntry ? SaveForecast::now : SaveForecast::noRoom;
+    const size_t needs = (bytes + kFlashEntry - 1) / kFlashEntry + 2;
+    return freeEntries >= needs + kFlashKeepFree / kFlashEntry ? Saving::now : Saving::noRoom;
 }
 
 }  // namespace hub

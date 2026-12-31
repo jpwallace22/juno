@@ -74,6 +74,7 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | The fan's state, timer and calibration | Hub | Memory, and flash for what a power cut would lose | The snapshot |
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
 | The coming days' weather | Hub | Memory, and flash when a new one comes. It runs out after 10 days | None. Never in a snapshot, a log or the server: it gives away where the van is |
+| When the battery runs out, and what's learned for it | Hub | Memory, and flash once an hour | None. Learned again from new hours |
 | Ram's sign-in | Server | Cloudflare's secrets | None |
 
 `kv` holds single values by name. The names in the server's column are its tables, made in `server/src/van.ts`.
@@ -156,7 +157,7 @@ flowchart LR
   PH -->|"Bluetooth, sealed"| HU["Hub<br/>memory and flash"]
 ```
 
-The iPhone brings it because it knows where the van is, and the hub usually has no internet. The hub says how old its own is, so the phone asks Apple only when that's 3 h. It goes no further than the hub.
+The iPhone brings it because it knows where the van is, and the hub usually has no internet. The hub says how old its own is, so the phone asks Apple only when that's 3 h. It goes no further than the hub, which works out [when the battery runs out](HUB.md#when-the-battery-runs-out) from it.
 Fields, limits and failures: [`MESSAGES.md`](MESSAGES.md#weather). How the hub keeps it: [`HUB.md`](HUB.md#weather).
 
 ### A notification

@@ -125,11 +125,11 @@ void test_saved_and_back() {
 }
 
 void test_flash_waits_for_presses_and_leaves_the_settings_room() {
-    TEST_ASSERT_TRUE(saveForecast(true, 500) == SaveForecast::wait);
-    TEST_ASSERT_TRUE(saveForecast(false, 500) == SaveForecast::now);
+    TEST_ASSERT_TRUE(saving(true, 500, sizeof(Forecast)) == Saving::wait);
+    TEST_ASSERT_TRUE(saving(false, 500, sizeof(Forecast)) == Saving::now);
     const size_t reserve = kFlashKeepFree / kFlashEntry;
-    TEST_ASSERT_TRUE(saveForecast(false, reserve) == SaveForecast::noRoom);
-    TEST_ASSERT_TRUE(saveForecast(false, reserve + 25) == SaveForecast::now);  // about 600 bytes on top
+    TEST_ASSERT_TRUE(saving(false, reserve, sizeof(Forecast)) == Saving::noRoom);
+    TEST_ASSERT_TRUE(saving(false, reserve + 25, sizeof(Forecast)) == Saving::now);  // about 600 bytes on top
 }
 
 /// Its JSON goes elsewhere (PSRAM on the hub); everything else is counted.
@@ -180,7 +180,11 @@ void test_only_an_app_thats_signed_in() {
     TEST_ASSERT_TRUE(s.onMessage(text).weather == nullptr);  // not sealed
     const auto r = s.onMessage(app.sealed(text));
     TEST_ASSERT_TRUE(r.weather != nullptr);
-    TEST_ASSERT_TRUE(r.settings.empty() && !r.runCommand);
+    TEST_ASSERT_TRUE(r.settings.empty() && !r.runCommand && !r.weatherPast);
+    auto gone = example();
+    gone["past"] = true;
+    text.clear(), serializeJson(gone, text);
+    TEST_ASSERT_TRUE(s.onMessage(app.sealed(text)).weatherPast);
     const auto bad = s.onMessage(app.sealed(R"({"t":"weather","from":1,"got":2,"cloud":[5],"sun":[5]})"));
     TEST_ASSERT_TRUE(bad.weather == nullptr);
     TEST_ASSERT_EQUAL_STRING("weather refused: a time that can't be", bad.note.c_str());

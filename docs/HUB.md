@@ -54,7 +54,8 @@ flowchart LR
   DISH[Dish] --> STATE
   SENS[CO₂ and tilt] --> STATE
   STATE --> HIST[(7-day history)]
-  PHONE[iPhone, over Bluetooth] -->|weather| INS["Insights<br/>(kept in flash)"]
+  PHONE[iPhone, over Bluetooth] -->|weather| INS["Insights: when the battery<br/>runs out (kept in flash)"]
+  HIST --> INS
   STATE --> PROB[Problems]
   STATE --> MSG[Snapshot]
   STATE --> SCREEN[Screen]
@@ -188,14 +189,42 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 
 ## Weather
 
-The next 10 days' cloud and sun by the hour, which the iPhone brings ([`MESSAGES.md`](MESSAGES.md#weather)). Nothing uses it yet.
+The next 10 days' cloud and sun by the hour, which the iPhone brings ([`MESSAGES.md`](MESSAGES.md#weather)), for working out [when the battery runs out](#when-the-battery-runs-out).
 
 - **Held** in PSRAM, about 500 bytes. A new one replaces the old one whole. Past its last hour the hub knows nothing, and doesn't guess.
 - **Saved** to flash by the main loop, so it survives a restart and a power cut. Never in the same pass it arrived in, nor while a press for the heater or fan is under way. The log says how long
   each save took.
 - **The settings come first.** They, the problems and the fan's state share 20 KB of flash (`nvs`) with it, so it's saved only if 4 KB stays free. Otherwise it's kept in memory, with a warning.
 - Taking one in uses under 5 KB of internal RAM for a moment. The JSON of everything an app sends is taken apart in PSRAM.
-- Console `insights`: its age, the hours left, how long the last save took and how much of that flash is free. Never the sun's height, which gives away where the van is.
+- Console `insights` shows its age and the hours left, and never the sun's height, which gives away where the van is.
+
+## When the battery runs out
+
+Once a minute the hub plays the next 240 hours forward, what the panels should make less what the van should use, from what's in the battery now. The answer is that it doesn't run out, or a day and hour, or that
+it can't say. **For now it's in the log and on the console `insights` only.** The code: `panel_model.h`, `use_model.h` and `run_out.h` in `firmware/lib/core/src`, tested on invented days; `insights.cpp` brings them together.
+
+**It counts down to 10 %,** which is empty for this battery. At 10 % or less it counts down to 0 %, until the battery is over 12 % again.
+
+**The panels** lie flat, so their watts are a figure times the sine of the sun's height, one figure for each quarter of cloud cover.
+
+- They're measured only by hours when the charger was in bulk throughout, so the battery took all they gave. Rows from before the history kept the charger's state count at 98 % or less.
+- The newest hour always counts at least a tenth, so it never stops learning. A band never measured uses the worst hour there has been. With none measured at all there's no answer.
+- After two such hours, the rest of today is scaled by how today compares with what was expected.
+- **A head start:** the hub asks the phone for the weather of the days before its first measured hour, as far back as the history goes, and measures the panels by those hours too. Never the use: how the van was used then says little about how it's lived in now.
+
+**The use** is Space Beam, the fan and the rest, by the hour, from hours with at least 50 good minutes.
+
+- **Space Beam and the fan** by the watts they report, the fan's by speed. One that's on stays on as long as it usually does, or as long again as it already has. After that, or if it's off, it counts by how much of that hour of the day it's usually on.
+  What the fan's board reports is scaled by how far the total really jumps when its speed changes.
+- **The rest** is a mix of four patterns: the same hour yesterday; the usual for that hour while lived in; the usual for it while standing empty; and, for the next 3 hours only, the middle of the last 3.
+  Each counts by how well it fitted the last hours, so moving in, a heavy day or leaving shows by itself, and a short burst like a rice cooker isn't taken to last.
+- "Lived in" and "standing empty" are told apart by how far the last day was above its quietest 3 hours. Each hour teaches one or the other, or some of both, so weeks of standing empty don't wash out what living in it is like.
+
+**The answer holds steady.** Going between "doesn't run out" and a time has to last 10 min, unless Space Beam or the fan was just switched. To say it doesn't run out takes at least 5 days of forecast.
+
+**What's learned** is under 1 KB, held in PSRAM and saved to flash once an hour by the same rules as the weather. Damaged, or from another version, it's dropped with a warning and learned again.
+
+**In the log:** each change of the answer; at 8 PM what the battery should be at 8 the next morning; and then what it was, with how far off each part had been. The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
 
 ## Settings
 
@@ -269,6 +298,9 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 `fan calibrate` commands, and `touch hold` on a control, work the real devices.**
 
 ## Things that have bitten us
+
+**Code tested on the Mac**
+- Fast there isn't fast here. A loop counting back to 1970 took a Mac a moment and kept the hub from starting. Test how long a fresh start takes, not only what it answers.
 
 **Bluetooth**
 - Register the app service before scanning starts, or NimBLE stops the hub at boot.

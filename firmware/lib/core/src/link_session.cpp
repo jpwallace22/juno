@@ -102,6 +102,7 @@ LinkSession::Reply LinkSession::onMessage(const std::string& message, const Hub&
         std::string why;
         r.weather = Forecast::read(d.as<JsonObjectConst>(), why);
         if (!r.weather) r.note = "weather refused: " + why;
+        r.weatherPast = d["past"] | false;
         return r;
     }
     if (t == "told") {  // a problem the phone showed itself (docs/NOTIFICATIONS.md)

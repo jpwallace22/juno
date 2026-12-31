@@ -556,7 +556,7 @@ void printHelp() {
         "  problems                  active problems (problem kinds: the catalogue)\n"
         "  problem raise|clear <key> test a notification on demand (problem release <key> ends it)"
         "\n  clients                   Juno apps connected over Bluetooth"
-        "\n  insights                  the weather for the battery: its age, hours left, flash free"
+        "\n  insights                  when the battery runs out, and what that rests on"
         "\n  screen [reset|stress <s>] screen measurements"
         "\n  screen page <name>        show a page, as a tap would (dashboard, heater, notifications, level, fan, settings, beam)"
         "\n  touch log on|off          print where each touch lands");

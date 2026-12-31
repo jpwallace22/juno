@@ -90,7 +90,7 @@ var rules = []rule{
 	},
 	{
 		files: re(`^firmware/(src|lib/core/src)/.*\.(h|cpp)$`),
-		but:   re(`^firmware/(lib/core/src/(forecast|link_session)|src/insights)\.(h|cpp)$`),
+		but:   re(`^firmware/(lib/core/src/(forecast|link_session|run_out)|src/insights)\.(h|cpp)$`),
 		line:  re(`"forecast\.h"|\bForecast\b|(\.|->)sun\b`),
 		why:   `the sun's height gives away where the van is: only what works out the battery may see it (docs/MESSAGES.md, "Weather")`,
 	},

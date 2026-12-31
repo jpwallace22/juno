@@ -155,6 +155,66 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(ask.next(now + 900), .send)
     }
 
+    // MARK: Days gone by, for a hub that has never measured the panels
+
+    private var wanting: HubWelcome { HubWelcome(can: ["weather"], weatherGot: now, weatherSince: now - 7 * 86400) }
+
+    func testWelcomeAsksForDaysGoneBy() throws {
+        let w = try XCTUnwrap(
+            HubWelcome.decode(Data(#"{"t":"welcome","can":["weather"],"weatherSince":1798111200}"#.utf8)))
+        XCTAssertEqual(w.weatherSince, Date(timeIntervalSince1970: 1_798_111_200))
+    }
+
+    func testDaysGoneByComeAfterTheDaysAhead() {
+        var ask = WeatherAsk()
+        var w = wanting
+        w.weatherGot = nil
+        ask.welcomed(w)
+        XCTAssertEqual(ask.next(now), .fetch)
+        ask.fetching(now)
+        ask.fetched(now)
+        XCTAssertEqual(ask.next(now), .send)
+        ask.sent()
+        XCTAssertEqual(ask.next(now), .fetchPast(now - 7 * 86400))
+        ask.fetching(now)
+        XCTAssertEqual(ask.next(now + 2), .nothing)
+        ask.fetchedPast()
+        XCTAssertEqual(ask.next(now + 3), .sendPast)
+        ask.sentPast()
+        XCTAssertEqual(ask.next(now + 4), .nothing)
+    }
+
+    func testDaysGoneByAreTriedOnce() {
+        var ask = WeatherAsk()
+        ask.welcomed(wanting)
+        XCTAssertEqual(ask.next(now), .fetchPast(now - 7 * 86400))
+        ask.fetching(now)
+        ask.failedPast()
+        ask.lost()
+        ask.welcomed(wanting)
+        XCTAssertEqual(ask.next(now + 3600), .nothing)  // the days ahead go on as ever
+        XCTAssertEqual(ask.next(now + 3 * 3600), .fetch)
+    }
+
+    func testDaysGoneByRefusedAreSentAgainLater() {
+        var ask = WeatherAsk()
+        ask.welcomed(wanting)
+        ask.fetching(now)
+        ask.fetchedPast()
+        ask.sentPast()
+        ask.refused(now)
+        XCTAssertEqual(ask.next(now + 899), .nothing)
+        XCTAssertEqual(ask.next(now + 900), .sendPast)
+    }
+
+    func testDaysGoneBySayTheyAre() throws {
+        let h = [WeatherMessage.Hour(at: now, cloud: 0.5)]
+        let d = try XCTUnwrap(WeatherMessage.data(h, got: now, latitude: 1, longitude: 1, past: true))
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: d) as? [String: Any])?["past"] as? Bool, true)
+        let ahead = try XCTUnwrap(WeatherMessage.data(h, got: now, latitude: 1, longitude: 1))
+        XCTAssertNil((try JSONSerialization.jsonObject(with: ahead) as? [String: Any])?["past"])
+    }
+
     /// Closing Juno isn't a failure: the next opening asks.
     func testClosedWhileFetching() {
         var ask = WeatherAsk()

@@ -265,6 +265,7 @@ std::string welcomeJson() {
     d["cfg"] = uplink::settingsVersion();
     d["can"].add("weather");
     if (const uint32_t got = insights::weatherGot()) d["weatherGot"] = got;
+    if (const uint32_t since = insights::weatherSince()) d["weatherSince"] = since;
     std::string out;
     serializeJson(d, out);
     return out;
@@ -574,7 +575,8 @@ void poll() {
                 std::lock_guard<std::mutex> lock(mu);
                 if (Client* c = find(serial)) who = "the " + c->session.client();
             }
-            insights::weather(*r.weather, who.c_str());
+            if (r.weatherPast) insights::pastWeather(*r.weather, who.c_str());
+            else insights::weather(*r.weather, who.c_str());
         }
         if (r.leveling.ask != LinkSession::Leveling::none) {
             std::string who = "an app";

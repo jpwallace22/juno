@@ -43,7 +43,7 @@ private:
 /// Flash is written only when nobody waits, and never at the cost of the settings and the fan's state that share it.
 constexpr size_t kFlashEntry = 32;           // bytes: how `nvs` counts
 constexpr size_t kFlashKeepFree = 4 * 1024;  // bytes
-enum class SaveForecast { wait, now, noRoom };
-SaveForecast saveForecast(bool pressUnderWay, size_t freeEntries);
+enum class Saving { wait, now, noRoom };
+Saving saving(bool pressUnderWay, size_t freeEntries, size_t bytes);
 
 }  // namespace hub

@@ -247,9 +247,9 @@ The hub advertises one service as "Juno Hub", and takes two apps at a time.
 | `settings` | The fields to change |
 | `told` | This phone showed that problem itself: its `episode`, and its `id` (`<boot>.<episode>`) |
 | `leveling` | [Leveling](#leveling), on the phone: `on`, `id`, `resume` |
-| `weather` | [Weather](#weather), from the phone: `from`, `got`, `cloud`, `sun` |
+| `weather` | [Weather](#weather), from the phone: `from`, `got`, `cloud`, `sun`, `past` |
 
-The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`, [`can`](#what-each-side-understands), [`weatherGot`](#weather)), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
+The hub sends `prove`, `welcome` (`fw`, `boot`, `cfg`, [`can`](#what-each-side-understands), [`weatherGot`, `weatherSince`](#weather)), `snap`, `day`, `settings`, `problemKinds` and `leveling`, and `problems` (with `boot`) to the
 phone while the server is out of reach.
 
 ### Signing in
@@ -312,7 +312,7 @@ Every side's tests read the examples from `firmware/test/fixtures/leveling.json`
 ### Weather
 
 The next 10 days' sun, from the iPhone to the hub, to work out when the battery will run out. The hub usually has no internet and doesn't know where it is; the
-phone beside it has both. Nothing is shown from it yet.
+phone beside it has both. What the hub does with it: [`HUB.md`](HUB.md#when-the-battery-runs-out).
 
 ```mermaid
 sequenceDiagram
@@ -339,8 +339,10 @@ sequenceDiagram
 | `got` | When Apple gave it, Unix seconds, by the phone's clock |
 | `cloud` | One number an hour, 0 to 100 %. At most 240 hours; fewer is fine |
 | `sun` | As many: the sine of the sun's height × 100, averaged over the hour. 0 at night |
+| `past` | `true`: these are days gone by, not the forecast. Missing otherwise |
 
-`weatherGot` in `welcome` is the `got` of the one the hub has; missing if it has none.
+`weatherGot` in `welcome` is the `got` of the one the hub has; missing if it has none. `weatherSince`, Unix seconds, asks for the days gone by from then until now, which the hub measures the panels by;
+missing once it has them. The phone sends them after the forecast, as a second `weather`. It tries once each time Juno runs, and if Apple has none the hub does without.
 
 - **When.** Only with Juno on screen and signed in over Bluetooth, and only if the hub's is 3 h old. The hub says how old its is, so two phones don't both ask, and
   one that has lost it gets another at once. After a failure the phone waits 15 min. One the hub didn't get is sent again without asking Apple again.

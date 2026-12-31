@@ -15,17 +15,20 @@ public enum WeatherMessage {
     }
 
     /// What's sent. The place itself never is. Hours after a gap are left out, as the hub counts them from the first. Nil if there are none.
-    public static func data(_ hours: [Hour], got: Date, latitude: Double, longitude: Double) -> Data? {
+    public static func data(_ hours: [Hour], got: Date, latitude: Double, longitude: Double, past: Bool = false)
+        -> Data?
+    {
         guard let first = hours.first?.at else { return nil }
         let row = hours.prefix(most).enumerated().prefix {
             abs($0.element.at.timeIntervalSince(first) - Double($0.offset) * 3600) < 1
         }.map(\.element)
         func percent(_ v: Double) -> Int { Int((min(1, max(0, v)) * 100).rounded()) }
-        let message: [String: Any] = [
+        var message: [String: Any] = [
             "t": "weather", "from": Int(first.timeIntervalSince1970), "got": Int(got.timeIntervalSince1970),
             "cloud": row.map { percent($0.cloud) },
             "sun": row.map { percent(SunHeight.overHour(latitude: latitude, longitude: longitude, from: $0.at)) },
         ]
+        if past { message["past"] = true }
         return try? JSONSerialization.data(withJSONObject: message)
     }
 }
@@ -34,16 +37,19 @@ public enum WeatherMessage {
 public struct HubWelcome: Equatable, Sendable, Decodable {
     public var can: [String]
     public var weatherGot: Date?  // when Apple gave the one it has
+    public var weatherSince: Date?  // it wants the days gone by from then on, to measure the panels by
 
-    public init(can: [String], weatherGot: Date?) {
+    public init(can: [String], weatherGot: Date?, weatherSince: Date? = nil) {
         self.can = can
         self.weatherGot = weatherGot
+        self.weatherSince = weatherSince
     }
-    private enum Key: String, CodingKey { case can, weatherGot }
+    private enum Key: String, CodingKey { case can, weatherGot, weatherSince }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         can = try c.decodeIfPresent([String].self, forKey: .can) ?? []
         weatherGot = try c.decodeIfPresent(Double.self, forKey: .weatherGot).map(Date.init(timeIntervalSince1970:))
+        weatherSince = try c.decodeIfPresent(Double.self, forKey: .weatherSince).map(Date.init(timeIntervalSince1970:))
     }
     public static func decode(_ message: Data) -> HubWelcome? {
         try? JSONDecoder().decode(HubWelcome.self, from: message)
@@ -53,7 +59,7 @@ public struct HubWelcome: Equatable, Sendable, Decodable {
 /// When the phone asks Apple for the weather, and when it gives it to the hub: only signed in to a hub that takes it, and only when that one's is old.
 /// One request at a time, and none soon after a failure.
 public struct WeatherAsk: Sendable {
-    public enum Next: Equatable, Sendable { case nothing, fetch, send, giveUp }
+    public enum Next: Equatable, Sendable { case nothing, fetch, send, fetchPast(Date), sendPast, giveUp }
 
     static let old: TimeInterval = 3 * 3600
     static let again: TimeInterval = 15 * 60
@@ -65,6 +71,9 @@ public struct WeatherAsk: Sendable {
     private var have: Date?  // the phone's own last one
     private var since: Date?  // fetching
     private var notBefore: Date?
+    private enum Past: Sendable { case notYet, have, sent, failed }
+    private var past = Past.notYet  // tried once each time Juno runs
+    private var lastSentPast = false
 
     public init() {}
 
@@ -73,8 +82,16 @@ public struct WeatherAsk: Sendable {
 
     public func next(_ now: Date) -> Next {
         if let since { return now.timeIntervalSince(since) >= Self.within ? .giveUp : .nothing }
-        guard let hub, hub.can.contains("weather"), !fresh(hub.weatherGot, now) else { return .nothing }
+        guard let hub, hub.can.contains("weather") else { return .nothing }
         if let notBefore, now < notBefore { return .nothing }
+        if fresh(hub.weatherGot, now) {
+            guard let from = hub.weatherSince else { return .nothing }
+            switch past {
+            case .notYet: return .fetchPast(from)
+            case .have: return .sendPast
+            case .sent, .failed: return .nothing
+            }
+        }
         return fresh(have, now) ? .send : .fetch
     }
     private func fresh(_ got: Date?, _ now: Date) -> Bool {
@@ -91,14 +108,30 @@ public struct WeatherAsk: Sendable {
         since = nil
         notBefore = now + Self.again
     }
+    public mutating func fetchedPast() {
+        since = nil
+        past = .have
+    }
+    /// The days ahead don't wait for it.
+    public mutating func failedPast() {
+        since = nil
+        past = .failed
+    }
     /// Juno closed: not a failure.
     public mutating func stopped() { since = nil }
 
     /// Written. If the hub didn't get it after all, its next welcome says so.
-    public mutating func sent() { hub?.weatherGot = have }
+    public mutating func sent() {
+        hub?.weatherGot = have
+        lastSentPast = false
+    }
+    public mutating func sentPast() {
+        past = .sent
+        lastSentPast = true
+    }
     /// The hub had no room for it.
     public mutating func refused(_ now: Date) {
-        hub?.weatherGot = nil
+        if lastSentPast { past = .have } else { hub?.weatherGot = nil }
         notBefore = now + Self.again
     }
 }

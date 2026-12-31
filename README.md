@@ -47,8 +47,8 @@ flowchart LR
 - **In the van**, the phone and watch talk to the hub over Bluetooth.
 - **Away**, Starlink on: the hub connects to the server, which relays it to Juno.
 - **The weather** reaches the hub through the iPhone, which knows where the van is and usually has internet. With Juno open beside the van, it asks Apple when the hub's
-  forecast is 3 hours old and hands over the next 10 days over Bluetooth, never the place itself. It's for working out when the battery will run out; nothing shows it yet
-  ([the handoff](docs/MESSAGES.md#weather)).
+  forecast is 3 hours old and hands over the next 10 days over Bluetooth, never the place itself. From it the hub works out when the battery will run out
+  ([how](docs/HUB.md#when-the-battery-runs-out)); no screen shows that yet.
 - **Offline** is normal: the hub keeps history, notifications and logs, and catches the server up later.
 
 ## Devices

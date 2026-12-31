@@ -14,6 +14,8 @@ final class VanWeather: NSObject {
     private var ask = WeatherAsk()
     private var work: Task<Void, Never>?
     private var message: Data?  // the last one, until the hub has it
+    private var past: Data?  // the days gone by, the same
+    private var fetchingPast = false
     private var failing = false  // logged when it starts and when it clears
 
     private let places = CLLocationManager()
@@ -34,7 +36,12 @@ final class VanWeather: NSObject {
         if hub.state != .signedIn { ask.lost() }
         switch ask.next(.now) {
         case .nothing: break
-        case .fetch: fetch()
+        case .fetch: fetch(since: nil)
+        case .fetchPast(let from): fetch(since: from)
+        case .sendPast:
+            guard let past, hub.sendWeather(past) else { return }
+            ask.sentPast()
+            Log.info("weather: the days gone by sent to the hub")
         case .send:
             guard let message, hub.sendWeather(message) else { return }  // a press goes first
             ask.sent()
@@ -61,13 +68,19 @@ final class VanWeather: NSObject {
     }
 
     private func failed(_ why: String) {
+        if fetchingPast {
+            ask.failedPast()
+            return Log.warn("weather: the days gone by: \(why)")
+        }
         ask.failed(.now)
         if !failing { Log.warn("weather: \(why)") }
         failing = true
     }
 
-    private func fetch() {
+    /// The days ahead, or those from `since` until now.
+    private func fetch(since: Date?) {
         ask.fetching(.now)
+        fetchingPast = since != nil
         work = Task {
             do {
                 let began = ContinuousClock.now
@@ -77,19 +90,27 @@ final class VanWeather: NSObject {
                 let forecast = try await WeatherService.shared.weather(
                     for: place,
                     including: .hourly(
-                        startDate: hour, endDate: hour + Double(WeatherMessage.most) * 3600))
+                        startDate: since ?? hour,
+                        endDate: since == nil ? hour + Double(WeatherMessage.most) * 3600 : hour))
                 try Task.checkCancellation()
-                let hours = forecast.filter { $0.date >= hour }.map {
+                let hours = forecast.filter { $0.date >= since ?? hour }.map {
                     WeatherMessage.Hour(at: $0.date, cloud: $0.cloudCover)
                 }
-                message = WeatherMessage.data(
-                    hours, got: .now, latitude: place.coordinate.latitude, longitude: place.coordinate.longitude)
-                guard message != nil else { return failed("Apple sent no hours") }
-                ask.fetched(.now)
-                failing = false
+                let made = WeatherMessage.data(
+                    hours, got: .now, latitude: place.coordinate.latitude, longitude: place.coordinate.longitude,
+                    past: since != nil)
+                guard let made else { return failed("Apple sent no hours") }
+                if since == nil {
+                    message = made
+                    ask.fetched(.now)
+                    failing = false
+                } else {
+                    past = made
+                    ask.fetchedPast()
+                }
                 let ms = { (d: Duration) in Int(d / .milliseconds(1)) }
                 Log.info(
-                    "weather: \(hours.count) hours from Apple in \(ms(.now - found)) ms, the place in \(ms(found - began)) ms"
+                    "weather: \(hours.count) hours\(since == nil ? "" : " gone by") from Apple in \(ms(.now - found)) ms, the place in \(ms(found - began)) ms"
                 )
             } catch {
                 if !Task.isCancelled { failed(Self.words(error)) }
