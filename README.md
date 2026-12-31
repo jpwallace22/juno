@@ -19,10 +19,12 @@ flowchart LR
     SOL[Victron solar charger]
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
-    AIR["SCD41 air sensor<br/>CO₂, temperature, humidity"]
-    TILT[MPU-6050 tilt sensor]
     DISH[Starlink Mini]
-    HUB["Hub: ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
+    subgraph BOX["The hub"]
+      AIR["SCD41 air sensor<br/>CO₂, temperature, humidity"]
+      TILT[MPU-6050 tilt sensor]
+      HUB["ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
+    end
     NEAR["Juno on iPhone<br/>and Apple Watch"]
   end
   SRV["Cloudflare server<br/>Worker + Durable Object"]
@@ -39,8 +41,8 @@ flowchart LR
   SOL -->|broadcast| HUB
   PRO -->|broadcast| HUB
   FRI -->|broadcast| HUB
-  AIR -->|"wired, I2C"| HUB
-  TILT -->|"wired, I2C"| HUB
+  AIR -->|I2C| HUB
+  TILT -->|I2C| HUB
   DISH -->|Wi-Fi| HUB
   HUB <-->|Bluetooth| NEAR
   WX -->|"10 days of cloud,<br/>iPhone only"| NEAR
