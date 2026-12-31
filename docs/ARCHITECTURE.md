@@ -63,14 +63,14 @@ Every piece has one owner. Others may keep a copy to show, never to decide by.
 | Readings, and what they mean | Hub | Memory (`hub::state`) | The server's latest snapshot (`kv`). The apps while open. The widget's and complication's last |
 | Settings | Hub | Flash | `kv` on the server, where they can be edited too ([below](#settings)) |
 | History, 7 days | Hub | Memory that survives a restart, not a power cut | `history` on the server |
-| History, 8 to 30 days | Server | `history` | None |
+| History, 8 to 45 days | Server | `history` | None |
 | 24-hour graphs, today's lows, highs and solar total, the notification catalogue | Hub | Worked out | `kv` |
 | What's wrong now | Hub | Flash, when it changes | `problems` |
 | Who's been told, and what's still to be sent | Server | `deliveries`, until 30 days after the problem | None |
 | Phones and badges | Server | `devices` | None |
 | Lock and engine presses | Server | `van`, for 14 days | The app that pressed |
-| Log lines | Whoever wrote them | Hub: memory that survives a restart. Apps: a file | `logs`, for 14 days |
-| Hub health | Hub | Memory | `health`, a sample every 5 min for 14 days |
+| Log lines | Whoever wrote them | Hub: memory that survives a restart. Apps: a file | `logs`, for 45 days |
+| Hub health | Hub | Memory | `health`, a sample every 5 min for 45 days |
 | The fan's state, timer and calibration | Hub | Memory, and flash for what a power cut would lose | The snapshot |
 | Starlink's sign-in | Hub | A flash partition of its own | None. Never in a message or a log |
 | The coming days' weather | Hub | Memory, and flash when a new one comes. It runs out after 10 days | None. Never in a snapshot, a log or the server: it gives away where the van is |

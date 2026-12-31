@@ -13,7 +13,7 @@ int countsDownTo(float percent, int before) {
 }
 
 Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel& use,
-                  const BatteryNow& battery, int to, int64_t now, int hourOfDay, int64_t wanted) {
+                  const BatteryNow& battery, int to, int64_t now, int hourOfDay, const Outlook::Times& wanted) {
     Outlook o;
     o.runOut.to = to;
     if (!forecast || !panels.known() || !use.known() || battery.fullAh <= 0) return o;
@@ -29,9 +29,14 @@ Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float toda
         if (!sky.ok) break;
         float in = panels.watts(sky.sun, sky.cloud).value_or(0);
         if (hourOfDay + i < 24) in *= today;
-        const float net = in - use.at(i, h);  // W
+        const float uses = use.at(i, h);
+        const float net = in - uses;  // W
+        const auto part24 = float(std::clamp<int64_t>(now + 86400 - from, 0, until - from)) / 3600;
+        o.usedWh += uses * part24, o.madeWh += in * part24;
         const auto level = [&](int64_t t) { return std::min(full, left + net * float(t - from) / 3600); };
-        if (wanted >= from && wanted <= until) o.percentThen = std::max(level(wanted), 0.0f) / full * 100;
+        for (size_t w = 0; w < wanted.size(); w++)
+            if (wanted[w] >= from && wanted[w] <= until)
+                o.percentThen[w] = std::max(level(wanted[w]), 0.0f) / full * 100;
         const float then = level(until);
         if (!out && then <= floor) {
             out = true;
@@ -40,7 +45,7 @@ Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float toda
             o.runOut.at = from + int64_t(part * float(until - from));
         }
         left = std::max(then, 0.0f);
-        if (out && until >= wanted) break;
+        if (out && i >= 24 && until >= *std::max_element(wanted.begin(), wanted.end())) break;
     }
     if (!out && forecast->hoursLeft(now) >= kNeverNeedsHours) o.runOut.kind = RunOut::Kind::never;
     return o;
@@ -64,19 +69,9 @@ bool SteadyRunOut::feed(const RunOut& now, int64_t at) {
     return show();
 }
 
-uint32_t Learned::pastWantedFrom(uint32_t oldest, uint32_t hourNow) const {
+uint32_t LearnedPanels::pastWantedFrom(uint32_t oldest, uint32_t hourNow) const {
     const uint32_t from = std::max(oldest, hourNow - 7 * 24);
     return pastSeen || from >= pastEnds(hourNow) ? 0 : from;
-}
-
-std::unique_ptr<Learned> Learned::load(const void* data, size_t n) {
-    static_assert(std::is_trivially_copyable_v<Learned>);
-    if (n != sizeof(Learned)) return nullptr;
-    auto l = std::make_unique<Learned>();
-    std::memcpy(l.get(), data, n);
-    if (l->version != kVersion || !l->panels.sound() || !l->use.sound() || !std::isfinite(l->expectedPct))
-        return nullptr;
-    return l;
 }
 
 }  // namespace hub

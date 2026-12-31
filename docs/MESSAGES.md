@@ -83,7 +83,7 @@ None is ever sent over Bluetooth, where anyone near could hear it. The van's is 
 | `POST /devices/seen` | Juno was opened on that phone: its badge goes to zero |
 | `POST /notify/test` | A test notification to every phone |
 
-**What the server keeps:** the latest snapshot, 30 days of history, 14 days of logs (at most 50,000 lines) and health samples,
+**What the server keeps:** the latest snapshot, 45 days of history, 45 days of logs (at most 100,000 lines) and health samples,
 the hub's settings, and which phones were told about which problem or press, for 30 days after it. It has to stay on Cloudflare's free plan, so live snapshots
 are saved at most once a minute.
 
@@ -342,7 +342,7 @@ sequenceDiagram
 | `past` | `true`: these are days gone by, not the forecast. Missing otherwise |
 
 `weatherGot` in `welcome` is the `got` of the one the hub has; missing if it has none. `weatherSince`, Unix seconds, asks for the days gone by from then until now, which the hub measures the panels by;
-missing once it has them. The phone sends them after the forecast, as a second `weather`. It tries once each time Juno runs, and if Apple has none the hub does without.
+missing once it has them. The phone sends them after the forecast, as a second `weather`. It sends them each time the hub asks at sign-in. If Apple has none it tries again after 3 h, and the hub does without meanwhile.
 
 - **When.** Only with Juno on screen and signed in over Bluetooth, and only if the hub's is 3 h old. The hub says how old its is, so two phones don't both ask, and
   one that has lost it gets another at once. After a failure the phone waits 15 min. One the hub didn't get is sent again without asking Apple again.

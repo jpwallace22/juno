@@ -106,16 +106,16 @@ describe("history and settings", () => {
     hub.close();
   });
 
-  it("keeps 30 days of history", async () => {
+  it("keeps 45 days of history", async () => {
     const hub = await connect("/hub", HUB);
     hub.send(hello("boot-1"));
     await hub.nextOfType("welcome");
     const newest = 29_500_000;
-    hub.send({ t: "hist", rows: [row(newest - 31 * 24 * 60, 50), row(newest - 29 * 24 * 60, 51), row(newest, 52)] });
+    hub.send({ t: "hist", rows: [row(newest - 46 * 24 * 60, 50), row(newest - 44 * 24 * 60, 51), row(newest, 52)] });
     await settle();
     const { rows } = (await (await request("/history?since=0")).json()) as { rows: number[][] };
-    expect(rows.map((r) => r[0])).not.toContain(newest - 31 * 24 * 60);
-    expect(rows.map((r) => r[0])).toContain(newest - 29 * 24 * 60);
+    expect(rows.map((r) => r[0])).not.toContain(newest - 46 * 24 * 60);
+    expect(rows.map((r) => r[0])).toContain(newest - 44 * 24 * 60);
     hub.close();
   });
 

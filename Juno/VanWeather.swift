@@ -69,7 +69,7 @@ final class VanWeather: NSObject {
 
     private func failed(_ why: String) {
         if fetchingPast {
-            ask.failedPast()
+            ask.failedPast(.now)
             return Log.warn("weather: the days gone by: \(why)")
         }
         ask.failed(.now)

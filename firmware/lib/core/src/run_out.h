@@ -1,8 +1,12 @@
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
+#include <type_traits>
 
 #include "forecast.h"
 #include "panel_model.h"
@@ -30,12 +34,14 @@ constexpr int kNeverNeedsHours = 5 * 24;  // of forecast left, to say it doesn't
 int countsDownTo(float percent, int before);
 
 struct Outlook {
+    using Times = std::array<int64_t, 3>;  // Unix seconds, soonest first; 0: none
     RunOut runOut;
-    std::optional<float> percentThen;  // at `wanted`
+    std::array<std::optional<float>, 3> percentThen;  // at each of `wanted`
+    float usedWh = 0, madeWh = 0;                     // over the next 24 hours; made: what the panels could
 };
 /// `hourOfDay`: local, now. `today`: PanelsToday's factor, until midnight. `forecast` may be null.
 Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel& use,
-                  const BatteryNow& battery, int to, int64_t now, int hourOfDay, int64_t wanted = 0);
+                  const BatteryNow& battery, int to, int64_t now, int hourOfDay, const Outlook::Times& wanted = {});
 
 /// What's shown: a change of kind has to hold for 10 minutes.
 class SteadyRunOut {
@@ -52,25 +58,40 @@ private:
     bool any_ = false;
 };
 
-/// All that's learned, as it's saved.
-struct Learned {
-    static constexpr uint32_t kVersion = 3;
+/// What's learned, as it's saved: two records, each with its own version. Changing how one works must not cost the other: the panels take a
+/// week of sun to measure again.
+struct LearnedPanels {
+    static constexpr uint32_t kVersion = 1;
     uint32_t version = kVersion;
-    PanelModel panels;
-    UseModel use;
-    float expectedPct = -1;   // at `expectedAt`, said the evening before
-    uint32_t expectedAt = 0;  // Unix seconds
-
-    uint32_t firstMeasured = 0;  // the first hour the panels were measured in, as it happened; 0: none yet
+    PanelModel model;
+    uint32_t firstMeasured = 0;  // the first hour they were measured in, as it happened; 0: none yet
     uint32_t pastSeen = 0;       // 1: the days before that have been looked at
 
-    /// The history from before the first measured hour can measure the panels too, given its weather. The hour (Unix time ÷ 3600)
+    /// The history from before the first measured hour can measure them too, given its weather. The hour (Unix time ÷ 3600)
     /// it wants that from; 0: it has seen it, or holds nothing older. `oldest`: the history's first whole hour.
     uint32_t pastWantedFrom(uint32_t oldest, uint32_t hourNow) const;
     uint32_t pastEnds(uint32_t hourNow) const { return firstMeasured ? firstMeasured : hourNow; }
-
-    /// Nothing if it's from another version, or damaged.
-    static std::unique_ptr<Learned> load(const void* data, size_t n);
+    bool sound() const { return model.sound(); }
 };
+struct LearnedUse {
+    static constexpr uint32_t kVersion = 1;
+    uint32_t version = kVersion;
+    UseModel model;
+    float expectedPct = -1;   // at `expectedAt`, said the evening before
+    uint32_t expectedAt = 0;  // Unix seconds
+    bool sound() const { return model.sound() && std::isfinite(expectedPct); }
+};
+
+/// Nothing if it can't be used, and then `why`.
+template <typename T>
+std::unique_ptr<T> loadLearned(const void* data, size_t n, const char*& why) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    auto l = std::make_unique<T>();
+    if (n == sizeof(T)) std::memcpy(static_cast<void*>(l.get()), data, n);
+    if (n != sizeof(T) || l->version != T::kVersion) why = "it's from another version";
+    else if (!l->sound()) why = "it's damaged";
+    else return l;
+    return nullptr;
+}
 
 }  // namespace hub

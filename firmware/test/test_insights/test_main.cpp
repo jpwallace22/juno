@@ -228,9 +228,9 @@ void test_one_odd_hour_moves_it_a_bit() {
     const float tv = adds(19, 3, [](auto& x) { x.rest += 60; });
     printf("added to the next 10 days: rice cooker %.0f Wh, an hour of fan %.0f, an evening of TV %.0f\n", double(rice),
            double(fan), double(tv));
-    TEST_ASSERT_TRUE(rice > 50 && rice < 400);
-    TEST_ASSERT_TRUE(fan > 13 && fan < 4 * 27);
-    TEST_ASSERT_TRUE(tv > 90 && tv < 4 * 180);
+    TEST_ASSERT_TRUE(rice > 50 && rice <= 550);
+    TEST_ASSERT_TRUE(fan > 13 && fan <= 180);
+    TEST_ASSERT_TRUE(tv > 90 && tv < 4.5f * 180);
 }
 
 /// The fan was once taken to run for 10 days from its first minute.
@@ -265,7 +265,6 @@ void test_the_fan_every_night() {
     l.live(120, standing), l.live(7 * 24, night);
     float nights = 0, days = 0;
     for (int i = 24; i < 48; i++) (i % 24 >= 21 || i % 24 < 7 ? nights : days) += l.use.at(i, i % 24);
-    // After a week, most of it: the newest day counts 15 %, so a new habit is learned over a week or two.
     TEST_ASSERT_TRUE(nights > 10 * 20 + 270 * 2 / 3 && nights < 10 * 20 + 270 * 1.1f);
     TEST_ASSERT_FLOAT_WITHIN(60, 14 * 20, days);
 }
@@ -282,6 +281,35 @@ void test_heavy_days_and_rain() {
     });
     TEST_ASSERT_TRUE(l.whAhead(72) > usual + 3 * 15 * 80 * .6f);
     TEST_ASSERT_EQUAL(int(RunOut::Kind::at), int(l.ends(90, *f).kind));
+}
+
+/// How much of a change is expected of the next 24 hours, after living it from 8 AM for so long.
+static float caughtUp(int hours, std::function<Van::Hour(int)> how) {
+    Life l;
+    l.live(14 * 24 + 8, standing), l.live(hours, how);
+    float before = 0, after = 0;
+    for (int h = 0; h < 24; h++) {
+        const Van::Hour a = standing(h), b = how(h);
+        before += a.rest, after += b.rest + b.beam + b.fan;
+    }
+    return 100 * (l.whAhead(24) - before) / (after - before);
+}
+void test_it_catches_up_in_a_day() {
+    const float half = caughtUp(12, living), day = caughtUp(24, living), two = caughtUp(48, living);
+    printf("moved in: %.0f %% after 12 h, %.0f after a day, %.0f after two\n", double(half), double(day), double(two));
+    TEST_ASSERT_TRUE(half >= 60);
+    // And from then on at any time of day: it once fell back each morning, taking a quiet night for leaving.
+    for (int h = 24; h <= 96; h++) {
+        const float c = caughtUp(h, living);
+        TEST_ASSERT_TRUE_MESSAGE(c >= 85 && c <= 100, std::to_string(h).c_str());
+    }
+}
+void test_a_nights_fan_is_known_by_morning() {
+    const auto night = [](int h) { return Van::Hour{.rest = 20, .fan = h >= 21 || h < 7 ? 27.f : 0.f}; };
+    const float morning = caughtUp(24, night), evening = caughtUp(36, night), third = caughtUp(72, night);
+    printf("fan at night: %.0f %% the next morning, %.0f that evening, %.0f after three nights\n", double(morning),
+           double(evening), double(third));
+    TEST_ASSERT_TRUE(morning >= 80 && evening >= 80 && third >= 88);
 }
 
 void test_moving_in_and_leaving() {
@@ -398,8 +426,13 @@ void test_what_it_will_be_in_the_morning() {
     l.live(72 + 20, standing);
     const auto f = weather(l.hour, 240, [](int) { return 0; });
     const int64_t now = int64_t(l.hour) * 3600;
-    const auto o = lookAhead(f.get(), panels(), 1, l.use, {80, .8f * kFullAh, kFullAh}, 10, now, 20, now + 12 * 3600);
-    TEST_ASSERT_FLOAT_WITHIN(.5f, 80 - 12 * 20 / 35.84f, *o.percentThen);
+    const auto o = lookAhead(f.get(), panels(), 1, l.use, {80, .8f * kFullAh, kFullAh}, 10, now, 20,
+                             {now + 12 * 3600, now + 60 * 3600, now + 400 * 3600});
+    TEST_ASSERT_FLOAT_WITHIN(.5f, 80 - 12 * 20 / 35.84f, *o.percentThen[0]);
+    TEST_ASSERT_TRUE(*o.percentThen[1] > 85);         // two sunny days on, at 8 AM again
+    TEST_ASSERT_FALSE(o.percentThen[2].has_value());  // past the forecast
+    TEST_ASSERT_FLOAT_WITHIN(10, 24 * 20, o.usedWh);
+    TEST_ASSERT_FLOAT_WITHIN(5, 400 * 2.36f, o.madeWh);
 }
 
 void test_it_holds_steady() {
@@ -434,31 +467,56 @@ void test_a_hub_that_has_learned_nothing_yet_is_as_quick() {
 
 // MARK: Kept
 
+template <typename T>
+static std::unique_ptr<T> back(const T& v, size_t n = sizeof(T)) {
+    const char* why = nullptr;
+    auto l = loadLearned<T>(&v, n, why);
+    TEST_ASSERT_TRUE((l == nullptr) == (why != nullptr));  // it always says why
+    return l;
+}
 void test_saved_and_back() {
     Life l;
     l.live(60, living);
-    Learned a;
-    a.panels = panels(), a.use = l.use;
-    std::vector<uint8_t> flash(sizeof a);
-    std::memcpy(flash.data(), &a, sizeof a);
-    printf("learned: %u bytes\n", unsigned(sizeof a));
-    TEST_ASSERT_TRUE(sizeof a < 500);
-    const auto b = Learned::load(flash.data(), flash.size());
-    TEST_ASSERT_TRUE(b != nullptr);
-    TEST_ASSERT_EQUAL_FLOAT(a.use.usual[12], b->use.usual[12]);
-    TEST_ASSERT_TRUE(Learned::load(flash.data(), flash.size() - 1) == nullptr);
-    std::vector<uint8_t> blank(sizeof a, 0xFF);
-    TEST_ASSERT_TRUE(Learned::load(blank.data(), blank.size()) == nullptr);
-    a.use.usual[3] = NAN;
-    TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
-    a.use.usual[3] = 1, a.use.lastHour = UINT32_MAX - 5;
-    TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
-    a.use.lastHour = 500000, a.version--;
-    TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
+    LearnedPanels p;
+    p.model = panels(), p.firstMeasured = 77;
+    LearnedUse u;
+    u.model = l.use, u.expectedPct = 62;
+    printf("learned: %u bytes of panels, %u of use\n", unsigned(sizeof p), unsigned(sizeof u));
+    TEST_ASSERT_TRUE(sizeof p + sizeof u < 500);
+    TEST_ASSERT_EQUAL(77, back(p)->firstMeasured);
+    TEST_ASSERT_EQUAL_FLOAT(u.model.usual[12], back(u)->model.usual[12]);
+    Life again;
+    again.hour = l.hour, again.use = back(u)->model;
+    TEST_ASSERT_EQUAL_FLOAT(l.whAhead(24), again.whAhead(24));
+    TEST_ASSERT_TRUE(back(p, sizeof p - 1) == nullptr);
+    TEST_ASSERT_TRUE(back(u, sizeof u - 1) == nullptr);
+    std::vector<uint8_t> blank(sizeof u + sizeof p, 0xFF);
+    const char* why = nullptr;
+    TEST_ASSERT_TRUE(loadLearned<LearnedUse>(blank.data(), sizeof u, why) == nullptr);
+    TEST_ASSERT_TRUE(loadLearned<LearnedPanels>(blank.data(), sizeof p, why) == nullptr);
+    u.model.usual[3] = NAN;
+    TEST_ASSERT_TRUE(back(u) == nullptr);
+    u.model.usual[3] = 1, u.model.lastHour = UINT32_MAX - 5;
+    TEST_ASSERT_TRUE(back(u) == nullptr);
+    u.model.lastHour = 500000;
+    TEST_ASSERT_TRUE(back(u) != nullptr);
+}
+
+/// Every change to how use is predicted once cost the panels' measurements, and the owner a walk to the van.
+void test_one_changing_leaves_the_other() {
+    LearnedPanels p;
+    p.model = panels();
+    LearnedUse u;
+    u.version++;
+    TEST_ASSERT_TRUE(back(u) == nullptr);
+    TEST_ASSERT_TRUE(back(p)->model.known());
+    u.version--, p.version++;
+    TEST_ASSERT_TRUE(back(u) != nullptr);
+    TEST_ASSERT_TRUE(back(p) == nullptr);
 }
 
 void test_it_asks_for_the_days_before_it_began() {
-    Learned l;
+    LearnedPanels l;
     const uint32_t now = 1000;
     TEST_ASSERT_EQUAL(900, l.pastWantedFrom(900, now));
     TEST_ASSERT_EQUAL(1000 - 168, l.pastWantedFrom(100, now));  // no more than the history holds
@@ -487,6 +545,8 @@ int main() {
     RUN_TEST(test_an_evening_of_tv_in_the_sun);
     RUN_TEST(test_the_fan_every_night);
     RUN_TEST(test_heavy_days_and_rain);
+    RUN_TEST(test_it_catches_up_in_a_day);
+    RUN_TEST(test_a_nights_fan_is_known_by_morning);
     RUN_TEST(test_moving_in_and_leaving);
     RUN_TEST(test_hours_missed);
     RUN_TEST(test_the_worked_example);
@@ -497,6 +557,7 @@ int main() {
     RUN_TEST(test_it_holds_steady);
     RUN_TEST(test_a_hub_that_has_learned_nothing_yet_is_as_quick);
     RUN_TEST(test_saved_and_back);
+    RUN_TEST(test_one_changing_leaves_the_other);
     RUN_TEST(test_it_asks_for_the_days_before_it_began);
     return UNITY_END();
 }

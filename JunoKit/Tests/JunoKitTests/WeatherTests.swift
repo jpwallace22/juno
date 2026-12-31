@@ -184,16 +184,35 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(ask.next(now + 4), .nothing)
     }
 
-    func testDaysGoneByAreTriedOnce() {
+    /// A hub that starts over asks again, and Juno needn't be quit and opened for it.
+    func testDaysGoneByAreSentWheneverTheHubAsks() {
+        var ask = WeatherAsk()
+        for t in [now, now + 60] {
+            ask.welcomed(wanting)
+            XCTAssertEqual(ask.next(t), .fetchPast(now - 7 * 86400))
+            ask.fetching(t)
+            ask.fetchedPast()
+            XCTAssertEqual(ask.next(t + 1), .sendPast)
+            ask.sentPast()
+            XCTAssertEqual(ask.next(t + 2), .nothing)  // once for each time it asks
+        }
+        ask.lost()
+        ask.welcomed(hub(got: 0))  // it has them
+        XCTAssertEqual(ask.next(now + 70), .nothing)
+    }
+
+    func testDaysGoneByFailingWaitThreeHours() {
         var ask = WeatherAsk()
         ask.welcomed(wanting)
-        XCTAssertEqual(ask.next(now), .fetchPast(now - 7 * 86400))
         ask.fetching(now)
-        ask.failedPast()
+        ask.failedPast(now)
+        XCTAssertEqual(ask.next(now + 60), .nothing)
         ask.lost()
-        ask.welcomed(wanting)
-        XCTAssertEqual(ask.next(now + 3600), .nothing)  // the days ahead go on as ever
-        XCTAssertEqual(ask.next(now + 3 * 3600), .fetch)
+        var later = wanting
+        later.weatherGot = now + 3 * 3600 - 10  // the days ahead go on as ever
+        ask.welcomed(later)
+        XCTAssertEqual(ask.next(now + 3 * 3600 - 1), .nothing)
+        XCTAssertEqual(ask.next(now + 3 * 3600), .fetchPast(now - 7 * 86400))
     }
 
     func testDaysGoneByRefusedAreSentAgainLater() {

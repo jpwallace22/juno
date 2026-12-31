@@ -63,6 +63,7 @@ public struct WeatherAsk: Sendable {
 
     static let old: TimeInterval = 3 * 3600
     static let again: TimeInterval = 15 * 60
+    static let pastAgain: TimeInterval = 3 * 3600
     static let within: TimeInterval = 60
     /// Two clocks can differ this much. Further ahead, one of them was wrong.
     static let ahead: TimeInterval = 5 * 60
@@ -71,13 +72,18 @@ public struct WeatherAsk: Sendable {
     private var have: Date?  // the phone's own last one
     private var since: Date?  // fetching
     private var notBefore: Date?
-    private enum Past: Sendable { case notYet, have, sent, failed }
-    private var past = Past.notYet  // tried once each time Juno runs
+    private enum Past: Sendable { case notYet, have, sent }
+    private var past = Past.notYet
+    private var pastNotBefore: Date?
     private var lastSentPast = false
 
     public init() {}
 
-    public mutating func welcomed(_ w: HubWelcome) { hub = w }
+    /// A hub that asks for the days gone by hasn't got them, whatever was sent before.
+    public mutating func welcomed(_ w: HubWelcome) {
+        hub = w
+        if w.weatherSince != nil, past == .sent { past = .notYet }
+    }
     public mutating func lost() { hub = nil }
 
     public func next(_ now: Date) -> Next {
@@ -87,9 +93,11 @@ public struct WeatherAsk: Sendable {
         if fresh(hub.weatherGot, now) {
             guard let from = hub.weatherSince else { return .nothing }
             switch past {
-            case .notYet: return .fetchPast(from)
+            case .notYet:
+                if let pastNotBefore, now < pastNotBefore { return .nothing }
+                return .fetchPast(from)
             case .have: return .sendPast
-            case .sent, .failed: return .nothing
+            case .sent: return .nothing
             }
         }
         return fresh(have, now) ? .send : .fetch
@@ -113,9 +121,9 @@ public struct WeatherAsk: Sendable {
         past = .have
     }
     /// The days ahead don't wait for it.
-    public mutating func failedPast() {
+    public mutating func failedPast(_ now: Date) {
         since = nil
-        past = .failed
+        pastNotBefore = now + Self.pastAgain
     }
     /// Juno closed: not a failure.
     public mutating func stopped() { since = nil }

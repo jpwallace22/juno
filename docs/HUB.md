@@ -216,17 +216,26 @@ how cloudy it is (4 steps). The cloud is Apple's total: low and middle cloud alo
 
 **The use** is a rolling average of the total, whatever is using it, from hours with at least 50 good minutes. The battery and the charger are read a moment apart, so a minute can be off either way; it evens out over the hour. Two figures are learned:
 
-- **The usual for each hour of the day.** The newest day counts 15 % (the first few, more), so older ones fade out.
-- **How far above or below that it's been lately,** over the last 24 hours. It's added to the hours ahead, fading over 48 hours.
+- **The usual for each hour of the day.** The newest day counts 30 % (the first few, more), so about two thirds of it is the last 3 days.
+- **How far above or below that the last 24 hours were.** It's added to the hours ahead, fading over 48 hours. All 24 count alike, so a quiet night isn't taken for leaving, nor a busy evening for a heavier life.
 
-Every hour moves both in proportion, once it's over: an odd one a little, several heavy days a lot. Nothing changes the moment something is switched on. Moving in or leaving takes a day or two to show, a new habit a week or two.
+Every hour moves both in proportion, once it's over: an odd one a little, several heavy days a lot. Nothing changes the moment something is switched on. Moving in, leaving or a new habit is mostly there after a day.
 An hour of the day never seen counts as the average of the others, and with less than a day seen there's no answer. After a new start it learns from the 7 days of history.
 
 **The answer holds steady.** Going between "doesn't run out" and a time has to last 10 min. To say it doesn't run out takes at least 5 days of forecast.
 
-**What's learned** is under 1 KB, held in PSRAM and saved to flash once an hour by the same rules as the weather. Damaged, or from another version, it's dropped with a warning and learned again.
+**What's learned** is two records of under 500 bytes together, the panels and the use, each with its own version: changing how one works must not cost the other, as the panels take a week of sun to measure. They're held in PSRAM and saved to flash after an hour that changed them, by the same rules as the weather. A record that's damaged, or from another version, is dropped with a warning and learned again.
 
-**In the log:** each change of the answer; at 8 PM what the battery should be at 8 the next morning; and then what it was, with how far off the panels and the use had been. The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
+**In the log,** all starting `insights:`, enough to judge it by a month later:
+
+| When | Line |
+|---|---|
+| The hub starts | The versions of the rules it goes by, and whether the panels are measured |
+| The answer changes | The answer, with the battery's level, the use and the panels' energy expected over the next 24 hours, and the weather's age |
+| 8 PM | What the battery should be at 8 AM the next morning, and two and four mornings after that; and the same totals |
+| 8 AM | What it was, with how far off the panels and the use had been, an hour ahead |
+
+The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
 
 ## Settings
 
@@ -268,7 +277,7 @@ keeps running and the next restart goes back.
 
 | Question | Where |
 |---|---|
-| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 14 days |
+| What happened, and when | `task logs`: lines from the hub, server, phone and watch, 45 days |
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
 | Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min, then the lowest memory of each build |
 | Why it crashed | `task crash`: the crash report as source lines |

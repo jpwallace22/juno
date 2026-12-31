@@ -1,5 +1,5 @@
 // Command logs reads the hub's and the server's log lines, and the hub's health over time, from the
-// server (which keeps 14 days):
+// server (which keeps 45 days):
 //
 //	go run ./logs                         the last hour
 //	go run ./logs -since 2:49pm           since a time today (yesterday if that's still to come)
@@ -100,7 +100,7 @@ func format(l line) string {
 	return fmt.Sprintf("%s  %s %s  %s", clockTime(l.At), paint(srcColour[l.Src], fmt.Sprintf("%-6s", l.Src)), lvl, text)
 }
 
-func clockTime(at int64) string { return paint(dim, time.Unix(at, 0).Format("Mon 15:04:05")) }
+func clockTime(at int64) string { return paint(dim, time.Unix(at, 0).Format("Mon Jan _2 15:04:05")) }
 
 // The server gives at most this many lines at a time, oldest first (server/src/copies.ts, MAX_LOG_READ).
 const page = 5000
@@ -190,7 +190,7 @@ func printHealth(server, token string, from time.Time) {
 		if badReset(reset) {
 			reset = paint(red, reset)
 		}
-		fmt.Printf("%s  %-9s %-8s %-10s %-10s %-9s %s\n", paint(dim, time.Unix(s.At, 0).Format("Mon 15:04")), up, n("heapKB"),
+		fmt.Printf("%s  %-9s %-8s %-10s %-10s %-9s %s\n", paint(dim, time.Unix(s.At, 0).Format("Mon Jan _2 15:04")), up, n("heapKB"),
 			n("heapLowKB"), n("wifi"), buildOf(s), reset)
 	}
 	fmt.Println(paint(dim, "\nbuild     lowest KB  longest up"))

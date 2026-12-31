@@ -19,21 +19,23 @@ struct HourSeen {
 };
 
 struct UseModel {
-    static constexpr float kNewest = 0.15f;   // how much the newest day counts in the usual
-    static constexpr float kRecentH = 24;     // hours the recent difference looks back
-    static constexpr float kCarriedH = 48;    // and how long it's carried forward, fading
+    static constexpr float kNewest = 0.30f;   // how much the newest day counts in the usual
+    static constexpr float kCarriedH = 48;    // how long the last day's difference is carried forward, fading
     static constexpr int kCatchUpH = 7 * 24;  // hours to learn from when starting anew: all the history holds
 
     uint32_t lastHour = 0;  // the newest one learned from
     float usual[24] = {};   // W, by hour of day
     float days[24] = {};    // seen
-    float recent = 0;       // W: how far above the usual it's been lately; below 0: under it
-    float recentHours = 0;  // behind that, up to kRecentH
+    float last[24];         // W, the last 24 hours, by hour of day; below 0: not seen
+
+    UseModel() { std::fill(last, last + 24, -1.0f); }
 
     /// The hour just gone. One that doesn't count is passed over.
     void learn(uint32_t hour, int hourOfDay, const HourSeen& seen);
     /// W expected in an hour of the day, that many hours from now.
     float at(int hoursAhead, int hourOfDay) const;
+    /// W: the last 24 hours against the usual. All 24, so each hour of the day counts once: a quiet night isn't taken for leaving.
+    float lately() const;
     bool known() const;  // a day's worth of hours has been seen
     bool sound() const;
 };
