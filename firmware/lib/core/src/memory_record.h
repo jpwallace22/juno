@@ -37,4 +37,20 @@ void memoryPush(MemoryRecord& r, const MemorySample& s);  // overwrites the olde
 /// died with it.
 std::vector<MemorySample> memorySinceOnline(const MemoryRecord& r);
 
+/// Less free internal RAM than this is worth a warning: early, while there's still room. In daily use most builds never went below 43 KB, and
+/// the one that did (35) had grown by that much unnoticed.
+constexpr uint16_t kMemoryFloorKB = 40;
+
+/// Whether the lowest since the start has gone below the floor: true once.
+class MemoryFloor {
+public:
+    bool passed(uint16_t lowestKB) {
+        if (said_ || lowestKB >= kMemoryFloorKB) return false;
+        return said_ = true;
+    }
+
+private:
+    bool said_ = false;
+};
+
 }  // namespace hub

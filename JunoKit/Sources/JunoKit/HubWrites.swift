@@ -54,6 +54,11 @@ public struct HubWrites: Sendable {
         }
     }
 
+    /// A press is on its way: the hub hasn't answered all of it.
+    public var hasCommand: Bool {
+        chunks.contains { if case .command = $0.message { true } else { false } }
+    }
+
     /// The connection is gone. How the presses on it went is on the hub's list.
     public mutating func lost() { self = HubWrites() }
 }

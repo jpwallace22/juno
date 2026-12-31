@@ -192,6 +192,9 @@ A press is sent unless the hub is lost.
 Bluetooth the hub's uptime in ms, from `prove`. Made over 5 s before it arrives, or over 5 s ahead, it's refused with `late`, so a press held
 up on the way never runs later. The hub checks as well, when it takes the press from its queue.
 
+−, + and the watch's crown wait a moment for another tap, and count as made at the last one. Leaving the app sends what's waiting at once. If
+the app was suspended first and it's over 5 s old by then, the app refuses it itself, as `late`.
+
 An app learns the server's clock from `now` in `/snapshot`, and asks for that first if it has to. A press that can't be sent within 5 s fails, and
 was never sent. The hub asks for the clock after `welcome` and each hour. A `cmd` without `made` is
 never late.
@@ -360,6 +363,7 @@ Sent beside the snapshot as `h`.
 
 | Field | Meaning |
 |---|---|
+| `build` | The first 8 characters of its build's name in `firmware/builds` |
 | `fw`, `up`, `reset` | Version, uptime in seconds, why it last restarted |
 | `heapKB`, `heapLowKB`, `psramKB` | Free internal RAM now and at its lowest, and free PSRAM |
 | `chipC` | The chip's temperature |
@@ -443,7 +447,7 @@ Every side's tests read the fan's examples from `firmware/test/fixtures/fan.json
 | `no change` | The hub's list | The device was asked, and didn't do it |
 | `bad command` | The hub's list | It couldn't be read, so none of it was done |
 | `nothing to do` | The hub's list | No field it knows |
-| `late` | The hub's list, or the server's `refused` | It took too long to arrive, so it wasn't done ([a press's time](#a-presss-time)) |
+| `late` | The hub's list, the server's `refused`, or the app | It took too long to arrive, so it wasn't done ([a press's time](#a-presss-time)) |
 | `van-offline` | The server's `refused`, or the app | The hub isn't connected |
 | `no-connection` | The app | No way to the hub or the server, so it wasn't sent |
 | `hub-busy` | The app | The hub refused the write, so it never had the command |

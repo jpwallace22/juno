@@ -131,17 +131,18 @@ final class Van {
     private(set) var fanUpdated: Date?
     /// The fan as shown; nil until the hub has heard its board, and then the screens show a dash.
     var fan: VanSnapshot.Fan? { fanControl.shown }
-    /// Sends a fan command through the hub, with its id; nil until a way is up.
-    var remoteFan: ((RemoteFanCommand, String) -> Void)?
+    /// Sends a fan command through the hub, with its id and when it was made, by `Ticks`; nil until a way is up.
+    var remoteFan: ((RemoteFanCommand, String, _ made: Int64) -> Void)?
     var fanControllable: Bool { fan != nil && (remoteFan != nil || demo) }
     @ObservationIgnored private var fanSend: Task<Void, Never>?
 
-    func fan(_ command: RemoteFanCommand) {
+    func fan(_ command: RemoteFanCommand, made: Int64 = Ticks.now()) {
         guard fanControllable else { return }
         let id = UUID().uuidString
-        fanControl.ask(command, id: id)
+        fanControl.ask(command, id: id, made: made)
         follow(id)
-        if let remoteFan { remoteFan(command, id) } else { demoFanResponds(to: command, id: id) }
+        guard inTime(command, id, made) else { return }
+        if let remoteFan { remoteFan(command, id, made) } else { demoFanResponds(to: command, id: id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerWithin) { [weak self] in
             self?.fanControl.giveUp(id)
         }
@@ -149,18 +150,38 @@ final class Van {
     func fanMode(_ m: VanSnapshot.Fan.Mode) { if fanControl.wants(m) { fan(.init(mode: m)) } }
 
     func dragFan(_ speed: Int) { fanSend?.cancel(); fanControl.drag(speed) }
-    func releaseFan() { fanSend?.cancel(); if let c = fanControl.takeDraft() { fan(c) } }
+    func releaseFan() { fanSend?.cancel(); if let d = fanControl.takeDraft() { fan(d.command, made: d.made) } }
     /// −/+ and the timer: sent once left alone for a moment, as the heater's temperature is.
     func stepFan(up: Bool) { fanControl.step(up: up); sendFanSoon() }
     func stepFanTimer(up: Bool, big: Bool) { fanControl.stepTimer(up: up, big: big); sendFanSoon() }
     func cycleFanTimer() { fanControl.cycleTimer(); sendFanSoon() }
     private func sendFanSoon() {
         fanSend?.cancel()
-        fanSend = Task { @MainActor [weak self] in
+        fanSend = soon { $0.releaseFan() }
+    }
+
+    /// Once −/+ has been left alone for a moment.
+    private func soon(_ send: @escaping @MainActor (Van) -> Void) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled else { return }
-            self?.releaseFan()
+            guard !Task.isCancelled, let self else { return }
+            send(self)
         }
+    }
+
+    /// Juno is leaving the screen: what −/+ came to goes out now, while there's a way, and never when it's next opened.
+    func sendWaiting() {
+        releaseFan()
+        releaseHeater()
+    }
+
+    /// False if Juno was suspended between the tap and sending it: then it's refused, here as on the hub.
+    private func inTime(_ command: any HubCommand, _ id: String, _ made: Int64) -> Bool {
+        guard Waits.isLate(made) else { return true }
+        let ago = Double(Ticks.now() - made) / 1000
+        Log.warn(CommandLog.line(id, "\(command.logged) not sent: " + String(format: "tapped %.1f s ago", ago)))
+        refused(.init(id: id, why: "late"))
+        return false
     }
 
     /// A press that never happens, as far as this app or the server could take it.
@@ -183,8 +204,9 @@ final class Van {
 
     // MARK: Heater commands, through the hub
 
-    /// Sends a heater command through the hub (Bluetooth or the server), with its id; nil until a way is up.
-    var remoteHeater: ((Velit.Command, String) -> Void)?
+    /// Sends a heater command through the hub (Bluetooth or the server), as `remoteFan`; nil until a way is up.
+    var remoteHeater: ((RemoteHeaterCommand, String, _ made: Int64) -> Void)?
+    @ObservationIgnored private var heaterSend: Task<Void, Never>?
 
     /// Whether the heater can take commands right now.
     var heaterControllable: Bool { heaterStatus != nil && (remoteHeater != nil || demo) }
@@ -205,12 +227,30 @@ final class Van {
     var fanState: DeviceState { .fan(fan, problem: fanControl.notice) }
 
     func heater(_ command: Velit.Command) {
+        releaseHeater()  // first, as it was tapped first
+        heater(command.remote, made: Ticks.now())
+    }
+
+    /// −/+ and the crown: sent once left alone for a moment.
+    func setHeater(temp: Int) { heaterControl.set(temp: temp); sendHeaterSoon() }
+    func setHeater(gear: Int) { heaterControl.set(gear: gear); sendHeaterSoon() }
+    private func sendHeaterSoon() {
+        heaterSend?.cancel()
+        heaterSend = soon { $0.releaseHeater() }
+    }
+    private func releaseHeater() {
+        heaterSend?.cancel()
+        if let d = heaterControl.takeDraft() { heater(d.command, made: d.made) }
+    }
+
+    private func heater(_ command: RemoteHeaterCommand, made: Int64) {
         guard heaterControllable else { return }
         let id = UUID().uuidString
         heaterNotice = nil
-        heaterControl.ask(command.remote, id: id)
+        heaterControl.ask(command, id: id, made: made)
         follow(id)
-        if let remoteHeater { remoteHeater(command, id) } else { demoHeaterResponds(id) }
+        guard inTime(command, id, made) else { return }
+        if let remoteHeater { remoteHeater(command, id, made) } else { demoHeaterResponds(id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerWithin) { [weak self] in
             if let why = self?.heaterControl.giveUp(id) { self?.notice(why) }
         }

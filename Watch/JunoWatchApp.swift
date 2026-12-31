@@ -13,6 +13,7 @@ struct JunoWatchApp: App {
         WindowGroup {
             WatchRootView(van: van, vanLink: vanLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
+                    if phase != .active { van.sendWaiting() }  // before any way to the hub closes
                     switch phase {
                     case .active:
                         GlanceBackground.shared.appBecameActive()

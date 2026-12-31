@@ -141,7 +141,7 @@ final class FanControlTests: XCTestCase {
         var c = control(fan(.vent, lid: true))
         c.drag(4)
         XCTAssertEqual(c.shown?.speed, 4); XCTAssertEqual(c.mode, .manual)
-        XCTAssertEqual(c.takeDraft(), .init(mode: .manual, speed: 4))
+        XCTAssertEqual(c.takeDraft()?.command, .init(mode: .manual, speed: 4))
         XCTAssertNil(c.takeDraft())
     }
 
@@ -155,10 +155,10 @@ final class FanControlTests: XCTestCase {
         var c = control(fan(.auto, speed: 3, lid: true))
         c.step(up: true); c.step(up: true); c.step(up: false)
         XCTAssertEqual(c.shown?.hero, "73°")
-        XCTAssertEqual(c.takeDraft(), .init(set: 73))
+        XCTAssertEqual(c.takeDraft()?.command, .init(set: 73))
         c = control(fan(.manual, speed: 9, lid: true))
         c.step(up: true); c.step(up: true)
-        XCTAssertEqual(c.takeDraft(), .init(mode: .manual, speed: 10))
+        XCTAssertEqual(c.takeDraft()?.command, .init(mode: .manual, speed: 10))
         c = control(fan(.vent, lid: true))
         c.step(up: true)
         XCTAssertNil(c.takeDraft())
@@ -169,7 +169,7 @@ final class FanControlTests: XCTestCase {
         func next(_ leftS: Int, up: Bool, big: Bool = false) -> Int? {
             var c = control(fan(.manual, speed: 5, lid: true, timerS: leftS))
             c.stepTimer(up: up, big: big)
-            return c.takeDraft()?.timer
+            return c.takeDraft()?.command.timer
         }
         XCTAssertEqual(next(2220, up: true), 40); XCTAssertEqual(next(2220, up: false), 35)
         XCTAssertEqual(next(0, up: true), 5); XCTAssertEqual(next(300, up: false), 0)
@@ -184,7 +184,20 @@ final class FanControlTests: XCTestCase {
         var c = control(fan(.manual, speed: 5, lid: true, timerS: 235 * 60))
         c.cycleTimer(); XCTAssertEqual(c.shown?.timerText, "4h")
         c.cycleTimer(); XCTAssertEqual(c.shown?.timerText, "Off")
-        c.cycleTimer(); XCTAssertEqual(c.takeDraft(), .init(timer: 5))
+        c.cycleTimer(); XCTAssertEqual(c.takeDraft()?.command, .init(timer: 5))
+    }
+
+    /// It goes out once, as made at the last tap: however long Juno was suspended before it's sent, that shows.
+    func testWhatIsSentWasMadeAtTheLastTap() {
+        var c = control(fan(.manual, speed: 5, lid: true))
+        c.step(up: true)
+        let last = Ticks.now()
+        c.step(up: true)
+        let after = Ticks.now()
+        let d = c.takeDraft()
+        XCTAssertEqual(d?.command, .init(mode: .manual, speed: 7))
+        XCTAssertTrue((last...after).contains(d?.made ?? 0))
+        XCTAssertNil(c.takeDraft())
     }
 
     func testAModeTapDropsWhatWasntSent() {

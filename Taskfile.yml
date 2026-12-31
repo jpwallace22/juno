@@ -508,7 +508,7 @@ tasks:
       - go run ./docs
 
   guard:test:
-    # Tests of the hook that asks before an agent runs the real fan or heater (.claude/hooks)
+    # Tests of the hooks that ask before an agent runs the real fan or heater, and refuse source without an approved plan (.claude/hooks)
     cmds:
       - python3 -B -m unittest discover -s .claude/hooks
 

@@ -6,6 +6,20 @@
         "hooks": [
           { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/ask_before_devices.py\"", "timeout": 10 }
         ]
+      },
+      {
+        "matcher": "ExitPlanMode|Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/plan_gate.py\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          { "type": "command", "command": "python3 -B \"$CLAUDE_PROJECT_DIR/.claude/hooks/plan_gate.py\"", "timeout": 10 }
+        ]
       }
     ]
   }

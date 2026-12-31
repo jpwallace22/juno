@@ -6,7 +6,7 @@
 //	go run ./logs -since "yesterday 14:49" -until 16:30
 //	go run ./logs -since 3h -f            the last 3 hours, then follow
 //	go run ./logs -src hub                only the hub's lines (or server)
-//	go run ./logs -health -since 1d       hub health samples (every 5 min): uptime, memory, Wi-Fi
+//	go run ./logs -health -since 1d       hub health samples (every 5 min): uptime, memory, Wi-Fi; then the lowest memory of each build
 //	go run ./logs trace 3fa9c1d2          one command, from the tap to the device and back
 //	go run ./logs trace                   the last day's commands, with their ids
 //
@@ -132,15 +132,49 @@ func allPages(since int64, fetch func(since int64) []line) []line {
 	}
 }
 
-func printHealth(server, token string, from time.Time) {
-	var r struct {
-		Samples []struct {
-			At int64          `json:"at"`
-			H  map[string]any `json:"h"`
+type healthSample struct {
+	At int64          `json:"at"`
+	H  map[string]any `json:"h"`
+}
+
+type buildLow struct {
+	build   string
+	low, up float64 // KB, and its longest time up in seconds: the lowest only means much after hours
+}
+
+// lowestByBuild is the least free internal RAM each hub build came to, in the order they were installed.
+func lowestByBuild(samples []healthSample) []buildLow {
+	var out []buildLow
+	at := map[string]int{}
+	for _, s := range samples {
+		low, ok := s.H["heapLowKB"].(float64)
+		if !ok {
+			continue
 		}
+		up, _ := s.H["up"].(float64)
+		build := buildOf(s)
+		i, seen := at[build]
+		if !seen {
+			i = len(out)
+			at[build] = i
+			out = append(out, buildLow{build, low, up})
+		}
+		out[i].low, out[i].up = min(out[i].low, low), max(out[i].up, up)
 	}
+	return out
+}
+
+func buildOf(s healthSample) string {
+	if b, ok := s.H["build"].(string); ok {
+		return b
+	}
+	return "-"
+}
+
+func printHealth(server, token string, from time.Time) {
+	var r struct{ Samples []healthSample }
 	get(server+"/health/history?since="+strconv.FormatInt(from.Unix(), 10), token, &r)
-	fmt.Println(paint(dim, "time            up        heap KB  lowest KB  Wi-Fi dBm  reset"))
+	fmt.Println(paint(dim, "time            up        heap KB  lowest KB  Wi-Fi dBm  build     reset"))
 	for _, s := range r.Samples {
 		n := func(k string) string {
 			if v, ok := s.H[k].(float64); ok {
@@ -156,8 +190,12 @@ func printHealth(server, token string, from time.Time) {
 		if badReset(reset) {
 			reset = paint(red, reset)
 		}
-		fmt.Printf("%s  %-9s %-8s %-10s %-10s %s\n", paint(dim, time.Unix(s.At, 0).Format("Mon 15:04")), up, n("heapKB"),
-			n("heapLowKB"), n("wifi"), reset)
+		fmt.Printf("%s  %-9s %-8s %-10s %-10s %-9s %s\n", paint(dim, time.Unix(s.At, 0).Format("Mon 15:04")), up, n("heapKB"),
+			n("heapLowKB"), n("wifi"), buildOf(s), reset)
+	}
+	fmt.Println(paint(dim, "\nbuild     lowest KB  longest up"))
+	for _, b := range lowestByBuild(r.Samples) {
+		fmt.Printf("%-9s %-10.0f %s\n", b.build, b.low, time.Duration(b.up)*time.Second)
 	}
 }
 

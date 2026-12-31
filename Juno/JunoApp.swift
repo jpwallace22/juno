@@ -21,6 +21,7 @@ struct JunoApp: App {
                 vanLink: appDelegate.vanLink
             )
             .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase != .active { van.sendWaiting() }  // before any way to the hub closes
                 if phase == .active {
                     remote.start()
                     van.start()
@@ -105,8 +106,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         hubLink.bluetooth.onChange = { [hubLink, remote] in hubLink.update(remote) }
         // Commands go through the hub: Bluetooth in the van, the server away.
         if !van.demo {
-            van.remoteHeater = { [hubLink, remote] in hubLink.send($0.remote, id: $1, viaServer: remote) }
-            van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, viaServer: remote) }
+            van.remoteHeater = { [hubLink, remote] in hubLink.send($0, id: $1, made: $2, viaServer: remote) }
+            van.remoteFan = { [hubLink, remote] in hubLink.send($0, id: $1, made: $2, viaServer: remote) }
         }
         // The hub over Bluetooth speaks the server's messages: same handling.
         hubLink.bluetooth.onMessage = { [remote, bluetooth = hubLink.bluetooth] message in

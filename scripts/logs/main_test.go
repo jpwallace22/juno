@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -25,5 +26,25 @@ func TestParseWhen(t *testing.T) {
 	}
 	if _, err := parseWhen("soon", now); err == nil {
 		t.Error("parseWhen(\"soon\") should fail")
+	}
+}
+
+func TestLowestByBuild(t *testing.T) {
+	at := func(build string, low, up float64) healthSample {
+		h := map[string]any{"heapLowKB": low, "up": up}
+		if build != "" {
+			h["build"] = build
+		}
+		return healthSample{H: h}
+	}
+	got := lowestByBuild([]healthSample{
+		at("", 58, 600), at("", 43, 9000), // from before builds were named
+		at("aaaa1111", 60, 60), at("aaaa1111", 48, 7200), at("aaaa1111", 55, 300), // restarted
+		{H: map[string]any{"build": "aaaa1111"}}, // no memory in it
+		at("bbbb2222", 35, 3600),
+	})
+	want := []buildLow{{"-", 43, 9000}, {"aaaa1111", 48, 7200}, {"bbbb2222", 35, 3600}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

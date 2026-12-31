@@ -185,10 +185,7 @@ private struct HeaterPage: View {
     let pagesFocus: Namespace.ID
     @Environment(\.resetFocus) private var resetFocus
 
-    /// Value shown while the crown or −/+ is being used; sent after a short pause.
-    @State private var draft: Int?
     @State private var crown: Double = 0
-    @State private var sendTask: Task<Void, Never>?
     /// The crown pages between screens until the number is tapped; then it adjusts the value.
     @State private var editing = false
     @State private var editTimeout: Task<Void, Never>?
@@ -200,11 +197,6 @@ private struct HeaterPage: View {
         // Until the heater is heard: dashes, and controls that can't be used.
         controls(status ?? Van.placeholderHeaterStatus)
             .pageTitle("Heater", Theme.apricot)
-            .onChange(of: status?.setTemp) { _, _ in clearDraftIfConfirmed() }
-            .onChange(of: status?.gear) { _, _ in clearDraftIfConfirmed() }
-            .onChange(of: status?.thermostatMode) { _, _ in
-                draft = nil; sendTask?.cancel()
-            }
     }
 
     private func controls(_ s: Velit.Status) -> some View {
@@ -285,7 +277,7 @@ private struct HeaterPage: View {
         s.thermostatMode ? 0...255 : 1...5
     }
 
-    private func current(_ s: Velit.Status) -> Int { draft ?? (s.thermostatMode ? s.setTemp : s.gear) }
+    private func current(_ s: Velit.Status) -> Int { s.thermostatMode ? s.setTemp : s.gear }
 
     private func adjuster(_ s: Velit.Status) -> some View {
         let r = range(s)
@@ -370,19 +362,7 @@ private struct HeaterPage: View {
     }
 
     private func set(_ v: Int, _ s: Velit.Status) {
-        let next = v
-        draft = next
-        sendTask?.cancel()
-        sendTask = Task {
-            try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled else { return }
-            van.heater(s.thermostatMode ? .setTemp(next, s.unit) : .setGear(next))
-        }
-    }
-
-    private func clearDraftIfConfirmed() {
-        guard let d = draft, let s = status else { return }
-        if d == (s.thermostatMode ? s.setTemp : s.gear) { draft = nil }
+        if s.thermostatMode { van.setHeater(temp: v) } else { van.setHeater(gear: v) }
     }
 }
 

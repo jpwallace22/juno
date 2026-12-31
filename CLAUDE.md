@@ -32,6 +32,9 @@ here before designing it, choose the design by the answers, and prove each one a
 | **Looks and feels right** | Does it match the canvas, and respond the way a hand expects? |
 
 - **Before the design.** The answers are part of the proposal. Checked only at the end, they find mistakes that are already built in.
+- **Checked by a hook** (`.claude/hooks/plan_gate.py`). Source can't be edited or committed before the owner has approved a plan, made in plan mode, with
+  every line above answered as a table row. One that leaves a line out comes back unseen. An approval lasts until the next commit. The hook can't tell a true
+  answer from a made-up one, or see every edit made from the shell: a refusal, or its silence, is never a reason to go another way.
 - **With evidence:** a measurement where there's something to measure, on the real device where it matters. "Should be fine" is a no.
 - **An unknown means it isn't done.** Find out, or say it isn't finished and why. "Done" comes with the same list and what proved each line.
 - **It's your job.** The owner shouldn't have to ask for any of it, or find what's missing by using it.

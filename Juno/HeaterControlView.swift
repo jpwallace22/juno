@@ -7,12 +7,7 @@ import SwiftUI
 struct HeaterControlView: View {
     let van: Van
 
-    /// Target shown while the user is tapping −/+; sent after a short pause.
-    @State private var draftTemp: Int?
-    @State private var sendTask: Task<Void, Never>?
-
     private var status: Velit.Status? { van.heaterStatus }
-    private var unit: Velit.Unit { status?.unit ?? .fahrenheit }
     /// Controls work when the phone has the heater, or through the hub when Juno is remote.
     private var connected: Bool { van.heaterControllable && status != nil }
 
@@ -50,9 +45,6 @@ struct HeaterControlView: View {
         .background(Theme.background.ignoresSafeArea())
         .presentationDetents([.height(450), .large])
         .presentationDragIndicator(.visible)
-        .onChange(of: status?.setTemp) { _, new in
-            if new == draftTemp { draftTemp = nil }  // heater confirmed the new target
-        }
     }
 
     // MARK: Power
@@ -100,32 +92,24 @@ struct HeaterControlView: View {
     // MARK: Thermostat target
 
     private func tempControl(_ s: Velit.Status) -> some View {
-        let shown = draftTemp ?? s.setTemp
-        return HStack {
+        HStack {
             // No limits: whatever you choose is sent; the heater decides what it accepts.
             stepButton("minus", up: false)
             Spacer()
             VStack(spacing: 0) {
                 Text("Set temperature").text(.detail).foregroundStyle(Theme.muted)
-                Text("\(shown)°").text(.control, .heavy)
+                Text("\(s.setTemp)°").text(.control, .heavy)
             }
             .contentTransition(.numericText())
-            .animation(.snappy, value: shown)
+            .animation(.snappy, value: s.setTemp)
             Spacer()
             stepButton("plus", up: true)
         }
     }
 
     private func adjust(by delta: Int) {
-        guard let current = draftTemp ?? status?.setTemp else { return }
-        let next = current + delta
-        draftTemp = next
-        sendTask?.cancel()
-        sendTask = Task {
-            try? await Task.sleep(for: .milliseconds(900))
-            guard !Task.isCancelled else { return }
-            van.heater(.setTemp(next, unit))
-        }
+        guard let current = status?.setTemp else { return }
+        van.setHeater(temp: current + delta)
     }
 
     // MARK: Manual level
@@ -160,7 +144,7 @@ struct HeaterControlView: View {
 
     private func stepButton(_ icon: String, up: Bool) -> some View {
         HoldButton(
-            .degrees, goesOn: { status.map { $0.goesOn(from: draftTemp ?? $0.setTemp, up: up) } ?? false },
+            .degrees, goesOn: { status.map { $0.goesOn(from: $0.setTemp, up: up) } ?? false },
             step: { _ in adjust(by: up ? 1 : -1) }
         ) {
             Image(systemName: icon)
@@ -171,7 +155,7 @@ struct HeaterControlView: View {
                 .overlay(Circle().strokeBorder(Theme.cardEdge, lineWidth: 1))
         }
         .accessibilityLabel(up ? "Raise" : "Lower")
-        .sensoryFeedback(.selection, trigger: draftTemp)
+        .sensoryFeedback(.selection, trigger: status?.setTemp)
     }
 }
 

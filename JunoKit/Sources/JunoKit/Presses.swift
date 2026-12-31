@@ -100,6 +100,13 @@ public struct Presses<Command: Equatable & Sendable>: Equatable, Sendable {
     }
 }
 
+/// What the slider or −/+ has come to, not sent yet: it waits a moment for another tap. `made`: at the last one, by `Ticks`, so
+/// that one sent late, after Juno was suspended, is refused like any other late press.
+public struct Draft<Command: Equatable & Sendable>: Equatable, Sendable {
+    public var command: Command
+    public var made: Int64
+}
+
 /// Which snapshot is newer: they come by two ways. The hub's clock counts in seconds, and it can send two in one.
 struct SnapshotOrder: Equatable, Sendable {
     var at: Date

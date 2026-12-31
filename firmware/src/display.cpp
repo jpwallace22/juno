@@ -2,6 +2,7 @@
 // dashboard view model (lib/core/dashboard) applied by the page (dashboard_page). Nothing outside the
 // screen task touches LVGL.
 #include <Arduino.h>
+#include <freertos/idf_additions.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <lvgl.h>
@@ -67,7 +68,8 @@ lv_obj_t* pageScreens[kPages] = {};
 int8_t slotOfPage[kPages] = {0, -1, -1, -1, -1, -1, -1};  // the slot holding the page's picture, or -1
 int8_t pageInSlot[kSlots] = {kDashboard, -1, -1};
 Millis slotUsedAt[kSlots] = {};
-uint16_t* slotFrame[kSlots] = {};  // the panel's frame buffers (PSRAM)
+constexpr uint32_t kStack = 16 * 1024;  // in PSRAM: internal RAM is the scarce one. So it must not write flash.
+uint16_t* slotFrame[kSlots] = {};       // the panel's frame buffers (PSRAM)
 Page current = kDashboard;
 int visibleSlot = 0;
 uint16_t* target = nullptr;     // where LVGL's drawing goes (flush)
@@ -413,7 +415,11 @@ bool begin() {
     lv_timer_handler();
     expander::backlight(true);  // once there's something to see
 
-    xTaskCreatePinnedToCore(task, "screen", 12 * 1024, nullptr, 1, &taskHandle, 1);  // 1.3 KB was left at 10
+    if (xTaskCreatePinnedToCoreWithCaps(task, "screen", kStack, nullptr, 1, &taskHandle, 1,
+                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        taskHandle = nullptr;
+        log::error("screen: its task couldn't start");
+    }
     // On restart, stop the panel first: with its DMA still streaming from PSRAM, a software restart
     // stalled and the chip's 1 s safety watchdog reset it instead (reason "watchdog", every update).
     esp_register_shutdown_handler([] { stop(); });  // a backstop; updates stop it earlier

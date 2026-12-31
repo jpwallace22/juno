@@ -3,6 +3,7 @@
 
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <esp_system.h>
 
 #include <mutex>
 
@@ -16,9 +17,12 @@ namespace hub::settings {
 namespace {
 std::mutex mu;
 SettingsStore store;
+bool unsaved = false;
 Preferences prefs;  // the same keys the uplink used before settings had a module of their own
 
+/// From the main loop only: a task whose stack is in PSRAM, as the screen's is, must not write flash.
 void save() {
+    unsaved = false;
     prefs.putUInt("cfgV", store.version());
     prefs.putString("cfg", store.json().c_str());
 }
@@ -37,21 +41,27 @@ void begin() {
     const String stored = prefs.getString("cfg", "");
     if (stored.length()) store.load(stored.c_str());
     apply();
+    // A restart straight after an edit. try: an update pauses the screen's task, perhaps in the middle of one.
+    esp_register_shutdown_handler([] {
+        std::unique_lock<std::mutex> lock(mu, std::try_to_lock);
+        if (lock && unsaved) save();
+    });
     console.printf("settings: v%lu %s\n", (unsigned long)store.version(), store.json().c_str());
 }
 
 void poll() {
-    if (!clock::synced()) return;
     std::lock_guard<std::mutex> lock(mu);
-    if (!store.dateEdits([](Millis up) { return clock::epochForUptime(int64_t(up / kSecond)); })) return;
-    save();
-    log::info("settings: what was changed before the hub knew the time is dated");
+    if (clock::synced() && store.dateEdits([](Millis up) { return clock::epochForUptime(int64_t(up / kSecond)); })) {
+        unsaved = true;
+        log::info("settings: what was changed before the hub knew the time is dated");
+    }
+    if (unsaved) save();
 }
 
 bool fromServer(const std::string& json, bool timed) {
     std::lock_guard<std::mutex> lock(mu);
     if (!store.fromServer(json, timed, now())) return false;
-    save();
+    unsaved = true;
     apply();
     log::info("settings: v%lu %s the server's", (unsigned long)store.version(), timed ? "with" : "is");
     return true;
@@ -60,7 +70,7 @@ bool fromServer(const std::string& json, bool timed) {
 bool edit(const std::string& json, const char* by) {
     std::lock_guard<std::mutex> lock(mu);
     if (!store.edit(json, now(), nowMs())) return false;
-    save();
+    unsaved = true;
     apply();
     log::info("settings: v%lu from %s: %s", (unsigned long)store.version(), by, json.c_str());
     return true;

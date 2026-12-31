@@ -35,6 +35,19 @@ final class HubWritesTests: XCTestCase {
         w.wrote(.live, chunks: 1); XCTAssertEqual(w.result(refused: true), .again(.live))
     }
 
+    /// Closing waits for a press on its way, and for nothing else.
+    func testAPressIsOnItsWayUntilItsLastChunkIsAnswered() {
+        w.wrote(.live, chunks: 1)
+        XCTAssertFalse(w.hasCommand)
+        w.wrote(.command("a"), chunks: 2); w.wrote(.live, chunks: 1)
+        _ = w.result(refused: false); _ = w.result(refused: false)
+        XCTAssertTrue(w.hasCommand)
+        _ = w.result(refused: false)
+        XCTAssertFalse(w.hasCommand)
+        w.wrote(.command("b"), chunks: 1); w.lost()
+        XCTAssertFalse(w.hasCommand)
+    }
+
     func testASettingsEditIsNotRepeated() {
         w.wrote(.settings, chunks: 2)
         XCTAssertEqual(w.result(refused: true), .givenUp(.settings))

@@ -69,7 +69,7 @@ flowchart LR
 | Main loop | Almost everything: the Wi-Fi radio, app link, every command as it comes, history, problems, console, and what goes in flash |
 | `internet` | The server's socket and the dish: up to 13 s to reach one and 12 s for the other, so never in the main loop. What the server sends waits a moment for the main loop, and answers go back the same way. Behind everything else, with its stack in PSRAM, so it must not write flash. It lets go of its socket before the Wi-Fi goes off, and when an update starts |
 | `devices` | The battery's and heater's connections, readings and heater commands: seconds each, so never in the main loop, where a fan command would wait for them. A heater command goes before the next connection and the next reading. Its stack is in PSRAM, so it must not write flash |
-| `screen` | The only code that may touch LVGL |
+| `screen` | The only code that may touch LVGL. Its stack is in PSRAM, so it must not write flash: a setting changed on it is saved by the main loop |
 | `fan` | The fan's connection and presses, so a slow heater command never delays them. Only one connection can be made at a time, so it and `devices` take turns with the radio (`radio.h`): one being made is finished (5 s if that fails), then a press goes before a reading, whoever asked first |
 | `usage` | Asks Starlink for the data usage, behind everything else. Its stack is in PSRAM too ([Data usage](#data-usage)) |
 | NimBLE host | Scan and connection callbacks. Keep them short, and keep no pointer to an advert |
@@ -224,7 +224,7 @@ keeps running and the next restart goes back.
 |---|---|
 | What happened, and when | `task logs`: lines from the hub, server, phone and watch, 14 days |
 | What became of a tap | `task trace` lists the last day's commands; `task trace -- 3fa9c1d2` follows one |
-| Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min |
+| Restarts, memory, Wi-Fi signal | `task logs -- -health`, a sample every 5 min, then the lowest memory of each build |
 | Why it crashed | `task crash`: the crash report as source lines |
 | What held up a press | `waits:` lines, once an hour; console `waits` for the hour so far |
 | What it's doing now | Its console: `task hub:console`, then `help` |
@@ -241,7 +241,8 @@ keeps running and the next restart goes back.
   tells the hub when they connect: `fan board:` lines.
 - **Crash reports** are saved to flash by the chip and logged at the next start. Every installed build is kept in
   `firmware/builds` by its fingerprint for 30 days, which is how `task crash` finds the right source lines.
-- **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines.
+- **Memory** is noted every 15 min in a 24-hour record that survives a crash, as `memory:` lines. The first time less than 40 KB of internal
+  RAM is free, there's a warning. After installing a build, compare its lowest with the one before's, once it has been up as long.
 - **The longest waits** of the hour go to the log if any passed 250 ms: one pass of the main loop, with its slowest part; getting the radio, for a
   press and for a reading; one turn with it; and a command, from arriving to its first write to the device.
 - **A watchdog** restarts the hub if the main loop, the `devices` or `internet` task or the screen hangs for 60 s.
@@ -279,6 +280,7 @@ The console can also cause things on demand, so nothing has to be waited for: `p
 **Memory and the screen**
 - Internal RAM is what runs out. TLS and NimBLE are set to use PSRAM (`platformio.ini`); big buffers belong there too, and a screen's: LVGL's own
   memory (`lv_malloc`) already is. The panel's two bounce buffers stay internal, so that it never waits on PSRAM.
+- A task's stack can go there too (`xTaskCreatePinnedToCoreWithCaps`), if the task never reads or writes flash. ESP-IDF stops the hub if it does.
 - Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once. PlatformIO knows it's built by `firmware/sdkconfig.defaults`,
   which it writes (git ignores it): without that file, as in a new checkout, it rebuilds. CI caches the two together (`check.yml`).
 - Stop the screen before writing an update or restarting. Left running, the panel can hang the restart.
