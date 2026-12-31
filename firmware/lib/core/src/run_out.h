@@ -34,16 +34,16 @@ struct Outlook {
     std::optional<float> percentThen;  // at `wanted`
 };
 /// `hourOfDay`: local, now. `today`: PanelsToday's factor, until midnight. `forecast` may be null.
-Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel::Ahead& use,
+Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel& use,
                   const BatteryNow& battery, int to, int64_t now, int hourOfDay, int64_t wanted = 0);
 
-/// What's shown: a change of kind has to hold for 10 minutes, unless something was just switched.
+/// What's shown: a change of kind has to hold for 10 minutes.
 class SteadyRunOut {
 public:
     static constexpr int64_t kHoldS = 10 * 60;
     static constexpr int64_t kMovedS = 45 * 60;  // a time is to the hour, and moves only when it's this far off
     /// True if what's shown changed.
-    bool feed(const RunOut& now, int64_t at, bool switched);
+    bool feed(const RunOut& now, int64_t at);
     const RunOut& shown() const { return shown_; }
 
 private:
@@ -54,7 +54,7 @@ private:
 
 /// All that's learned, as it's saved.
 struct Learned {
-    static constexpr uint32_t kVersion = 2;
+    static constexpr uint32_t kVersion = 3;
     uint32_t version = kVersion;
     PanelModel panels;
     UseModel use;

@@ -212,21 +212,21 @@ how cloudy it is (4 steps). The cloud is Apple's total: low and middle cloud alo
 - An hour counts by how high its sun was, as a few watts either way mean little in a dim one. The newest always counts at least a tenth, so it never stops learning.
 - A height never measured uses the nearest that was, and a cloud never measured the worst that was. With no hour measured at all there's no answer.
 - After two such hours, the rest of today is scaled by how today compares with what was expected.
-- **A head start:** the hub asks the phone for the weather of the days before its first measured hour, as far back as the history goes, and measures the panels by those hours too. Never the use: how the van was used then says little about how it's lived in now.
+- **A head start:** the hub asks the phone for the weather of the days before its first measured hour, as far back as the history goes, and measures the panels by those hours too. The use needs no weather.
 
-**The use** is Space Beam, the fan and the rest, by the hour, from hours with at least 50 good minutes. The battery and the charger are read a moment apart, so a minute can be off either way; it evens out over the hour.
+**The use** is a rolling average of the total, whatever is using it, from hours with at least 50 good minutes. The battery and the charger are read a moment apart, so a minute can be off either way; it evens out over the hour. Two figures are learned:
 
-- **Space Beam and the fan** by the watts they report, the fan's by speed. One that's on stays on as long as it usually does, or as long again as it already has. After that, or if it's off, it counts by how much of that hour of the day it's usually on.
-  What the fan's board reports is scaled by how far the total really jumps when its speed changes.
-- **The rest** is a mix of four patterns: the same hour yesterday; the usual for that hour while lived in; the usual for it while standing empty; and, for the next 3 hours only, the middle of the last 3.
-  Each counts by how well it fitted the last hours, so moving in, a heavy day or leaving shows by itself, and a short burst like a rice cooker isn't taken to last.
-- "Lived in" and "standing empty" are told apart by how far the last day was above its quietest 3 hours. Each hour teaches one or the other, or some of both, so weeks of standing empty don't wash out what living in it is like.
+- **The usual for each hour of the day.** The newest day counts 15 % (the first few, more), so older ones fade out.
+- **How far above or below that it's been lately,** over the last 24 hours. It's added to the hours ahead, fading over 48 hours.
 
-**The answer holds steady.** Going between "doesn't run out" and a time has to last 10 min, unless Space Beam or the fan was just switched. To say it doesn't run out takes at least 5 days of forecast.
+Every hour moves both in proportion, once it's over: an odd one a little, several heavy days a lot. Nothing changes the moment something is switched on. Moving in or leaving takes a day or two to show, a new habit a week or two.
+An hour of the day never seen counts as the average of the others, and with less than a day seen there's no answer. After a new start it learns from the 7 days of history.
+
+**The answer holds steady.** Going between "doesn't run out" and a time has to last 10 min. To say it doesn't run out takes at least 5 days of forecast.
 
 **What's learned** is under 1 KB, held in PSRAM and saved to flash once an hour by the same rules as the weather. Damaged, or from another version, it's dropped with a warning and learned again.
 
-**In the log:** each change of the answer; at 8 PM what the battery should be at 8 the next morning; and then what it was, with how far off each part had been. The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
+**In the log:** each change of the answer; at 8 PM what the battery should be at 8 the next morning; and then what it was, with how far off the panels and the use had been. The panels' figures are on the console only: with the watts of an hour they give the sun's height away.
 
 ## Settings
 

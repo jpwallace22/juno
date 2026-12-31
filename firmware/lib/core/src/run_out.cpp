@@ -12,7 +12,7 @@ int countsDownTo(float percent, int before) {
     return before == 0 && percent <= kAboveEmptyPct ? 0 : kEmptyPct;
 }
 
-Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel::Ahead& use,
+Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float today, const UseModel& use,
                   const BatteryNow& battery, int to, int64_t now, int hourOfDay, int64_t wanted) {
     Outlook o;
     o.runOut.to = to;
@@ -29,7 +29,7 @@ Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float toda
         if (!sky.ok) break;
         float in = panels.watts(sky.sun, sky.cloud).value_or(0);
         if (hourOfDay + i < 24) in *= today;
-        const float net = in - use.at(i, hour, h).all();  // W
+        const float net = in - use.at(i, h);  // W
         const auto level = [&](int64_t t) { return std::min(full, left + net * float(t - from) / 3600); };
         if (wanted >= from && wanted <= until) o.percentThen = std::max(level(wanted), 0.0f) / full * 100;
         const float then = level(until);
@@ -46,7 +46,7 @@ Outlook lookAhead(const Forecast* forecast, const PanelModel& panels, float toda
     return o;
 }
 
-bool SteadyRunOut::feed(const RunOut& now, int64_t at, bool switched) {
+bool SteadyRunOut::feed(const RunOut& now, int64_t at) {
     auto show = [&] {
         shown_ = now;
         shown_.at = (now.at + 1800) / 3600 * 3600;
@@ -59,7 +59,7 @@ bool SteadyRunOut::feed(const RunOut& now, int64_t at, bool switched) {
         since_ = 0;
         return now.kind == RunOut::Kind::at && std::llabs(now.at - shown_.at) >= kMovedS ? show() : false;
     }
-    if (any_ && !switched && at - since_ < kHoldS) return false;
+    if (any_ && at - since_ < kHoldS) return false;
     since_ = 0;
     return show();
 }

@@ -73,7 +73,6 @@ struct Van {
         s = rows[rows.size() - 1 - i];
         return true;
     }
-    UseNow now(const UseModel& m, int32_t min) const { return useAt(*this, rows.size(), min, m.fanFactor); }
 };
 
 /// Lives through hours of a van and learns from each, as the hub does.
@@ -84,22 +83,17 @@ struct Life {
     void live(int hours, std::function<Van::Hour(int hourOfDay)> how) {
         for (int i = 0; i < hours; i++, hour++) {
             const int32_t from = int32_t(van.rows.size());
-            const UseNow before = van.now(use, from - 1);
             van.add(how(int(hour % 24)));
-            learnFanJumps(van, van.rows.size(), from, use);
-            use.learn(hour, int(hour % 24), seenHour(van, van.rows.size(), from, use.fanFactor), before);
+            use.learn(hour, int(hour % 24), seenHour(van, van.rows.size(), from));
         }
     }
-    UseNow now() const { return van.now(use, int32_t(van.rows.size()) - 1); }
     float whAhead(int hours) const {
-        const UseModel::Ahead a(use, now());
         float wh = 0;
-        for (int i = 0; i < hours; i++) wh += a.at(i, hour + uint32_t(i), int((hour + uint32_t(i)) % 24)).all();
+        for (int i = 0; i < hours; i++) wh += use.at(i, int((hour + uint32_t(i)) % 24));
         return wh;
     }
     RunOut ends(float percent, const Forecast& f) const {
-        const UseModel::Ahead a(use, now());
-        return lookAhead(&f, panels(), 1, a, {percent, kFullAh * percent / 100, kFullAh}, countsDownTo(percent, 10),
+        return lookAhead(&f, panels(), 1, use, {percent, kFullAh * percent / 100, kFullAh}, countsDownTo(percent, 10),
                          int64_t(hour) * 3600, int(hour % 24))
             .runOut;
     }
@@ -116,25 +110,25 @@ void test_a_full_battery_teaches_nothing() {
     Van v;
     v.add({.solar = 25, .charger = 5});  // floating: it makes only what's used
     v.add({.solar = 180, .charger = 3});
-    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 0, 1).bulk);
-    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 60, 1).bulk);
+    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 0).bulk);
+    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 60).bulk);
     v.rows[70].chargerState = 4;  // held back for one minute
-    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 60, 1).bulk);
+    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 60).bulk);
     // From before the state was kept: the level says.
     for (auto& s : v.rows) s.chargerState = 0xFF;
-    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 60, 1).bulk);
+    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 60).bulk);
     v.rows[70].batterySoc = 99;
-    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 60, 1).bulk);
+    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 60).bulk);
 }
 
 void test_an_hour_with_gaps_doesnt_count() {
     Van v;
     v.add({});
     for (int i = 0; i < 10; i++) v.rows[size_t(i)].batteryDeciA = kUnknown;
-    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 0, 1).counts());
+    TEST_ASSERT_TRUE(seenHour(v, v.rows.size(), 0).counts());
     v.rows[10].solarW = kUnknown;
-    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 0, 1).counts());
-    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 600, 1).counts());
+    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 0).counts());
+    TEST_ASSERT_FALSE(seenHour(v, v.rows.size(), 600).counts());
 }
 
 void test_panels_by_cloud() {
@@ -188,161 +182,144 @@ void test_todays_haze_lasts_the_day() {
 
 // MARK: The use
 
-void test_what_reports_its_watts_is_taken_at_its_word() {
+void test_only_the_total_counts() {
     Van v;
     v.add({.rest = 60, .beam = 30, .fan = 20, .speed = 5});
-    const HourSeen h = seenHour(v, v.rows.size(), 0, 1);
-    TEST_ASSERT_FLOAT_WITHIN(1, 110, h.total);
-    TEST_ASSERT_FLOAT_WITHIN(1, 30, h.beam);
-    TEST_ASSERT_FLOAT_WITHIN(1, 20, h.fan);
-    TEST_ASSERT_FLOAT_WITHIN(1, 60, h.rest);
-    for (auto& s : v.rows) s.dishDeciW = kUnknown;  // on, but it doesn't say
-    const HourSeen u = seenHour(v, v.rows.size(), 0, 1);
-    TEST_ASSERT_EQUAL(60, u.beamOn);
-    TEST_ASSERT_FLOAT_WITHIN(1, 90, u.rest);
+    TEST_ASSERT_FLOAT_WITHIN(1, 110, seenHour(v, v.rows.size(), 0).total);
+    for (auto& s : v.rows) s.dishDeciW = s.fanDeciW = s.fanSpeed = kUnknown, s.dishState = 0xFF;  // older rows
+    TEST_ASSERT_FLOAT_WITHIN(1, 110, seenHour(v, v.rows.size(), 0).total);
 }
 
 /// Broken cloud: the charger's watts and the battery's amps are read a moment apart, and are off either way from minute to minute.
 void test_readings_out_of_step_even_out() {
     Van v;
-    v.add({.rest = 60, .beam = 20, .solar = 200});
+    v.add({.rest = 80, .solar = 200});
     for (size_t i = 0; i < v.rows.size(); i++) v.rows[i].solarW = int16_t(200 + (i % 2 ? 150 : -150));
-    const HourSeen h = seenHour(v, v.rows.size(), 0, 1);
-    TEST_ASSERT_FLOAT_WITHIN(2, 80, h.total);
-    TEST_ASSERT_FLOAT_WITHIN(2, 60, h.rest);
-    for (auto& s : v.rows) s.solarW = 50;  // all one way: never less than what says it's running
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 0, seenHour(v, v.rows.size(), 0, 1).rest);
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 20, seenHour(v, v.rows.size(), 0, 1).total);
-    TEST_ASSERT_TRUE(*useAt(v, v.rows.size(), 59, 1).rest >= 0);
+    TEST_ASSERT_FLOAT_WITHIN(2, 80, seenHour(v, v.rows.size(), 0).total);
+    for (auto& s : v.rows) s.solarW = 50;  // all one way
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 0, seenHour(v, v.rows.size(), 0).total);
 }
 
-void test_standing_empty() {
-    Life l;
-    l.live(72, standing);
-    TEST_ASSERT_FLOAT_WITHIN(25, 480, l.whAhead(24));
-    TEST_ASSERT_FLOAT_WITHIN(1, 20, *l.use.quietest());
-    TEST_ASSERT_TRUE(l.use.livingNow() < .05f);
-}
-
-/// The fridge works harder by day. Going by the quietest hours alone came out 440 Wh a day short in the van's own December.
 void test_an_empty_van_by_day_and_night() {
     const auto fridge = [](int h) { return Van::Hour{.rest = h >= 9 && h < 17 ? 38.f : 13.f}; };
     Life l;
     for (int day = 0; day < 6; day++) {
         l.live(24, fridge);
-        if (day) TEST_ASSERT_FLOAT_WITHIN(60, 8 * 38 + 16 * 13, l.whAhead(24));
+        TEST_ASSERT_FLOAT_WITHIN(30, 8 * 38 + 16 * 13, l.whAhead(24));
     }
     l.live(9, fridge);
-    TEST_ASSERT_FLOAT_WITHIN(60, 8 * 38 + 16 * 13, l.whAhead(24));  // at any time of day
+    TEST_ASSERT_FLOAT_WITHIN(30, 8 * 38 + 16 * 13, l.whAhead(24));  // at any time of day
 }
 
-void test_the_first_evening_and_the_second_day() {
-    Life l;
-    l.live(72 + 17, standing);  // moved in at 5 PM
-    const float before = l.whAhead(24);
-    l.live(3, living);
-    TEST_ASSERT_TRUE(l.whAhead(3) > 3 * 80);  // the evening goes on as it is
-    TEST_ASSERT_TRUE(l.whAhead(24) > before + 200);
-    l.live(24, living);
-    // A day lived: tomorrow is taken to be like it. 15 h × 110 W and 9 h × 25 W.
-    TEST_ASSERT_FLOAT_WITHIN(300, 1875, l.whAhead(24));
-}
-
-void test_a_heavy_day_after_a_light_one() {
-    Life l;
-    l.live(96, living);
-    const float light = l.whAhead(24);
-    l.live(14, [](int h) {
+/// What one odd thing adds to the next 10 days, living in it for 10 days before.
+static float adds(int fromHour, int hours, std::function<void(Van::Hour&)> odd) {
+    Life with, without;
+    with.live(240 + fromHour, living), without.live(240 + fromHour + hours, living);
+    with.live(hours, [&](int h) {
         auto x = living(h);
-        if (h >= 8) x.rest = 200;
+        odd(x);
         return x;
     });
-    TEST_ASSERT_TRUE(l.whAhead(6) > 6 * 110);
-    TEST_ASSERT_TRUE(l.whAhead(24) > light * 1.2f);
+    return with.whAhead(240) - without.whAhead(240);
+}
+void test_one_odd_hour_moves_it_a_bit() {
+    const float rice = adds(18, 1, [](auto& x) { x.burstMin = 10; });  // 100 Wh
+    const float fan = adds(18, 1, [](auto& x) { x.fan = 27, x.speed = 8; });
+    const float tv = adds(19, 3, [](auto& x) { x.rest += 60; });
+    printf("added to the next 10 days: rice cooker %.0f Wh, an hour of fan %.0f, an evening of TV %.0f\n", double(rice),
+           double(fan), double(tv));
+    TEST_ASSERT_TRUE(rice > 50 && rice < 400);
+    TEST_ASSERT_TRUE(fan > 13 && fan < 4 * 27);
+    TEST_ASSERT_TRUE(tv > 90 && tv < 4 * 180);
 }
 
-void test_a_rice_cooker_isnt_for_ever() {
-    Life quiet, rice;
-    quiet.live(96 + 18, living), rice.live(96 + 17, living);
-    rice.live(1, [](int h) {
-        auto x = living(h);
-        x.burstMin = 30;
-        return x;
-    });
-    const float extra = rice.whAhead(24) - quiet.whAhead(24);
-    TEST_ASSERT_TRUE_MESSAGE(extra < 300, std::to_string(extra).c_str());  // it used 300 Wh; no more than once again
-}
-
-void test_leaving() {
+/// The fan was once taken to run for 10 days from its first minute.
+void test_a_switch_changes_nothing_until_its_hour_is_over() {
     Life l;
-    l.live(120, living);
-    const float lived = l.whAhead(24);
-    l.live(24, standing);
-    const float gone = l.whAhead(24);
-    TEST_ASSERT_TRUE(gone < lived / 2);
-    l.live(24, standing);
-    TEST_ASSERT_FLOAT_WITHIN(100, 480, l.whAhead(24));
-}
-
-void test_the_next_trip_starts_from_the_last() {
-    Life l;
-    l.live(5 * 24, living), l.live(20 * 24, standing);
-    TEST_ASSERT_FLOAT_WITHIN(100, 480, l.whAhead(24));
-    TEST_ASSERT_TRUE(l.use.lived[12] > 60);  // three weeks empty didn't wash it out
-    Life never;
-    never.live(25 * 24, standing);
-    l.live(12, standing), never.live(12, standing);
-    l.live(6, living), never.live(6, living);
-    // Space Beam apart: the one that has never seen it go off takes it to stay on.
-    const auto rest = [](const Life& x) {
-        const UseModel::Ahead a(x.use, x.now());
-        float wh = 0;
-        for (int i = 0; i < 24; i++) wh += a.at(i, x.hour + uint32_t(i), int((x.hour + uint32_t(i)) % 24)).rest;
-        return wh;
-    };
-    printf("first evening, rest of the next 24 h: %.0f Wh on a second trip, %.0f on a first; it will be 1425\n",
-           double(rest(l)), double(rest(never)));
-    TEST_ASSERT_TRUE(rest(l) > rest(never) + 200);
-}
-
-void test_the_fan_left_on() {
-    Life l;
-    l.live(72, standing);
-    const float off = l.whAhead(48);
-    l.live(1, [](int) { return Van::Hour{.rest = 20, .fan = 35, .speed = 10}; });
-    TEST_ASSERT_FLOAT_WITHIN(120, off + 48 * 35, l.whAhead(48));  // it has never been seen to go off
-    l.live(1, standing);
-    TEST_ASSERT_FLOAT_WITHIN(120, off, l.whAhead(48));
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 1, l.use.fanStretch);
-    l.live(1, [](int) { return Van::Hour{.rest = 20, .fan = 35, .speed = 10}; });
-    TEST_ASSERT_FLOAT_WITHIN(120, off + 35, l.whAhead(48));  // now it has: for an hour
-}
-
-void test_a_switch_counts_from_its_first_minute() {
-    Life l;
-    l.live(72, standing);
-    l.live(3, [](int) { return Van::Hour{.rest = 20, .beam = 30}; });
-    l.live(3, standing);
-    const float off = l.whAhead(24);
-    l.van.add({.rest = 20, .beam = 30});
+    l.live(240, standing);
+    const float before = l.whAhead(240);
+    l.van.add({.rest = 20, .beam = 20, .fan = 27, .speed = 8});
     l.van.rows.resize(l.van.rows.size() - 59);  // one minute of it
-    l.van.rows.back().dishDeciW = kUnknown;     // and it doesn't say its watts yet
-    TEST_ASSERT_TRUE(l.now().beamOn);
-    TEST_ASSERT_FLOAT_WITHIN(15, off + 3 * 30, l.whAhead(24));  // on for 3 h, as last time
+    const HourSeen h = seenHour(l.van, l.van.rows.size(), int32_t(l.van.rows.size()) - 1);
+    TEST_ASSERT_FALSE(h.counts());
+    TEST_ASSERT_EQUAL_FLOAT(before, l.whAhead(240));
+    l.live(1, standing);  // and one minute of an hour isn't seen in it
+    TEST_ASSERT_FLOAT_WITHIN(5, before, l.whAhead(240));
 }
 
-void test_what_the_fans_watts_are_worth() {
+void test_an_evening_of_tv_in_the_sun() {
     Life l;
-    l.live(48, standing);
-    for (int i = 0; i < 40; i++) {
-        l.live(1, [](int) { return Van::Hour{.rest = 20 + 6, .fan = 30, .speed = 8}; });  // takes 36, says 30
-        l.live(1, standing);
-    }
-    TEST_ASSERT_FLOAT_WITHIN(.08f, 1.2f, l.use.fanFactor);
+    l.live(240 + 19, standing);
+    const auto sunny = weather(l.hour, 240, [](int) { return 0; });
+    TEST_ASSERT_EQUAL(int(RunOut::Kind::never), int(l.ends(80, *sunny).kind));
+    l.live(3, [](int) { return Van::Hour{.rest = 90}; });
+    TEST_ASSERT_EQUAL(int(RunOut::Kind::never), int(l.ends(75, *sunny).kind));
+}
+
+void test_the_fan_every_night() {
+    const auto night = [](int h) {
+        const bool on = h >= 21 || h < 7;
+        return Van::Hour{.rest = 20, .fan = on ? 27.f : 0.f, .speed = on ? 8 : 0};
+    };
+    Life l;
+    l.live(120, standing), l.live(7 * 24, night);
+    float nights = 0, days = 0;
+    for (int i = 24; i < 48; i++) (i % 24 >= 21 || i % 24 < 7 ? nights : days) += l.use.at(i, i % 24);
+    // After a week, most of it: the newest day counts 15 %, so a new habit is learned over a week or two.
+    TEST_ASSERT_TRUE(nights > 10 * 20 + 270 * 2 / 3 && nights < 10 * 20 + 270 * 1.1f);
+    TEST_ASSERT_FLOAT_WITHIN(60, 14 * 20, days);
+}
+
+void test_heavy_days_and_rain() {
+    Life l;
+    l.live(240, living);
+    const float usual = l.whAhead(72);
+    const auto f = weather(l.hour + 72, 240, [](int) { return 100; });
+    l.live(72, [](int h) {
+        auto x = living(h);
+        if (h >= 8 && h < 23) x.rest += 80;
+        return x;
+    });
+    TEST_ASSERT_TRUE(l.whAhead(72) > usual + 3 * 15 * 80 * .6f);
+    TEST_ASSERT_EQUAL(int(RunOut::Kind::at), int(l.ends(90, *f).kind));
+}
+
+void test_moving_in_and_leaving() {
+    const float lived = 15 * 110 + 9 * 25, empty = 24 * 20;
+    Life l;
+    l.live(14 * 24, standing), l.live(72, living);
+    printf("moved in 3 days ago: %.0f of %.0f Wh a day; ", double(l.whAhead(24)), double(lived));
+    TEST_ASSERT_FLOAT_WITHIN(lived * .2f, lived, l.whAhead(24));
+    l.live(4 * 24, living), l.live(72, standing);
+    printf("left 3 days ago: %.0f of %.0f\n", double(l.whAhead(24)), double(empty));
+    TEST_ASSERT_FLOAT_WITHIN(lived * .2f, empty, l.whAhead(24));  // of the change
+    for (int h = 0; h < 48; h++) TEST_ASSERT_TRUE(l.use.at(h, h % 24) >= 0);
+}
+
+void test_hours_missed() {
+    Life l;
+    l.live(12, standing);
+    TEST_ASSERT_FALSE(l.use.known());  // not a day yet
+    l.live(12, standing);
+    TEST_ASSERT_TRUE(l.use.known());
+    l.live(5 * 24, living);
+    l.live(12, [](int) { return Van::Hour{.rest = 300}; });
+    const float after = l.whAhead(24);
+    l.hour += 100;  // off for four days: what was unusual then has mostly passed
+    l.live(1, living);
+    TEST_ASSERT_TRUE(l.whAhead(24) < after - 300);
+    // An hour of the day never seen is as the others are.
     UseModel m;
-    m.fanJump(50, 4), m.fanJump(400, 30),
-        m.fanJump(-60, 30);  // too small to tell, and something else starting or stopping
-    TEST_ASSERT_FLOAT_WITHIN(.001f, 1, m.fanFactor);
+    for (uint32_t h = 0; h < 48; h++)
+        if (h % 24 != 5) m.learn(kDay0 + h, int(h % 24), HourSeen{.good = 60, .total = 40});
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 40, m.at(0, 5));
+    // The clocks changing: an hour of the day twice, or none.
+    m.learn(kDay0 + 48, 1, HourSeen{.good = 60, .total = 40}),
+        m.learn(kDay0 + 49, 1, HourSeen{.good = 60, .total = 40});
+    m.learn(kDay0 + 50, 3, HourSeen{.good = 60, .total = 40});
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 40, m.at(0, 2));
+    m.learn(kDay0 + 50, 3, HourSeen{.good = 60, .total = 900});  // no hour counts twice
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 40, m.at(0, 3));
 }
 
 // MARK: Playing it forward
@@ -350,16 +327,9 @@ void test_what_the_fans_watts_are_worth() {
 /// The design's worked example: 90 % at 6 PM.
 static RunOut example(bool fan, std::function<int(int)> cloud) {
     UseModel m;
-    m.lastHour = kDay0 - 1;
-    for (int h = 0; h < 24; h++) {
-        const bool up = h >= 8 && h < 23;
-        m.restDeciW[(kDay0 - 24 + uint32_t(h)) % 48] = int16_t((up ? 90 : 20) * 10 + (fan ? 350 : 0));
-    }
-    m.miss[UseModel::yesterday] = 0;
-    m.miss[UseModel::empty] = 1000;
-    const UseModel::Ahead a(m, {});
+    for (int h = 0; h < 24; h++) m.usual[h] = (h >= 8 && h < 23 ? 90 : 20) + (fan ? 35 : 0), m.days[h] = 1;
     const auto f = weather(kDay0 + 18, 240, cloud);
-    return lookAhead(f.get(), panels(), 1, a, {90, .9f * kFullAh, kFullAh}, 10, int64_t(kDay0 + 18) * 3600, 18).runOut;
+    return lookAhead(f.get(), panels(), 1, m, {90, .9f * kFullAh, kFullAh}, 10, int64_t(kDay0 + 18) * 3600, 18).runOut;
 }
 static void runsOutAt(const RunOut& r, int day, int hour) {
     TEST_ASSERT_EQUAL(int(RunOut::Kind::at), int(r.kind));
@@ -403,24 +373,23 @@ void test_ten_percent_is_empty_and_then_nothing_is() {
 void test_nothing_behind_it_is_a_dash() {
     Life l;
     l.live(72, standing);
-    const UseModel::Ahead a(l.use, l.now());
     const BatteryNow b{80, .8f * kFullAh, kFullAh};
     const int64_t now = int64_t(l.hour) * 3600;
-    const auto kind = [&](const Forecast* f, const PanelModel& p, const UseModel::Ahead& u, int64_t at) {
+    const auto kind = [&](const Forecast* f, const PanelModel& p, const UseModel& u, int64_t at) {
         return int(lookAhead(f, p, 1, u, b, 10, at, 0).runOut.kind);
     };
     const auto f = weather(l.hour, 240, [](int) { return 0; });
     const int unknown = int(RunOut::Kind::unknown), never = int(RunOut::Kind::never);
-    TEST_ASSERT_EQUAL(never, kind(f.get(), panels(), a, now));
-    TEST_ASSERT_EQUAL(unknown, kind(nullptr, panels(), a, now));
-    TEST_ASSERT_EQUAL(unknown, kind(f.get(), PanelModel{}, a, now));
-    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), UseModel::Ahead(UseModel{}, {}), now));
-    TEST_ASSERT_EQUAL(never, kind(f.get(), panels(), a, now + 120 * 3600));    // 5 days left
-    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), a, now + 121 * 3600));  // less
-    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), a, now + 300 * 3600));  // none
+    TEST_ASSERT_EQUAL(never, kind(f.get(), panels(), l.use, now));
+    TEST_ASSERT_EQUAL(unknown, kind(nullptr, panels(), l.use, now));
+    TEST_ASSERT_EQUAL(unknown, kind(f.get(), PanelModel{}, l.use, now));
+    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), UseModel{}, now));
+    TEST_ASSERT_EQUAL(never, kind(f.get(), panels(), l.use, now + 120 * 3600));    // 5 days left
+    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), l.use, now + 121 * 3600));  // less
+    TEST_ASSERT_EQUAL(unknown, kind(f.get(), panels(), l.use, now + 300 * 3600));  // none
     // Running out inside a short one is still said.
     const auto shortOne = weather(l.hour, 48, [](int) { return 100; });
-    const auto r = lookAhead(shortOne.get(), panels(), 1, a, {15, .15f * kFullAh, kFullAh}, 10, now, 0).runOut;
+    const auto r = lookAhead(shortOne.get(), panels(), 1, l.use, {15, .15f * kFullAh, kFullAh}, 10, now, 0).runOut;
     TEST_ASSERT_EQUAL(int(RunOut::Kind::at), int(r.kind));
 }
 
@@ -428,9 +397,8 @@ void test_what_it_will_be_in_the_morning() {
     Life l;
     l.live(72 + 20, standing);
     const auto f = weather(l.hour, 240, [](int) { return 0; });
-    const UseModel::Ahead a(l.use, l.now());
     const int64_t now = int64_t(l.hour) * 3600;
-    const auto o = lookAhead(f.get(), panels(), 1, a, {80, .8f * kFullAh, kFullAh}, 10, now, 20, now + 12 * 3600);
+    const auto o = lookAhead(f.get(), panels(), 1, l.use, {80, .8f * kFullAh, kFullAh}, 10, now, 20, now + 12 * 3600);
     TEST_ASSERT_FLOAT_WITHIN(.5f, 80 - 12 * 20 / 35.84f, *o.percentThen);
 }
 
@@ -438,15 +406,14 @@ void test_it_holds_steady() {
     SteadyRunOut s;
     const RunOut never{RunOut::Kind::never, 10, 0}, at{RunOut::Kind::at, 10, 100 * 3600 + 1200};
     int64_t t = 1000;
-    TEST_ASSERT_TRUE(s.feed(never, t, false));  // the first one at once
-    for (int i = 0; i < 60; i++) TEST_ASSERT_FALSE(s.feed(i % 9 ? at : never, t += 60, false));  // wavering
-    TEST_ASSERT_FALSE(s.feed(never, t += 60, false));
-    for (int i = 0; i < 10; i++) TEST_ASSERT_FALSE(s.feed(at, t += 60, false));
-    TEST_ASSERT_TRUE(s.feed(at, t += 60, false));
-    TEST_ASSERT_EQUAL(100 * 3600, s.shown().at);                                           // to the hour
-    TEST_ASSERT_FALSE(s.feed({RunOut::Kind::at, 10, 100 * 3600 + 2400}, t += 60, false));  // 40 min
-    TEST_ASSERT_TRUE(s.feed({RunOut::Kind::at, 10, 102 * 3600}, t += 60, false));
-    TEST_ASSERT_TRUE(s.feed(never, t += 60, true));  // switched something off
+    TEST_ASSERT_TRUE(s.feed(never, t));                                                   // the first one at once
+    for (int i = 0; i < 60; i++) TEST_ASSERT_FALSE(s.feed(i % 9 ? at : never, t += 60));  // wavering
+    TEST_ASSERT_FALSE(s.feed(never, t += 60));
+    for (int i = 0; i < 10; i++) TEST_ASSERT_FALSE(s.feed(at, t += 60));
+    TEST_ASSERT_TRUE(s.feed(at, t += 60));
+    TEST_ASSERT_EQUAL(100 * 3600, s.shown().at);                                    // to the hour
+    TEST_ASSERT_FALSE(s.feed({RunOut::Kind::at, 10, 100 * 3600 + 2400}, t += 60));  // 40 min
+    TEST_ASSERT_TRUE(s.feed({RunOut::Kind::at, 10, 102 * 3600}, t += 60));
 }
 
 /// It once counted back from today to 1970 a day at a time: a moment on a Mac, and a hub that never started.
@@ -455,13 +422,9 @@ void test_a_hub_that_has_learned_nothing_yet_is_as_quick() {
     const auto began = std::chrono::steady_clock::now();
     for (uint32_t h = kDay0; h < kDay0 + 24; h++) {
         UseModel m;
-        TEST_ASSERT_FALSE(m.dayAgo(h).has_value());
-        UseNow now;
-        now.known = true, now.rest = 20;
-        const UseModel::Ahead a(m, now);
-        TEST_ASSERT_TRUE(a.known());
-        lookAhead(f.get(), panels(), 1, a, {80, .8f * kFullAh, kFullAh}, 10, int64_t(h) * 3600, int(h % 24));
-        m.learn(h, int(h % 24), {}, now);
+        lookAhead(f.get(), panels(), 1, m, {80, .8f * kFullAh, kFullAh}, 10, int64_t(h) * 3600, int(h % 24));
+        m.learn(h, int(h % 24), {});
+        m.learn(h + 1, int((h + 1) % 24), HourSeen{.good = 60, .total = 20});
     }
     const auto ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
@@ -479,18 +442,18 @@ void test_saved_and_back() {
     std::vector<uint8_t> flash(sizeof a);
     std::memcpy(flash.data(), &a, sizeof a);
     printf("learned: %u bytes\n", unsigned(sizeof a));
-    TEST_ASSERT_TRUE(sizeof a < 1024);
+    TEST_ASSERT_TRUE(sizeof a < 500);
     const auto b = Learned::load(flash.data(), flash.size());
     TEST_ASSERT_TRUE(b != nullptr);
-    TEST_ASSERT_EQUAL_FLOAT(a.use.lived[12], b->use.lived[12]);
+    TEST_ASSERT_EQUAL_FLOAT(a.use.usual[12], b->use.usual[12]);
     TEST_ASSERT_TRUE(Learned::load(flash.data(), flash.size() - 1) == nullptr);
     std::vector<uint8_t> blank(sizeof a, 0xFF);
     TEST_ASSERT_TRUE(Learned::load(blank.data(), blank.size()) == nullptr);
-    a.use.lived[3] = NAN;
+    a.use.usual[3] = NAN;
     TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
-    a.use.lived[3] = 1, a.use.lastHour = UINT32_MAX - 5;
+    a.use.usual[3] = 1, a.use.lastHour = UINT32_MAX - 5;
     TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
-    a.use.lastHour = 500000, a.version++;
+    a.use.lastHour = 500000, a.version--;
     TEST_ASSERT_TRUE(Learned::load(&a, sizeof a) == nullptr);
 }
 
@@ -508,16 +471,6 @@ void test_it_asks_for_the_days_before_it_began() {
     TEST_ASSERT_EQUAL(0, l.pastWantedFrom(900, now));
 }
 
-void test_hours_missed_leave_no_stale_yesterday() {
-    Life l;
-    l.live(48, living);
-    l.hour += 100;  // off for four days
-    l.van.add(standing(0));
-    l.use.learn(l.hour, 4, seenHour(l.van, l.van.rows.size(), int32_t(l.van.rows.size()) - 60, 1), {});
-    TEST_ASSERT_FALSE(l.use.dayAgo(l.hour + 1).has_value());
-    TEST_ASSERT_TRUE(l.use.dayAgo(l.hour + 24).has_value());
-}
-
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_a_full_battery_teaches_nothing);
@@ -526,18 +479,16 @@ int main() {
     RUN_TEST(test_a_low_sun_makes_less_than_its_share);
     RUN_TEST(test_a_sun_higher_than_ever_measured);
     RUN_TEST(test_todays_haze_lasts_the_day);
-    RUN_TEST(test_what_reports_its_watts_is_taken_at_its_word);
+    RUN_TEST(test_only_the_total_counts);
     RUN_TEST(test_readings_out_of_step_even_out);
-    RUN_TEST(test_standing_empty);
     RUN_TEST(test_an_empty_van_by_day_and_night);
-    RUN_TEST(test_the_first_evening_and_the_second_day);
-    RUN_TEST(test_a_heavy_day_after_a_light_one);
-    RUN_TEST(test_a_rice_cooker_isnt_for_ever);
-    RUN_TEST(test_leaving);
-    RUN_TEST(test_the_next_trip_starts_from_the_last);
-    RUN_TEST(test_the_fan_left_on);
-    RUN_TEST(test_a_switch_counts_from_its_first_minute);
-    RUN_TEST(test_what_the_fans_watts_are_worth);
+    RUN_TEST(test_one_odd_hour_moves_it_a_bit);
+    RUN_TEST(test_a_switch_changes_nothing_until_its_hour_is_over);
+    RUN_TEST(test_an_evening_of_tv_in_the_sun);
+    RUN_TEST(test_the_fan_every_night);
+    RUN_TEST(test_heavy_days_and_rain);
+    RUN_TEST(test_moving_in_and_leaving);
+    RUN_TEST(test_hours_missed);
     RUN_TEST(test_the_worked_example);
     RUN_TEST(test_the_sun_or_days_of_rain);
     RUN_TEST(test_ten_percent_is_empty_and_then_nothing_is);
@@ -547,6 +498,5 @@ int main() {
     RUN_TEST(test_a_hub_that_has_learned_nothing_yet_is_as_quick);
     RUN_TEST(test_saved_and_back);
     RUN_TEST(test_it_asks_for_the_days_before_it_began);
-    RUN_TEST(test_hours_missed_leave_no_stale_yesterday);
     return UNITY_END();
 }

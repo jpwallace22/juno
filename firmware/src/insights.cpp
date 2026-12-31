@@ -37,7 +37,7 @@ struct PanelHour {
 /// What each part was expected to do in its next hour, less what it did, added up. Wh.
 struct Misses {
     int hours = 0;
-    float panels = 0, beam = 0, fan = 0, rest = 0;
+    float panels = 0, use = 0;
 };
 
 /// In PSRAM: a few KB that would go to internal RAM by themselves.
@@ -50,8 +50,6 @@ struct Kept {
     std::array<PanelHour, 24> measured{};
     size_t measuredN = 0;
     Misses misses;
-    UseNow now;
-    std::array<float, UseModel::kPatterns> weights{};
     SteadyRunOut answer;
     int to = kEmptyPct;
     const char* why = "nothing worked out yet";  // no answer
@@ -135,26 +133,16 @@ void measurePanels(uint32_t hour, const HourSeen& seen, const Forecast& sky, boo
     p.learn(seen.solar, h.sun, h.cloud);
 }
 
-HourSeen seen(uint32_t hour) {
-    return seenHour(at, history::count(), minuteOf(int64_t(hour) * 3600 + 59), k->learned.use.fanFactor);
-}
+HourSeen seen(uint32_t hour) { return seenHour(at, history::count(), minuteOf(int64_t(hour) * 3600 + 59)); }
 
 /// The hour just gone, or the next of those missed.
 void learnHour(uint32_t hour) {
     UseModel& use = k->learned.use;
-    const int32_t from = minuteOf(int64_t(hour) * 3600 + 59);
     const int hourOfDay = localAt(int64_t(hour) * 3600).tm_hour;
-    const UseNow before = useAt(at, history::count(), from - 1, use.fanFactor);
     const HourSeen s = seen(hour);
-    const UseModel::Ahead ahead(use, before);
-    if (s.counts() && ahead.known()) {
-        const auto w = ahead.at(0, hour, hourOfDay);
-        k->misses.hours++;
-        k->misses.beam += w.beam - s.beam, k->misses.fan += w.fan - s.fan, k->misses.rest += w.rest - s.rest;
-    }
+    if (s.counts() && use.known()) k->misses.hours++, k->misses.use += use.at(0, hourOfDay) - s.total;
     if (k->hasForecast) measurePanels(hour, s, k->forecast, false);
-    learnFanJumps(at, history::count(), from, use);
-    use.learn(hour, hourOfDay, s, before);
+    use.learn(hour, hourOfDay, s);
     learnedUnsaved = true;
 }
 
@@ -193,8 +181,8 @@ void morning(int64_t now, float percent) {
         const Misses& m = k->misses;
         log::info(
             "insights: battery %.0f %%, expected %.0f %%; over %d hours, each expected an hour ahead less what it was: "
-            "panels %+.0f Wh, Space Beam %+.0f, fan %+.0f, the rest %+.0f",
-            percent, l.expectedPct, m.hours, m.panels, m.beam, m.fan, m.rest);
+            "panels %+.0f Wh, use %+.0f",
+            percent, l.expectedPct, m.hours, m.panels, m.use);
     } else {
         log::warn("insights: the hub wasn't there at %02d:00 to check what it expected", kCheckAt);
     }
@@ -203,7 +191,7 @@ void morning(int64_t now, float percent) {
     learnedUnsaved = true;
 }
 
-void work(int64_t now, int32_t minute) {
+void work(int64_t now) {
     BatteryNow b;
     {
         std::lock_guard<std::mutex> lock(stateMu);
@@ -212,20 +200,15 @@ void work(int64_t now, int32_t minute) {
     }
     const int64_t began = esp_timer_get_time();
     Learned& l = k->learned;
-    const UseNow use = useAt(at, history::count(), minute, l.use.fanFactor);
-    const bool switched = k->now.known && use.switchedFrom(k->now);
-    k->now = use;
     k->to = countsDownTo(b.percent, k->to);
     const tm local = localAt(now);
     const bool evening = local.tm_hour == kSayAt && !l.expectedAt;
     const int64_t wanted = evening ? now - local.tm_min * 60 - local.tm_sec + (24 - kSayAt + kCheckAt) * 3600 : 0;
-    const UseModel::Ahead ahead(l.use, use);
-    k->weights = ahead.weights();
     const Outlook o = lookAhead(k->hasForecast ? &k->forecast : nullptr, l.panels, k->today.factor(local.tm_yday),
-                                ahead, b, k->to, now, local.tm_hour, wanted);
+                                l.use, b, k->to, now, local.tm_hour, wanted);
     k->why = whyNot(now);
     runUs = int(esp_timer_get_time() - began), slowestUs = std::max(slowestUs, runUs);
-    if (k->answer.feed(o.runOut, now, switched)) log::info("insights: battery %s", words(k->answer.shown()).c_str());
+    if (k->answer.feed(o.runOut, now)) log::info("insights: battery %s", words(k->answer.shown()).c_str());
     morning(now, b.percent);
     if (o.percentThen) {
         l.expectedPct = *o.percentThen, l.expectedAt = uint32_t(wanted), learnedUnsaved = true;
@@ -280,12 +263,12 @@ void poll() {
     if (!history::at(0, newest)) return;
     // Hours over, one each time round; the last only once its last minute is in.
     const auto hour = uint32_t(now / 3600);
-    const uint32_t next = std::max(k->learned.use.lastHour + 1, hour - uint32_t(UseModel::kHours));
+    const uint32_t next = std::max(k->learned.use.lastHour + 1, hour - uint32_t(UseModel::kCatchUpH));
     if (next < hour && newest.upMin >= minuteOf(int64_t(hour) * 3600 + 59)) return learnHour(next);
     if (learnedUnsaved) return save(kLearned, &k->learned, sizeof(Learned), learnedUnsaved, "what was learned");
     if (newest.upMin == lastMinute) return;
     lastMinute = newest.upMin;
-    work(now, newest.upMin);
+    work(now);
 }
 
 std::string describe() {
@@ -312,24 +295,13 @@ std::string describe() {
         if (l.panels.cloudHours[b] > 0)
             line("  %d-%d %% %.2f (%.1f)", b * 25, b * 25 + 25, l.panels.byCloud[b], l.panels.cloudHours[b]);
     line("; today x %.2f", k->today.factor(localAt(now).tm_yday));
-    line("\n  Space Beam %s, usually %.1f W for %.0f h; fan %s, for %.0f h, its watts count x %.2f",
-         k->now.beamOn ? "on" : "off", u.beamW, u.beamStretch, k->now.fanOn ? "on" : "off", u.fanStretch, u.fanFactor);
-    const UseModel::Ahead ahead(u, k->now);
-    const char* names[] = {"yesterday", "lived in", "standing empty", "as now"};
-    out += "\n  the rest:";
-    for (size_t p = 0; p < UseModel::kPatterns; p++)
-        line("  %s off by %.0f W, counts %.0f %%", names[p], std::max(u.miss[p], 0.0f), k->weights[p] * 100);
-    line("\n  now %.0f W, quietest 3 hours %.0f W, lived in %.0f %%", k->now.rest.value_or(0), u.quietest().value_or(0),
-         u.livingNow() * 100);
-    float wh = 0, first = 0;
+    out += "\n  use, W as usual by hour of day:";
+    for (size_t h = 0; h < 24; h++) line(" %.0f", u.usual[h]);
+    float wh = 0;
     const int hourOfDay = localAt(now).tm_hour;
-    if (ahead.known())
-        for (int i = 0; i < 24; i++) {
-            const float w = ahead.at(i, uint32_t(now / 3600) + uint32_t(i), (hourOfDay + i) % 24).all();
-            wh += w;
-            if (!i) first = w;
-        }
-    line("\n  expects to use %.0f W this hour, %.0f Wh in the next 24", first, wh);
+    for (int i = 0; i < 24; i++) wh += u.at(i, (hourOfDay + i) % 24);
+    line("\n    lately %+.0f W from that; expects %.0f W this hour, %.0f Wh in the next 24%s", u.recent,
+         u.at(0, hourOfDay), wh, u.known() ? "" : "; less than a day seen");
     if (k->measuredN) out += "\n  panels measured, W expected > made:";
     const size_t n = std::min(k->measuredN, k->measured.size());
     for (size_t i = 0; i < n; i++) {
