@@ -14,10 +14,13 @@ flowchart LR
   subgraph VAN["In the van"]
     BAT[Redodo battery]
     HEAT[Velit gasoline heater]
-    FAN["MaxxAir roof fan<br/>+ its own ESP32 board"]
+    FAN[MaxxAir roof fan]
+    BOARD["Fan's board: ESP32<br/>presses its buttons, measures its power"]
     SOL[Victron solar charger]
     PRO[Mopeka propane sensor]
     FRI[Shelly fridge sensor]
+    AIR["SCD41 air sensor<br/>CO₂, temperature, humidity"]
+    TILT[MPU-6050 tilt sensor]
     DISH[Starlink Mini]
     HUB["Hub: ESP32-S3 + 7-inch screen<br/>readings · decisions · history · logs"]
     NEAR["Juno on iPhone<br/>and Apple Watch"]
@@ -31,10 +34,13 @@ flowchart LR
 
   BAT <-->|Bluetooth| HUB
   HEAT <-->|Bluetooth| HUB
-  FAN <-->|Bluetooth| HUB
+  FAN <-->|"cable to its<br/>wall-panel port"| BOARD
+  BOARD <-->|Bluetooth| HUB
   SOL -->|broadcast| HUB
   PRO -->|broadcast| HUB
   FRI -->|broadcast| HUB
+  AIR -->|"wired, I2C"| HUB
+  TILT -->|"wired, I2C"| HUB
   DISH -->|Wi-Fi| HUB
   HUB <-->|Bluetooth| NEAR
   WX -->|"10 days of cloud,<br/>iPhone only"| NEAR
