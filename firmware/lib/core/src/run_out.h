@@ -54,7 +54,7 @@ private:
 
 /// All that's learned, as it's saved.
 struct Learned {
-    static constexpr uint32_t kVersion = 1;
+    static constexpr uint32_t kVersion = 2;
     uint32_t version = kVersion;
     PanelModel panels;
     UseModel use;

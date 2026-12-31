@@ -13,7 +13,8 @@ namespace hub {
 /// One minute of the history, taken apart.
 struct MinuteUse {
     bool ok = false;
-    float total = 0, beam = 0, fan = 0, rest = 0;  // W
+    float total = 0, beam = 0, fan = 0,
+          rest = 0;  // W. The total and the rest can be below 0: they even out over an hour
     bool beamOn = false, beamKnown = false, fanOn = false;
     int speed = 0;
 };
@@ -127,6 +128,7 @@ HourSeen seenHour(At at, size_t count, int32_t fromMin, float fanFactor) {
     }
     if (!h.good) return h;
     for (float* v : {&h.total, &h.beam, &h.fan, &h.rest, &h.solar}) *v /= float(h.good);
+    h.rest = std::max(h.rest, 0.0f), h.total = h.beam + h.fan + h.rest;  // never less than what says it's running
     h.bulk = bulk == h.good;
     return h;
 }
@@ -144,11 +146,11 @@ UseNow useAt(At at, size_t count, int32_t newest, float fanFactor) {
             n.known = true;
             n.beamOn = u.beamOn, n.fanOn = u.fanOn, n.beam = u.beam, n.fan = u.fan, n.speed = u.speed;
         }
-        if (u.ok) rest[got++] = int16_t(std::min(u.rest * 10, 32000.0f));
+        if (u.ok) rest[got++] = int16_t(std::clamp(u.rest * 10, -32000.0f, 32000.0f));
     }
     if (got >= size_t(UseNow::kEnough)) {
         std::nth_element(rest.begin(), rest.begin() + got / 2, rest.begin() + got);
-        n.rest = rest[got / 2] / 10.0f;
+        n.rest = std::max(rest[got / 2] / 10.0f, 0.0f);
     }
     return n;
 }

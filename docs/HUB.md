@@ -205,14 +205,16 @@ it can't say. **For now it's in the log and on the console `insights` only.** Th
 
 **It counts down to 10 %,** which is empty for this battery. At 10 % or less it counts down to 0 %, until the battery is over 12 % again.
 
-**The panels** lie flat, so their watts are a figure times the sine of the sun's height, one figure for each quarter of cloud cover.
+**The panels** lie flat, so their watts follow the sine of the sun's height, but fall away faster than it when the sun is low. The watts are the sine, times a figure for how high the sun is (10 steps), times one for
+how cloudy it is (4 steps). The cloud is Apple's total: low and middle cloud alone predicted no better.
 
 - They're measured only by hours when the charger was in bulk throughout, so the battery took all they gave. Rows from before the history kept the charger's state count at 98 % or less.
-- The newest hour always counts at least a tenth, so it never stops learning. A band never measured uses the worst hour there has been. With none measured at all there's no answer.
+- An hour counts by how high its sun was, as a few watts either way mean little in a dim one. The newest always counts at least a tenth, so it never stops learning.
+- A height never measured uses the nearest that was, and a cloud never measured the worst that was. With no hour measured at all there's no answer.
 - After two such hours, the rest of today is scaled by how today compares with what was expected.
 - **A head start:** the hub asks the phone for the weather of the days before its first measured hour, as far back as the history goes, and measures the panels by those hours too. Never the use: how the van was used then says little about how it's lived in now.
 
-**The use** is Space Beam, the fan and the rest, by the hour, from hours with at least 50 good minutes.
+**The use** is Space Beam, the fan and the rest, by the hour, from hours with at least 50 good minutes. The battery and the charger are read a moment apart, so a minute can be off either way; it evens out over the hour.
 
 - **Space Beam and the fan** by the watts they report, the fan's by speed. One that's on stays on as long as it usually does, or as long again as it already has. After that, or if it's off, it counts by how much of that hour of the day it's usually on.
   What the fan's board reports is scaled by how far the total really jumps when its speed changes.

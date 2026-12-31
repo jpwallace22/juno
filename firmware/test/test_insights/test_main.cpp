@@ -35,10 +35,12 @@ static std::unique_ptr<Forecast> weather(uint32_t fromHour, int hours, std::func
     TEST_ASSERT_TRUE_MESSAGE(f != nullptr, why.c_str());
     return f;
 }
+/// 400 W with the sun straight up and a clear sky, 300, 180 and 70 with more and more cloud, at any height.
 static PanelModel panels() {
     PanelModel p;
-    p.learn(400 * .45f, .45f, 10), p.learn(300 * .45f, .45f, 40), p.learn(180 * .45f, .45f, 60),
-        p.learn(70 * .45f, .45f, 100);
+    for (int i = 0; i < PanelModel::kSteps; i++) p.perSun[i] = 400, p.sunHours[i] = 1;
+    const float cloud[] = {1, .75f, .45f, .175f};
+    for (int b = 0; b < PanelModel::kBands; b++) p.byCloud[b] = cloud[b], p.cloudHours[b] = 1;
     return p;
 }
 
@@ -138,17 +140,41 @@ void test_an_hour_with_gaps_doesnt_count() {
 void test_panels_by_cloud() {
     PanelModel p;
     TEST_ASSERT_FALSE(p.watts(.4f, 0).has_value());  // never a guess
-    p.learn(5, .05f, 0);                             // too low a sun
+    p.learn(1, .04f, 0);                             // too low a sun
     TEST_ASSERT_FALSE(p.known());
     p.learn(160, .4f, 10);
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 80, *p.watts(.2f, 24));
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 80, *p.watts(.2f, 100));  // never measured: the worst there was
-    p.learn(28, .4f, 100);
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 14, *p.watts(.2f, 80));
-    TEST_ASSERT_FLOAT_WITHIN(.1f, 14, *p.watts(.2f, 60));  // the worst again
-    for (int i = 0; i < 60; i++) p.learn(120, .4f, 10);    // a year on, dirty panels: it still learns
-    TEST_ASSERT_FLOAT_WITHIN(2, 60, *p.watts(.2f, 10));
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 168, *p.watts(.42f, 24));
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 168, *p.watts(.42f, 100));  // cloud never measured: the worst there was
+    p.learn(40, .4f, 100);
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 42, *p.watts(.42f, 80));
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 42, *p.watts(.42f, 60));  // the worst again
+    for (int i = 0; i < 60; i++) p.learn(120, .4f, 10);     // a year on, dirty panels: it still learns
+    TEST_ASSERT_FLOAT_WITHIN(4, 120, *p.watts(.4f, 10));
     TEST_ASSERT_FLOAT_WITHIN(.01f, 0, *p.watts(0, 10));
+}
+
+/// Flat panels, a low sun: far less than its height says. A straight line was 28 % off for a typical hour of the van's December.
+void test_a_low_sun_makes_less_than_its_share() {
+    PanelModel p;
+    const auto real = [](float x, int cloud) { return 900 * x * x * (cloud > 75 ? .5f : 1); };
+    for (int day = 0; day < 8; day++)
+        for (float x : {.12f, .28f, .42f}) p.learn(real(x, day % 2 * 100), x, day % 2 * 100);
+    for (int cloud : {0, 100})
+        for (float x : {.12f, .28f, .42f})
+            TEST_ASSERT_FLOAT_WITHIN(real(x, cloud) * .15f, real(x, cloud), *p.watts(x, cloud));
+}
+
+/// June, known only from December: no more than in proportion, so never what 440 W of panels can't make.
+void test_a_sun_higher_than_ever_measured() {
+    PanelModel p;
+    for (int i = 0; i < 10; i++) p.learn(25, .15f, 0), p.learn(110, .35f, 0), p.learn(200, .45f, 0);
+    const float june = *p.watts(.95f, 0);
+    TEST_ASSERT_FLOAT_WITHIN(1, 200 / .45f * .95f, june);
+    TEST_ASSERT_TRUE(june < 440);
+    TEST_ASSERT_FLOAT_WITHIN(1, 25 / .15f * .05f, *p.watts(.05f, 0));  // and lower than ever
+    p.learn(330, .95f, 0);                                             // until it's measured
+    TEST_ASSERT_FLOAT_WITHIN(1, 330, *p.watts(.95f, 0));
+    TEST_ASSERT_TRUE(p.watts(1.0f, 0).has_value());
 }
 
 void test_todays_haze_lasts_the_day() {
@@ -174,6 +200,20 @@ void test_what_reports_its_watts_is_taken_at_its_word() {
     const HourSeen u = seenHour(v, v.rows.size(), 0, 1);
     TEST_ASSERT_EQUAL(60, u.beamOn);
     TEST_ASSERT_FLOAT_WITHIN(1, 90, u.rest);
+}
+
+/// Broken cloud: the charger's watts and the battery's amps are read a moment apart, and are off either way from minute to minute.
+void test_readings_out_of_step_even_out() {
+    Van v;
+    v.add({.rest = 60, .beam = 20, .solar = 200});
+    for (size_t i = 0; i < v.rows.size(); i++) v.rows[i].solarW = int16_t(200 + (i % 2 ? 150 : -150));
+    const HourSeen h = seenHour(v, v.rows.size(), 0, 1);
+    TEST_ASSERT_FLOAT_WITHIN(2, 80, h.total);
+    TEST_ASSERT_FLOAT_WITHIN(2, 60, h.rest);
+    for (auto& s : v.rows) s.solarW = 50;  // all one way: never less than what says it's running
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 0, seenHour(v, v.rows.size(), 0, 1).rest);
+    TEST_ASSERT_FLOAT_WITHIN(.1f, 20, seenHour(v, v.rows.size(), 0, 1).total);
+    TEST_ASSERT_TRUE(*useAt(v, v.rows.size(), 59, 1).rest >= 0);
 }
 
 void test_standing_empty() {
@@ -483,8 +523,11 @@ int main() {
     RUN_TEST(test_a_full_battery_teaches_nothing);
     RUN_TEST(test_an_hour_with_gaps_doesnt_count);
     RUN_TEST(test_panels_by_cloud);
+    RUN_TEST(test_a_low_sun_makes_less_than_its_share);
+    RUN_TEST(test_a_sun_higher_than_ever_measured);
     RUN_TEST(test_todays_haze_lasts_the_day);
     RUN_TEST(test_what_reports_its_watts_is_taken_at_its_word);
+    RUN_TEST(test_readings_out_of_step_even_out);
     RUN_TEST(test_standing_empty);
     RUN_TEST(test_an_empty_van_by_day_and_night);
     RUN_TEST(test_the_first_evening_and_the_second_day);

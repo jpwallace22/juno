@@ -72,9 +72,11 @@ tm localAt(int64_t epoch) {
     localtime_r(&t, &l);
     return l;
 }
+/// "Fri 01:00", or "Fri Jan 8 01:00" once a weekday alone could be this week's.
 std::string dayAndHour(int64_t epoch) {
-    char buf[24];
-    clock::format(uint32_t(epoch), buf, sizeof buf);
+    char buf[32];
+    const tm l = localAt(epoch);
+    strftime(buf, sizeof buf, epoch - time(nullptr) < 6 * 86400 ? "%a %H:%M" : "%a %b %-d %H:%M", &l);
     return buf;
 }
 
@@ -302,10 +304,14 @@ std::string describe() {
              k->forecast.hoursLeft(now), unsigned(k->forecast.hours()));
     const Learned& l = k->learned;
     const UseModel& u = l.use;
-    out += "\n  panels, W with the sun straight up (hours measured), by cloud:";
+    out += "\n  panels, W for each unit of the sun's height (how much sun it rests on), from low to high:";
+    for (int i = 0; i < PanelModel::kSteps; i++)
+        if (l.panels.sunHours[i] > 0) line("  %d: %.0f (%.1f)", i, l.panels.perSun[i], l.panels.sunHours[i]);
+    out += "\n    times, by cloud:";
     for (int b = 0; b < PanelModel::kBands; b++)
-        line("  %d-%d %% %.0f (%.0f)", b * 25, b * 25 + 25, l.panels.perSun[b], l.panels.hours[b]);
-    line("  worst %.0f; today x %.2f", l.panels.lowest, k->today.factor(localAt(now).tm_yday));
+        if (l.panels.cloudHours[b] > 0)
+            line("  %d-%d %% %.2f (%.1f)", b * 25, b * 25 + 25, l.panels.byCloud[b], l.panels.cloudHours[b]);
+    line("; today x %.2f", k->today.factor(localAt(now).tm_yday));
     line("\n  Space Beam %s, usually %.1f W for %.0f h; fan %s, for %.0f h, its watts count x %.2f",
          k->now.beamOn ? "on" : "off", u.beamW, u.beamStretch, k->now.fanOn ? "on" : "off", u.fanStretch, u.fanFactor);
     const UseModel::Ahead ahead(u, k->now);

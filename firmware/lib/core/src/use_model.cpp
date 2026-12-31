@@ -27,8 +27,8 @@ MinuteUse useIn(const Sample& s, float fanFactor) {
     u.fanOn = u.speed > 0;
     const auto used = usedW(s);
     u.ok = used.has_value();
-    // The battery and the charger aren't read at the same instant: never less than what's reported to be running.
-    u.total = std::max(float(used.value_or(0)), u.beam + u.fan);
+    u.total =
+        float(used.value_or(0));  // off either way, as the battery and the charger aren't read at the same instant
     u.rest = u.total - u.beam - u.fan;
     return u;
 }
