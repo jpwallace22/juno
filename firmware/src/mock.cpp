@@ -124,7 +124,7 @@ void refresh() {
     state.propane = propane, state.propaneAt = now;
     state.propaneTrustedMM = propane.levelMM, state.propaneTrustedAt = now;
     state.fridge = fridge, state.fridgeAt = now;
-    state.dish = dish, state.dishAt = now;
+    state.dish = dish, state.dishAt = state.dishWattsAt = now;
 }
 }  // namespace
 

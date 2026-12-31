@@ -80,17 +80,24 @@ std::string read(bool forceHistory) {
     if (forceHistory || !haveHistory || nowMs() - lastHistory >= kHistoryEvery) {
         // A failed history read keeps the previous one; the status alone still updates.
         starlink::History h;
+        static bool failing = false;  // logged when it starts and when it clears
         if (fetch(starlink::kHistoryRequest, sizeof starlink::kHistoryRequest, body, why) &&
             starlink::decodeHistory(body.data(), body.size(), h, &why)) {
             history = std::move(h);
             haveHistory = true;
             lastHistory = nowMs();
+            if (failing) log::info("dish: its watts and dropouts can be read again");
+            failing = false;
+        } else if (!failing) {
+            failing = true;
+            log::warn("dish: can't read its watts and dropouts: %s", why.c_str());
         }
     }
     auto sum = starlink::summary(s, haveHistory ? &history : nullptr);
     std::lock_guard<std::mutex> lock(stateMu);
     state.dish = sum;
     state.dishAt = nowMs();
+    state.dishWattsAt = haveHistory ? lastHistory : 0;
     state.dishLost = false;
     return "";
 }
@@ -100,7 +107,7 @@ void lose() {
     haveHistory = false;
     std::lock_guard<std::mutex> lock(stateMu);
     state.dish.reset();
-    state.dishAt = 0;
+    state.dishAt = state.dishWattsAt = 0;
     state.dishLost = true;
 }
 }  // namespace

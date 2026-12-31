@@ -135,11 +135,13 @@ std::string describe(const Sample& s) {
                                                : std::string(juno::velit::stateName(s.heaterState)) +
                                                      ((s.heaterFlags & 1) ? "/thermo" : "/manual");
     std::string dish = s.dishState == 0xFF ? "off" : juno::starlink::stateName(juno::starlink::State(s.dishState));
+    const std::string charger = s.chargerState == 0xFF ? "—" : juno::victron::chargeStateName(s.chargerState);
     return std::string(t) + "  batt " + val(s.batterySoc, 1, "%.0f%%") + " " + val(s.batteryCentiV, 100, "%.2fV") +
-           " " + val(s.batteryDeciA, 10, "%+.1fA") + "  solar " + val(s.solarW, 1, "%.0fW") + "  fridge " +
-           val(s.fridgeDeciF, 10, "%.1f°F") + "  propane " + val(s.propaneMM, 1, "%.0fmm") + "  heater " + heater +
-           " room " + val(s.heaterRoom, 1, "%.0f°") + "  dish " + dish + " " + val(s.dishLatencyMs, 1, "%.0fms") +
-           "  CO2 " + val(s.co2Ppm, 1, "%.0f ppm");
+           " " + val(s.batteryDeciA, 10, "%+.1fA") + "  solar " + val(s.solarW, 1, "%.0fW") + " " + charger +
+           "  fridge " + val(s.fridgeDeciF, 10, "%.1f°F") + "  propane " + val(s.propaneMM, 1, "%.0fmm") + "  heater " +
+           heater + " room " + val(s.heaterRoom, 1, "%.0f°") + "  dish " + dish + " " +
+           val(s.dishLatencyMs, 1, "%.0fms") + " " + val(s.dishDeciW, 10, "%.1fW") + "  fan " +
+           val(s.fanSpeed, 1, "%.0f") + " " + val(s.fanDeciW, 10, "%.1fW") + "  CO2 " + val(s.co2Ppm, 1, "%.0f ppm");
 }
 
 }  // namespace hub::history

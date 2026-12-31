@@ -114,6 +114,9 @@ void test_history_row() {
     TEST_ASSERT_EQUAL(640, s->co2Ppm);
     TEST_ASSERT_EQUAL(6, s->fanSpeed);
     TEST_ASSERT_EQUAL(3, s->fanMode);
+    TEST_ASSERT_EQUAL(0, s->chargerState);
+    TEST_ASSERT_EQUAL(243, s->dishDeciW);
+    TEST_ASSERT_EQUAL(187, s->fanDeciW);
     JsonDocument d;
     writeRow(d.to<JsonArray>(), *s, 29500000);
     TEST_ASSERT_EQUAL_STRING(text(examples["row"]).c_str(), text(d).c_str());
@@ -122,6 +125,10 @@ void test_history_row() {
 void test_older_rows_still_read() {
     JsonDocument d;
     d.set(examples["row"]);
+    d.remove(19), d.remove(18), d.remove(17);  // before the charger's state, and Space Beam's and the fan's watts
+    const auto before = readRow(d.as<JsonArrayConst>(), 0);
+    TEST_ASSERT_TRUE(before && before->fanMode == 3 && before->chargerState == 0xFF && before->dishDeciW == kUnknown &&
+                     before->fanDeciW == kUnknown);
     d.remove(16);  // before energy used
     TEST_ASSERT_TRUE(readRow(d.as<JsonArrayConst>(), 0)->fanMode == 3);
     d.remove(15), d.remove(14);  // before the fan
@@ -138,10 +145,11 @@ void test_unknown_is_null_both_ways() {
     const Sample s = takeSample(VanState{}, kMinute);
     JsonDocument d;
     writeRow(d.to<JsonArray>(), s, 5);
-    TEST_ASSERT_EQUAL(17, d.size());
-    for (size_t i = 1; i < 17; i++) TEST_ASSERT_TRUE(d[i].isNull());
+    TEST_ASSERT_EQUAL(20, d.size());
+    for (size_t i = 1; i < 20; i++) TEST_ASSERT_TRUE(d[i].isNull());
     const auto back = readRow(d.as<JsonArrayConst>(), 5);
     TEST_ASSERT_TRUE(back && back->fanSpeed == kUnknown && back->fanMode == 0xFF && back->heaterState == 0xFF &&
+                     back->chargerState == 0xFF && back->dishDeciW == kUnknown && back->fanDeciW == kUnknown &&
                      back->batterySoc == kUnknown);
 }
 
@@ -152,13 +160,16 @@ void test_history_records_the_fan() {
     Sample s = takeSample(v, 2 * kMinute);
     TEST_ASSERT_EQUAL(6, s.fanSpeed);
     TEST_ASSERT_EQUAL(3, s.fanMode);
+    TEST_ASSERT_EQUAL(std::lround(v.fan->watts * 10), s.fanDeciW);
     v.fan = fan::View{};  // off is a reading, not a gap
     s = takeSample(v, 2 * kMinute);
     TEST_ASSERT_EQUAL(0, s.fanSpeed);
     TEST_ASSERT_EQUAL(0, s.fanMode);
+    TEST_ASSERT_EQUAL(0, s.fanDeciW);
     s = takeSample(v, 5 * kMinute);  // not heard for over 3 minutes
     TEST_ASSERT_EQUAL(kUnknown, s.fanSpeed);
     TEST_ASSERT_EQUAL(0xFF, s.fanMode);
+    TEST_ASSERT_EQUAL(kUnknown, s.fanDeciW);
 }
 
 // The graph: ten minutes at speed 5 in a half hour still shows, as 1.7.

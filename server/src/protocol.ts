@@ -8,8 +8,9 @@ export type Snapshot = Record<string, unknown>;
 
 /// A per-minute history row from the hub:
 /// [minute, soc, centiV, deciA, solarW, yieldDaWh, fridgeDeciF, propaneMM, heaterRoom,
-///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm, fanSpeed, fanMode]; minute = Unix seconds / 60; null = unknown.
-///  (Newer values are added at the end: rows from before CO2 or the fan are shorter.)
+///  heaterState, heaterFlags, dishState, dishLatencyMs, co2Ppm, fanSpeed, fanMode,
+///  usedW, chargerState, dishDeciW, fanDeciW]; minute = Unix seconds / 60; null = unknown.
+///  (Newer values are added at the end: older rows are shorter.)
 export type HistoryRow = (number | null)[];
 /// One column of history over a while: how many rows had it, its lowest and highest with their minutes, and its sum.
 export type HistorySpan = { n: number; lo?: number; loAt?: number; hi?: number; hiAt?: number; sum?: number };

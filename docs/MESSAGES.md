@@ -94,7 +94,7 @@ are saved at most once a minute.
 | `hello` | `boot` (random per start), `fw`, `reset`, `up`, `cfg` (settings version), `can` ([below](#what-each-side-understands)), `h` ([health](#health)) | On connecting |
 | `beat` | `at`, `s` ([snapshot](#snapshot)), `h` | Every 15 min |
 | `snap` | The same | Every 5 s while `live`. Whenever a [press](#presses) moves on too, then with `keep`: the server saves that one at once |
-| `hist` | `rows` ([history](#history-row)), up to 60 | What the server lacks, then each new minute |
+| `hist` | `rows` ([history](#history-row)), up to 50 | What the server lacks, then each new minute |
 | `histReq` | `after`, `before` (Unix minutes), `max` | Once per start, to get older history back |
 | `day` | [The 24-hour graphs, today's lows and highs](#day) | When they change, about once a minute |
 | `log` | `lines`: `[id, at, level, text]` | As they happen, or when back online |
@@ -402,6 +402,9 @@ One array a minute, in this order. Null is unknown. New values go on the end, so
 | 14 | Fan speed | 0–10 |
 | 15 | Fan mode | 0 off, 1 vent, 2 auto, 3 manual |
 | 16 | Used by everything in the van | W. A little below 0 now and then ([`HUB.md`](HUB.md#history)) |
+| 17 | Solar charger's state | Victron's number: 0 off, 3 bulk, 4 absorption, 5 float |
+| 18 | Space Beam's watts | W × 10, an average ([`HUB.md`](HUB.md#history)) |
+| 19 | The fan's watts | W × 10, approximate ([`DEVICES.md`](DEVICES.md#maxxfan-and-its-board)) |
 
 ## Settings
 

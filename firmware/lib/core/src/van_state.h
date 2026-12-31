@@ -59,6 +59,7 @@ struct VanState {
 
     std::optional<juno::starlink::Summary> dish;
     Millis dishAt = 0;
+    Millis dishWattsAt = 0;  // its watts, dropouts and packet loss are read less often than the rest
     /// The hub can't reach the dish (`dish` is then empty): shown as "Offline". Not a dish state, because a known
     /// state in the history means the dish was on (the "on for 24 h" notification).
     bool dishLost = false;

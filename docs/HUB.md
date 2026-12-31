@@ -176,11 +176,14 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
   and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - **Energy used** is solar's watts less those going into the battery, each minute, added up since midnight. That holds because only solar charges the battery. The two aren't read
   at the same instant, so a minute can come out a little below 0. It's kept that way, or every day would come out high. It counts the charger's own losses, and can't say which device used it.
+- **Space Beam's watts** are the average of the last 15 minutes the hub read from it, kept in each row until the next read. So the energy
+  adds up, but up to 15 minutes late. Unknown once that read is over 20 min old.
 - History, the log and the clock **survive a restart** (not a power cut) in memory the start-up leaves alone. They're checked on
   the way back, and dropped if anything doesn't add up. After a power cut the hub asks the server for its history.
 - If two unplanned restarts in a row restored kept data, the hub starts fresh, in case the data is the cause. Console
   `keep off` turns keeping off.
-- Changing the shape of a row or a log line means raising `kKeptLayout` in `lib/core/src/kept.h`.
+- Changing the shape of a row or a log line means raising `kKeptLayout` in `lib/core/src/kept.h`. The first start
+  after that drops all three, and any row or line the server hasn't had is lost: install it while the server is up to date.
 
 ## Settings
 

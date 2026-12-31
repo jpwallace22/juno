@@ -57,6 +57,7 @@ var facts = []fact{
 	{"beats", "firmware/src/uplink.cpp", `kBeatEvery = ([^;]+);`, secs, messages, "\\| `beat` \\|[^|]*\\| Every <N> \\|"},
 	{"history rows a message", "firmware/src/uplink.cpp", `kRowsPerMessage = (\d+)`, plain, messages, `\(#history-row\)\), up to <N> \|`},
 	{"history on the hub", core + "sample.h", `kHistoryCapacity = ([^;]+);`, mins, hubDoc, `One row a minute for <N>`},
+	{"dish's watts too old", core + "sample.cpp", `kStaleDishWattsS = ([^;]+);`, secs, hubDoc, `Unknown once that read is over <N> old`},
 	{"log lines on the hub", "firmware/src/log.cpp", `kCapacity = (\d+)`, plain, hubDoc, `kept while offline, up to <N> \(`},
 	{"log lines in an app", "JunoKit/Sources/JunoKit/LogQueue.swift", `kept = (\d+)`, plain, hubDoc, `The apps keep <N> each`},
 	{"fan board's events", "fan-board/lib/board/src/notes.h", `kKept = (\d+)`, plain, hubDoc, `keeps its last <N> events`},
