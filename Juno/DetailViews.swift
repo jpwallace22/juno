@@ -216,9 +216,6 @@ struct BatteryDetailView: View {
     let van: Van
     let day: HubDay?
 
-    /// Apple asks for this link, and the words with it, wherever something worked out from its weather is shown.
-    private static let weatherSource = URL(string: "https://weatherkit.apple.com/legal-attribution.html")!
-
     /// Under when it runs out: only what there is to say.
     private var more: [(String, String)] {
         [
@@ -249,9 +246,6 @@ struct BatteryDetailView: View {
                     RunsOutText(runsOut: van.batteryRunsOut, color: Theme.ink, signWidth: 62)
                         .text(.value, .heavy).oneLine().frame(height: 44)
                     if !more.isEmpty { StatRow(items: more) }
-                    Link(destination: Self.weatherSource) {
-                        Text("Source: \u{F8FF} Weather, modified").text(.label).foregroundStyle(Theme.muted)
-                    }
                 }
                 if !r.cellMillivolts.isEmpty {
                     PanelSection(title: "Cells") {
