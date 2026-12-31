@@ -46,6 +46,7 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         for task in backgroundTasks {
             if let refresh = task as? WKApplicationRefreshBackgroundTask {
                 Log.note("background refresh")
+                refresh.expirationHandler = { DispatchQueue.main.async { GlanceBackground.shared.outOfTime() } }
                 GlanceBackground.shared.readOnce {
                     GlanceBackground.scheduleRefresh()
                     refresh.setTaskCompletedWithSnapshot(false)
