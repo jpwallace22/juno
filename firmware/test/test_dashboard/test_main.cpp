@@ -340,7 +340,7 @@ void test_propane_as_percent_and_pounds() {
     TEST_ASSERT_EQUAL_STRING("60", d.propane.value.c_str());
     TEST_ASSERT_EQUAL_STRING("%", d.propane.unit.c_str());
     TEST_ASSERT_EQUAL(60, d.propane.meter);
-    TEST_ASSERT_EQUAL_STRING("6.3 lb", d.propane.right.c_str());
+    TEST_ASSERT_EQUAL_STRING("6.3 lb", d.propane.left.c_str());
     TEST_ASSERT_TRUE(d.propane.tone == Tone::good);
     v.propaneTrustedMM = 70;  // 15 %
     TEST_ASSERT_TRUE(makeDashboard(v, kNow).propane.tone == Tone::warn);

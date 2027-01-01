@@ -32,6 +32,7 @@ void textColour(lv_obj_t* o, lv_color_t c);
 void bgColour(lv_obj_t* o, lv_color_t c);
 void borderColour(lv_obj_t* o, lv_color_t c);
 void faded(lv_obj_t* group, bool on);  // an old reading, with everything in it
+void fillFaded(lv_obj_t* o, bool on);  // its background alone
 void shown(lv_obj_t* o, bool on);
 
 /// Pressing in: while pressed the object's background shrinks by `shrink` px a side, over 80 ms each
@@ -53,6 +54,8 @@ lv_color_t deviceColour(const std::string& id);
 
 /// The colour of a value in `tone` (normal and good: ink).
 lv_color_t toneColour(Tone t);
+/// A backdrop's, by the same: `own` unless it's low or critical.
+lv_color_t toneFill(Tone t, lv_color_t own);
 
 /// A finger on a graph: a line at the reading nearest to it, a dot where that meets the graph, and the value and time in a
 /// pill above. Any graph can have it: it says where its readings are and what to write (lib/core graph_touch). One at a time
@@ -116,6 +119,60 @@ private:
     size_t count_ = 0;
 };
 
+/// A day as a shape, painted one of two ways. `cover`: what's over the line, in the ground's colour, so whatever is under this
+/// object shows below it. `fill`: what's under the line. Both keep inside a card's round bottom corners
+/// (`radius`). Made of plain rectangles and
+/// one triangle a step, with no seams and nothing see-through: cheap to draw.
+class Skyline {
+public:
+    /// Where its lowest and highest readings stand, in pixels from the top.
+    struct Band {
+        int lowY = 0, highY = 0;
+    };
+    enum class Paint { cover, fill };
+    void build(lv_obj_t* parent, int x, int y, int w, int h, Paint paint, lv_color_t c, Band band, int radius = 0);
+    void line(lv_color_t c, int width);  // along the top; none unless set
+    /// Lowest and highest from the points, as a Sparkline's.
+    void set(const std::vector<int16_t>& points, Sparkline::Scale scale);
+    /// From 0 to `top`.
+    void set(const std::vector<int16_t>& points, int top);
+    /// The latest reading's place in the object; none: nothing to draw.
+    std::optional<lv_point_t> latest() const;
+    void faded(bool on);  // the line and what's under it; the cover stays solid
+    lv_obj_t* obj() const { return obj_; }
+
+private:
+    void set(const std::vector<int16_t>& points, int lo, int hi);
+    static void draw(lv_event_t* e);
+    lv_point_t at(size_t i) const;
+    lv_obj_t* obj_ = nullptr;
+    Paint paint_ = Paint::cover;
+    lv_color_t colour_{}, lineColour_{};
+    bool faded_ = false;
+    int radius_ = 0, lineWidth_ = 0, w_ = 0, lo_ = 0, hi_ = 1;
+    Band band_;
+    std::vector<int16_t> points_;
+};
+
+/// What's behind a card's words: its reading, as a level (from the left, as the battery; from the bottom, as a tank) or a day.
+/// Build it first in the card: the rest goes over it. It keeps inside the card's round corners.
+class Backdrop {
+public:
+    enum class Kind { none, across, up, day, sun };
+    void build(lv_obj_t* box, int w, int h, Kind kind, lv_color_t c, Sparkline::Scale scale = {});
+    void level(int percent, lv_color_t c);  // under 0: none
+    void day(const std::vector<int16_t>& points);
+    void solar(const SolarToday& today);
+    void faded(bool on);
+
+private:
+    Kind kind_ = Kind::none;
+    Sparkline::Scale scale_{};
+    int w_ = 0, h_ = 0;
+    lv_obj_t *window_ = nullptr, *paper_ = nullptr;  // a level: the whole card in its colour, and the part that shows
+    Skyline sky_;
+};
+
 /// A bar for each day of the billing month, with room for the days still to come. A finger picks out one.
 class DayBars {
 public:
@@ -172,30 +229,31 @@ private:
     lv_color_t colour_{};
 };
 
-/// A device card: icon and title in its colour, the dot and age; the value with its unit, a chart beside it, and a
-/// detail line or a meter. A fault outlines the card and takes the detail line's place.
+/// A device card: icon and title in its colour, the dot and age; the value with its unit, and a detail line, over its
+/// backdrop. A fault outlines the card and takes the detail line's place.
 class Card {
 public:
     struct Spec {
         const char* icon{};
         const char* title{};
         lv_color_t tint;
-        bool meter = false;
-        int chart = 0;  // its width; 0: none
-        Sparkline::Scale scale{};
+        lv_color_t fill;  // the backdrop's
+        Backdrop::Kind backdrop = Backdrop::Kind::none;
+        Sparkline::Scale scale{};  // its graph's, and the backdrop's
         graph::Shows shows{};
     };
     static constexpr int kH = 134;
     void build(lv_obj_t* parent, int x, int y, int w, const Spec& spec);
-    void apply(const Cell& c, const Series* day = nullptr);
+    /// `day`: what a finger on the card shows. `sun`: solar's backdrop.
+    void apply(const Cell& c, const Series* day = nullptr, const SolarToday* sun = nullptr);
 
 private:
     Spec spec_{};
     lv_obj_t *box_ = nullptr, *body_ = nullptr, *value_ = nullptr, *unit_ = nullptr, *left_ = nullptr,
-             *right_ = nullptr, *meterFill_ = nullptr, *warnIcon_ = nullptr;
-    int meterW_ = 0, w_ = 0;
+             *right_ = nullptr, *warnIcon_ = nullptr;
+    int w_ = 0;
     Freshness fresh_;
-    Sparkline spark_;
+    Backdrop back_;
     CardGraph graph_;
 };
 

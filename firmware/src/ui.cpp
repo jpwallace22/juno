@@ -1,6 +1,7 @@
 #include "ui.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -47,11 +48,7 @@ constexpr int kDotRow = 25;
 
 /// The big sizes sit closer together than the font's own spacing.
 int tightness(const lv_font_t* f) {
-    return f == font::display()                      ? -6
-           : f == font::hero()                       ? -3
-           : f == font::heroSmall()                  ? -2
-           : f == font::value() || f == font::word() ? -1
-                                                     : 0;
+    return f == font::display() ? -6 : f == font::hero() ? -3 : f == font::value() || f == font::word() ? -1 : 0;
 }
 }  // namespace
 
@@ -102,6 +99,11 @@ void borderColour(lv_obj_t* o, lv_color_t c) {
 void faded(lv_obj_t* o, bool on) {
     const lv_opa_t opa = on ? LV_OPA_60 : LV_OPA_COVER;
     if (lv_obj_get_style_opa(o, LV_PART_MAIN) != opa) lv_obj_set_style_opa(o, opa, 0);
+}
+
+void fillFaded(lv_obj_t* o, bool on) {
+    const lv_opa_t opa = on ? LV_OPA_60 : LV_OPA_COVER;
+    if (lv_obj_get_style_bg_opa(o, LV_PART_MAIN) != opa) lv_obj_set_style_bg_opa(o, opa, 0);
 }
 
 void shown(lv_obj_t* o, bool on) {
@@ -181,9 +183,10 @@ lv_color_t deviceColour(const std::string& id) {
     return muted();  // air
 }
 
+lv_color_t toneFill(Tone t, lv_color_t own) {
+    return t == Tone::warn ? lowFill() : t == Tone::bad ? criticalFill() : own;
+}
 lv_color_t toneColour(Tone t) { return t == Tone::warn ? mustard() : t == Tone::bad ? rust() : ink(); }
-
-// ---- Sparkline
 
 // ---- A finger on a graph
 
@@ -350,19 +353,29 @@ void Sparkline::set(const Series& s) {
     }
 }
 
-std::optional<Sparkline::Plot> Sparkline::plot() const {
+namespace {
+/// The lowest and highest to draw: of the readings, and at least as far apart as the scale says. None without two points and a reading.
+std::optional<std::pair<int, int>> rangeOf(const int16_t* points, size_t count, Sparkline::Scale scale) {
     int lo = INT32_MAX, hi = INT32_MIN;
-    for (size_t i = 0; i < count_; i++)
-        if (points_[i] != kUnknown) lo = std::min<int>(lo, points_[i]), hi = std::max<int>(hi, points_[i]);
-    if (count_ < 2 || lo > hi) return std::nullopt;
-    if (scale_.fromZero) lo = std::min(lo, 0);
-    if (hi - lo < scale_.minSpan) {  // widen around the middle (from zero: upwards)
-        const int extra = scale_.minSpan - (hi - lo);
-        if (!scale_.fromZero) lo -= extra / 2;
-        hi = lo + scale_.minSpan;
+    for (size_t i = 0; i < count; i++)
+        if (points[i] != kUnknown) lo = std::min<int>(lo, points[i]), hi = std::max<int>(hi, points[i]);
+    if (count < 2 || lo > hi) return std::nullopt;
+    if (scale.fromZero) lo = std::min(lo, 0);
+    if (hi - lo < scale.minSpan) {  // widen around the middle (from zero: upwards)
+        const int extra = scale.minSpan - (hi - lo);
+        if (!scale.fromZero) lo -= extra / 2;
+        hi = lo + scale.minSpan;
     }
+    return std::pair{lo, hi};
+}
+}  // namespace
+
+std::optional<Sparkline::Plot> Sparkline::plot() const {
+    const auto r = rangeOf(points_.data(), count_, scale_);
+    if (!r) return std::nullopt;
     // The height leaves room for the line's width.
-    return Plot{lo, hi, int(lv_obj_get_width(obj_)) - 1, int(lv_obj_get_height(obj_)) - 3, int(count_) - 1};
+    return Plot{r->first, r->second, int(lv_obj_get_width(obj_)) - 1, int(lv_obj_get_height(obj_)) - 3,
+                int(count_) - 1};
 }
 
 void Sparkline::draw(lv_event_t* e) {
@@ -418,6 +431,170 @@ void Sparkline::draw(lv_event_t* e) {
             lv_draw_line(layer, &line);
         }
     }
+}
+
+// ---- What's behind a card
+
+void Skyline::build(lv_obj_t* parent, int x, int y, int w, int h, Paint paint, lv_color_t c, Band band, int radius) {
+    if (!linePoints) linePoints = static_cast<lv_point_precise_t*>(lv_malloc(kLinePoints * sizeof *linePoints));
+    paint_ = paint, colour_ = c, band_ = band, w_ = w, radius_ = radius;
+    obj_ = plain(parent);
+    lv_obj_set_pos(obj_, x, y);
+    lv_obj_set_size(obj_, w, h);
+    lv_obj_add_event_cb(obj_, draw, LV_EVENT_DRAW_MAIN, this);
+}
+
+void Skyline::faded(bool on) {
+    if (on == faded_) return;
+    faded_ = on;
+    lv_obj_invalidate(obj_);
+}
+
+void Skyline::line(lv_color_t c, int width) { lineColour_ = c, lineWidth_ = width; }
+
+void Skyline::set(const std::vector<int16_t>& points, Sparkline::Scale scale) {
+    const auto r = rangeOf(points.data(), points.size(), scale);
+    set(r ? points : std::vector<int16_t>{}, r ? r->first : 0, r ? r->second : 1);
+}
+void Skyline::set(const std::vector<int16_t>& points, int top) { set(points, 0, std::max(1, top)); }
+void Skyline::set(const std::vector<int16_t>& points, int lo, int hi) {
+    if (points == points_ && lo == lo_ && hi == hi_) return;
+    points_ = points, lo_ = lo, hi_ = hi;
+    lv_obj_invalidate(obj_);
+}
+
+lv_point_t Skyline::at(size_t i) const {
+    const int v = std::clamp<int>(points_[i], lo_, hi_);
+    return {int32_t(i) * (w_ - 1) / std::max<int32_t>(1, int32_t(points_.size()) - 1),
+            band_.lowY - (v - lo_) * (band_.lowY - band_.highY) / (hi_ - lo_)};
+}
+
+std::optional<lv_point_t> Skyline::latest() const {
+    for (size_t i = points_.size(); i-- > 0;)
+        if (points_[i] != kUnknown) return at(i);
+    return std::nullopt;
+}
+
+void Skyline::draw(lv_event_t* e) {
+    const auto* self = static_cast<Skyline*>(lv_event_get_user_data(e));
+    lv_obj_t* o = lv_event_get_target_obj(e);
+    lv_area_t a;
+    lv_obj_get_coords(o, &a);
+    lv_layer_t* layer = lv_event_get_layer(e);
+    const bool fill = self->paint_ == Paint::fill;
+    const lv_opa_t opa = self->faded_ ? LV_OPA_60 : LV_OPA_COVER;
+    lv_draw_rect_dsc_t flat;
+    lv_draw_rect_dsc_init(&flat);
+    flat.bg_color = self->colour_, flat.bg_opa = fill ? opa : LV_OPA_COVER;
+    lv_draw_triangle_dsc_t slope;
+    lv_draw_triangle_dsc_init(&slope);
+    slope.color = self->colour_, slope.opa = flat.bg_opa;
+    const int32_t w = self->w_, h = lv_area_get_height(&a);
+    auto paint = [&](int32_t x1, int32_t x2, int32_t y1, int32_t y2) {
+        if (x1 > x2 || y1 > y2) return;
+        const lv_area_t r{a.x1 + x1, a.y1 + y1, a.x1 + x2, a.y1 + y2};
+        lv_draw_rect(layer, &flat, &r);
+    };
+    // Down to the foot, or to the card's round corner.
+    const int32_t round = self->radius_;
+    auto toFoot = [&](int32_t x1, int32_t x2, int32_t y1) {
+        const int32_t l = std::max(x1, round), r = std::min(x2, w - 1 - round);
+        paint(l, r, y1, h - 1);
+        for (int32_t x = x1; x <= x2; x++) {
+            if (x >= l && x <= r) {
+                x = r;
+                continue;
+            }
+            const double d = round - std::min(x, w - 1 - x) - 0.5;
+            paint(x, x, y1, h - 1 - int32_t(std::ceil(round - std::sqrt(round * round - d * d))));
+        }
+    };
+    const auto& p = self->points_;
+    int32_t from = 0;  // covered up to here
+    for (size_t i = 0; i + 1 < p.size(); i++) {
+        if (p[i] == kUnknown || p[i + 1] == kUnknown) continue;
+        const lv_point_t l = self->at(i), r = self->at(i + 1);
+        const int32_t low = std::max(l.y, r.y), high = std::min(l.y, r.y);
+        const int32_t end = i + 2 < p.size() ? r.x - 1 : r.x;  // the last step has its last column too
+        if (fill) toFoot(l.x, end, low);
+        else toFoot(from, l.x - 1, 0), paint(l.x, end, 0, high - 1);  // a gap, then over this step
+        if (low != high) {
+            // Its square corner is on the painted side.
+            const int32_t side = fill ? low : high, x = (l.y > r.y) == fill ? r.x : l.x;
+            slope.p[0] = {a.x1 + l.x, a.y1 + l.y}, slope.p[1] = {a.x1 + r.x, a.y1 + r.y};
+            slope.p[2] = {a.x1 + x, a.y1 + side};
+            lv_draw_triangle(layer, &slope);
+        }
+        from = end + 1;
+    }
+    if (!fill) toFoot(from, w - 1, 0);  // still to come
+    if (!self->lineWidth_) return;
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    // Mixed, not see-through: its steps overlap at their round ends.
+    line.color = lv_color_mix(self->lineColour_, self->colour_, opa), line.width = self->lineWidth_;
+    line.round_start = line.round_end = 1;
+    for (size_t i = 0; i < p.size();) {
+        size_t n = 0;
+        for (; i < p.size() && p[i] != kUnknown && n < kLinePoints; i++) {
+            const lv_point_t q = self->at(i);
+            linePoints[n++] = {a.x1 + q.x, a.y1 + q.y};
+        }
+        line.points = linePoints, line.point_cnt = int32_t(n);
+        if (n > 1) lv_draw_line(layer, &line);
+        else if (!n) i++;
+    }
+}
+
+void Backdrop::build(lv_obj_t* box, int w, int h, Kind kind, lv_color_t c, Sparkline::Scale scale) {
+    kind_ = kind, scale_ = scale, w_ = w, h_ = h;
+    constexpr int round = size::cardRadius - 1, sunH = 84, dayH = 52;
+    switch (kind) {
+        case Kind::none: return;
+        case Kind::sun:  // it stands on the card's foot
+            sky_.build(box, 0, h - sunH, w, sunH, Skyline::Paint::fill, c, {sunH, 13}, round);
+            return shown(sky_.obj(), false);
+        case Kind::day: {
+            // It never touches the foot: that would say 0. Taller than what shows, to hide its own round top corners.
+            sky_.build(box, 0, h - dayH - round, w, dayH + round, Skyline::Paint::cover, card(),
+                       {round + 20, round + 5}, round);
+            lv_obj_set_style_bg_color(sky_.obj(), c, 0);
+            lv_obj_set_style_radius(sky_.obj(), round, 0);
+            fillFaded(sky_.obj(), false);
+            return shown(sky_.obj(), false);
+        }
+        case Kind::across:
+        case Kind::up:
+            window_ = plain(box);
+            paper_ = rect(window_, 0, 0, w, h, c, round);
+            shown(window_, false);
+    }
+}
+
+void Backdrop::level(int percent, lv_color_t c) {
+    shown(window_, percent > 0);
+    if (percent <= 0) return;
+    const int p = std::min(percent, 100), w = kind_ == Kind::across ? w_ * p / 100 : w_,
+              h = kind_ == Kind::across ? h_ : h_ * p / 100;
+    if (lv_obj_get_style_width(window_, LV_PART_MAIN) != w || lv_obj_get_style_height(window_, LV_PART_MAIN) != h) {
+        lv_obj_set_pos(window_, 0, h_ - h);
+        lv_obj_set_size(window_, w, h);
+        lv_obj_set_pos(paper_, 0, h - h_);
+    }
+    bgColour(paper_, c);
+}
+
+void Backdrop::day(const std::vector<int16_t>& points) {
+    sky_.set(points, scale_), shown(sky_.obj(), sky_.latest().has_value());
+}
+void Backdrop::solar(const SolarToday& today) {
+    sky_.set(today.points, today.top), shown(sky_.obj(), sky_.latest().has_value());
+}
+
+void Backdrop::faded(bool on) {
+    if (paper_) fillFaded(paper_, on);
+    else if (kind_ == Kind::day) fillFaded(sky_.obj(), on);
+    else if (kind_ == Kind::sun) sky_.faded(on);
 }
 
 void DayBars::build(lv_obj_t* parent, int x, int y, int w, int h, lv_color_t colour, std::function<void(bool)> marked) {
@@ -550,6 +727,7 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     spec_ = spec, w_ = w;
     constexpr int pad = size::cardPadding, titleBase = 27, valueBase = 81, footBase = 115;
     box_ = panel(parent, x, y, w, kH);
+    back_.build(box_, w - 2, kH - 2, spec.backdrop, spec.fill, spec.scale);
     onBaseline(label(box_, font::icon(), spec.tint, spec.icon), pad - 1, titleBase + 3);
     onBaseline(label(box_, font::title(), spec.tint, spec.title), pad + 24, titleBase);
     fresh_.build(box_, pad, titleBase, spec.tint);
@@ -562,28 +740,22 @@ void Card::build(lv_obj_t* parent, int x, int y, int w, const Spec& spec) {
     left_ = label(body_, font::detail(), muted());
     onBaseline(left_, pad, footBase);
     right_ = label(body_, font::detail(), muted());
-    endsAt(right_, w - 2 - pad, spec.meter ? valueBase : footBase);  // a meter has the foot to itself
+    endsAt(right_, w - 2 - pad, footBase);
     warnIcon_ = label(body_, font::icon(), rust(), icon::warning);
     onBaseline(warnIcon_, pad - 1, footBase + 3);
     shown(warnIcon_, false);
     lv_label_set_long_mode(left_, LV_LABEL_LONG_DOT);  // a long warning ends in "…"
 
-    if (spec.meter) {
-        meterW_ = w - 2 - 2 * pad;
-        rect(body_, pad, 106, meterW_, size::meterHeight, track(), size::meterHeight / 2);
-        meterFill_ = rect(body_, pad, 106, 0, size::meterHeight, spec.tint, size::meterHeight / 2);
-    }
-    if (spec.chart)
-        spark_.build(body_, w - 2 - pad - spec.chart, valueBase - 28, spec.chart, 32, spec.tint, spec.scale),
-            graph_.build(box_, {w - 2, kH - 2, pad, pad, 42, 52, 117, 3, card(), size::cardRadius - 1}, spec.tint,
-                         spec.scale, spec.shows);
+    if (spec.backdrop == Backdrop::Kind::day || spec.backdrop == Backdrop::Kind::sun)
+        graph_.build(box_, {w - 2, kH - 2, pad, pad, 42, 52, 117, 3, card(), size::cardRadius - 1}, spec.tint,
+                     spec.scale, spec.shows);
 }
 
-void Card::apply(const Cell& c, const Series* day) {
+void Card::apply(const Cell& c, const Series* day, const SolarToday* sun) {
     const bool warned = !c.warning.empty();
     borderColour(box_, warned && !c.stale ? rust() : cardEdge());
     fresh_.apply(c.heard, c.stale, c.age);
-    faded(body_, c.stale);
+    faded(body_, c.stale), back_.faded(c.stale);
 
     textColour(value_, !c.heard ? muted() : toneColour(c.tone));
     const bool moved = strcmp(lv_label_get_text(value_), c.value.c_str()) != 0;
@@ -601,17 +773,16 @@ void Card::apply(const Cell& c, const Series* day) {
     text(left_, warned ? c.warning : c.left);
     textColour(left_, warned ? rust() : muted());
     text(right_, c.right);
-    shown(right_, !warned || spec_.meter);
+    shown(right_, !warned);
     shown(warnIcon_, warned);
 
-    if (meterFill_) {
-        const int fw = c.meter < 0 ? 0 : meterW_ * std::min(c.meter, 100) / 100;
-        if (lv_obj_get_style_width(meterFill_, LV_PART_MAIN) != fw) lv_obj_set_width(meterFill_, fw);
-        bgColour(meterFill_, c.tone == Tone::warn || c.tone == Tone::bad ? toneColour(c.tone) : spec_.tint);
-    }
-    if (spec_.chart && day) {
-        const Series& s = c.heard ? *day : Series{};
-        spark_.set(s), graph_.apply(s, c.stale);
+    const Series& s = c.heard && day ? *day : Series{};
+    switch (spec_.backdrop) {
+        case Backdrop::Kind::across:
+        case Backdrop::Kind::up: back_.level(c.meter, toneFill(c.tone, spec_.fill)); break;
+        case Backdrop::Kind::sun: back_.solar(c.heard && sun ? *sun : SolarToday{}), graph_.apply(s, c.stale); break;
+        case Backdrop::Kind::day: back_.day(s.points), graph_.apply(s, c.stale); break;
+        case Backdrop::Kind::none: break;
     }
 }
 

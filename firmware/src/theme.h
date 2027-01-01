@@ -55,7 +55,6 @@ constexpr int stateEdge = 2;  // the heater's and fan's outline
 
 LV_FONT_DECLARE(font_display);
 LV_FONT_DECLARE(font_hero);
-LV_FONT_DECLARE(font_heroSmall);
 LV_FONT_DECLARE(font_value);
 LV_FONT_DECLARE(font_word);
 LV_FONT_DECLARE(font_heading);
@@ -71,7 +70,6 @@ LV_FONT_DECLARE(font_iconEndless);
 namespace hub::theme::font {
 inline const lv_font_t* display() { return &font_display; }  // 128 px, 900: inside, on the dashboard (digits)
 inline const lv_font_t* hero() { return &font_hero; }  // 88 px, 900: inside on a page, the set temperature (digits)
-inline const lv_font_t* heroSmall() { return &font_heroSmall; }  // 72 px, 900: the battery (digits)
 inline const lv_font_t* value() { return &font_value; }  // 40 px, 900: a card's number, a page's state (text)
 inline const lv_font_t* word() { return &font_word; }  // 34 px, 900: a card's word (Heating, Online), big buttons (text)
 inline const lv_font_t* heading() { return &font_heading; }  // 24 px, 900: the clock, page titles, switches (text)

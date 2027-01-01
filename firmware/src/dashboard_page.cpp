@@ -35,29 +35,37 @@ void opens(ui::StateBox& c, std::function<void()>& tap) {
         LV_EVENT_CLICKED, &tap);
 }
 
-// ---- Inside: the temperature with its low and high beside it, and its day; the air, from another sensor, on the line under them
+// ---- Inside: the temperature with its low and high beside it; its day, a horizon from the screen's edge to now; the air, from
+// another sensor, over the horizon's foot
 
 struct Inside {
-    ui::Freshness fresh;
-    ui::Sparkline spark;
+    ui::Skyline sky;
     ui::CardGraph graph;
-    lv_obj_t *value{}, *day{}, *range{}, *air{}, *word{}, *left{}, *right{};
-    static constexpr int l = 8, r = kLeftW - 14;
+    lv_obj_t *value{}, *day{}, *range{}, *air{}, *word{}, *left{}, *right{}, *now{}, *above{};
+    static constexpr int w = kM + kLeftW, l = kM + 8, r = w - 14;  // from the screen's edge
+    static constexpr int kSkyTop = 130, kSkyH = 94, kNow = w - 18, kDot = 12;
 
     void build(lv_obj_t* scr) {
         lv_obj_t* box = ui::plain(scr);
-        lv_obj_set_pos(box, kM, kTop);
-        lv_obj_set_size(box, kLeftW, kInsideH);
-        onBaseline(label(box, font::body(), muted(), "Inside"), l, 29);
-        fresh.build(box, 14, 29, muted());
+        lv_obj_set_pos(box, 0, kTop);
+        lv_obj_set_size(box, w, kInsideH);
+        // The ground, fading down into the screen.
+        day = ui::rect(box, 0, kSkyTop, w, kSkyH, horizon(), 0);
+        lv_obj_set_style_bg_grad_color(day, background(), 0);
+        lv_obj_set_style_bg_grad_dir(day, LV_GRAD_DIR_VER, 0);
+        sky.build(day, 0, 0, kNow + 1, kSkyH, ui::Skyline::Paint::cover, background(), {57, 8});
+        sky.line(apricot(), 3);
+        // After now: as high as now, and gone within a few pixels.
+        above = ui::rect(day, kNow + 1, 0, w - kNow - 1, 0, background(), 0);
+        lv_obj_t* past = ui::rect(day, kNow + 1, 0, w - kNow - 1, kSkyH, background(), 0);
+        lv_obj_set_style_bg_grad_color(past, background(), 0);
+        lv_obj_set_style_bg_grad_dir(past, LV_GRAD_DIR_HOR, 0);
+        lv_obj_set_style_bg_main_opa(past, LV_OPA_TRANSP, 0);
         value = label(box, font::display(), ink(), "–");
-        onBaseline(value, l - 4, 138);
-        day = ui::plain(box);
-        lv_obj_set_pos(day, 0, 158);
-        lv_obj_set_size(day, kLeftW, 38);
-        spark.build(day, l, 2, r - l, 34, muted(), {6, false});
+        onBaseline(value, l - 4, 117);
         range = label(box, font::detail(), muted());
         lv_obj_set_style_text_line_space(range, 22 - font::detail()->line_height, 0);
+        now = ui::rect(box, 0, 0, kDot, kDot, apricot(), LV_RADIUS_CIRCLE);
         air = ui::plain(box);  // word, ppm and humidity, evenly apart
         lv_obj_set_pos(air, l, 200);
         lv_obj_set_size(air, r - l, 30);
@@ -66,23 +74,35 @@ struct Inside {
         word = label(air, font::title(), ink());
         left = label(air, font::detail(), muted());
         right = label(air, font::detail(), muted());
-        graph.build(box, {kLeftW, kInsideH, l, kLeftW - r, 48, 142, 217, 5, background(), 0}, muted(), {6, false},
+        graph.build(box, {w, kInsideH, l, w - r, 48, 142, 217, 5, background(), 0}, muted(), {6, false},
                     graph::Shows::degrees);
     }
     void apply(const Cell& c, const Cell& a, const Series& s) {
-        fresh.apply(c.heard, c.stale, c.age);
         if (strcmp(lv_label_get_text(value), c.value.c_str()) || lv_obj_get_x(range) == 0) {
             // Three digits at the full size leave no room for the low and high.
             lv_obj_set_style_text_font(value, c.value.size() > strlen("99°") ? font::hero() : font::display(), 0);
             text(value, c.value);
-            onBaseline(value, l - 4, 138);
+            onBaseline(value, l - 4, 117);
             lv_obj_update_layout(value);
-            onBaseline(range, lv_obj_get_x(value) + lv_obj_get_width(value) + 8, 114);
+            onBaseline(range, lv_obj_get_x(value) + lv_obj_get_width(value) + 8, 93);
         }
         textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
-        ui::faded(value, c.stale), ui::faded(range, c.stale), ui::faded(day, c.stale);
+        ui::faded(value, c.stale), ui::faded(range, c.stale), ui::fillFaded(day, c.stale), sky.faded(c.stale);
         text(range, c.range);
-        spark.set(s), graph.apply(s, c.stale);
+        sky.set(c.heard ? s.points : std::vector<int16_t>{}, {6, false}), graph.apply(s, c.stale);
+        // The dot is now, or the last reading there is; without a day yet, in the middle.
+        const auto at = sky.latest();
+        ui::shown(day, at.has_value());
+        const int x = at ? at->x : kNow, y = kSkyTop + (at ? at->y : 33);
+        if (lv_obj_get_style_x(now, LV_PART_MAIN) != x - kDot / 2 ||
+            lv_obj_get_style_y(now, LV_PART_MAIN) != y - kDot / 2)
+            lv_obj_set_pos(now, x - kDot / 2, y - kDot / 2);
+        // Nothing goes on past a reading that isn't the latest half hour's.
+        const int over = at && at->x == kNow ? at->y : kSkyH;
+        if (lv_obj_get_style_height(above, LV_PART_MAIN) != over) lv_obj_set_height(above, over);
+        ui::shown(now, c.heard);
+        // As dim as its line, but opaque, or the line shows through it.
+        ui::bgColour(now, c.stale ? lv_color_mix(apricot(), background(), LV_OPA_60) : apricot());
         std::string w = a.value;
         if (a.heard) w[0] = char(std::tolower(w[0]));
         text(word, "Air " + w);
@@ -94,26 +114,24 @@ struct Inside {
 
 struct Battery {
     ui::Freshness fresh;
-    ui::Sparkline spark;
+    ui::Backdrop back;
     ui::CardGraph graph;
-    lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *fill{}, *left{}, *right{}, *endless{};
-    static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l;
+    lv_obj_t *box{}, *body{}, *value{}, *unit{}, *range{}, *left{}, *right{}, *endless{};
+    static constexpr int l = 17, r = kLeftW - 2 - 17, w = r - l, kValueBase = 119;
 
     void build(lv_obj_t* scr) {
         box = ui::panel(scr, kM, kTop + kInsideH + kG, kLeftW, kBatteryH);
+        back.build(box, kLeftW - 2, kBatteryH - 2, ui::Backdrop::Kind::across, batteryFill());
         onBaseline(label(box, font::icon(), forest(), icon::battery), l - 1, 31);
         onBaseline(label(box, font::title(), forest(), "Battery"), l + 24, 28);
         fresh.build(box, l, 28, forest());
         body = ui::plain(box);
         lv_obj_set_size(body, kLeftW - 2, kBatteryH - 2);
-        value = label(body, font::heroSmall(), ink(), "–");
-        onBaseline(value, l - 2, 100);
+        value = label(body, font::hero(), ink(), "–");
+        onBaseline(value, l - 3, kValueBase);
         unit = label(body, font::heading(), muted());
-        spark.build(body, r - 96, 52, 96, 32, forest(), {10, false});
         range = label(body, font::detail(), muted());
-        ui::endsAt(range, r, 103);
-        ui::rect(body, l, 121, w, size::meterHeight, track(), size::meterHeight / 2);
-        fill = ui::rect(body, l, 121, 0, size::meterHeight, forest(), size::meterHeight / 2);
+        ui::endsAt(range, r, kValueBase);
         left = label(body, font::body(), ink());
         lv_label_set_long_mode(left, LV_LABEL_LONG_DOT);
         lv_obj_set_width(left, w);
@@ -132,20 +150,19 @@ struct Battery {
         const bool warned = !c.warning.empty();
         ui::borderColour(box, warned && !c.stale ? rust() : cardEdge());
         fresh.apply(c.heard, c.stale, c.age);
-        ui::faded(body, c.stale);
+        ui::faded(body, c.stale), back.faded(c.stale);
         textColour(value, c.heard ? ui::toneColour(c.tone) : muted());
         if (strcmp(lv_label_get_text(value), c.value.c_str()) || lv_obj_get_x(unit) == 0) {
             text(value, c.value);
             lv_obj_update_layout(value);
-            onBaseline(unit, lv_obj_get_x(value) + lv_obj_get_width(value) + 3, 100);
+            onBaseline(unit, lv_obj_get_x(value) + lv_obj_get_width(value) + 3, kValueBase);
+            // Three digits leave no room beside the %: the day's range goes over it.
+            ui::endsAt(range, r, c.value.size() > 2 ? kValueBase - 31 : kValueBase);
         }
         text(unit, c.unit);
         text(range, c.range);
-        const Series& day = c.heard ? s : Series{};
-        spark.set(day), graph.apply(day, c.stale);
-        const int fw = w * std::clamp(c.meter, 0, 100) / 100;
-        if (lv_obj_get_style_width(fill, LV_PART_MAIN) != fw) lv_obj_set_width(fill, fw);
-        ui::bgColour(fill, c.tone == Tone::warn || c.tone == Tone::bad ? ui::toneColour(c.tone) : forest());
+        graph.apply(c.heard ? s : Series{}, c.stale);
+        back.level(c.meter, ui::toneFill(c.tone, batteryFill()));
         text(left, warned ? c.warning : c.left);
         textColour(left, warned ? rust() : ink());
         text(right, warned ? "" : c.right);
@@ -174,10 +191,13 @@ void build(lv_obj_t* scr, Taps t) {
     auto y = [](int row) { return kTop + row * (ui::Card::kH + rowGap); };
     heater.build(scr, x0, y(0), kColW, {icon::heater, "Heater", apricot(), apricotPressed(), apricotTrack()});
     fan.build(scr, x1, y(0), kColW, {icon::fan, "Fan", teal(), tealPressed(), tealTrack()});
-    solar.build(scr, x0, y(1), kColW, {icon::solar, "Solar", mustard(), false, 84, {50, true}, graph::Shows::watts});
-    fridge.build(scr, x1, y(1), kColW,
-                 {icon::fridge, "Fridge", glacier(), false, 66, {40, false}, graph::Shows::tenthsOfDegrees});
-    propane.build(scr, x0, y(2), kColW, {icon::propane, "Propane", teak(), true});
+    using Back = ui::Backdrop::Kind;
+    solar.build(scr, x0, y(1), kColW,
+                {icon::solar, "Solar", mustard(), solarFill(), Back::sun, {50, true}, graph::Shows::watts});
+    fridge.build(
+        scr, x1, y(1), kColW,
+        {icon::fridge, "Fridge", glacier(), fridgeFill(), Back::day, {40, false}, graph::Shows::tenthsOfDegrees});
+    propane.build(scr, x0, y(2), kColW, {icon::propane, "Propane", teak(), propaneFill(), Back::up});
     spaceBeam.build(scr, x1, y(2), kColW, {icon::starlink, "Space Beam", dusk(), duskPressed(), dusk(), false, true});
     opens(heater, taps.heater);
     opens(fan, taps.fan);
@@ -190,7 +210,7 @@ void apply(const Dashboard& d, const ui::Status& s) {
     battery.apply(d.battery, d.day.battery);
     heater.apply(d.heater);
     fan.apply(d.fan);
-    solar.apply(d.solar, &d.day.solar);
+    solar.apply(d.solar, &d.day.solar, &d.day.solarToday);
     fridge.apply(d.fridge, &d.day.fridge);
     propane.apply(d.propane);
     spaceBeam.apply(d.spaceBeam);
