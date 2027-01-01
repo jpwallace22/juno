@@ -148,7 +148,7 @@ tasks:
       - xcodegen generate -q
       - >-
         xcodebuild -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
-        -derivedDataPath build -quiet ARCHS=arm64 build
+        -derivedDataPath build -quiet build
 
   app:test:
     desc: Test the apps' logic (JunoKit)
@@ -191,7 +191,7 @@ tasks:
       - xcodegen generate -q
       - >-
         xcodebuild build-for-testing -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
-        -derivedDataPath build -quiet ARCHS=arm64
+        -derivedDataPath build -quiet
 
   app:deploy:
     desc: "Install Juno on the connected iPhone and watch (task app:deploy -- -v for detail)"
