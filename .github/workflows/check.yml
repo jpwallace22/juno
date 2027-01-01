@@ -1,5 +1,6 @@
 # What any change can break, on every push and pull request. The rest of `task check` has its own workflows, which run when something
 # they read changes: firmware.yml, apps.yml and siri.yml. No secrets: builds use the committed examples.
+# On Linux: GitHub is short of Macs, and a job fails after waiting 15 minutes for one (github.com/actions/runner-images/issues/15616).
 name: check
 on:
   push:
@@ -11,13 +12,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-env:
-  # Nothing here is Swift, so not the xcode-27 Macs: GitHub often has none free, and a job fails after waiting 15 minutes for one
-  # (github.com/actions/runner-images/issues/15616).
-  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 jobs:
   shared:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -30,11 +27,11 @@ jobs:
           node-version-file: .nvmrc
       - name: Tools
         run: |
-          brew install go-task bun
+          npm install -g @go-task/cli bun
           echo "$HOME/go/bin" >> "$GITHUB_PATH"
       - uses: actions/cache/restore@v6
         with:
-          path: ~/Library/Caches/golangci-lint
+          path: ~/.cache/golangci-lint
           key: golangci-${{ github.sha }}
           restore-keys: golangci-
       - run: task setup
@@ -42,5 +39,5 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
-          path: ~/Library/Caches/golangci-lint
+          path: ~/.cache/golangci-lint
           key: golangci-${{ github.sha }}
