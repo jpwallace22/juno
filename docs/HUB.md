@@ -174,7 +174,7 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 ## History
 
 - One row a minute for 7 days: the columns are in [`MESSAGES.md`](MESSAGES.md#history-row). A reading that was old is stored as unknown.
-- The graphs are the last 24 hours; the lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
+- The graphs are the last 24 hours. Solar also has one of today alone, 5 AM to 9 PM, as high as the most watts in the 7 days kept (`solarToday` in `sample.h`). The lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
   and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - **Energy used** is solar's watts less those going into the battery, each minute, added up since midnight. That holds because only solar charges the battery. The two aren't read
   at the same instant, so a minute can come out a little below 0. It's kept that way, or every day would come out high. It counts the charger's own losses, and can't say which device used it.

@@ -36,7 +36,7 @@ in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
   colours: forest (battery), mustard (solar; warnings), apricot (heater, inside), glacier (fridge), teak
-  (propane), dusk (Starlink), teal (roof fan), peony (the van's locks and engine), muted (air), rust (critical, faults). Light and dark values; the watch and
+  (propane), dusk (Starlink), teal (roof fan), peony (the van's locks and engine), muted (air), rust (critical, faults). The `…Fill` colours are a card's background up to its reading, already mixed with the card's colour. Light and dark values; the watch and
   the hub use dark.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
   keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail

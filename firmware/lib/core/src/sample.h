@@ -50,6 +50,7 @@ std::optional<int> usedW(const Sample& s);
 struct DaySpan {
     int32_t from = 0, minutes = 0;              // 23 or 25 hours long when the clocks change
     int64_t startsAt = 0, endsAt = 0;           // Unix seconds
+    int32_t fiveAm = 0;                         // its first minute from 5 AM on, counted the same way
     bool known() const { return minutes > 0; }  // not until the hub knows the time
     bool has(int32_t upMin) const { return upMin >= from && upMin - from < minutes; }
 };
@@ -120,6 +121,34 @@ Series daySeries(At at, size_t count, int32_t nowUpMin, const DaySpan& today, in
     return out;
 }
 
+/// Today's solar for its card's background: half-hour averages from 5 AM to 9 PM. In June the far north has a little sun after that, left out.
+/// Each point is always the same time of day. Unknown: no reading, or still to come; so all of it is at midnight.
+/// Empty until the hub knows the time.
+struct SolarToday {
+    static constexpr int32_t kSlots = 32, kSlotMin = 30;
+    std::vector<int16_t> points;  // W
+    int top = 0;  // W: the graph's height, the most in the history kept (7 days), so a dull day looks dull
+};
+/// However little the panels made all week, noise stays flat.
+constexpr int kSolarTopLeast = 50;
+template <typename At>
+SolarToday solarToday(At at, size_t count, const DaySpan& today) {
+    SolarToday out;
+    if (!today.known()) return out;
+    std::vector<int32_t> sum(SolarToday::kSlots, 0), n(SolarToday::kSlots, 0);
+    out.top = kSolarTopLeast;
+    Sample s;
+    for (size_t i = 0; i < count && at(i, s); i++) {
+        if (s.solarW == kUnknown) continue;
+        out.top = std::max<int>(out.top, s.solarW);
+        const int32_t in = s.upMin - today.fiveAm;
+        if (in < 0 || in >= SolarToday::kSlots * SolarToday::kSlotMin) continue;
+        sum[in / SolarToday::kSlotMin] += s.solarW, n[in / SolarToday::kSlotMin]++;
+    }
+    for (int32_t b = 0; b < SolarToday::kSlots; b++) out.points.push_back(n[b] ? int16_t(sum[b] / n[b]) : kUnknown);
+    return out;
+}
+
 /// What solar collected in a day, from the charger's own count. The charger starts that again some hours after the last sun
 /// (docs/DEVICES.md), not at midnight, so this adds up how much it rose. Fed oldest first, from before the day.
 class SolarDay {
@@ -174,6 +203,7 @@ struct Day {
     std::optional<int> solarWh;                       // collected today
     Used used;                                        // today
     DaySpan today;
+    SolarToday solarToday;
     void endsAt(int64_t t) {
         for (Series* s : {&battery, &inside, &solar, &fridge, &air, &fan}) s->endsAt = t;
     }
@@ -189,7 +219,8 @@ Day dayOf(At at, size_t count, int32_t nowUpMin, const DaySpan& today) {
             daySeries(at, count, nowUpMin, today, &Sample::fanSpeed, 48, 10),
             solarIn(at, count, today),
             usedIn(at, count, today),
-            today};
+            today,
+            solarToday(at, count, today)};
 }
 
 /// Restoring history after a restart (from the server, which keeps every minute the hub sent): puts

@@ -1,6 +1,7 @@
 // The screen's view model: what each tile says and how it's toned, from the hub's state.
 #include <unity.h>
 
+#include <algorithm>
 #include <ctime>
 #include <string>
 
@@ -280,6 +281,45 @@ void test_day_series() {
     TEST_ASSERT_EQUAL(90, c.points[47]);
 }
 
+// The solar card's background: 5 AM to 9 PM, nothing of yesterday's, as high as the week's best.
+void test_solar_today() {
+    const int32_t midnight = 20000;
+    DaySpan today;
+    today.from = midnight, today.minutes = 24 * 60, today.fiveAm = midnight + 5 * 60;
+    std::vector<Sample> hist;  // newest first
+    auto at = [&](size_t i, Sample& out) { return i < hist.size() ? (out = hist[i], true) : false; };
+    // Up to `now`, minutes after midnight, back to three days ago: 100 W all day today, 300 W at noon two days ago.
+    auto upTo = [&](int32_t now) {
+        hist.clear();
+        for (int32_t m = now; m > -3 * 24 * 60; m--) {
+            Sample s{};
+            s.upMin = midnight + m;
+            s.solarW = m == 12 * 60 - 2 * 24 * 60 ? 300 : m >= 9 * 60 && m < 9 * 60 + 30 ? kUnknown : 100;
+            hist.push_back(s);
+        }
+        return solarToday(at, hist.size(), today);
+    };
+    auto known = [](const SolarToday& s) {
+        return int(std::count_if(s.points.begin(), s.points.end(), [](int16_t p) { return p != kUnknown; }));
+    };
+    TEST_ASSERT_EQUAL_MESSAGE(0, known(upTo(0)), "cleared at midnight");
+    TEST_ASSERT_EQUAL_MESSAGE(0, known(upTo(4 * 60 + 59)), "nothing before 5 AM");
+    TEST_ASSERT_EQUAL_MESSAGE(1, known(upTo(5 * 60)), "then it starts at the left");
+    const SolarToday noon = upTo(12 * 60);
+    TEST_ASSERT_EQUAL(32, int(noon.points.size()));
+    TEST_ASSERT_EQUAL(100, noon.points[0]);
+    TEST_ASSERT_EQUAL_MESSAGE(kUnknown, noon.points[8], "a gap stays one");
+    TEST_ASSERT_EQUAL(100, noon.points[14]);
+    TEST_ASSERT_EQUAL_MESSAGE(kUnknown, noon.points[15], "still to come");
+    TEST_ASSERT_EQUAL(300, noon.top);
+    TEST_ASSERT_EQUAL_MESSAGE(31, known(upTo(23 * 60 + 59)), "the whole day stays until midnight");
+    // A week of almost nothing isn't drawn as sun. No history, and no time.
+    for (Sample& s : hist) s.solarW = 3;
+    TEST_ASSERT_EQUAL(kSolarTopLeast, solarToday(at, hist.size(), today).top);
+    TEST_ASSERT_EQUAL(0, known(solarToday(at, 0, today)));
+    TEST_ASSERT_TRUE(solarToday(at, hist.size(), DaySpan{}).points.empty());
+}
+
 void test_solar_card_shows_the_hubs_total() {
     VanState v;
     v.solar.emplace();
@@ -414,6 +454,7 @@ int main(int, char**) {
     RUN_TEST(test_inside_uses_the_heaters_room_sensor_and_its_day);
     RUN_TEST(test_fridge_card);
     RUN_TEST(test_day_series);
+    RUN_TEST(test_solar_today);
     RUN_TEST(test_solar_card_shows_the_hubs_total);
     RUN_TEST(test_co2_in_plain_words);
     RUN_TEST(test_propane_as_percent_and_pounds);

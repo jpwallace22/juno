@@ -20,6 +20,13 @@ inline lv_color_t teal() { return lv_color_hex(0x62B8A5); }  // roof fan
 inline lv_color_t teak() { return lv_color_hex(0xC99555); }  // propane
 inline lv_color_t peony() { return lv_color_hex(0xE592BE); }  // the van's locks and engine
 inline lv_color_t rust() { return lv_color_hex(0xE0735A); }  // faults, warnings
+inline lv_color_t batteryFill() { return lv_color_hex(0x36442C); }  // the battery card, up to its charge
+inline lv_color_t solarFill() { return lv_color_hex(0x4C4A29); }  // today's sun, on the solar card
+inline lv_color_t fridgeFill() { return lv_color_hex(0x3E514A); }  // the fridge's day, on its card
+inline lv_color_t propaneFill() { return lv_color_hex(0x4C482D); }  // the propane card, up to what's left
+inline lv_color_t lowFill() { return lv_color_hex(0x534F2B); }  // a card's fill when it's low
+inline lv_color_t criticalFill() { return lv_color_hex(0x433B2A); }  // a card's fill when it's critical
+inline lv_color_t horizon() { return lv_color_hex(0x644C33); }  // top of the inside's day, fading out
 inline lv_color_t chosen() { return lv_color_hex(0x4A5A42); }  // the chosen mode or level, the big button's edge
 inline lv_color_t apricotPressed() { return lv_color_hex(0xD1855A); }  // a solid heater card under the finger
 inline lv_color_t tealPressed() { return lv_color_hex(0x55A090); }  // a solid fan card under the finger
