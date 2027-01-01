@@ -22,5 +22,15 @@ bool juno::aes128EncryptBlock(const uint8_t key[16], const uint8_t in[16], uint8
 }
 
 #else
-#error "No AES implementation for this platform"
+#include <openssl/evp.h>
+
+bool juno::aes128EncryptBlock(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]) {
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    int moved = 0;
+    bool ok = ctx && EVP_EncryptInit_ex(ctx, EVP_aes_128_ecb(), nullptr, key, nullptr) == 1 &&
+              EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 && EVP_EncryptUpdate(ctx, out, &moved, in, 16) == 1 &&
+              moved == 16;
+    EVP_CIPHER_CTX_free(ctx);
+    return ok;
+}
 #endif

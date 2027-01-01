@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-/// SHA-256 and HMAC-SHA256: the chip's library on the hub, Apple's in the Mac tests.
+/// SHA-256 and HMAC-SHA256: the chip's library on the hub, Apple's in the Mac tests, OpenSSL in Linux's (CI).
 namespace juno {
 
 using Digest = std::array<uint8_t, 32>;

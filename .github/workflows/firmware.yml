@@ -1,8 +1,7 @@
 # The hub and the fan's board: lint, tests and builds (`task check:firmware`, `task check:boards`), when something they read changes.
 # A cache can't be changed once saved. So what's compiled is saved under each commit on main, and a run starts from the newest;
 # anything two weeks old is dropped, or it would only grow. Pull requests don't save it: they'd push the framework out of GitHub's 10 GB.
-# The builds run on Linux: GitHub is short of Macs, and a job fails after waiting 15 minutes for one
-# (github.com/actions/runner-images/issues/15616). The tests stay on one: they use Apple's encryption library.
+# On Linux: GitHub is short of Macs, and a job fails after waiting 15 minutes for one (github.com/actions/runner-images/issues/15616).
 name: firmware
 on:
   push:
@@ -28,21 +27,25 @@ env:
   PLATFORMIO_BUILD_CACHE_DIR: ~/.pio-objects # compiled C++, kept between runs. Not on the Mac: nothing empties it there
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      PLATFORMIO_BUILD_FLAGS: -lcrypto # OpenSSL, for Apple's encryption library
     steps:
       - &checkout
         uses: actions/checkout@v5
-      - run: brew install go-task platformio
-      - uses: actions/cache/restore@v6 # the compiler is in the key: PlatformIO doesn't notice a new one
+      - &tools
+        name: Tools
+        run: npm install -g @go-task/cli && pipx install platformio
+      - id: compiler # in the key: PlatformIO doesn't notice a new one
+        run: echo "version=$(c++ -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
         with:
           path: &checked |
             ~/.pio-objects
             .tools/tidy
-          key: pio-test-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
-          restore-keys: pio-test-${{ env.DEVELOPER_DIR }}-
+          key: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-${{ github.sha }}
+          restore-keys: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-
       - run: task setup:linters
       - run: task check:firmware
       - &prune
@@ -53,14 +56,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: *checked
-          key: pio-test-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
+          key: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-${{ github.sha }}
   boards:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - *checkout
-      - name: Tools
-        run: npm install -g @go-task/cli && pipx install platformio
+      - *tools
       - id: framework
         name: What the hub's framework is built from
         shell: bash # stops if any part of the pipe fails
