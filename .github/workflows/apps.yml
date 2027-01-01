@@ -1,0 +1,36 @@
+# The iPhone and watch apps: lint, JunoKit's tests and a build (`task check:apps`), when something they read changes.
+name: apps
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "**.swift"
+      - Juno/**
+      - JunoKit/**
+      - PhoneWidgets/**
+      - Shared/**
+      - Watch/**
+      - WatchWidgets/**
+      - firmware/test/fixtures/**
+      - project.yml
+      - .swift-format
+      - Taskfile.yml
+      - .github/workflows/apps.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer # the Mac's version: swift-format comes with it
+jobs:
+  apps:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install go-task xcodegen
+      - run: task check:apps

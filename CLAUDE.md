@@ -80,9 +80,10 @@ here before designing it, choose the design by the answers, and prove each one a
 
 What to run. Passing them isn't being done: that's "What done means".
 
-`task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs it all on each
-push. **A test that reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml`, or it's skipped when it shouldn't be. The
-same goes for a file or folder that goes into an install, and its deploy task.
+`task check` runs every linter, test, type check and build, skipping what hasn't changed since it last passed. CI runs its parts, each
+when something it reads changes (`paths` in `.github/workflows`), so Siri's tests run there only when Siri's own files do. **A test that
+reads a new file or folder** needs it added to that task's `sources` in `Taskfile.yml` and its workflow's `paths`, or it's skipped when it
+shouldn't be. The same goes for a file or folder that goes into an install, and its deploy task.
 
 | Changed | Also |
 |---|---|
