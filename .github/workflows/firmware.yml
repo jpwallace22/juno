@@ -1,6 +1,8 @@
 # The hub and the fan's board: lint, tests and builds (`task check:firmware`, `task check:boards`), when something they read changes.
 # A cache can't be changed once saved. So what's compiled is saved under each commit on main, and a run starts from the newest;
 # anything two weeks old is dropped, or it would only grow. Pull requests don't save it: they'd push the framework out of GitHub's 10 GB.
+# The builds run on Linux: GitHub is short of Macs, and a job fails after waiting 15 minutes for one
+# (github.com/actions/runner-images/issues/15616). The tests stay on one: they use Apple's encryption library.
 name: firmware
 on:
   push:
@@ -23,20 +25,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  # Nothing here is Swift, so not the xcode-27 Macs: GitHub often has none free, and a job fails after waiting 15 minutes for one
-  # (github.com/actions/runner-images/issues/15616).
-  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
   PLATFORMIO_BUILD_CACHE_DIR: ~/.pio-objects # compiled C++, kept between runs. Not on the Mac: nothing empties it there
 jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - &checkout
         uses: actions/checkout@v5
-      - &tools
-        name: Tools
-        run: brew install go-task platformio
+      - run: brew install go-task platformio
       - uses: actions/cache/restore@v6 # the compiler is in the key: PlatformIO doesn't notice a new one
         with:
           path: &checked |
@@ -56,11 +55,12 @@ jobs:
           path: *checked
           key: pio-test-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
   boards:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - *checkout
-      - *tools
+      - name: Tools
+        run: npm install -g @go-task/cli && pipx install platformio
       - id: framework
         name: What the hub's framework is built from
         shell: bash # stops if any part of the pipe fails
@@ -78,13 +78,13 @@ jobs:
             ~/.platformio
             ~/.platformio-fan
             firmware/sdkconfig.defaults
-          key: pio-framework-our-chips-${{ steps.framework.outputs.key }}
+          key: pio-framework-our-chips-${{ runner.os }}-${{ steps.framework.outputs.key }}
       - if: steps.built.outputs.cache-hit == 'true' # later builds can't use what's compiled along with the framework
         uses: actions/cache/restore@v6
         with:
           path: ~/.pio-objects
-          key: pio-build-objects-${{ steps.framework.outputs.key }}-${{ github.sha }}
-          restore-keys: pio-build-objects-${{ steps.framework.outputs.key }}-
+          key: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-${{ github.sha }}
+          restore-keys: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-
       - run: task check:boards
       - if: steps.built.outputs.cache-hit != 'true'
         name: Keep only our chips' libraries # it comes with nine chips', 2.4 GB for each board
@@ -96,4 +96,4 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.pio-objects
-          key: pio-build-objects-${{ steps.framework.outputs.key }}-${{ github.sha }}
+          key: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-${{ github.sha }}
