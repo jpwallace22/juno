@@ -23,11 +23,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer # the Mac's version: swift-format comes with it
+  # Nothing here is Swift, so not the xcode-27 Macs: GitHub often has none free, and a job fails after waiting 15 minutes for one
+  # (github.com/actions/runner-images/issues/15616).
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
   PLATFORMIO_BUILD_CACHE_DIR: ~/.pio-objects # compiled C++, kept between runs. Not on the Mac: nothing empties it there
 jobs:
   test:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - &checkout
@@ -54,7 +56,7 @@ jobs:
           path: *checked
           key: pio-test-${{ env.DEVELOPER_DIR }}-${{ github.sha }}
   boards:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - *checkout
