@@ -40,5 +40,19 @@ juno::Digest juno::hmacSha256(const Digest& key, const std::string& data) {
 }
 
 #else
-#error "No SHA-256 implementation for this platform"
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+
+juno::Digest juno::sha256(const std::string& data) {
+    Digest out{};
+    EVP_Digest(data.data(), data.size(), out.data(), nullptr, EVP_sha256(), nullptr);
+    return out;
+}
+
+juno::Digest juno::hmacSha256(const Digest& key, const std::string& data) {
+    Digest out{};
+    HMAC(EVP_sha256(), key.data(), int(key.size()), reinterpret_cast<const uint8_t*>(data.data()), data.size(),
+         out.data(), nullptr);
+    return out;
+}
 #endif

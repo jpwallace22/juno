@@ -1,0 +1,41 @@
+# Siri's tools, tested in the iOS Simulator (`task app:test:siri`), only when they change: GitHub's Macs don't have iOS 27.3, and
+# downloading and starting it takes most of the run. A break from elsewhere in Juno shows in `task check` on the Mac.
+name: siri
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - Juno/Siri*.swift
+      - Juno/JunoApp.swift
+      - Juno/DemoData.swift
+      - Juno/Skills.skillsbundle/**
+      - JunoSiriTests/**
+      - project.yml
+      - Taskfile.yml
+      - .github/workflows/siri.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer # the Mac's version: swift-format comes with it
+jobs:
+  siri:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install go-task xcodegen
+      - name: Build, and download the iOS 27.3 simulator
+        run: |
+          (xcrun simctl list runtimes | grep 'iOS 27.3' ||
+            xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 >"$RUNNER_TEMP/simulator.log" 2>&1) &
+          simulator=$!
+          task app:test:siri:build
+          echo "Built. Waiting for the simulator"
+          wait "$simulator" || { tail -c 2000 "$RUNNER_TEMP/simulator.log"; exit 1; }
+      - run: task app:test:siri

@@ -295,8 +295,11 @@ void test_two_months_memory_stays_flat() {
     printf("memory in use: day 14 %lld bytes / %lld blocks, day 60 %lld bytes / %lld blocks\n", baseline,
            baselineBlocks, liveBytes.load(), liveBlocks.load());
     TEST_ASSERT_TRUE(baseline > 0);
-    TEST_ASSERT_EQUAL_INT64_MESSAGE(baseline, liveBytes.load(), "bytes in use grew between day 14 and day 60");
-    TEST_ASSERT_EQUAL_INT64_MESSAGE(baselineBlocks, liveBlocks.load(), "allocations grew between day 14 and day 60");
+    // Not to the byte: the last few problems are kept with their wording, so it moves with which ones those are. Anything
+    // kept at each problem or each minute would be far past this.
+    TEST_ASSERT_INT64_WITHIN_MESSAGE(256, baseline, liveBytes.load(), "bytes in use grew between day 14 and day 60");
+    TEST_ASSERT_INT64_WITHIN_MESSAGE(4, baselineBlocks, liveBlocks.load(),
+                                     "allocations grew between day 14 and day 60");
 
     // Past the 49.7-day point where a 32-bit millis() wraps, times still count up correctly.
     Sample newest;

@@ -37,18 +37,21 @@ tasks:
   setup:
     desc: Once per clone. The linters and server tools, and the checks on commit
     cmds:
-      - python3 -m venv .tools && .tools/bin/pip install -q --disable-pip-version-check -r scripts/lint/requirements.txt
+      - task: setup:linters
       - command -v golangci-lint >/dev/null || curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.11.4
       - task: server:install
       - git config core.hooksPath .githooks
       - git config blame.ignoreRevsFile .git-blame-ignore-revs
 
   check:
+    # Its parts are what CI runs, each when something it reads changes (.github/workflows). A new lint, test or build goes in one of them.
     desc: "Everything: lint, tests, type checks and builds. Skips what hasn't changed; --force doesn't"
     cmds:
-      - task: lint
-      - task: test
-      - task: build
+      - task: check:shared
+      - task: check:firmware
+      - task: check:boards
+      - task: check:apps
+      - task: app:test:siri
 
   lint:
     desc: Every linter and format check (task fmt fixes the layout)
@@ -162,7 +165,7 @@ tasks:
 
   app:test:siri:
     desc: Test Siri's tools in the iOS Simulator, on demo data
-    sources:
+    sources: &siri
       - "Taskfile.yml"
       - "{{.XCODE}}"
       - "project.yml"
@@ -174,10 +177,20 @@ tasks:
       - "WatchWidgets/**/*"
       - "Shared/**/*"
     cmds:
+      - task: app:test:siri:build
+      - >-
+        xcodebuild test-without-building -project Juno.xcodeproj -scheme Juno
+        -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest' -derivedDataPath build -quiet
+
+  app:test:siri:build:
+    # Needs no simulator, so CI builds while it downloads one
+    sources: *siri
+    generates: [build/Build/Products/Debug-iphonesimulator/JunoSiriTests-Runner.app/Info.plist]
+    cmds:
       - test -f Juno/Secrets.swift || cp Juno/Secrets.swift.example Juno/Secrets.swift
       - xcodegen generate -q
       - >-
-        xcodebuild test -project Juno.xcodeproj -scheme Juno -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest'
+        xcodebuild build-for-testing -project Juno.xcodeproj -scheme Juno -destination 'generic/platform=iOS Simulator'
         -derivedDataPath build -quiet
 
   app:deploy:
@@ -418,6 +431,33 @@ tasks:
       - go run . {{.CLI_ARGS}}
 
   # ---- Parts of the above
+
+  setup:linters:
+    # The linters that come from Python, into .tools
+    cmds:
+      - python3 -m venv .tools && .tools/bin/pip install -q --disable-pip-version-check -r scripts/lint/requirements.txt
+
+  check:shared:
+    # What any change can break, and the server and Go tools, which take seconds
+    deps: [lint:server, lint:go, lint:scripts, lint:rules, server:test, tools:test, guard:test, docs:check]
+
+  check:firmware:
+    # The hub's and the fan's board's code, without building it for them
+    cmds:
+      - test -d firmware/.pio/libdeps/native || (cd firmware && pio pkg install -e native) # first: the linter and the tests both use it
+      - task: check:firmware:parts
+
+  check:firmware:parts:
+    internal: true
+    deps: [lint:cpp, hub:test, fan:test]
+
+  check:boards:
+    # Build for both boards
+    deps: [hub:build, fan:build]
+
+  check:apps:
+    # The iPhone and watch apps, without Siri's tests: those need the simulator
+    deps: [lint:swift, app:test, app:build]
 
   server:install:
     # Install the server's tools (Bun)

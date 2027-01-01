@@ -6,6 +6,7 @@ options:
     watchOS: "11.0"
 settings:
   base:
+    ARCHS: arm64  # all our iPhone, watch and simulators run. Xcode also builds for Intel and for older watches (arm64_32)
     DEVELOPMENT_TEAM: 86N3279KRG
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"

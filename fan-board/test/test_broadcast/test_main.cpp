@@ -2,7 +2,10 @@
 // library rebuilds the broadcast from its saved copy, encoded here with its own encoder.
 #include <unity.h>
 
+#include <algorithm>  // the standard ones first: the shim defines min
 #include <cstring>
+#include <string>
+#include <vector>
 
 extern "C" {
 #include "../../../firmware/test/test_advert/nimble_shim.h"

@@ -342,7 +342,8 @@ The console can also cause things on demand, so nothing has to be waited for: `p
   memory (`lv_malloc`) already is. The panel's two bounce buffers stay internal, so that it never waits on PSRAM.
 - A task's stack can go there too (`xTaskCreatePinnedToCoreWithCaps`), if the task never reads or writes flash. ESP-IDF stops the hub if it does.
 - Changing `custom_sdkconfig` rebuilds the framework, which takes about 10 minutes once. PlatformIO knows it's built by `firmware/sdkconfig.defaults`,
-  which it writes (git ignores it): without that file, as in a new checkout, it rebuilds. CI caches the two together (`check.yml`).
+  which it writes (git ignores it): without that file, as in a new checkout, it rebuilds. CI caches the two together
+  (`firmware.yml`), with the libraries of our two chips only.
 - Stop the screen before writing an update or restarting. Left running, the panel can hang the restart.
 - Moving an LVGL object to the front redraws its whole parent, and a whole screen takes about a quarter of a second. What has to stay
   above a page goes on `lv_layer_top()`.

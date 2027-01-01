@@ -131,7 +131,7 @@ They're nowhere else, `.dev.vars` included. Without them the van's commands fail
 
 | Task | Does |
 |---|---|
-| `check` | Everything CI runs: linters, tests, type checks, builds. Skips what hasn't changed; `task check --force` doesn't |
+| `check` | Everything: linters, tests, type checks, builds. Skips what hasn't changed; `task check --force` doesn't. CI runs the parts a push can affect (`.github/workflows`) |
 | `fmt` | Fix the layout of every language |
 | `test` | Every test, and the docs check |
 | `deploy` | Install what changed since its last install, in order: server, hub, fan's board, iPhone and watch. On the van's Wi-Fi, near the fan. `--force` installs all |

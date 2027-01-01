@@ -1,6 +1,7 @@
 // The screen's view model: what each tile says and how it's toned, from the hub's state.
 #include <unity.h>
 
+#include <ctime>
 #include <string>
 
 #include "dashboard.h"

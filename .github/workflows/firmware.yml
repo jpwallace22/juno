@@ -1,0 +1,101 @@
+# The hub and the fan's board: lint, tests and builds (`task check:firmware`, `task check:boards`), when something they read changes.
+# A cache can't be changed once saved. So what's compiled is saved under each commit on main, and a run starts from the newest;
+# anything two weeks old is dropped, or it would only grow. Pull requests don't save it: they'd push the framework out of GitHub's 10 GB.
+# On Linux: GitHub is short of Macs, and a job fails after waiting 15 minutes for one (github.com/actions/runner-images/issues/15616).
+name: firmware
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - firmware/**
+      - fan-board/**
+      - "!**/*.md"
+      - scripts/lint/**
+      - .clang-format
+      - .clang-tidy
+      - Taskfile.yml
+      - .github/workflows/firmware.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PLATFORMIO_BUILD_CACHE_DIR: ~/.pio-objects # compiled C++, kept between runs. Not on the Mac: nothing empties it there
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PLATFORMIO_BUILD_FLAGS: -lcrypto # OpenSSL, for Apple's encryption library
+    steps:
+      - &checkout
+        uses: actions/checkout@v5
+      - &tools
+        name: Tools
+        run: npm install -g @go-task/cli && pipx install platformio
+      - id: compiler # in the key: PlatformIO doesn't notice a new one
+        run: echo "version=$(c++ -dumpfullversion)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: &checked |
+            ~/.pio-objects
+            .tools/tidy
+          key: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-${{ github.sha }}
+          restore-keys: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-
+      - run: task setup:linters
+      - run: task check:firmware
+      - &prune
+        if: github.ref == 'refs/heads/main'
+        name: Drop what was compiled over two weeks ago
+        run: find ~/.pio-objects -type f -mtime +14 -delete
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: *checked
+          key: pio-test-${{ runner.os }}-${{ steps.compiler.outputs.version }}-${{ github.sha }}
+  boards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *tools
+      - id: framework
+        name: What the hub's framework is built from
+        shell: bash # stops if any part of the pipe fails
+        run: |
+          key=$(pio project config -d firmware --json-output |
+            jq -ec '.[] | select(.[0] == "env:waveshare")[1] | map(select(.[0] | test("^(platform$|board|framework|custom_)")))' |
+            shasum -a 256 | cut -c1-16)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      # The framework takes 11 minutes to build. PlatformIO builds it again unless sdkconfig.defaults, which it writes then, is there
+      # and matches. They're one cache with no restore-keys, so that file never comes with another version's framework.
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            ~/.platformio-fan
+            firmware/sdkconfig.defaults
+          key: pio-framework-our-chips-${{ runner.os }}-${{ steps.framework.outputs.key }}
+      - if: steps.built.outputs.cache-hit == 'true' # later builds can't use what's compiled along with the framework
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.pio-objects
+          key: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-${{ github.sha }}
+          restore-keys: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-
+      - run: task check:boards
+      - if: steps.built.outputs.cache-hit != 'true'
+        name: Keep only our chips' libraries # it comes with nine chips', 2.4 GB for each board
+        run: |
+          find ~/.platformio/packages/framework-arduinoespressif32-libs -mindepth 1 -maxdepth 1 -name 'esp32*' ! -name esp32s3 -exec rm -r {} +
+          find ~/.platformio-fan/packages/framework-arduinoespressif32-libs -mindepth 1 -maxdepth 1 -name 'esp32*' ! -name esp32c3 -exec rm -r {} +
+      - *prune
+      - if: github.ref == 'refs/heads/main' && steps.built.outputs.cache-hit == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.pio-objects
+          key: pio-build-objects-${{ runner.os }}-${{ steps.framework.outputs.key }}-${{ github.sha }}
