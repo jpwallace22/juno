@@ -3,7 +3,7 @@ import JunoKit
 #endif
 import SwiftUI
 
-/// Lock, Unlock and Start on the home screen (approved mockups: "Phone", "Lock and start"). One tap does it. Whether the van
+/// Lock, Unlock and Start on the home screen (approved mockups: "Phone", "Lock and start"): bare until one has something to say. One tap does it. Whether the van
 /// is locked isn't shown: Ram doesn't say.
 struct VanButtons: View {
     let link: VanLink
@@ -32,8 +32,10 @@ private struct VanButton: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Size.cardRadius, style: .continuous)
         return VStack(spacing: 2) {
             if f.note == nil {
-                Image(systemName: f.look == .done ? Theme.Icon.done : icon).text(.title, .bold).frame(minHeight: 18)
-                    .foregroundStyle(Theme.peony)
+                Image(systemName: f.look == .done ? Theme.Icon.done : icon).text(.sheetTitle, .bold).frame(
+                    minHeight: 24
+                )
+                .foregroundStyle(Theme.peony)
             }
             Text(f.word).text(.title, .heavy).foregroundStyle(f.solid ? Theme.Phone.onVan : Theme.ink)
             if let note = f.note {
@@ -43,10 +45,10 @@ private struct VanButton: View {
         .oneLine()
         .padding(.horizontal, 4).padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: Theme.Size.touchTarget, maxHeight: .infinity)
-        .background(f.solid ? Theme.peony : Theme.card, in: shape)
+        .background(f.solid ? Theme.peony : .clear, in: shape)
         .overlay(
             shape.strokeBorder(
-                failed ? Theme.rust : own || f.solid ? Theme.peony : Theme.cardEdge, lineWidth: failed || own ? 2 : 1)
+                failed ? Theme.rust : own || f.solid ? Theme.peony : .clear, lineWidth: failed || own ? 2 : 1)
         )
         .contentShape(shape)
     }

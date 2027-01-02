@@ -159,6 +159,14 @@ extension Theme {
         default: good
         }
     }
+    /// The same for a card's backdrop.
+    static func levelFill(_ l: HubLevel?, good: Color, low: Color = lowFill) -> Color {
+        switch l {
+        case .low: low
+        case .critical: criticalFill
+        default: good
+        }
+    }
 }
 
 extension Color {

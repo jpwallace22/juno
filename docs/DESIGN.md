@@ -57,12 +57,12 @@ in the tokens file, never in a generated file.
   heater's state), and the number goes on the detail line.
 - **Detail:** one line (lows, highs and totals since midnight, with "today", or on the phone the
   [day's name](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHomeOfflineDay) if the hub hasn't been heard since; a reading's other numbers), a meter, and a 24-hour
-  sparkline where the hub has the series. On the phone, a stat row below a hairline. On the hub's dashboard the backdrop takes the meter's and the sparkline's place.
-- **Backdrop,** on the hub's dashboard: a card's background is its reading, in the device's `…Fill` colour. An amount is a level: the battery from the left,
+  sparkline where the hub has the series. On the phone, a stat row below a hairline. On the hub's dashboard and the phone's home the backdrop takes the meter's and the sparkline's place.
+- **Backdrop,** on the hub's dashboard and the phone's home: a card's background is its reading, in the device's `…Fill` colour. An amount is a level: the battery from the left,
   propane from the bottom, in `lowFill` or `criticalFill` when the hub says so. Solar is today's sun, 5 AM at the left edge to 9 PM at the right, as high as the week's best, and empty from
   midnight, like "Wh today". The fridge is its last 24 hours. It's quiet, so that solid colour still means running, and it fades with an old reading.
 - **Inside** has no card and no title: its last 24 hours are a horizon from the screen's left edge to now, over a ground that fades away behind the line below. The dot
-  sits at its end. It's never outlined and has no age: it fades with its line when the reading is old. On the hub the high and low are beside the temperature; at 100° and over it drops to hero size.
+  sits at its end. It's never outlined and has no age: it fades with its line when the reading is old. On the phone the ground runs down behind the van's buttons, and VoiceOver still says "Inside". On the hub the high and low are beside the temperature; at 100° and over it drops to hero size.
 - **Fault line:** when the device itself reports a fault (battery protection, a charger error, a heater
   fault, the dish's own alert), a warning triangle and the hub's words, in rust, take the detail line's
   place on the hub (cut short with "…"); on the phone it's a line at the bottom of the card. The hub words
@@ -107,6 +107,8 @@ value and time in a pill above ([phone](https://claude.ai/artifact/WtWsi7FxYUmY3
 Lock, Unlock and Start, a row on the phone's home screen ([mockup](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome)). One tap does it: no
 sheet, no confirming. **They never say whether the van is locked,** as nobody knows: Ram doesn't report it for this van.
 
+They're bare, an icon and a word, until one has something to say:
+
 | The button that was tapped | Means |
 |---|---|
 | Outlined in peony, "Unlocking…" | Under way |
@@ -118,7 +120,7 @@ sheet, no confirming. **They never say whether the van is locked,** as nobody kn
 When it's over, the phone or watch that was tapped gives a haptic: the system's "success" when the van did it, its "error" for "Didn't unlock"
 and "No answer". It comes whatever page is open, but only while Juno is on screen.
 
-Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.
+Each is 64 high at the usual text size. The horizon above takes the height that's left, and isn't drawn where there isn't enough (the largest text).
 
 On the watch they're page 2, one under another, 48 high. The icon stays, with no tick, and a failure is a line under all three: the
 button itself goes back to what it does.
