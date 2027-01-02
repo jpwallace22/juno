@@ -55,7 +55,7 @@ Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet
   new one (`QuietCheck`).
 
 `task logs -- -src phone` shows how long the live view took to open. The watch can't use WebSockets: in place of the live
-view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up, or each second while a press of its own is under way. It lets go of Bluetooth when it closes, so each opening signs in
+view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up, or each second while a press of its own is under way, and for `/day` once a minute. It lets go of Bluetooth when it closes, so each opening signs in
 again, about 2 s.
 
 ## Server endpoints

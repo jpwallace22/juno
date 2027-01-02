@@ -84,7 +84,8 @@ in the tokens file, never in a generated file.
 | Never heard | A dash, greyed, no dot. The card or page is still there |
 
 **On the watch** there are four pages: home, the van's buttons, the fan and the heater. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
-pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
+pages), then solar, fridge, propane and air by icon. Solar, fridge and propane have
+the same backdrops, in the watch's own `…Fill` colours (`Theme.Watch`). There are no dots: an old reading is faded, with its age beside it. A fault's tile
 has only its start ("Fault 14"); the device's page has all of it.
 
 ## A finger on a graph

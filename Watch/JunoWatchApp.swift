@@ -11,7 +11,7 @@ struct JunoWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchRootView(van: van, vanLink: vanLink)
+            WatchRootView(van: van, day: Van.useDemo ? .demo : hub.day, vanLink: vanLink)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase != .active { van.sendWaiting() }  // before any way to the hub closes
                     switch phase {

@@ -19,6 +19,12 @@ final class WatchHub {
     /// Why the server's snapshot failed: logged when it changes, not every 5 s.
     @ObservationIgnored private var serverFailure: String?
 
+    /// The hub's last 24 hours, behind the home page's readings: over Bluetooth it comes by itself, each minute.
+    private(set) var day: HubDay?
+    /// When the server was last asked for it, and why that failed: logged when it changes, not every minute.
+    @ObservationIgnored private var askedDay: Date?
+    @ObservationIgnored private var dayFailure: String?
+
     let bluetooth = HubBLE(client: "watch")
     @ObservationIgnored private weak var van: Van?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -107,6 +113,22 @@ final class WatchHub {
                 van?.apply(s, at: Date(timeIntervalSince1970: at), written: route.written(s.presses))
             }
             update()
+            if answer != nil { await fetchDay() }
+        }
+    }
+
+    /// The day from the server, once a minute while it's the way.
+    @MainActor
+    private func fetchDay() async {
+        guard hub.choice.way == .server, askedDay.map({ Date.now.timeIntervalSince($0) >= 60 }) ?? true else { return }
+        askedDay = .now
+        do {
+            day = try await route.get("/day")
+            dayFailure = nil
+        } catch {
+            let why = error.localizedDescription
+            if !Task.isCancelled, why != dayFailure { Log.info("server: /day failed: \(why)") }
+            dayFailure = why
         }
     }
 
@@ -133,6 +155,7 @@ final class WatchHub {
         switch m {
         case let .snap(at, snapshot, _): van?.apply(snapshot, at: at, written: bluetooth.written(snapshot.presses))
         case .refused(let r): van?.refused(r)
+        case .day(let d): day = d
         default: break
         }
     }
