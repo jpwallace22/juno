@@ -68,6 +68,20 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(HubDay.Series(p: [nil, 5]).drawable)
     }
 
+    /// Solar's day, for its card; an older hub doesn't send it.
+    func testSolarToday() {
+        let solar = { (today: String) -> HubDay.Series? in
+            guard
+                case .day(let d) = ServerMessage.decode(
+                    Data(#"{"t":"day","bucketMin":30,"solar":{"p":[0,90],"lo":0,"hi":95\#(today)}}"#.utf8))
+            else { return nil }
+            return d.solar
+        }
+        XCTAssertEqual(solar(#","today":{"p":[0,90,null],"top":210}"#)?.today, .init(p: [0, 90, nil], top: 210))
+        XCTAssertEqual(solar("")?.p, [0, 90])
+        XCTAssertNil(solar("")?.today)
+    }
+
     /// A finger on a 24-hour graph: the nearest point, held at the ends, and its time.
     func testAPointUnderAFinger() {
         XCTAssertEqual(HubDay.point(at: 0.5, of: 48), 24)

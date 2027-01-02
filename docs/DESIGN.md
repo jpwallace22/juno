@@ -36,10 +36,10 @@ in the tokens file, never in a generated file.
 
 - **Colour.** Grounds: background, card, cardEdge (also tracks and key fills), ink, muted. Device
   colours: forest (battery), mustard (solar; warnings), apricot (heater, inside), glacier (fridge), teak
-  (propane), dusk (Starlink), teal (roof fan), peony (the van's locks and engine), muted (air), rust (critical, faults). Light and dark values; the watch and
+  (propane), dusk (Starlink), teal (roof fan), peony (the van's locks and engine), muted (air), rust (critical, faults). The `…Fill` colours are a card's background up to its reading, already mixed with the card's colour. Light and dark values; the watch and
   the hub use dark.
 - **Type.** The app uses SF Rounded; the hub uses Nunito, the nearest open-licence font (Apple's licence
-  keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, heroSmall 72, value 40, word 34, heading 24, body 18, detail
+  keeps SF fonts on Apple hardware). Hub scale: display 128, hero 88, value 40, word 34, heading 24, body 18, detail
   15, title 15 (sentence case, not spaced), age 13. Heavy weights; numbers in tabular figures. The phone's own sizes and colours are the `phone…` sections of the tokens file: `Theme.Phone` and
   `Theme.PhoneText` in the app; the watch's own are the `watch…` sections (`Theme.Watch`, `Theme.WatchText`). The hub's theme leaves them out. The `hub…` sections are the hub's alone, and the app leaves those out.
 - **Shape and space.** Card radius 20, card gap 10, screen margin 12, card padding 16,
@@ -57,8 +57,12 @@ in the tokens file, never in a generated file.
   heater's state), and the number goes on the detail line.
 - **Detail:** one line (lows, highs and totals since midnight, with "today", or on the phone the
   [day's name](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHomeOfflineDay) if the hub hasn't been heard since; a reading's other numbers), a meter, and a 24-hour
-  sparkline where the hub has the series. On the phone, a stat row below a hairline. On the hub's dashboard, Inside has its high and
-  low beside the temperature and the sparkline across the full width; at 100° and over the temperature drops to hero size.
+  sparkline where the hub has the series. On the phone, a stat row below a hairline. On the hub's dashboard and the phone's home the backdrop takes the meter's and the sparkline's place.
+- **Backdrop,** on the hub's dashboard and the phone's home: a card's background is its reading, in the device's `…Fill` colour. An amount is a level: the battery from the left,
+  propane from the bottom, in `lowFill` or `criticalFill` when the hub says so. Solar is today's sun, 5 AM at the left edge to 9 PM at the right, as high as the week's best, and empty from
+  midnight, like "Wh today". The fridge is its last 24 hours. It's quiet, so that solid colour still means running, and it fades with an old reading.
+- **Inside** has no card and no title: its last 24 hours are a horizon from the screen's left edge to now, over a ground that fades away behind the line below. The dot
+  sits at its end. It's never outlined and has no age: it fades with its line when the reading is old. On the phone the ground runs down behind the van's buttons, and VoiceOver still says "Inside". On the hub the high and low are beside the temperature; at 100° and over it drops to hero size.
 - **Fault line:** when the device itself reports a fault (battery protection, a charger error, a heater
   fault, the dish's own alert), a warning triangle and the hub's words, in rust, take the detail line's
   place on the hub (cut short with "…"); on the phone it's a line at the bottom of the card. The hub words
@@ -80,7 +84,8 @@ in the tokens file, never in a generated file.
 | Never heard | A dash, greyed, no dot. The card or page is still there |
 
 **On the watch** there are four pages: home, the van's buttons, the fan and the heater. Home is the van at a glance: inside and the battery, the heater's and fan's tiles (a tap opens their
-pages), then solar, fridge, propane and air by icon. There are no dots: an old reading is faded, with its age beside it. A fault's tile
+pages), then solar, fridge, propane and air by icon. Solar, fridge and propane have
+the same backdrops, in the watch's own `…Fill` colours (`Theme.Watch`). There are no dots: an old reading is faded, with its age beside it. A fault's tile
 has only its start ("Fault 14"); the device's page has all of it.
 
 ## A finger on a graph
@@ -92,7 +97,7 @@ value and time in a pill above ([phone](https://claude.ai/artifact/WtWsi7FxYUmY3
 - One at a time. A touch anywhere else clears it. On the phone it stays until then; the hub's goes 5 s after the finger lifts, so the wall never
   keeps hiding a reading.
 - **Phone:** a tap or a sideways drag. The pill takes the place of the graph's title and never moves anything.
-- **Hub's dashboard:** the graphs on Inside, Battery, Solar and Fridge are too small for a finger, so touching the card anywhere turns all of it into its
+- **Hub's dashboard:** touching Inside, Battery, Solar or Fridge anywhere turns all of it into its last 24 hours as a
   graph, with times under it. On the Heater, Fan and Space Beam pages the graph keeps its size; Space Beam's meter gives way to the pill.
 - A point is the average of its half hour, so it can differ from the day's low or high. Where there's no reading: a dash and the time. Until the hub
   knows the time, its pill has the value alone.
@@ -102,6 +107,8 @@ value and time in a pill above ([phone](https://claude.ai/artifact/WtWsi7FxYUmY3
 
 Lock, Unlock and Start, a row on the phone's home screen ([mockup](https://claude.ai/artifact/WtWsi7FxYUmY3EvXGjc2Sk#artboard-PhoneHome)). One tap does it: no
 sheet, no confirming. **They never say whether the van is locked,** as nobody knows: Ram doesn't report it for this van.
+
+They're bare, an icon and a word, until one has something to say:
 
 | The button that was tapped | Means |
 |---|---|
@@ -114,7 +121,7 @@ sheet, no confirming. **They never say whether the van is locked,** as nobody kn
 When it's over, the phone or watch that was tapped gives a haptic: the system's "success" when the van did it, its "error" for "Didn't unlock"
 and "No answer". It comes whatever page is open, but only while Juno is on screen.
 
-Each is 64 high at the usual text size. The 24-hour graph above shows only where there's room for it as well.
+Each is 64 high at the usual text size. The horizon above takes the height that's left, and isn't drawn where there isn't enough (the largest text).
 
 On the watch they're page 2, one under another, 48 high. The icon stays, with no tick, and a failure is a line under all three: the
 button itself goes back to what it does.

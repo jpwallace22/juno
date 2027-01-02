@@ -8,6 +8,7 @@ enum WatchPage: Int { case home, van, fan, heater }
 
 struct WatchRootView: View {
     let van: Van
+    let day: HubDay?
     let vanLink: VanLink
     @State private var page = WatchRootView.initialPage
     /// Focus scope for the pages: the heater hands the crown back here when it's done editing.
@@ -16,7 +17,7 @@ struct WatchRootView: View {
     var body: some View {
         NavigationStack {
             TabView(selection: $page) {
-                HomePage(van: van) { p in withAnimation { page = p } }.tag(WatchPage.home)
+                HomePage(van: van, day: day) { p in withAnimation { page = p } }.tag(WatchPage.home)
                     .containerBackground(Theme.forest.opacity(0.3).gradient, for: .tabView)
                 VanPage(link: vanLink).tag(WatchPage.van)
                     .containerBackground(Theme.peony.opacity(0.3).gradient, for: .tabView)
@@ -391,5 +392,5 @@ extension View {
 }
 
 #Preview {
-    WatchRootView(van: Van(demo: true), vanLink: VanLink(from: "watch"))
+    WatchRootView(van: Van(demo: true), day: .demo, vanLink: VanLink(from: "watch"))
 }

@@ -181,7 +181,7 @@ Dashboard makeDashboard(const VanState& v, Millis now, const PropaneTank& tank, 
         c.value = fmt("%d", pct), c.unit = "%";
         c.tone = levelTone(readings::propaneLevel(pct));
         c.meter = pct;
-        c.right = fmt("%.1f lb", full * tank.capacityLb);
+        c.left = fmt("%.1f lb", full * tank.capacityLb);
     } else {
         d.propane = never();
     }

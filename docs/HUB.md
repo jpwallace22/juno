@@ -174,7 +174,7 @@ asks Starlink's account service (`data_usage.cpp`; what it answers is in [`DEVIC
 ## History
 
 - One row a minute for 7 days: the columns are in [`MESSAGES.md`](MESSAGES.md#history-row). A reading that was old is stored as unknown.
-- The graphs are the last 24 hours; the lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
+- The graphs are the last 24 hours. Solar also has one of today alone, 5 AM to 9 PM, as high as the most watts in the 7 days kept (`solarToday` in `sample.h`). The lows, highs and solar's total are since midnight by the hub's time zone. All are worked out here
   and sent, so every screen shows the same. After a power cut there are no lows, highs or total until the internet gives the time.
 - **Energy used** is solar's watts less those going into the battery, each minute, added up since midnight. That holds because only solar charges the battery. The two aren't read
   at the same instant, so a minute can come out a little below 0. It's kept that way, or every day would come out high. It counts the charger's own losses, and can't say which device used it.
@@ -257,6 +257,9 @@ in [`DESIGN.md`](DESIGN.md).
 - **Leveling started from the phone** wakes it on the Level page, once. At the end it goes back to the dashboard, unless someone changed page, it went
   dark, or the page was open already.
 - Only change a label when its text differs: LVGL redraws it even for the same value.
+- **A card's backdrop** (`Backdrop` and `Skyline` in `ui.h`) is plain rectangles and one triangle a step, in opaque colours. LVGL fades each triangle within its own
+  bounds, so a gradient over a shape made of them shows as stripes: Inside's ground is one fading rectangle, and what's above the line is painted over it in the
+  background's colour. Corners are drawn round, not clipped, as clipping needs a layer.
 - **A finger on a graph** ([`DESIGN.md`](DESIGN.md#a-finger-on-a-graph)) is `ui.h`'s `GraphTouch`: a new graph says where its readings are and what to write
   (`lib/core/src/graph_touch.h`), and gets the rest.
 

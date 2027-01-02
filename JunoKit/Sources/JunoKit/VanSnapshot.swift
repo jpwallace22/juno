@@ -492,7 +492,17 @@ public struct HubDay: Codable, Equatable, Sendable {
         public var p: [Double?]
         public var lo: Double?
         public var hi: Double?
-        public init(p: [Double?], lo: Double? = nil, hi: Double? = nil) { self.p = p; self.lo = lo; self.hi = hi }
+        /// Solar's alone: today from 5 AM to 9 PM, in half hours (nil: no reading, or still to come), and the watts at full
+        /// height. Nil from an older hub, and until the hub knows the time.
+        public struct Today: Codable, Equatable, Sendable {
+            public var p: [Double?]
+            public var top: Double
+            public init(p: [Double?], top: Double) { self.p = p; self.top = top }
+        }
+        public var today: Today?
+        public init(p: [Double?], lo: Double? = nil, hi: Double? = nil, today: Today? = nil) {
+            self.p = p; self.lo = lo; self.hi = hi; self.today = today
+        }
         /// Anything to draw: at least two known points.
         public var drawable: Bool { p.compactMap { $0 }.count >= 2 }
     }

@@ -22,6 +22,13 @@ enum Theme {
     static let teak = Color(light: 0xB37A3C, dark: 0xC99555)  // propane
     static let peony = Color(light: 0xA8437C, dark: 0xE592BE)  // the van's locks and engine
     static let rust = Color(light: 0xB5442C, dark: 0xE0735A)  // faults, warnings
+    static let batteryFill = Color(light: 0xD8DBCA, dark: 0x36442C)  // the battery card, up to its charge
+    static let solarFill = Color(light: 0xF1DFBD, dark: 0x4C4A29)  // today's sun, on the solar card
+    static let fridgeFill = Color(light: 0xCDD7D7, dark: 0x3E514A)  // the fridge's day, on its card
+    static let propaneFill = Color(light: 0xEBD9C4, dark: 0x4C482D)  // the propane card, up to what's left
+    static let lowFill = Color(light: 0xF1DFBD, dark: 0x534F2B)  // a card's fill when it's low
+    static let criticalFill = Color(light: 0xEFD3C8, dark: 0x433B2A)  // a card's fill when it's critical
+    static let horizon = Color(light: 0xEECCB4, dark: 0x644C33)  // top of the inside's day, fading out
 
     enum Size {
         static let cardRadius: CGFloat = 20  // card corners
@@ -104,6 +111,10 @@ enum Theme {
     /// The watch's own colours: it's always dark.
     enum Watch {
         static let chosen = Color(hex: 0x4A5A42)  // the chosen mode, the power button's edge
+        static let solarFill = Color(hex: 0x57522C)  // today's sun
+        static let fridgeFill = Color(hex: 0x445A54)  // the fridge's day
+        static let propaneFill = Color(hex: 0x595032)  // the propane left
+        static let lowFill = Color(hex: 0x695E2F)  // the propane left, when it's low
     }
 
     /// The watch's own text sizes; the rest are the system's text styles.
@@ -145,6 +156,14 @@ extension Theme {
         switch l {
         case .low: mustard
         case .critical: rust
+        default: good
+        }
+    }
+    /// The same for a card's backdrop.
+    static func levelFill(_ l: HubLevel?, good: Color, low: Color = lowFill) -> Color {
+        switch l {
+        case .low: low
+        case .critical: criticalFill
         default: good
         }
     }

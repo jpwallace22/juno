@@ -698,7 +698,7 @@ static Dashboard van() {
     f.temperatureC = 2.7;
     v.fridge = f, v.fridgeAt = t;
     v.solar.emplace(), v.solar->pvW = 148, v.solarAt = t;
-    v.propaneTrustedMM = 150, v.propaneAt = t;
+    v.propaneTrustedMM = 150, v.propaneAt = v.propaneTrustedAt = t;
     fan::View w;
     w.known = w.reachable = w.running = w.lidOpen = true, w.mode = fan::Mode::automatic, w.speed = 3, w.setTemp = 72,
     w.watts = 8;
@@ -711,6 +711,9 @@ static Dashboard van() {
             day.fridge.points.push_back(int16_t(370 + 15 * std::sin(i / 2.0)));
     }
     day.solar.lo = 0, day.solar.hi = 180;
+    day.solarToday.top = 210, day.solarWh = 400;
+    for (int i = 0; i < 32; i++)  // sun from 8 to 5
+        day.solarToday.points.push_back(int16_t(std::max(0.0, 190 * std::sin((i - 6) / 18.0 * 3.14159))));
     day.inside.lo = 58, day.inside.hi = 71, day.battery.lo = 71, day.battery.hi = 88, day.fridge.lo = 351,
     day.fridge.hi = 392;
     day.endsAt(kNow);
@@ -747,6 +750,24 @@ void test_dashboard_pictures() {
     runsOut("dashboard-runs-out-72h", "Thu 3 AM", Tone::warn);
     runsOut("dashboard-runs-out-24h", "Tue 3 AM", Tone::bad);
     runsOut("dashboard-runs-out-unknown", "–", Tone::normal);
+    // The backdrops: low and critical, full, an old reading, the sun so far, and a new day.
+    Dashboard x = d;
+    x.battery.value = "8", x.battery.meter = 8, x.battery.tone = Tone::bad, x.battery.range = "8% to 31%";
+    x.propane.value = "12", x.propane.meter = 12, x.propane.tone = Tone::warn;
+    page::apply(x, s), run(50), shot("dashboard-low");
+    x = d;
+    x.battery.value = "100", x.battery.meter = 100, x.battery.range = "62% to 100%";
+    std::fill(x.day.solarToday.points.begin() + 14, x.day.solarToday.points.end(), kUnknown);
+    page::apply(x, s), run(50), shot("dashboard-full");
+    const lv_area_t percent = area(labels("%").at(0)), range = area(labels("62% to 100%").at(0));
+    TEST_ASSERT_TRUE_MESSAGE(range.y2 < percent.y1 + 6, "at 100% the day's range is over the %, not on it");
+    x = d;
+    for (Cell* c : {&x.inside, &x.battery, &x.solar, &x.fridge, &x.propane}) c->stale = true, c->age = "2h";
+    std::fill(x.day.solarToday.points.begin(), x.day.solarToday.points.end(), kUnknown);  // just after midnight
+    for (Series* y : {&x.day.inside, &x.day.fridge}) std::fill(y->points.end() - 4, y->points.end(), kUnknown);
+    page::apply(x, s), run(50), shot("dashboard-old");
+    TEST_ASSERT_EQUAL_MESSAGE(4, labels("2h").size(), "every card's old reading says its age; Inside only fades");
+    page::apply(d, s), run(50);
     // The battery's volts and amps end before it starts, at the widest either gets.
     Dashboard charging = d;
     charging.battery.left = "13.63 V    +113 A", charging.battery.right = "Wed 12 AM";

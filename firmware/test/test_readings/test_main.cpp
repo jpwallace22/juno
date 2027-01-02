@@ -164,6 +164,9 @@ void test_today_is_midnight_to_midnight() {
     // The days the clocks change: 23 and 25 hours.
     TEST_ASSERT_EQUAL(23 * 60, today(1772996400, 60).minutes);
     TEST_ASSERT_EQUAL(25 * 60, today(1793563200, 60).minutes);
+    // 5 AM by the clock on the wall, also when it isn't five hours after midnight.
+    for (auto [now, hours] : {std::pair{1798522220, 5}, {1772996400, 4}, {1793563200, 6}})
+        TEST_ASSERT_EQUAL(hours * 60, today(now, 600000).fiveAm - today(now, 600000).from);
 }
 
 // The charger's count for a day (Wh ÷ 10), as `steps` of (minutes after midnight, count); before midnight is negative.

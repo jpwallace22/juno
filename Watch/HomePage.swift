@@ -6,6 +6,7 @@ import SwiftUI
 /// The first page (approved mockup: "Watch"): the van at a glance. It shows what the hub sends and works nothing out.
 struct HomePage: View {
     let van: Van
+    let day: HubDay?
     /// The heater's and the fan's tiles open their pages.
     let open: (WatchPage) -> Void
 
@@ -29,18 +30,30 @@ struct HomePage: View {
                     HStack(spacing: 5) {
                         reading(
                             "Solar", Theme.Icon.solar, Theme.mustard, van.solar?.pvWatts.map { "\($0) W" },
-                            fresh(van.solarUpdated, .solar))
+                            fresh(van.solarUpdated, .solar),
+                            backdrop: van.solar.map { _ in
+                                .init(kind: .sun(day?.solar?.today, height: 26), color: Theme.Watch.solarFill)
+                            })
                         reading(
                             "Fridge", Theme.Icon.fridge, Theme.glacier,
                             van.fridge?.temperatureF.map { String(format: "%.0f°", $0) },
                             color: van.fridgeState.map { $0 == "cold" ? Theme.ink : Theme.fridge(state: $0) },
-                            fresh(van.fridgeUpdated, .fridge))
+                            fresh(van.fridgeUpdated, .fridge),
+                            backdrop: van.fridge.map { _ in
+                                .init(kind: .day(day?.fridge, minSpan: 4, height: 15), color: Theme.Watch.fridgeFill)
+                            })
                     }
                     HStack(spacing: 5) {
                         reading(
                             "Propane", Theme.Icon.propane, Theme.teak,
                             van.propaneFraction.map { String(format: "%.0f%%", $0 * 100) },
-                            color: Theme.level(van.propaneLevel, good: Theme.ink), fresh(van.propaneUpdated, .propane))
+                            color: Theme.level(van.propaneLevel, good: Theme.ink), fresh(van.propaneUpdated, .propane),
+                            backdrop: van.propaneFraction.map {
+                                .init(
+                                    kind: .up($0),
+                                    color: Theme.levelFill(
+                                        van.propaneLevel, good: Theme.Watch.propaneFill, low: Theme.Watch.lowFill))
+                            })
                         reading(
                             "Air", Theme.Icon.air, Theme.muted, van.air.map { $0.word ?? "\($0.co2)" },
                             color: Theme.level(van.airLevel, good: Theme.ink), fresh(van.airUpdated, .air))
@@ -133,9 +146,11 @@ struct HomePage: View {
     // MARK: The rest
 
     private func reading(
-        _ name: String, _ icon: String, _ tint: Color, _ value: String?, color: Color? = nil, _ fresh: Freshness
+        _ name: String, _ icon: String, _ tint: Color, _ value: String?, color: Color? = nil, _ fresh: Freshness,
+        backdrop: Backdrop? = nil
     ) -> some View {
-        HStack(spacing: 3) {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return HStack(spacing: 3) {
             Image(systemName: icon).foregroundStyle(tint).accessibilityLabel(name)
             Spacer(minLength: 0)
             if fresh.old { Text(shortAge(fresh.age)).font(Theme.font(.detail)).foregroundStyle(Theme.muted) }
@@ -147,7 +162,8 @@ struct HomePage: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 31, maxHeight: 31)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background { backdrop.opacity(fresh.fade).clipShape(shape) }
+        .background(Theme.card, in: shape)
         .accessibilityElement(children: .combine)
     }
 }

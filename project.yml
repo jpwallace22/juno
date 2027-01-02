@@ -109,6 +109,7 @@ targets:
       - Juno/Secrets.swift
       - Juno/Theme.swift
       - Juno/StatePaint.swift
+      - Juno/Backdrop.swift
       - Juno/Formatting.swift
       - Juno/VanLink.swift
       - Juno/VanTap.swift

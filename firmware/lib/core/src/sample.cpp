@@ -73,17 +73,21 @@ DaySpan today(int64_t now, int64_t upS) {
     const time_t t = time_t(now);
     struct tm local;
     localtime_r(&t, &local);
-    auto midnight = [&](int days) {
+    auto at = [&](int days, int hour = 0) {
         struct tm m = {};
-        m.tm_year = local.tm_year, m.tm_mon = local.tm_mon, m.tm_mday = local.tm_mday + days, m.tm_isdst = -1;
+        m.tm_year = local.tm_year, m.tm_mon = local.tm_mon, m.tm_mday = local.tm_mday + days;
+        m.tm_hour = hour, m.tm_isdst = -1;
         return int64_t(mktime(&m));
     };
     DaySpan d;
-    d.startsAt = midnight(0), d.endsAt = midnight(1);
+    d.startsAt = at(0), d.endsAt = at(1);
     d.minutes = int32_t((d.endsAt - d.startsAt) / 60);
-    // The first whole minute since boot that isn't before midnight (often before boot: negative).
-    const int64_t upAtMidnight = upS - (now - d.startsAt);
-    d.from = int32_t(upAtMidnight > 0 ? (upAtMidnight + 59) / 60 : upAtMidnight / 60);
+    // The first whole minute since boot that isn't before then (often before boot: negative).
+    auto upMin = [&](int64_t then) {
+        const int64_t up = upS - (now - then);
+        return int32_t(up > 0 ? (up + 59) / 60 : up / 60);
+    };
+    d.from = upMin(d.startsAt), d.fiveAm = upMin(at(0, 5));
     return d;
 }
 

@@ -117,3 +117,27 @@ extension Van {
     static let placeholderHeaterStatus = shapes.heater!.status
     static let placeholderFan = shapes.fan!
 }
+
+extension HubDay {
+    /// A day like a sunny one in the van: charged by mid-morning, warm in the afternoon.
+    static let demo: HubDay = {
+        func wave(_ f: (Double) -> Double) -> [Double?] { (0..<48).map { $0 < 6 ? nil : f(Double($0) / 47) } }
+        var fanSpeeds = [Double?](repeating: 0, count: 48)
+        for (part, speed) in [(13...16, 4.0), (24...26, 5), (27...33, 8), (34...37, 5), (43...47, 3)] {
+            for i in part { fanSpeeds[i] = speed }
+        }
+        // 5 AM to 9 PM: sun from 8 to 5, a cloud at 2.
+        let sun = (0..<32).map { i -> Double? in
+            let up = Double(i - 6) / 18
+            return up <= 0 || up >= 1 ? 0 : 200 * sin(.pi * up) * (i == 18 ? 0.6 : 1)
+        }
+        return HubDay(
+            battery: .init(p: wave { 70 + 29 * min(1, max(0, ($0 - 0.35) * 3)) }, lo: 70, hi: 99),
+            inside: .init(p: wave { 60 + 14 * sin(.pi * $0) }, lo: 60, hi: 74),
+            solar: .init(
+                p: wave { max(0, 200 * sin(.pi * ($0 - 0.25) * 2)) }, lo: 0, hi: 200, today: .init(p: sun, top: 210)),
+            fridge: .init(p: wave { 37 + 1.5 * sin(9 * $0) }, lo: 35, hi: 39),
+            air: .init(p: wave { $0 < 0.4 ? 700 + 1600 * $0 : max(650, 1340 - 2200 * ($0 - 0.4)) }, lo: 650, hi: 1340),
+            fan: .init(p: fanSpeeds, lo: 0, hi: 8))
+    }()
+}

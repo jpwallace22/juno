@@ -287,6 +287,12 @@ void buildDay(JsonObject d) {
     series("battery", day.battery, 1);
     series("inside", day.inside, 1);
     series("solar", day.solar, 1);
+    if (!day.solarToday.points.empty()) {
+        JsonObject o = d["solar"]["today"].to<JsonObject>();
+        JsonArray p = o["p"].to<JsonArray>();
+        for (int16_t v : day.solarToday.points) v == kUnknown ? p.add(nullptr) : p.add(v);
+        o["top"] = day.solarToday.top;
+    }
     series("fridge", day.fridge, 10);
     series("air", day.air, 1);  // CO2 ppm
     if (day.fan.drawn()) series("fan", day.fan, 10);

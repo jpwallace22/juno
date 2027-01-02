@@ -55,7 +55,7 @@ Bluetooth is preferred: it's direct, and needs no router, Space Beam or internet
   new one (`QuietCheck`).
 
 `task logs -- -src phone` shows how long the live view took to open. The watch can't use WebSockets: in place of the live
-view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up, or each second while a press of its own is under way. It lets go of Bluetooth when it closes, so each opening signs in
+view it asks for `/snapshot`, on opening and every 5 s until Bluetooth is up, or each second while a press of its own is under way, and for `/day` once a minute. It lets go of Bluetooth when it closes, so each opening signs in
 again, about 2 s.
 
 ## Server endpoints
@@ -435,7 +435,9 @@ Sent beside the snapshot as `h`.
 
 `bucketMin`, then `battery`, `inside`, `solar`, `fridge`, `air` and `fan`: each with `p`, the last 24 hours (48 half-hour points, oldest
 first, null for unknown), and `lo` and `hi`, since midnight. `from` and `to` are that day's start and end, Unix seconds, so an app that
-hasn't heard the hub since can name the day. Until the hub knows the time there's no `from`, `to`, `lo` or `hi`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `start` (when
+hasn't heard the hub since can name the day. `solar` also has `today`: `p`, today's watts from 5 AM to 9 PM (32 half hours by the van's clock, null
+where there's no reading or it's still to come, so all of it just after midnight), and `top`, the watts at the graph's full height: the most in the hub's 7 days, at least
+50. Until the hub knows the time there's no `from`, `to`, `lo`, `hi` or `today`. Then `usage`, if it's known: `days` (GB, each day of the billing month so far), `start` (when
 the first one began, Unix seconds: midnight UTC, as Starlink counts days), `length` (days in the month) and `hi` (the most in a day).
 
 ### History row
